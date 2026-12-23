@@ -2549,3 +2549,228 @@ pub fn read_surface_names(handle: u64, mut out: [u8]) -> u32 {
 pub fn read_surface_surfaces(handle: u64, mut out: [ui.web.SurfaceWire]) -> u32 {
     hemocharts.web.read_surfaces<Msg, Model>(handle, mut out)
 }
+
+// ---------------------------------------------------------------------------
+// Shared gallery surface: all 28 site cards driven by one Wasm instance and
+// one ui.web.Surface, switched card-by-card from the JS host.
+// ---------------------------------------------------------------------------
+
+@derive(Copy)
+pub enum GalleryMsg {
+    Hover { series: u64, point: u64, prim: u64 }
+    HoverOut
+    Legend { series: u64 }
+}
+
+pub struct GalleryModel {
+    card: u64 = 0u64
+    theme: u64 = 0u64
+    hidden: u64 = 0u64
+    hover_on: bool = false
+    hover_series: u64 = 0u64
+    hover_point: u64 = 0u64
+    hover_prim: u64 = 0u64
+    reveal: f64 = 1.0
+}
+
+impl ui.App<GalleryMsg> for GalleryModel {
+    fn draw(s: GalleryModel, mut v: ui.View<GalleryMsg>) {
+        let f0 = hemocharts.gallery.frame(s.card, s.theme, s.hidden, 420u64, 240u64)
+        let f = if s.reveal < 0.999 {
+            hemocharts.reveal(f0, s.reveal, .EaseOut)
+        } else { f0 }
+        let p = palette(s.theme)
+        v.col("gallery_root", ui.Box.fill(), |mut v| {
+            v.stack("gallery_card", ui.Box.fill(), |mut v| {
+                hemocharts.ui.paint_colored(mut v, f.clone(), 1.0)
+                if s.hover_on {
+                    let hit = hemocharts.Hit {
+                        series: s.hover_series, point: s.hover_point, prim: s.hover_prim
+                    }
+                    if hit.prim < f.prims.len() {
+                        let hi_str = if p.ink.r > 0.35 { "#ffffff" } else { "#090909" }
+                        paint_hover_shape(mut v, f.prims[hit.prim], hi_str, ink(hi_str), p.accent)
+                    }
+                }
+                v.on_input(|move ev| match ev.kind {
+                    .Move => {
+                        match hemocharts.hit_test(f, ev.x.to_f64(), ev.y.to_f64(), 5.0) {
+                            .Some(h) => {
+                                if s.hover_on && s.hover_series == h.series
+                                    && s.hover_point == h.point && s.hover_prim == h.prim {
+                                    .Take
+                                } else {
+                                    .Send(GalleryMsg.Hover { series: h.series, point: h.point, prim: h.prim })
+                                }
+                            }
+                            .None => if s.hover_on { .Send(GalleryMsg.HoverOut) } else { .Take }
+                        }
+                    }
+                    .Down { button, .. } => {
+                        if button is ui.Button.Left {
+                            match hemocharts.legend_hit(f, ev.x.to_f64(), ev.y.to_f64()) {
+                                .Some(idx) => if idx < 12u64 {
+                                    .Send(GalleryMsg.Legend { series: idx })
+                                } else { .Pass },
+                                .None => .Pass
+                            }
+                        } else { .Pass }
+                    }
+                    .Leave => if s.hover_on { .Send(GalleryMsg.HoverOut) } else { .Take },
+                    .Cancel => if s.hover_on { .Send(GalleryMsg.HoverOut) } else { .Take },
+                    _ => .Pass
+                })
+            })
+        })
+    }
+
+    fn on(mut s: GalleryModel, msg: GalleryMsg, mut cmds: ui.Cmds<GalleryMsg>) {
+        match msg {
+            GalleryMsg.Hover { series, point, prim } => {
+                s.hover_on = true
+                s.hover_series = series
+                s.hover_point = point
+                s.hover_prim = prim
+                return
+            }
+            GalleryMsg.HoverOut => {
+                s.hover_on = false
+                return
+            }
+            GalleryMsg.Legend { series } => if series < 12u64 {
+                // Keep at least one visible series so axes and scales stay well-defined.
+                let c = hemocharts.gallery.chart(s.card, s.theme, s.hidden, 420u64, 240u64)
+                let visible: u64 = 0
+                let i: u64 = 0
+                while i < c.series.len() {
+                    if !c.series[i].hidden { visible += 1u64 }
+                    i += 1
+                }
+                let bit = 1u64 << series
+                if (s.hidden & bit) == 0u64 && visible <= 1u64 { return }
+                s.hidden = s.hidden ^ bit
+                s.hover_on = false
+            }
+        }
+    }
+}
+
+@export("gallery_open")
+pub fn gallery_open(reduced: u32) -> u64 {
+    hemocharts.web.open<GalleryMsg, GalleryModel>(GalleryModel {}, 420.0, 240.0, reduced != 0u32)
+}
+
+@export("gallery_close")
+pub fn gallery_close(handle: u64) {
+    hemocharts.web.close<GalleryMsg, GalleryModel>(handle)
+}
+
+@export("gallery_select")
+pub fn gallery_select(handle: u64, card: u64, theme: u64, hidden: u64, reveal_milli: u32) -> u32 {
+    if card >= hemocharts.gallery.COUNT { return 0u32 }
+    let st = std.hot.box_take<hemocharts.web.WebState<GalleryMsg, GalleryModel>>(handle)
+    st.app.card = card
+    st.app.theme = theme
+    st.app.hidden = hidden
+    st.app.hover_on = false
+    st.app.reveal = reveal_milli.to_f64() / 1000.0
+    st.surface.win.invalidate()
+    std.hot.box_put<hemocharts.web.WebState<GalleryMsg, GalleryModel>>(handle, move st)
+    1u32
+}
+
+@export("gallery_step")
+pub fn gallery_step(
+    handle: u64, now_ns: u64, kind: u32, mods: u32, a: i32, b: i32, mut header: [u32],
+) -> u32 {
+    hemocharts.web.step<GalleryMsg, GalleryModel>(handle, now_ns, kind, mods, a, b, mut header)
+}
+
+@export("gallery_hidden")
+pub fn gallery_hidden(handle: u64) -> u64 {
+    let st = std.hot.box_take<hemocharts.web.WebState<GalleryMsg, GalleryModel>>(handle)
+    let hidden = st.app.hidden
+    std.hot.box_put<hemocharts.web.WebState<GalleryMsg, GalleryModel>>(handle, move st)
+    hidden
+}
+
+@export("gallery_tooltip")
+pub fn gallery_tooltip(handle: u64, mut out: [u8]) -> u32 {
+    let st = std.hot.box_take<hemocharts.web.WebState<GalleryMsg, GalleryModel>>(handle)
+    let label = if st.app.hover_on {
+        hemocharts.gallery.tooltip(
+            st.app.card, st.app.theme, st.app.hidden, 420u64, 240u64,
+            hemocharts.Hit {
+                series: st.app.hover_series, point: st.app.hover_point, prim: st.app.hover_prim
+            }
+        )
+    } else { "" }
+    std.hot.box_put<hemocharts.web.WebState<GalleryMsg, GalleryModel>>(handle, move st)
+    if label.len > out.len() { return 0u32 }
+    let i: u64 = 0
+    while i < label.len {
+        out[i] = std.text.byte(label, i)
+        i += 1
+    }
+    label.len.to_u32()
+}
+
+@export("read_gallery_quads")
+pub fn read_gallery_quads(handle: u64, mut out: [ui.engine.QuadInst]) -> u32 {
+    hemocharts.web.read_quads<GalleryMsg, GalleryModel>(handle, mut out)
+}
+
+@export("read_gallery_tris")
+pub fn read_gallery_tris(handle: u64, mut out: [ui.engine.TriInst]) -> u32 {
+    hemocharts.web.read_tris<GalleryMsg, GalleryModel>(handle, mut out)
+}
+
+@export("read_gallery_icons")
+pub fn read_gallery_icons(handle: u64, mut out: [ui.engine.IconRun]) -> u32 {
+    hemocharts.web.read_icons<GalleryMsg, GalleryModel>(handle, mut out)
+}
+
+@export("read_gallery_runs")
+pub fn read_gallery_runs(handle: u64, mut out: [ui.engine.TextRun]) -> u32 {
+    hemocharts.web.read_runs<GalleryMsg, GalleryModel>(handle, mut out)
+}
+
+@export("read_gallery_glyphs")
+pub fn read_gallery_glyphs(handle: u64, mut out: [ui.engine.GlyphInst]) -> u32 {
+    hemocharts.web.read_glyphs<GalleryMsg, GalleryModel>(handle, mut out)
+}
+
+@export("read_gallery_strokes")
+pub fn read_gallery_strokes(handle: u64, mut out: [ui.engine.StrokeInst]) -> u32 {
+    hemocharts.web.read_strokes<GalleryMsg, GalleryModel>(handle, mut out)
+}
+
+@export("read_gallery_images")
+pub fn read_gallery_images(handle: u64, mut out: [ui.engine.ImageInst]) -> u32 {
+    hemocharts.web.read_images<GalleryMsg, GalleryModel>(handle, mut out)
+}
+
+@export("read_gallery_clips")
+pub fn read_gallery_clips(handle: u64, mut out: [ui.engine.ClipRect]) -> u32 {
+    hemocharts.web.read_clips<GalleryMsg, GalleryModel>(handle, mut out)
+}
+
+@export("read_gallery_text")
+pub fn read_gallery_text(handle: u64, mut out: [u8]) -> u32 {
+    hemocharts.web.read_text<GalleryMsg, GalleryModel>(handle, mut out)
+}
+
+@export("read_gallery_controls")
+pub fn read_gallery_controls(handle: u64, mut out: [ui.engine.A11yNode]) -> u32 {
+    hemocharts.web.read_controls<GalleryMsg, GalleryModel>(handle, mut out)
+}
+
+@export("read_gallery_names")
+pub fn read_gallery_names(handle: u64, mut out: [u8]) -> u32 {
+    hemocharts.web.read_names<GalleryMsg, GalleryModel>(handle, mut out)
+}
+
+@export("read_gallery_surfaces")
+pub fn read_gallery_surfaces(handle: u64, mut out: [ui.web.SurfaceWire]) -> u32 {
+    hemocharts.web.read_surfaces<GalleryMsg, GalleryModel>(handle, mut out)
+}

@@ -797,8 +797,8 @@ function buildQuadBuckets(data, count, clipCount, field, pointerFocus, part) {
   return { order, baseFirst, ovFirst }
 }
 
-export async function renderer(back, fail, overlay = null) {
-  if (typeof navigator !== 'undefined' && navigator.gpu) {
+export async function renderer(back, fail, overlay = null, opts = null) {
+  if (!opts?.force2d && typeof navigator !== 'undefined' && navigator.gpu) {
     let device = null
     let destroyed = false
     try {
@@ -963,13 +963,14 @@ export async function renderer(back, fail, overlay = null) {
   }
   const canvas = back.cloneNode()
   back.replaceWith(canvas)
-  const ctx = canvas.getContext('2d')
-  let ovCtx = null
-  if (overlay) {
-    const ovCanvas = overlay.cloneNode()
-    overlay.replaceWith(ovCanvas)
-    ovCtx = ovCanvas.getContext('2d')
-  }
+  const overlay2 = overlay ? overlay.cloneNode() : null
+  if (overlay && overlay2) overlay.replaceWith(overlay2)
+  return canvas2dRenderer(canvas, overlay2)
+}
+
+export function canvas2dRenderer(back, overlay = null) {
+  const ctx = back.getContext('2d')
+  let ovCtx = overlay ? overlay.getContext('2d') : null
   let overlayDirty = false
   let baseDirty = false
   const draw = (frame, w, h, scale, targets = null) => {

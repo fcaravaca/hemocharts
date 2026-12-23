@@ -14,5 +14,9 @@ Package {
         "read_surface_quads", "read_surface_tris", "read_surface_icons", "read_surface_runs",
         "read_surface_glyphs", "read_surface_strokes", "read_surface_images", "read_surface_clips",
         "read_surface_text", "read_surface_controls", "read_surface_names", "read_surface_surfaces",
+        "gallery_open", "gallery_close", "gallery_select", "gallery_step", "gallery_hidden", "gallery_tooltip",
+        "read_gallery_quads", "read_gallery_tris", "read_gallery_icons", "read_gallery_runs",
+        "read_gallery_glyphs", "read_gallery_strokes", "read_gallery_images", "read_gallery_clips",
+        "read_gallery_text", "read_gallery_controls", "read_gallery_names", "read_gallery_surfaces",
     ] }
 }
