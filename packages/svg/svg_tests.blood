@@ -155,6 +155,20 @@ test "themed blood_vault bar chart renders svg with halftone defs" {
     assert out.contains("#090909")
 }
 
+test "svg has role img and escaped data-tip attributes from hits" {
+    let f = hemocharts.themed(hemocharts.Chart {
+        series: [hemocharts.Series.bar("A & B <C>", [12.0, 25.0])]
+        options: hemocharts.Options { width: 320, height: 200 }
+    }, hemocharts.Theme.blood_vault())
+    let out = svg(f)
+    assert out.starts_with("<svg xmlns=\"http://www.w3.org/2000/svg\" role=\"img\"")
+    assert out.contains("class=\"hc-hit\"")
+    assert out.contains("data-tip=\"A &amp; B &lt;C&gt;:")
+    assert !out.contains("data-tip=\"A & B")
+    assert out.contains("<g class=\"hc-hits\">")
+    assert out.ends_with("</g>\n</svg>\n")
+}
+
 test "polygon renders as one polygon element with trimmed coordinates" {
     let prims: Vec<hemocharts.Prim> = [
         hemocharts.Prim.Polygon {

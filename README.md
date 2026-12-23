@@ -206,6 +206,9 @@ LD_LIBRARY_PATH=/tmp/hg-browser-libs/usr/lib/x86_64-linux-gnu python3 examples/p
 
 ## Integrating the core
 
+Stability note: the core IR (`Frame`, `Prim`, `Hit`, `Theme`) is the contract for
+integrators; the 28 chart builders are experimental and subject to change.
+
 To compute geometry, you only need the `hemocharts` package:
 
 ```blood

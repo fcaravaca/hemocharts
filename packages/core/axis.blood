@@ -67,6 +67,7 @@ pub fn Axis.domain(a: Axis, data: Option<(f64, f64)>) -> (f64, f64) {
         hi = wh
     }
     let span = hi - lo
+    if a.tight && a.kind is .Linear { return (lo, hi) }
     if std.f64.is_finite(span) && span > 0.0 {
         if a.min is .None && !(lo == 0.0 && hi > 0.0) {
             lo -= span * a.pad
@@ -100,9 +101,12 @@ pub fn Axis.range(a: Axis, data: Option<(f64, f64)>) -> AxisRange {
         }
         return AxisRange { lo: lo, hi: hi, step: 1.0, ticks: out }
     }
+    // Tight linear axes keep the exact data domain while still using a nice
+    // step for interior ticks.
+    let tight = a.tight && a.kind is .Linear
     let (nlo0, nhi0, step) = nice_domain(lo, hi, a.tick_target)
-    let nlo = if a.min is .Some(v) && std.f64.is_finite(v) { v } else { nlo0 }
-    let nhi = if a.max is .Some(v) && std.f64.is_finite(v) { v } else { nhi0 }
+    let nlo = if tight { lo } else if a.min is .Some(v) && std.f64.is_finite(v) { v } else { nlo0 }
+    let nhi = if tight { hi } else if a.max is .Some(v) && std.f64.is_finite(v) { v } else { nhi0 }
     if nhi < nlo {
         let t = nlo
         nlo = nhi

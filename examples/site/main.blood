@@ -6,6 +6,25 @@ priv const PROJECT_NAME: str = "hemocharts"
 priv const OPTS: hemocharts.Options = hemocharts.Options { width: 420, height: 240 }
 priv const HERO_OPTS: hemocharts.Options = hemocharts.Options { width: 560, height: 260 }
 
+// Lightweight floating tooltip for interactive SVG elements in the gallery.
+priv const TIP_JS: str = r#"(() => {
+  const tip = document.createElement('div');
+  tip.className = 'hc-tip';
+  document.body.appendChild(tip);
+  const show = (e) => {
+    const el = e.target.closest('[data-tip]');
+    if (!el || !el.closest('.card svg')) { tip.style.display = 'none'; return; }
+    tip.textContent = el.getAttribute('data-tip');
+    tip.style.display = 'block';
+    tip.style.left = Math.min(e.clientX + 12, window.innerWidth - tip.offsetWidth - 8) + 'px';
+    tip.style.top = Math.max(e.clientY - 28, 8) + 'px';
+  };
+  document.querySelectorAll('.card svg').forEach(svg => {
+    svg.addEventListener('pointermove', show);
+    svg.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
+  });
+})();"#
+
 // ---------------------------------------------------------------------------
 // Small HTML builders
 // ---------------------------------------------------------------------------
@@ -32,7 +51,7 @@ priv fn hero_figure(num: str, title: str, theme: str, note: str, drawing: str) -
 
 priv fn card(num: str, title: str, family: str, api: str, drawing: str) -> str {
     let tag = "card_${num}"
-    let s = "<article class=\"chart-card\">\n"
+    let s = "<article class=\"chart-card card\">\n"
     s.push("<div class=\"card-head\"><span class=\"card-num\">${num}</span><span class=\"card-title\">${title}</span><span class=\"card-fam\">${family}</span></div>\n")
     s.push("<div class=\"card-plot\">${scoped_svg(drawing, tag)}</div>\n")
     s.push("<code class=\"card-api\">${esc(api)}</code>\n")
@@ -309,20 +328,6 @@ priv fn sankey_links() -> Vec<hemocharts.SankeyLink> {
     ]
 }
 
-priv fn cloud_points(count: u64, seed: u64) -> Vec<hemocharts.Point> {
-    let out: Vec<hemocharts.Point> = Vec.with_capacity<hemocharts.Point>(count)
-    let state = seed
-    let i: u64 = 0
-    while i < count {
-        let x = lcg_step(mut state) * 10.0
-        let y = lcg_step(mut state) * 20.0
-        let r = 1.2 + lcg_step(mut state) * 2.6
-        out.push(hemocharts.Point { x, y, radius: r })
-        i += 1
-    }
-    out
-}
-
 // ---------------------------------------------------------------------------
 // Hero figures (real SVG, rendered at build time by hemocharts.svg)
 // ---------------------------------------------------------------------------
@@ -330,6 +335,7 @@ priv fn cloud_points(count: u64, seed: u64) -> Vec<hemocharts.Point> {
 priv fn hero_area(theme: hemocharts.Theme) -> str {
     let c = hemocharts.Chart {
         series: [hemocharts.Series.area("throughput", [22.0, 34.0, 29.0, 47.0, 41.0, 58.0, 52.0, 67.0, 61.0, 78.0])],
+        x: hemocharts.Axis { tight: true },
         options: HERO_OPTS
     }
     hemocharts.svg.svg(c.render(theme))
@@ -415,6 +421,10 @@ priv fn styles() -> str {
     s.push(".card-fam{margin-left:auto;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:#8f8c86}\n")
     s.push(".card-plot{padding:8px;background:#090909;flex:1;display:flex;align-items:center}\n")
     s.push(".card-api{display:block;padding:8px 12px;border-top:1px solid #23211e;font-size:10px;color:#8f8c86;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n")
+    s.push(".hc-tip{position:fixed;z-index:50;display:none;pointer-events:none;padding:4px 8px;border:1px solid #ff4057;background:#090909;color:#e3e1dd;font:10px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:nowrap}\n")
+    s.push(".card svg .hc-hit{cursor:crosshair}\n")
+    s.push(".card svg .hc-hit:hover{fill:rgba(255,64,87,.14);stroke:#ff4057;stroke-width:1}\n")
+    s.push(".card svg .hc-hit-line:hover{stroke-width:8;fill:none}\n")
     s.push(".api-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(430px,100%),1fr));gap:16px}\n")
     s.push(".doc-card{min-width:0;border:1px solid #23211e;background:#111110;display:flex;flex-direction:column}\n")
     s.push(".doc-head{display:flex;justify-content:space-between;gap:12px;padding:10px 14px;border-bottom:1px solid #23211e;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#e3e1dd}\n")
@@ -552,7 +562,7 @@ pub fn site_html() -> str {
 
     let s = "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
     s.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
-    s.push("<meta name=\"description\" content=\"${PROJECT_NAME}: a zero-dependency charting IR and renderer suite written in Blood, with 28 chart types, 2 interactive stress clouds, SVG output and a WebAssembly playground.\">\n")
+    s.push("<meta name=\"description\" content=\"${PROJECT_NAME}: a zero-dependency charting IR and renderer suite written in Blood, with 28 interactive SVG charts, hover tooltips, and a WebAssembly playground.\">\n")
     s.push("<title>${title}</title>\n<style>\n${styles()}</style>\n</head>\n<body>\n")
 
     // Sticky navigation
@@ -569,7 +579,7 @@ pub fn site_html() -> str {
     s.push("<section class=\"hero\">\n")
     s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>BLOOD 0.0.20</span><span class=\"badge\">Experimental pre-alpha</span><span class=\"rule\"></span><span>Zero JS dependencies · SVG + Wasm</span></div>\n")
     s.push("<h1 class=\"display\">A zero-dependency charting <em>IR</em> and renderer suite written in Blood.</h1>\n")
-    s.push("<p class=\"hero-lede\">${PROJECT_NAME} turns data into a renderer-independent <code>Frame</code> of drawing primitives in pure Blood, then paints it as standalone SVG or native vector geometry on Canvas 2D. 28 chart types in six families plus 2 interactive stress-test clouds, four themes, customizable fill patterns, eased animations and a live WebAssembly playground — with no JavaScript charting library, framework or runtime dependency.</p>\n")
+    s.push("<p class=\"hero-lede\">${PROJECT_NAME} turns data into a renderer-independent <code>Frame</code> of drawing primitives in pure Blood, then paints it as standalone SVG or native vector geometry on Canvas 2D. 28 interactive SVG charts in six families, four themes, customizable fill patterns, eased animations and a live WebAssembly playground — with no JavaScript charting library, framework or runtime dependency.</p>\n")
     s.push("<p class=\"hero-warn\"><strong>An honest experiment.</strong> This is an early pre-alpha built in Blood 0.0.20 to explore what data visualization looks like in a new language. The API, scales and charts are unaudited: expect sharp edges and breaking changes. Please do not use it to make decisions that matter.</p>\n")
     s.push("<div class=\"cta-row\">\n")
     s.push("<a class=\"btn\" href=\"#playground\">Try Live Playground</a>\n")
@@ -595,11 +605,11 @@ pub fn site_html() -> str {
     s.push("<div class=\"pg-caption\"><span>Rendered by <code>hemocharts.ui.adapter_canvas.paint_colored</code> · vector triangles, <code>fillRect</code> fast path, batched circles</span><span><code>&lt; / &gt;</code> step charts · <code>theme</code> · <code>pattern</code> · <code>Replay</code></span></div>\n")
     s.push("</div>\n</section>\n")
 
-    // Gallery of 28 chart types + 2 stress clouds
+    // Gallery of 28 interactive SVG charts
     s.push("<section class=\"section\" id=\"gallery\">\n")
     s.push("<div class=\"sec-head\"><div class=\"sec-num\">02</div><div>\n")
-    s.push("<h2>28 chart types</h2>\n")
-    s.push("<p class=\"sec-desc\">Six families (Cartesian 12, statistical 4, financial 2, radial 3, relational/hierarchical 5, temporal 2), rendered to inline SVG at build time by <code>hemocharts.svg</code>. Themes alternate between <code>Theme.blood()</code> and the halftone <code>Theme.blood_vault()</code>; each card shows the core entry point that built it. Two interactive <code>Bubble</code> stress-test clouds follow in a separately labeled section.</p>\n")
+    s.push("<h2>28 interactive SVG charts</h2>\n")
+    s.push("<p class=\"sec-desc\">Six families (Cartesian 12, statistical 4, financial 2, radial 3, relational/hierarchical 5, temporal 2), rendered to inline SVG at build time by <code>hemocharts.svg</code>. Hover any bar, point, sector or cell for a lightweight tooltip. Themes alternate between <code>Theme.blood()</code> and the halftone <code>Theme.blood_vault()</code>; each card shows the core entry point that built it. The 2k and 20k stress-test clouds run only in the live Wasm playground above.</p>\n")
     s.push("</div></div>\n")
 
     // Cartesian (12)
@@ -634,17 +644,33 @@ pub fn site_html() -> str {
     }
     cartesian.push(card("03", "Stacked bars", "Cartesian", "Series.stack + Theme.blood_vault() halftone", hemocharts.svg.svg(c3.render(vault))))
 
-    let c4 = hemocharts.Chart { series: [hemocharts.Series.line("trend", trend())], options: OPTS }
+    let c4 = hemocharts.Chart {
+        series: [hemocharts.Series.line("trend", trend())],
+        x: hemocharts.Axis { tight: true },
+        options: OPTS
+    }
     c4.legend = false
-    cartesian.push(card("04", "Line", "Cartesian", "Series.line + Chart.render(Theme.blood())", hemocharts.svg.svg(c4.render(ink))))
+    cartesian.push(card("04", "Line", "Cartesian", "Series.line + Axis.tight", hemocharts.svg.svg(c4.render(ink))))
 
-    let c5 = hemocharts.Chart { series: [hemocharts.Series.smooth("smooth", trend())], options: OPTS }
+    let c5 = hemocharts.Chart {
+        series: [hemocharts.Series.smooth("smooth", trend())],
+        x: hemocharts.Axis { tight: true },
+        options: OPTS
+    }
     cartesian.push(card("05", "Smooth line", "Cartesian", "Series.smooth → cubic curves", hemocharts.svg.svg(c5.render(ink))))
 
-    let c6 = hemocharts.Chart { series: [hemocharts.Series.step("step", trend())], options: OPTS }
-    cartesian.push(card("06", "Step", "Cartesian", "Series.step + vault grid", hemocharts.svg.svg(c6.render(vault))))
+    let c6 = hemocharts.Chart {
+        series: [hemocharts.Series.step("step", trend())],
+        x: hemocharts.Axis { tight: true },
+        options: OPTS
+    }
+    cartesian.push(card("06", "Step", "Cartesian", "Series.step + tight X axis", hemocharts.svg.svg(c6.render(vault))))
 
-    let c7 = hemocharts.Chart { series: [hemocharts.Series.area("area", trend())], options: OPTS }
+    let c7 = hemocharts.Chart {
+        series: [hemocharts.Series.area("area", trend())],
+        x: hemocharts.Axis { tight: true },
+        options: OPTS
+    }
     cartesian.push(card("07", "Area", "Cartesian", "Series.area + patterned fill", hemocharts.svg.svg(c7.render(vault))))
 
     let c8 = hemocharts.Chart { series: [hemocharts.Series.scatter("points", scatter_points())], options: OPTS }
@@ -747,22 +773,6 @@ pub fn site_html() -> str {
         hemocharts.svg.svg(hemocharts.calendar_matrix(calendar_values(), 3u64, OPTS, ink))))
     s.push(family_block("F", "Temporal", "2 charts", "UTC axes and day-of-week contribution grids", temporal))
 
-    // Interactive stress-test clouds (2) — Bubble-based benchmarks, not chart types
-    let stress: Vec<str> = []
-    let b2k = hemocharts.Chart {
-        series: [hemocharts.Series { kind: .Bubble, color: "#ff4057", name: "bench 2k", points: cloud_points(2000u64, 7717u64) }],
-        options: OPTS
-    }
-    stress.push(card("S1", "Bench 2k", "Stress cloud", "2,000 interactive bubbles · spatial HitIndex",
-        hemocharts.svg.svg(hemocharts.themed(b2k, ink))))
-    let b20k = hemocharts.Chart {
-        series: [hemocharts.Series { kind: .Bubble, color: "#ff8fb1", name: "bench 20k", points: cloud_points(1000u64, 31337u64) }],
-        options: OPTS
-    }
-    stress.push(card("S2", "Bench 20k", "Stress cloud", "20,000 interactive bubbles · batched Canvas 2D circles",
-        hemocharts.svg.svg(hemocharts.themed(b20k, vault))))
-    s.push(family_block("G", "Stress clouds", "2 benchmarks", "Bubble-series stress tests, separate from the 28 chart types; SVG previews are sampled, full clouds run live in the Wasm playground", stress))
-
     s.push("</section>\n")
 
     // API & Quickstart
@@ -783,7 +793,7 @@ pub fn site_html() -> str {
     s.push("</div></div>\n")
     s.push("<div class=\"status-grid\">\n")
     s.push("<div class=\"status-card\"><h3>Works today</h3><ul>\n")
-    s.push("<li><span>28 chart types</span> across 6 families, plus 2 interactive stress clouds</li>\n")
+    s.push("<li><span>28 interactive SVG charts</span> across 6 families, with hover tooltips</li>\n")
     s.push("<li><span>Theme.blood()</span>, <span>blood_vault()</span>, <span>blood_paper()</span>, light &amp; dark</li>\n")
     s.push("<li><span>FillPattern</span>: Solid, Halftone, Scanlines, Stipple, Hatch</li>\n")
     s.push("<li><span>Reveal</span> &amp; <span>interpolate_eased</span> animations</li>\n")
@@ -794,7 +804,7 @@ pub fn site_html() -> str {
     s.push("<li>Experimental <span>Blood 0.0.19</span> project; APIs may change without notice</li>\n")
     s.push("<li>Charts are <span>unaudited</span> — verify scales and statistics independently</li>\n")
     s.push("<li>No accessibility or print audit yet</li>\n")
-    s.push("<li>SVG previews of the 2k/20k stress clouds are sampled; run the Wasm playground for full clouds</li>\n")
+    s.push("<li>The 2k/20k stress clouds are not included as static SVGs; run them in the Wasm playground</li>\n")
     s.push("<li>Not a dashboard, not a replacement for a production charting library</li>\n")
     s.push("</ul></div>\n")
     s.push("<div class=\"status-card\"><h3>Packages</h3><ul>\n")
@@ -812,16 +822,22 @@ pub fn site_html() -> str {
     s.push("<span>${PROJECT_NAME} · MIT License · Blood 0.0.19 experimental pre-alpha</span>\n")
     s.push("<span><a href=\"https://github.com/fcaravaca/hemocharts\">GitHub ↗</a> · <a href=\"./playground/index.html\">Playground ↗</a> · <a href=\"#top\">Back to top ↑</a></span>\n")
     s.push("</footer>\n")
-    s.push("</main>\n</body>\n</html>\n")
+    s.push("</main>\n<script>\n${TIP_JS}\n</script>\n</body>\n</html>\n")
     s
 }
 
 test "site_html renders the editorial page" {
     let page = site_html()
     assert page.contains("A zero-dependency charting")
-    assert page.contains("28 chart types")
+    assert page.contains("28 interactive SVG charts")
     assert page.contains("blood pkg add")
-    assert page.contains("Stress clouds")
+    assert !page.contains("Bench 2k")
+    assert !page.contains("Bench 20k")
+    assert !page.contains("Stress clouds")
+    assert page.contains("data-tip=")
+    assert page.contains("<g class=\"hc-hits\">")
+    assert page.contains("role=\"img\"")
+    assert page.contains(".hc-tip{")
     assert page.contains("Experimental pre-alpha")
     assert page.contains("<iframe src=\"./playground/index.html\"")
     assert page.contains("id=\"playground\"")
@@ -832,7 +848,7 @@ test "site_html renders the editorial page" {
     assert page.contains("Theme.blood()")
     assert page.contains("<pattern")
     let svg_count = page.split("<svg").len() - 1u64
-    assert svg_count >= 24u64
+    assert svg_count == 30u64
 }
 
 pub fn main() needs { std.sys.Fs } fails { std.sys.IoError } {

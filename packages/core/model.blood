@@ -51,6 +51,8 @@ pub struct Axis {
     pub max: Option<f64> = .None
     pub pad: f64 = 0.05
     pub tick_target: u64 = 5
+    /// Use the exact data extents on linear axes without padding or tick rounding.
+    pub tight: bool = false
     pub label: str = ""
     pub categories: Vec<str> = []
 }

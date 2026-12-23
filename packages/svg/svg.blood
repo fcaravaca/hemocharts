@@ -153,6 +153,100 @@ priv fn push_pattern_def(mut s: str, d: PatternDef) {
     }
 }
 
+// Trimmed numeric label for tooltips.
+priv fn fmt_num(v: f64) -> str {
+    if !std.f64.is_finite(v) { return "" }
+    let s = ""
+    std.text.push_f64_trimmed(mut s, v, 2)
+    s
+}
+
+// Inverse of project() for linear and log axes, NaN when unsupported.
+priv fn unproject(kind: hemocharts.AxisType, value: f64, lo: f64, hi: f64, start: f64, end: f64) -> f64 {
+    if !std.f64.is_finite(value) || hi <= lo || end == start { return std.f64.NAN }
+    let t = (value - start) / (end - start)
+    let ten: f64 = 10.0
+    let out = if kind is .Log {
+        if lo <= 0.0 || hi <= 0.0 { return std.f64.NAN }
+        ten.pow(lo.log10() + t * (hi.log10() - lo.log10()))
+    } else {
+        lo + t * (hi - lo)
+    }
+    if std.f64.is_finite(out) { out } else { std.f64.NAN }
+}
+
+// Legend labels recovered from the text prims painted beside each legend item.
+priv fn series_names(f: hemocharts.Frame) -> Vec<str> {
+    let count: u64 = 0
+    for item in f.legend_items {
+        if item.series + 1u64 > count { count = item.series + 1u64 }
+    }
+    let out: Vec<str> = []
+    for _ in 0..count { out.push("") }
+    for i in 0..f.prims.len() {
+        match f.prims[i] {
+            .Text { x, y, text, .. } => {
+                for item in f.legend_items {
+                    if item.series < count && out[item.series].is_empty()
+                        && x >= item.x + 17.0 && x <= item.x + 19.0
+                        && y >= item.y && y <= item.y + 24.0 {
+                        out[item.series] = text.clone()
+                    }
+                }
+            }
+            _ => ()
+        }
+    }
+    out
+}
+
+// Representative screen y for a hit primitive, using the far edge from the
+// baseline for bars and band cells.
+priv fn prim_y(p: hemocharts.Prim, ym: hemocharts.AxisMap) -> Option<f64> {
+    match p {
+        .Rect { y, h, .. } => {
+            let mid = y + h / 2.0
+            let base = hemocharts.project(ym.kind, 0.0, ym.lo, ym.hi, ym.start, ym.end)
+            .Some(if mid < base { y } else { y + h })
+        }
+        .Circle { cy, .. } => .Some(cy),
+        .Line { y1, y2, .. } => .Some((y1 + y2) / 2.0),
+        .Polygon { points, .. } => {
+            if points.is_empty() { return .None }
+            let sum = 0.0
+            for pt in points { sum += pt.y }
+            .Some(sum / points.len().to_f64())
+        }
+        _ => .None
+    }
+}
+
+// A short tooltip for one hit primitive: optional series name plus its value.
+priv fn prim_tip(f: hemocharts.Frame, p: hemocharts.Prim, series: u64, point: u64, names: Vec<str>) -> str {
+    let name = if series < names.len() { names[series].clone() } else { "" }
+    let body = ""
+    match p {
+        .Sector { start, end, .. } => {
+            body.push("${fmt_num(((end - start).abs() / 6.283185307179586 * 100.0).round())}%")
+        }
+        _ => {
+            let v = std.f64.NAN
+            if f.y_map is .Some(ym) {
+                match prim_y(p, ym) {
+                    .Some(py) => v = unproject(ym.kind, py, ym.lo, ym.hi, ym.start, ym.end),
+                    .None => ()
+                }
+            }
+            if std.f64.is_finite(v) {
+                body.push(fmt_num(v))
+            } else {
+                body.push("point ${point + 1u64}")
+            }
+        }
+    }
+    if name.is_empty() { body } else { "${name}: ${body}" }
+}
+
 priv fn push_prim(mut s: str, p: hemocharts.Prim, defs: Vec<PatternDef>) {
     match p {
         .Line { x1, y1, x2, y2, stroke, width } => {
@@ -202,10 +296,48 @@ priv fn push_prim(mut s: str, p: hemocharts.Prim, defs: Vec<PatternDef>) {
     }
 }
 
+// One transparent topmost hit target carrying an escaped tooltip string.
+priv fn push_hit(mut s: str, p: hemocharts.Prim, tip: str) {
+    let attrs = " class=\"hc-hit\" data-tip=\"${escape_xml(tip)}\""
+    match p {
+        .Line { x1, y1, x2, y2, width } => {
+            let w = std.num.max(width, 8.0)
+            s.push("  <line x1=\"${num(x1)}\" y1=\"${num(y1)}\" x2=\"${num(x2)}\" y2=\"${num(y2)}\" stroke=\"transparent\" stroke-width=\"${num(w)}\" class=\"hc-hit hc-hit-line\" data-tip=\"${escape_xml(tip)}\"/>\n")
+        }
+        .Rect { x, y, w, h, radius, .. } => {
+            s.push("  <rect x=\"${num(x)}\" y=\"${num(y)}\" width=\"${num(w)}\" height=\"${num(h)}\" fill=\"transparent\"")
+            if radius > 0.0 {
+                s.push(" rx=\"${num(radius)}\"")
+            }
+            s.push("${attrs}/>\n")
+        }
+        .Circle { cx, cy, r, .. } => {
+            let rr = std.num.max(r, 4.0)
+            s.push("  <circle cx=\"${num(cx)}\" cy=\"${num(cy)}\" r=\"${num(rr)}\" fill=\"transparent\"${attrs}/>\n")
+        }
+        .Sector { cx, cy, inner, outer, start, end, .. } => {
+            let d = sector_d(cx, cy, inner, outer, start, end)
+            if d.len() > 0 {
+                s.push("  <path d=\"${d}\" fill=\"transparent\"${attrs}/>\n")
+            }
+        }
+        .Polygon { points, .. } => {
+            if points.len() < 3 { return }
+            let coords = ""
+            for i in 0..points.len() {
+                if i > 0 { coords.push(" ") }
+                coords.push("${num(points[i].x)},${num(points[i].y)}")
+            }
+            s.push("  <polygon points=\"${coords}\" fill=\"transparent\"${attrs}/>\n")
+        }
+        .Text { .. } => ()
+    }
+}
+
 /// Render a frame as an SVG document.
 pub fn svg(f: hemocharts.Frame) -> str {
     let s = ""
-    s.push("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ${f.width} ${f.height}\" width=\"${f.width}\" height=\"${f.height}\">\n")
+    s.push("<svg xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" viewBox=\"0 0 ${f.width} ${f.height}\" width=\"${f.width}\" height=\"${f.height}\">\n")
     let defs = collect_patterns(f.prims)
     if !defs.is_empty() {
         s.push("<defs>\n")
@@ -214,8 +346,28 @@ pub fn svg(f: hemocharts.Frame) -> str {
         }
         s.push("</defs>\n")
     }
-    for p in f.prims {
-        push_prim(mut s, p, defs)
+    for i in 0..f.prims.len() {
+        push_prim(mut s, f.prims[i], defs)
+    }
+    let names = series_names(f)
+    let tips: Vec<str> = []
+    for i in 0..f.hits.len() {
+        let h = f.hits[i]
+        if h.prim < f.prims.len() {
+            tips.push(prim_tip(f, f.prims[h.prim], h.series, h.point, names))
+        } else {
+            tips.push("")
+        }
+    }
+    let has_hits = for i in 0..f.hits.len() { if !tips[i].is_empty() { break true } } else { false }
+    if has_hits {
+        s.push("<g class=\"hc-hits\">\n")
+        for i in 0..f.hits.len() {
+            if !tips[i].is_empty() {
+                push_hit(mut s, f.prims[f.hits[i].prim], tips[i])
+            }
+        }
+        s.push("</g>\n")
     }
     s.push("</svg>\n")
     s

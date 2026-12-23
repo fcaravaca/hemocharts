@@ -645,13 +645,14 @@ priv fn base_chart(s: Model, width: u64, height: u64) -> hemocharts.Chart {
                 58.0, 54.0, 61.0, 52.0, 47.0, 53.0, 45.0, 41.0, 49.0, 44.0,
                 51.0, 56.0, 48.0, 42.0, 39.0, 46.0, 41.0, 37.0, 44.0, 40.0
             ])
-            hemocharts.Chart { series: [p_line, b_line], options: opts }
+            hemocharts.Chart { series: [p_line, b_line], x: hemocharts.Axis { tight: true }, options: opts }
         }
         6 => hemocharts.Chart {
             series: [
                 hemocharts.Series.smooth("Signal A", [22.0, 34.0, 48.0, 61.0, 55.0, 42.0, 38.0, 52.0, 68.0, 79.0, 72.0, 58.0, 49.0, 62.0, 76.0, 84.0]),
                 hemocharts.Series.smooth("Signal B", [74.0, 66.0, 54.0, 41.0, 36.0, 49.0, 64.0, 71.0, 58.0, 44.0, 39.0, 51.0, 67.0, 73.0, 61.0, 48.0])
             ],
+            x: hemocharts.Axis { tight: true },
             options: opts
         }
         7 => hemocharts.Chart {
@@ -659,6 +660,7 @@ priv fn base_chart(s: Model, width: u64, height: u64) -> hemocharts.Chart {
                 hemocharts.Series.step("Target", [25.0, 25.0, 40.0, 40.0, 55.0, 55.0, 70.0, 70.0, 60.0, 60.0, 75.0, 75.0, 90.0, 90.0]),
                 hemocharts.Series.step("Actual", [20.0, 28.0, 36.0, 44.0, 50.0, 58.0, 64.0, 67.0, 56.0, 63.0, 71.0, 79.0, 84.0, 88.0])
             ],
+            x: hemocharts.Axis { tight: true },
             options: opts
         }
         8 => hemocharts.Chart {
@@ -668,6 +670,7 @@ priv fn base_chart(s: Model, width: u64, height: u64) -> hemocharts.Chart {
                     58.0, 72.0, 81.0, 76.0, 84.0, 91.0, 86.0, 78.0, 89.0, 95.0
                 ])
             ],
+            x: hemocharts.Axis { tight: true },
             options: opts
         }
         9 => hemocharts.Chart {
@@ -2061,7 +2064,7 @@ impl ui.App<Msg> for Model {
             v.rect("rule_bench", ui.Box { style: rule_style, ..ui.Box.fixed(v.width(), 1.0) })
             v.col("bench", ui.Box { style: panel_style, gap: 3.0, pad: ui.Insets { left: 10.0, top: 6.0, right: 10.0, bottom: 7.0 } }, |mut v| {
                 v.row("bench_head", ui.Box { justify: ui.Justify.SpaceBetween }, |mut v| {
-                    v.text("bench_lbl", "BENCHMARKS", micro_style)
+                    v.text("bench_lbl", "FRAME", micro_style)
                     v.text("bench_meta", "${view_state(s)} · ${width} × ${frame_h}", micro_style)
                 })
                 v.row("bench_prims", ui.Box { gap: 8.0, align: .Center }, |mut v| {

@@ -54,6 +54,28 @@ test "linear range has nice ticks" {
     assert r.ticks.len() == 6
 }
 
+test "tight linear range keeps exact data extents with clean interior ticks" {
+    let a = Axis { pad: 0.5, tight: true }
+    let (dlo, dhi) = a.domain(.Some((0.0, 9.0)))
+    assert dlo == 0.0
+    assert dhi == 9.0
+    let r9 = a.range(.Some((0.0, 9.0)))
+    assert r9.lo == 0.0
+    assert r9.hi == 9.0
+    assert r9.step > 0.0
+    assert r9.ticks.len() >= 2
+    for t in r9.ticks { assert t >= r9.lo && t <= r9.hi }
+    let r15 = a.range(.Some((0.0, 15.0)))
+    assert r15.lo == 0.0
+    assert r15.hi == 15.0
+    assert r15.ticks.len() >= 2
+    for t in r15.ticks { assert t >= r15.lo && t <= r15.hi }
+    let single = a.range(.Some((4.0, 4.0)))
+    assert std.f64.is_finite(single.lo) && std.f64.is_finite(single.hi) && single.hi > single.lo
+    let empty = a.range(.None)
+    assert std.f64.is_finite(empty.lo) && std.f64.is_finite(empty.hi) && empty.hi > empty.lo
+}
+
 test "category range has one tick per slot" {
     let a = Axis { kind: .Category }
     let r = a.range(.Some((0.0, 2.0)))
