@@ -230,23 +230,31 @@ pub struct BoxGroup {
     pub outliers: Vec<f64> = []
 }
 
-priv fn is_light_fill(c: str) -> bool {
-    c == "#e3e1dd" || c == "#ffffff" || c == "#eae8e2" || c == "#ffe6a3" ||
-    c == "#ff8fb1" || c == "#a2a2a2" || c == "#69db7c" || c == "#ffd43b" ||
-    c == "#dddddd" || c == "#e5e5e5" || c == "#cccccc"
+priv fn hex_digit(b: u8) -> Option<u64> {
+    if b >= 48u8 && b <= 57u8 { return .Some((b - 48u8).to_u64()) }
+    if b >= 97u8 && b <= 102u8 { return .Some((b - 97u8).to_u64() + 10u64) }
+    if b >= 65u8 && b <= 70u8 { return .Some((b - 65u8).to_u64() + 10u64) }
+    .None
 }
 
-priv fn box_median_ink(fill: str, theme: Theme) -> str {
-    if is_light_fill(fill) {
-        if !theme.background.is_empty() && !is_light_fill(theme.background) {
-            return theme.background.clone()
-        }
-        if !theme.text.is_empty() && !is_light_fill(theme.text) {
-            return theme.text.clone()
-        }
-        return "#090909"
+priv fn hex_channel(c: str, at: u64) -> Option<u64> {
+    let .Some(hi) = hex_digit(c.byte(at)) else { return .None }
+    let .Some(lo) = hex_digit(c.byte(at + 1u64)) else { return .None }
+    .Some(hi * 16u64 + lo)
+}
+
+// A single high-contrast median ink per theme keeps every box in a chart
+// consistent, regardless of the box fill color.
+priv fn box_median_ink(theme: Theme) -> str {
+    let bg = theme.background
+    if bg.len() == 7u64 && bg.byte(0u64) == 35u8 {
+        let .Some(r) = hex_channel(bg, 1u64) else { return "#090909" }
+        let .Some(g) = hex_channel(bg, 3u64) else { return "#090909" }
+        let .Some(b) = hex_channel(bg, 5u64) else { return "#090909" }
+        let luma = 0.2126 * r.to_f64() + 0.7152 * g.to_f64() + 0.0722 * b.to_f64()
+        if luma < 128.0 { return "#ffffff" }
     }
-    "#ffffff"
+    "#090909"
 }
 
 priv fn box_group_finite(g: BoxGroup) -> bool {
@@ -326,7 +334,7 @@ pub fn boxplot(groups: Vec<BoxGroup>, opts: Options, theme: Theme) -> Frame {
         })
 
         // Prominent high-contrast median line drawn on top of the IQR box.
-        let med_ink = box_median_ink(color, theme)
+        let med_ink = box_median_ink(theme)
         f.prims.push(Prim.Line {
             x1: cx - box_w / 2.0, y1: y_med, x2: cx + box_w / 2.0, y2: y_med,
             stroke: med_ink, width: 2.5

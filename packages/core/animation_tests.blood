@@ -492,3 +492,296 @@ test "reveal sweeps Sector, pops hit Circle, and grows data Line" {
         _ => assert false,
     }
 }
+
+test "reveal sweeps line segments continuously across the X axis" {
+    let xm = AxisMap { kind: .Linear, lo: 0.0, hi: 100.0, start: 10.0, end: 110.0 }
+    let ym = AxisMap { kind: .Linear, lo: 0.0, hi: 100.0, start: 180.0, end: 20.0 }
+    let f = Frame {
+        width: 120
+        height: 200
+        prims: [
+            // 0: static background
+            .Rect { x: 0.0, y: 0.0, w: 120.0, h: 200.0, fill: "#090909" }
+            // 1: static axis
+            .Line { x1: 10.0, y1: 180.0, x2: 110.0, y2: 180.0, stroke: "#333333", width: 1.0 }
+            // 2..4: connected segments of one data line
+            .Line { x1: 10.0, y1: 100.0, x2: 50.0, y2: 60.0, stroke: "#ff4057", width: 2.0 }
+            .Line { x1: 50.0, y1: 60.0, x2: 90.0, y2: 20.0, stroke: "#ff4057", width: 2.0 }
+            .Line { x1: 90.0, y1: 20.0, x2: 110.0, y2: 40.0, stroke: "#ff4057", width: 2.0 }
+            // 5..8: data markers
+            .Circle { cx: 10.0, cy: 100.0, r: 4.0, fill: "#ff4057" }
+            .Circle { cx: 50.0, cy: 60.0, r: 4.0, fill: "#ff4057" }
+            .Circle { cx: 90.0, cy: 20.0, r: 4.0, fill: "#ff4057" }
+            .Circle { cx: 110.0, cy: 40.0, r: 4.0, fill: "#ff4057" }
+        ]
+        hits: [
+            Hit { series: 0, point: 0, prim: 5 }
+            Hit { series: 0, point: 1, prim: 6 }
+            Hit { series: 0, point: 2, prim: 7 }
+            Hit { series: 0, point: 3, prim: 8 }
+        ]
+        x_map: .Some(xm)
+        y_map: .Some(ym)
+    }
+
+    // At t = 0.2 the cut is at x = 30: first segment is cut at (30, 80).
+    let r2 = reveal(f, 0.2, .Linear)
+    match r2.prims[1] {
+        .Line { x2, y2, .. } => assert anim_near(x2, 110.0) && anim_near(y2, 180.0),
+        _ => assert false,
+    }
+    match r2.prims[2] {
+        .Line { x1, y1, x2, y2, .. } => {
+            assert anim_near(x1, 10.0) && anim_near(y1, 100.0)
+            assert anim_near(x2, 30.0) && anim_near(y2, 80.0)
+        }
+        _ => assert false,
+    }
+    match (r2.prims[3], r2.prims[4]) {
+        (.Line { x1, y1, x2, y2, .. }, .Line { x1: x1b, y1: y1b, x2: x2b, y2: y2b, .. }) => {
+            assert anim_near(x1, 30.0) && anim_near(y1, 60.0)
+            assert anim_near(x2, 30.0) && anim_near(y2, 60.0)
+            assert anim_near(x1b, 30.0) && anim_near(y1b, 20.0)
+            assert anim_near(x2b, 30.0) && anim_near(y2b, 20.0)
+        }
+        _ => assert false,
+    }
+    match (r2.prims[5], r2.prims[6], r2.prims[7], r2.prims[8]) {
+        (.Circle { r: r0, .. }, .Circle { r: r1, .. }, .Circle { r: r2m, .. }, .Circle { r: r3, .. }) => {
+            assert anim_near(r0, 4.0)
+            assert anim_near(r1, 0.0) && anim_near(r2m, 0.0) && anim_near(r3, 0.0)
+        }
+        _ => assert false,
+    }
+
+    // At t = 0.5 the cut is at x = 60: segment 3 interpolates y to 50.
+    let r5 = reveal(f, 0.5, .Linear)
+    match r5.prims[2] {
+        .Line { x1, y1, x2, y2, .. } => {
+            assert anim_near(x1, 10.0) && anim_near(y1, 100.0)
+            assert anim_near(x2, 50.0) && anim_near(y2, 60.0)
+        }
+        _ => assert false,
+    }
+    match r5.prims[3] {
+        .Line { x1, y1, x2, y2, .. } => {
+            assert anim_near(x1, 50.0) && anim_near(y1, 60.0)
+            assert anim_near(x2, 60.0) && anim_near(y2, 50.0)
+        }
+        _ => assert false,
+    }
+    match r5.prims[4] {
+        .Line { x1, y1, x2, y2, .. } => {
+            assert anim_near(x1, 60.0) && anim_near(y1, 20.0)
+            assert anim_near(x2, 60.0) && anim_near(y2, 20.0)
+        }
+        _ => assert false,
+    }
+    match (r5.prims[5], r5.prims[6], r5.prims[7], r5.prims[8]) {
+        (.Circle { r: r0, .. }, .Circle { r: r1, .. }, .Circle { r: r2m, .. }, .Circle { r: r3, .. }) => {
+            assert anim_near(r0, 4.0) && anim_near(r1, 4.0)
+            assert anim_near(r2m, 0.0) && anim_near(r3, 0.0)
+        }
+        _ => assert false,
+    }
+
+    // At t = 0.9 the cut is at x = 100, midway through the final segment.
+    let r9 = reveal(f, 0.9, .Linear)
+    match r9.prims[4] {
+        .Line { x1, y1, x2, y2, .. } => {
+            assert anim_near(x1, 90.0) && anim_near(y1, 20.0)
+            assert anim_near(x2, 100.0) && anim_near(y2, 30.0)
+        }
+        _ => assert false,
+    }
+    match (r9.prims[7], r9.prims[8]) {
+        (.Circle { r: r2m, .. }, .Circle { r: r3, .. }) => {
+            assert anim_near(r2m, 4.0) && anim_near(r3, 0.0)
+        }
+        _ => assert false,
+    }
+    match reveal(f, 1.0, .Linear).prims[4] {
+        .Line { x2, y2, .. } => assert anim_near(x2, 110.0) && anim_near(y2, 40.0),
+        _ => assert false,
+    }
+}
+
+test "reveal clips reversed line segments at the same sweep cut" {
+    let xm = AxisMap { kind: .Linear, lo: 0.0, hi: 100.0, start: 10.0, end: 110.0 }
+    let f = Frame {
+        width: 120
+        height: 200
+        prims: [
+            .Line { x1: 90.0, y1: 20.0, x2: 10.0, y2: 100.0, stroke: "#ff4057", width: 2.0 }
+        ]
+        x_map: .Some(xm)
+    }
+    match reveal(f, 0.5, .Linear).prims[0] {
+        .Line { x1, y1, x2, y2, .. } => {
+            assert anim_near(x1, 10.0) && anim_near(y1, 100.0)
+            assert anim_near(x2, 60.0) && anim_near(y2, 50.0)
+        }
+        _ => assert false,
+    }
+}
+
+test "reveal grows stacked columns as one unit from their shared floor" {
+    // Two columns of three stacked segments sharing x and w within a column.
+    let f = Frame {
+        width: 200
+        height: 200
+        prims: [
+            // Column A: floor at y = 200
+            .Rect { x: 20.0, y: 140.0, w: 20.0, h: 60.0, fill: "#ff4057" }
+            .Rect { x: 20.0, y: 100.0, w: 20.0, h: 40.0, fill: "#4dabf7" }
+            .Rect { x: 20.0, y: 80.0, w: 20.0, h: 20.0, fill: "#69db7c" }
+            // Column B: floor at y = 180
+            .Rect { x: 80.0, y: 140.0, w: 20.0, h: 40.0, fill: "#ff4057" }
+            .Rect { x: 80.0, y: 110.0, w: 20.0, h: 30.0, fill: "#4dabf7" }
+            .Rect { x: 80.0, y: 90.0, w: 20.0, h: 20.0, fill: "#69db7c" }
+        ]
+        hits: [
+            Hit { series: 0, point: 0, prim: 0 }
+            Hit { series: 1, point: 0, prim: 1 }
+            Hit { series: 2, point: 0, prim: 2 }
+            Hit { series: 0, point: 1, prim: 3 }
+            Hit { series: 1, point: 1, prim: 4 }
+            Hit { series: 2, point: 1, prim: 5 }
+        ]
+        x_map: .Some(AxisMap { kind: .Linear, lo: 0.0, hi: 2.0, start: 10.0, end: 190.0 })
+        y_map: .Some(AxisMap { kind: .Linear, lo: 0.0, hi: 100.0, start: 200.0, end: 20.0 })
+    }
+    let r = reveal(f, 0.5, .Linear)
+    let a0: (f64, f64) = match r.prims[0] { .Rect { y, h, .. } => (y, h), _ => (0.0, 0.0) }
+    let a1: (f64, f64) = match r.prims[1] { .Rect { y, h, .. } => (y, h), _ => (0.0, 0.0) }
+    let a2: (f64, f64) = match r.prims[2] { .Rect { y, h, .. } => (y, h), _ => (0.0, 0.0) }
+    let b0: (f64, f64) = match r.prims[3] { .Rect { y, h, .. } => (y, h), _ => (0.0, 0.0) }
+    let b1: (f64, f64) = match r.prims[4] { .Rect { y, h, .. } => (y, h), _ => (0.0, 0.0) }
+    let b2: (f64, f64) = match r.prims[5] { .Rect { y, h, .. } => (y, h), _ => (0.0, 0.0) }
+
+    // Every segment reaches down to the bottom of the one below it.
+    assert anim_near(a0.0 + a0.1, 200.0)
+    assert anim_near(a1.0 + a1.1, a0.0)
+    assert anim_near(a2.0 + a2.1, a1.0)
+    assert anim_near(b0.0 + b0.1, 180.0)
+    assert anim_near(b1.0 + b1.1, b0.0)
+    assert anim_near(b2.0 + b2.1, b1.0)
+    // No stagger between segments of a stack.
+    assert anim_near(a0.1, 30.0) && anim_near(a1.1, 20.0) && anim_near(a2.1, 10.0)
+    assert anim_near(b0.1, 20.0) && anim_near(b1.1, 15.0) && anim_near(b2.1, 10.0)
+}
+
+test "reveal grows area fill strips upward from their bottom edge" {
+    let xm = AxisMap { kind: .Linear, lo: 0.0, hi: 100.0, start: 10.0, end: 110.0 }
+    let ym = AxisMap { kind: .Linear, lo: 0.0, hi: 100.0, start: 180.0, end: 20.0 }
+    let f = Frame {
+        width: 120
+        height: 200
+        prims: [
+            // 0: background stays static
+            .Rect { x: 0.0, y: 0.0, w: 120.0, h: 200.0, fill: "#090909" }
+            // 1: legend swatch above the plot stays static
+            .Rect { x: 4.0, y: 4.0, w: 10.0, h: 10.0, fill: "#ff4057" }
+            // 2..3: area fill strips (not hits)
+            .Rect { x: 20.0, y: 80.0, w: 2.0, h: 100.0, fill: "#ff4057" }
+            .Rect { x: 22.0, y: 60.0, w: 2.0, h: 120.0, fill: "#ff4057" }
+            // 4: data line enables the X sweep
+            .Line { x1: 20.0, y1: 80.0, x2: 24.0, y2: 60.0, stroke: "#ff4057", width: 2.0 }
+        ]
+        x_map: .Some(xm)
+        y_map: .Some(ym)
+    }
+    let r = reveal(f, 0.5, .Linear)
+    match r.prims[0] {
+        .Rect { x, y, w, h, .. } => {
+            assert anim_near(x, 0.0) && anim_near(y, 0.0)
+            assert anim_near(w, 120.0) && anim_near(h, 200.0)
+        }
+        _ => assert false,
+    }
+    match r.prims[1] {
+        .Rect { x, y, w, h, .. } => {
+            assert anim_near(x, 4.0) && anim_near(y, 4.0)
+            assert anim_near(w, 10.0) && anim_near(h, 10.0)
+        }
+        _ => assert false,
+    }
+    match r.prims[2] {
+        .Rect { y, h, .. } => assert anim_near(y, 130.0) && anim_near(h, 50.0),
+        _ => assert false,
+    }
+    match r.prims[3] {
+        .Rect { y, h, .. } => assert anim_near(y, 120.0) && anim_near(h, 60.0),
+        _ => assert false,
+    }
+}
+
+test "reveal lifts boxplot median lines vertically with their boxes" {
+    let f = Frame {
+        width: 120
+        height: 200
+        prims: [
+            // Group 0: IQR box and median line
+            .Rect { x: 20.0, y: 100.0, w: 20.0, h: 40.0, fill: "#ff4057" }
+            .Line { x1: 20.0, y1: 120.0, x2: 40.0, y2: 120.0, stroke: "#ffffff", width: 2.5 }
+            // Group 1: IQR box and median line
+            .Rect { x: 60.0, y: 80.0, w: 20.0, h: 60.0, fill: "#4dabf7" }
+            .Line { x1: 60.0, y1: 110.0, x2: 80.0, y2: 110.0, stroke: "#ffffff", width: 2.5 }
+        ]
+        hits: [
+            Hit { series: 0, point: 0, prim: 0 }
+            Hit { series: 0, point: 1, prim: 2 }
+        ]
+        y_map: .Some(AxisMap { kind: .Linear, lo: 0.0, hi: 100.0, start: 180.0, end: 20.0 })
+    }
+    let r = reveal(f, 0.5, .Linear)
+    match r.prims[1] {
+        .Line { x1, y1, x2, y2, stroke, width } => {
+            assert anim_near(x1, 20.0) && anim_near(x2, 40.0)
+            assert anim_near(y1, 130.0) && anim_near(y2, 130.0)
+            assert stroke == "#ffffff" && anim_near(width, 2.5)
+        }
+        _ => assert false,
+    }
+    let e1 = (0.5 - 0.3) / 0.7
+    match r.prims[3] {
+        .Line { x1, y1, x2, y2, .. } => {
+            assert anim_near(x1, 60.0) && anim_near(x2, 80.0)
+            assert anim_near(y1, 140.0 - 30.0 * e1) && anim_near(y2, 140.0 - 30.0 * e1)
+        }
+        _ => assert false,
+    }
+    match reveal(f, 1.0, .Linear).prims[1] {
+        .Line { y1, .. } => assert anim_near(y1, 120.0),
+        _ => assert false,
+    }
+}
+
+test "reveal lifts real boxplot medians vertically with their IQR boxes" {
+    let groups: Vec<BoxGroup> = [
+        BoxGroup { label: "A", min: 10.0, q1: 20.0, median: 25.0, q3: 30.0, max: 40.0 },
+        BoxGroup { label: "B", min: 15.0, q1: 25.0, median: 35.0, q3: 45.0, max: 55.0 },
+    ]
+    let f = boxplot(groups, Options {}, Theme.blood_vault())
+    let r0 = reveal(f, 0.0, .Linear)
+    let r5 = reveal(f, 0.5, .Linear)
+    for hit in f.hits {
+        let .Rect { x, y, w, h, .. } = f.prims[hit.prim] else { assert false; return }
+        let .Line { y1: final_y, .. } = f.prims[hit.prim + 1u64] else { assert false; return }
+        match r0.prims[hit.prim + 1u64] {
+            .Line { x1, y1, x2, y2, .. } => {
+                assert anim_near(x1, x) && anim_near(x2, x + w)
+                assert anim_near(y1, y + h) && anim_near(y2, y + h)
+            }
+            _ => assert false,
+        }
+        match r5.prims[hit.prim + 1u64] {
+            .Line { x1, y1, x2, y2, .. } => {
+                assert anim_near(x1, x) && anim_near(x2, x + w)
+                assert anim_near(y1, y2)
+                assert y1 > final_y && y1 <= y + h + 1e-9
+            }
+            _ => assert false,
+        }
+    }
+}

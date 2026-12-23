@@ -151,6 +151,112 @@ priv fn is_axis_or_grid_line(stroke: str, width: f64) -> bool {
     stroke == "#2a2826" || stroke == "#1b1917"
 }
 
+// Eased progress for one staggered primitive.
+priv fn reveal_elem_progress(tc: f64, delay: f64, easing: Easing) -> f64 {
+    let local_t = ((tc - delay) / (1.0 - delay)).clamp(0.0, 1.0)
+    ease_progress(local_t, easing)
+}
+
+priv fn reveal_delay(hit_idx: Map<u64, u64>, i: u64, n_hits: u64) -> f64 {
+    if n_hits > 1 {
+        match hit_idx.lookup(i) {
+            .Some(idx) => 0.30 * (idx.to_f64() / (n_hits - 1).to_f64())
+            .None => 0.0,
+        }
+    } else {
+        0.0
+    }
+}
+
+priv fn reveal_col_key(x: f64, w: f64) -> (u64, u64) {
+    ((std.num.max(x, 0.0) * 100.0).round().to_u64(),
+        (std.num.max(w, 0.0) * 100.0).round().to_u64())
+}
+
+// Hit rectangles sharing a column position and width: their count and the
+// lowest bottom edge (max y + h in screen coordinates), i.e. the floor a stack
+// grows from. Horizontal bars have distinct rows and are never stacked.
+priv fn reveal_columns(f: Frame, hit_prims: Set<u64>) -> Map<(u64, u64), (u64, f64)> {
+    let cols: Map<(u64, u64), (u64, f64)> = Map.new()
+    for i in 0..f.prims.len() {
+        if !hit_prims.contains(i) { continue }
+        if f.prims[i] is .Rect { x, y, w, h, .. } {
+            let key = reveal_col_key(x, w)
+            let (n, bottom) = cols.lookup(key) ?? (0u64, -std.f64.INFINITY)
+            cols.insert(key, (n + 1u64, std.num.max(bottom, y + h)))
+        }
+    }
+    cols
+}
+
+// True when the frame contains at least one data stroke inside the X range.
+priv fn reveal_has_data_lines(f: Frame, xm: AxisMap) -> bool {
+    for i in 0..f.prims.len() {
+        if f.prims[i] is .Line { x1, x2, stroke, width, .. } {
+            if !is_axis_or_grid_line(stroke, width) &&
+                std.num.max(x1, x2) >= xm.start && std.num.min(x1, x2) <= xm.end {
+                return true
+            }
+        }
+    }
+    false
+}
+
+// Smooth appearance of a data marker as the sweep crosses its center.
+priv fn reveal_marker_progress(cx: f64, xm: AxisMap, e: f64) -> f64 {
+    let span = xm.end - xm.start
+    if span <= 0.0 { return e }
+    let cut_x = xm.start + span * e
+    let fade = std.num.max(1.0, span * 0.02)
+    ((cut_x - cx) / fade).clamp(0.0, 1.0)
+}
+
+// Clip a data stroke to the portion at or left of `cut_x`, interpolating y.
+priv fn reveal_sweep_line(x1: f64, y1: f64, x2: f64, y2: f64, cut_x: f64,
+    xm: AxisMap, move stroke: str, width: f64) -> Prim {
+    // Strokes outside the plot (e.g. legend strikes) stay static.
+    if std.num.max(x1, x2) < xm.start || std.num.min(x1, x2) > xm.end {
+        return .Line { x1, y1, x2, y2, stroke: move stroke, width }
+    }
+    let left_x = std.num.min(x1, x2)
+    let right_x = std.num.max(x1, x2)
+    if right_x <= cut_x {
+        return .Line { x1, y1, x2, y2, stroke: move stroke, width }
+    }
+    let left_y = if x1 <= x2 { y1 } else { y2 }
+    let right_y = if x1 <= x2 { y2 } else { y1 }
+    if left_x >= cut_x || right_x <= left_x {
+        let y = if left_x >= cut_x { left_y } else { y1 }
+        return .Line { x1: cut_x, y1: y, x2: cut_x, y2: y, stroke: move stroke, width }
+    }
+    let frac = ((cut_x - left_x) / (right_x - left_x)).clamp(0.0, 1.0)
+    .Line { x1: left_x, y1: left_y, x2: cut_x, y2: mix(left_y, right_y, frac), stroke: move stroke, width }
+}
+
+// IQR box backing a Boxplot median line, with its bottom edge in screen coords.
+priv fn reveal_box_base(f: Frame, hit_prims: Set<u64>, x1: f64, x2: f64, y: f64) -> Option<(u64, f64)> {
+    let i: u64 = 0
+    while i < f.prims.len() {
+        if hit_prims.contains(i) {
+            if f.prims[i] is .Rect { x, y: ry, w, h, .. } {
+                if (x - x1).abs() < 0.01 && ((x + w) - x2).abs() < 0.01 &&
+                    y >= ry - 0.01 && y <= ry + h + 0.01 {
+                    return .Some((i, ry + h))
+                }
+            }
+        }
+        i += 1
+    }
+    .None
+}
+
+// Vertical fill strips of an Area (or error band) lie inside the plot without hits.
+priv fn reveal_area_strip(x: f64, y: f64, w: f64, h: f64, xm: AxisMap, ym: AxisMap) -> bool {
+    w > 0.0 && h > 0.0 && w <= h * 1.5 &&
+    x >= xm.start - 0.01 && x + w <= xm.end + 0.01 &&
+    y >= ym.end - 0.01 && y + h <= ym.start + 0.01
+}
+
 /// Reveal a frame from zero geometry up to its final state along an easing curve.
 /// Background, grid, axes, legend swatches, and text remain static.
 pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
@@ -174,21 +280,20 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
             n_hits += 1
         }
     }
+    let xm_opt = f.x_map
+    let sweep = match xm_opt {
+        .Some(xm) => reveal_has_data_lines(f, xm),
+        .None => false,
+    }
+    let cut_x = match xm_opt {
+        .Some(xm) => xm.start + (xm.end - xm.start) * e,
+        .None => -std.f64.INFINITY,
+    }
+    let cols = reveal_columns(f, hit_prims)
     let out = f.clone()
     for i in 0..f.prims.len() {
         let is_hit = hit_prims.contains(i)
-        let e_elem = if n_hits > 1 {
-            match hit_idx.lookup(i) {
-                .Some(idx) => {
-                    let delay = 0.30 * (idx.to_f64() / (n_hits - 1).to_f64())
-                    let local_t = ((tc - delay) / (1.0 - delay)).clamp(0.0, 1.0)
-                    ease_progress(local_t, easing)
-                }
-                .None => e,
-            }
-        } else {
-            e
-        }
+        let e_elem = reveal_elem_progress(tc, reveal_delay(hit_idx, i, n_hits), easing)
         out.prims[i] = match f.prims[i] {
             .Sector { cx, cy, inner, outer, start, end, fill } => {
                 .Sector {
@@ -202,14 +307,45 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
                 }
             }
             .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale } => {
-                if !is_hit {
-                    f.prims[i].clone()
-                } else if w > h * 1.5 {
+                if is_hit {
+                    match (cols.lookup(reveal_col_key(x, w)), f.y_map is .Some(_) || w <= h * 1.5) {
+                        (.Some((count, base_y)), true) => {
+                            let progress = if count > 1u64 { e } else { e_elem }
+                            .Rect {
+                                x,
+                                y: base_y - (base_y - y) * progress,
+                                w,
+                                h: h * progress,
+                                fill: fill.clone(),
+                                stroke: stroke.clone(),
+                                width,
+                                radius,
+                                pattern,
+                                pattern_ink: pattern_ink.clone(),
+                                pattern_scale,
+                            }
+                        }
+                        _ => .Rect {
+                            x,
+                            y,
+                            w: w * e_elem,
+                            h,
+                            fill: fill.clone(),
+                            stroke: stroke.clone(),
+                            width,
+                            radius,
+                            pattern,
+                            pattern_ink: pattern_ink.clone(),
+                            pattern_scale,
+                        },
+                    }
+                } else if sweep && xm_opt is .Some(xm) && f.y_map is .Some(ym) &&
+                    reveal_area_strip(x, y, w, h, xm, ym) {
                     .Rect {
                         x,
-                        y,
-                        w: w * e_elem,
-                        h,
+                        y: y + h * (1.0 - e),
+                        w,
+                        h: h * e,
                         fill: fill.clone(),
                         stroke: stroke.clone(),
                         width,
@@ -219,30 +355,29 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
                         pattern_scale,
                     }
                 } else {
-                    .Rect {
-                        x,
-                        y: y + h * (1.0 - e_elem),
-                        w,
-                        h: h * e_elem,
-                        fill: fill.clone(),
-                        stroke: stroke.clone(),
-                        width,
-                        radius,
-                        pattern,
-                        pattern_ink: pattern_ink.clone(),
-                        pattern_scale,
-                    }
+                    f.prims[i].clone()
                 }
             }
             .Circle { cx, cy, r, fill } => {
-                if is_hit {
+                if sweep && xm_opt is .Some(xm) && is_hit {
+                    .Circle { cx, cy, r: r * reveal_marker_progress(cx, xm, e), fill: fill.clone() }
+                } else if is_hit {
                     .Circle { cx, cy, r: r * e_elem, fill: fill.clone() }
                 } else {
                     f.prims[i].clone()
                 }
             }
             .Line { x1, y1, x2, y2, stroke, width } => {
-                if !is_axis_or_grid_line(stroke, width) {
+                if is_axis_or_grid_line(stroke, width) {
+                    f.prims[i].clone()
+                } else if sweep && xm_opt is .Some(xm) {
+                    reveal_sweep_line(x1, y1, x2, y2, cut_x, xm, stroke.clone(), width)
+                } else if y1 == y2 && width >= 2.0 &&
+                    reveal_box_base(f, hit_prims, x1, x2, y1) is .Some((box_idx, base_y)) {
+                    let e_box = reveal_elem_progress(tc, reveal_delay(hit_idx, box_idx, n_hits), easing)
+                    let ny = base_y - (base_y - y1) * e_box
+                    .Line { x1, y1: ny, x2, y2: ny, stroke: stroke.clone(), width }
+                } else {
                     .Line {
                         x1,
                         y1,
@@ -251,8 +386,6 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
                         stroke: stroke.clone(),
                         width,
                     }
-                } else {
-                    f.prims[i].clone()
                 }
             }
             .Text { .. } => f.prims[i].clone(),

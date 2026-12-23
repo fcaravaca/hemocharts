@@ -1585,6 +1585,53 @@ test "hidden bitmask removes series geometry" {
     assert one.prims.len() < all.prims.len()
 }
 
+test "hiding the middle stacked series drops upper groups flush onto the lower one" {
+    // Storage (series 1) is hidden; Network (series 2) must rest directly on
+    // Compute (series 0) with no gap, and Overhead (series 3) on Network.
+    let f = frame_for(Model { kind: 2u64, hidden: 2u64 }, 320)
+    let compute: Option<(f64, f64)> = .None
+    let network: Option<(f64, f64)> = .None
+    let overhead: Option<(f64, f64)> = .None
+    for hit in f.hits {
+        if f.prims[hit.prim] is .Rect { y, h, .. } {
+            if hit.series == 0u64 { compute = .Some((y, h)) }
+            if hit.series == 2u64 { network = .Some((y, h)) }
+            if hit.series == 3u64 { overhead = .Some((y, h)) }
+        }
+    }
+    let .Some((cy, ch)) = compute else { assert false; return }
+    let .Some((ny, nh)) = network else { assert false; return }
+    let .Some((oy, oh)) = overhead else { assert false; return }
+    assert (ny + nh - cy).abs() < 1e-9
+    assert (oy + oh - ny).abs() < 1e-9
+    assert ch > 0.0 && nh > 0.0 && oh > 0.0
+}
+
+test "reveal keeps every chart kind's topology and finite geometry" {
+    for k in 0..kind_count() {
+        let f = frame_for(Model { kind: k }, 320)
+        let r = hemogram.reveal(f, 0.5, .EaseOut)
+        assert r.prims.len() == f.prims.len()
+        assert r.hits.len() == f.hits.len()
+        for p in r.prims {
+            match p {
+                .Line { x1, y1, x2, y2, .. } => {
+                    assert std.f64.is_finite(x1) && std.f64.is_finite(y1)
+                    assert std.f64.is_finite(x2) && std.f64.is_finite(y2)
+                }
+                .Rect { x, y, w, h, .. } => {
+                    assert std.f64.is_finite(x) && std.f64.is_finite(y)
+                    assert std.f64.is_finite(w) && std.f64.is_finite(h)
+                }
+                .Circle { cx, cy, r: radius, .. } => {
+                    assert std.f64.is_finite(cx) && std.f64.is_finite(cy) && std.f64.is_finite(radius)
+                }
+                _ => (),
+            }
+        }
+    }
+}
+
 test "legend entries are hit-testable" {
     let f = frame_for(Model { kind: 2 }, 320)
     assert f.legend_items.len() == 4u64

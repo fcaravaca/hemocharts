@@ -190,7 +190,8 @@ test "boxplot applies pattern, high-contrast median ink, and outliers" {
     let f = boxplot(groups, Options {}, vault.clone())
     assert f.hits.len() == 2
 
-    // First group uses palette[0] (#e3e1dd, light) -> pattern Halftone, median stroke #090909.
+    // First group uses palette[0] (#e3e1dd, light) -> pattern Halftone;
+    // the dark vault theme uses #ffffff for every median line.
     let p0 = f.hits[0].prim
     let .Rect { pattern, pattern_ink, fill: fill0, .. } = f.prims[p0] else {
         assert false
@@ -203,7 +204,7 @@ test "boxplot applies pattern, high-contrast median ink, and outliers" {
         assert false
         return
     }
-    assert med0 == "#090909" && mw0 == 2.5
+    assert med0 == "#ffffff" && mw0 == 2.5
 
     // Two finite outliers follow the median line of group 0.
     let .Circle { r: r0, fill: of0, .. } = f.prims[p0 + 2] else {
@@ -217,13 +218,39 @@ test "boxplot applies pattern, high-contrast median ink, and outliers" {
     assert r0 == 3.0 && of0 == vault.accent
     assert r1 == 3.0 && of1 == vault.accent
 
-    // Second group uses palette[1] (#ff4057, red/dark) -> median stroke #ffffff.
+    // Second group uses palette[1] (#ff4057, red/dark) -> median stroke stays #ffffff.
     let p1 = f.hits[1].prim
     let .Line { stroke: med1, .. } = f.prims[p1 + 1] else {
         assert false
         return
     }
     assert med1 == "#ffffff"
+}
+
+test "boxplot median ink is consistent per theme across light and dark boxes" {
+    let groups: Vec<BoxGroup> = [
+        BoxGroup { label: "Light", min: 10.0, q1: 20.0, median: 25.0, q3: 30.0, max: 40.0, color: "#ffffff" },
+        BoxGroup { label: "Dark", min: 12.0, q1: 18.0, median: 24.0, q3: 32.0, max: 38.0, color: "#090909" },
+    ]
+    for theme in [Theme.blood(), Theme.blood_vault(), Theme.dark()] {
+        let f = boxplot(groups.clone(), Options {}, theme)
+        match (f.prims[f.hits[0].prim + 1u64], f.prims[f.hits[1].prim + 1u64]) {
+            (.Line { stroke: s0, width: w0, .. }, .Line { stroke: s1, width: w1, .. }) => {
+                assert s0 == "#ffffff" && s1 == "#ffffff"
+                assert w0 >= 2.0 && w1 >= 2.0
+            }
+            _ => assert false,
+        }
+    }
+    for theme in [Theme.light(), Theme.blood_paper(), Theme {}] {
+        let f = boxplot(groups.clone(), Options {}, theme)
+        match (f.prims[f.hits[0].prim + 1u64], f.prims[f.hits[1].prim + 1u64]) {
+            (.Line { stroke: s0, .. }, .Line { stroke: s1, .. }) => {
+                assert s0 == "#090909" && s1 == "#090909"
+            }
+            _ => assert false,
+        }
+    }
 }
 
 test "radar_labeled renders rings, spokes, anchored labels, and themed series" {

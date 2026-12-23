@@ -147,6 +147,93 @@ test "animation interpolates laid out frames and keeps hit identity" {
     assert got.series == 0 && got.point == 0
 }
 
+test "reveal sweeps laid out line-family charts up to one X cut" {
+    let kinds: Vec<SeriesKind> = [.Line, .Smooth, .Step, .Area]
+    for kind in kinds {
+        let s = Series { kind, name: "S", color: "#ff4057", points: [
+            Point { x: 0.0, y: 10.0 }, Point { x: 1.0, y: 30.0 },
+            Point { x: 2.0, y: 20.0 }, Point { x: 3.0, y: 50.0 },
+            Point { x: 4.0, y: 40.0 }
+        ] }
+        let f = layout(Chart { series: [s] })
+        let .Some(xm) = f.x_map else { assert false; return }
+        let cut = xm.start + (xm.end - xm.start) * 0.5
+        let r = reveal(f, 0.5, .Linear)
+        assert r.prims.len() == f.prims.len()
+        assert r.hits.len() == f.hits.len()
+        let data_lines: u64 = 0
+        for p in r.prims {
+            if p is .Line { x1, y1, x2, y2, width, .. } {
+                if width >= 1.5 {
+                    assert std.f64.is_finite(x1) && std.f64.is_finite(y1)
+                    assert std.f64.is_finite(x2) && std.f64.is_finite(y2)
+                    assert std.num.max(x1, x2) <= cut + 1e-9
+                    data_lines += 1
+                }
+            }
+        }
+        assert data_lines > 0
+        for hit in r.hits {
+            let .Circle { cx, r: radius, .. } = r.prims[hit.prim] else { assert false; return }
+            if cx > cut + 1e-9 { assert radius == 0.0 }
+        }
+        if kind is .Area {
+            let shrunk: u64 = 0
+            for i in 0..f.prims.len() {
+                if hit_prims_contains(r, i) { continue }
+                match (f.prims[i], r.prims[i]) {
+                    (.Rect { x, y, w, h, .. }, .Rect { y: ry, h: rh, .. }) => {
+                        if w <= h * 1.5 && w > 0.0 && h > 0.0 && x >= xm.start - 0.01 && rh < h - 1e-9 {
+                            assert ry + rh > y + h - 1e-9
+                            shrunk += 1
+                        }
+                    }
+                    _ => (),
+                }
+            }
+            assert shrunk > 0
+        }
+    }
+}
+
+priv fn hit_prims_contains(f: Frame, prim: u64) -> bool {
+    for hit in f.hits {
+        if hit.prim == prim { return true }
+    }
+    false
+}
+
+test "reveal grows a laid out stacked chart flush from the floor" {
+    let a = Series.bar("A", [10.0, 20.0])
+    let b = Series.bar("B", [8.0, 12.0])
+    let c = Series.bar("C", [6.0, 9.0])
+    a.stack = "s"
+    b.stack = "s"
+    c.stack = "s"
+    let f = layout(Chart { series: [a, b, c] })
+    let r = reveal(f, 0.5, .Linear)
+    assert r.hits.len() == 6
+    for point in 0..2u64 {
+        let y0: f64 = 0.0
+        let h0: f64 = 0.0
+        let y1: f64 = 0.0
+        let h1: f64 = 0.0
+        let y2: f64 = 0.0
+        let h2: f64 = 0.0
+        for hit in r.hits {
+            if hit.point != point { continue }
+            if r.prims[hit.prim] is .Rect { y, h, .. } {
+                if hit.series == 0u64 { y0 = y; h0 = h }
+                if hit.series == 1u64 { y1 = y; h1 = h }
+                if hit.series == 2u64 { y2 = y; h2 = h }
+            }
+        }
+        assert h0 > 0.0 && h1 > 0.0 && h2 > 0.0
+        assert (y1 + h1 - y0).abs() < 1e-9
+        assert (y2 + h2 - y1).abs() < 1e-9
+    }
+}
+
 test "extreme finite domains never trap or emit non-finite geometry" {
     let cr = Axis { kind: .Category }.range(.Some((-1e308, 1e308)))
     assert cr.ticks.len() <= 40
