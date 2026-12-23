@@ -410,7 +410,7 @@ test "reveal animates hit vertical and horizontal bars while preserving FillPatt
     }
     match r5.prims[2] {
         .Rect { x, w, h, pattern, .. } => {
-            assert anim_near(x, 30.0) && anim_near(w, 60.0) && anim_near(h, 20.0)
+            assert anim_near(x, 30.0) && anim_near(w, 120.0 * (0.2 / 0.7)) && anim_near(h, 20.0)
             assert pattern is .Hatch
         }
         _ => assert false,

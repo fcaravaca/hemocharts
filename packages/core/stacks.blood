@@ -22,7 +22,7 @@ pub fn stack_bounds(series: Vec<Series>, index: u64, point: u64) -> (f64, f64) {
     let neg: f64 = 0.0
     for j in 0..index {
         let other = series[j]
-        if other.kind is .Bar && other.stack == s.stack && other.secondary == s.secondary {
+        if !other.hidden && other.kind is .Bar && other.stack == s.stack && other.secondary == s.secondary {
             if other.points.get_view(point) is .Some(p) {
                 if p.y > 0.0 { pos += p.y }
                 if p.y < 0.0 { neg += p.y }
@@ -63,7 +63,7 @@ priv fn stack_bounds_table(series: Vec<Series>) -> Vec<Vec<(f64, f64)>> {
         let row: Vec<(f64, f64)> = []
         for i in 0..s.points.len() {
             let value = s.points[i].y
-            if !(s.kind is .Bar) || s.stack.is_empty() {
+            if s.hidden || !(s.kind is .Bar) || s.stack.is_empty() {
                 row.push((0.0, value))
                 continue
             }

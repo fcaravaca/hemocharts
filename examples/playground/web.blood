@@ -355,7 +355,6 @@ priv fn base_chart(s: Model, width: u64, height: u64) -> hemogram.Chart {
                 24.0, 31.0, 29.0, 42.0, 48.0, 44.0, 57.0, 63.0, 59.0, 68.0,
                 52.0, 49.0, 58.0, 66.0, 74.0, 71.0, 82.0, 88.0, 84.0, 93.0
             ])
-            p_line.breaks = [10u64]
             let b_line = hemogram.Series.line("Baseline", [
                 58.0, 54.0, 61.0, 52.0, 47.0, 53.0, 45.0, 41.0, 49.0, 44.0,
                 51.0, 56.0, 48.0, 42.0, 39.0, 46.0, 41.0, 37.0, 44.0, 40.0
@@ -917,11 +916,8 @@ priv fn paint_hover_shape<Msg>(mut v: ui.View<Msg>, prim: hemogram.Prim, hi_str:
             hemogram.ui.paint_prim(mut v, .Circle { cx, cy, r: r + 2.5, fill: hi_str.clone() }, 1.0)
             hemogram.ui.paint_prim(mut v, .Circle { cx, cy, r, fill: fill.clone() }, 1.0)
         }
-        .Sector { cx, cy, outer, start, end, .. } => {
-            let mid = (start + end) / 2.0
-            let ex = cx + mid.cos() * (outer + 3.0)
-            let ey = cy + mid.sin() * (outer + 3.0)
-            paint_rect_at(mut v, ex.to_f32() - 2.5, ey.to_f32() - 2.5, 5.0, 5.0, hi_ink, 2.5)
+        .Sector { cx, cy, inner: _, outer, start, end, .. } => {
+            hemogram.ui.paint_prim(mut v, .Sector { cx, cy, inner: outer + 3.0, outer: outer + 7.0, start, end, fill: hi_str.clone() }, 1.0)
         }
         .Text { .. } => ()
     }
@@ -1040,7 +1036,7 @@ impl ui.App<Msg> for Model {
         let height: u64 = if wide { 310u64 } else { 230u64 }
         let next_frame = frame_for_sized(s, width, height)
         let frame = if s.animating && s.anim_mode == 2u64 {
-            let t = s.anim_step.to_f64() / 22.0
+            let t = s.anim_step.to_f64() / 36.0
             hemogram.reveal(next_frame, t, .EaseOut)
         } else if s.animating && s.anim_mode == 1u64 {
             let prev_s = Model {
@@ -1051,7 +1047,7 @@ impl ui.App<Msg> for Model {
                 ..s
             }
             let prev_frame = frame_for_sized(prev_s, width, height)
-            let t = s.anim_step.to_f64() / 18.0
+            let t = s.anim_step.to_f64() / 26.0
             hemogram.interpolate_eased(prev_frame, next_frame, t, .EaseOut)
         } else {
             next_frame
@@ -1503,7 +1499,7 @@ impl ui.App<Msg> for Model {
             Msg.AnimTick { gen } => {
                 if !s.animating || gen != s.anim_gen { return }
                 s.anim_step += 1u64
-                let total_steps = if s.anim_mode == 2u64 { 22u64 } else { 18u64 }
+                let total_steps = if s.anim_mode == 2u64 { 36u64 } else { 26u64 }
                 if s.anim_step >= total_steps {
                     s.animating = false
                     s.anim_mode = 0u64

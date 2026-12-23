@@ -135,3 +135,17 @@ test "out of range indexes are empty" {
     assert t2 == 0.0
     assert bar_slot(series, 9) == (1, 1)
 }
+
+test "hiding middle series in 3-series stack collapses top onto bottom" {
+    let mid = stacks_bar(20.0, "a")
+    mid.hidden = true
+    let series: Vec<Series> = [
+        stacks_bar(10.0, "a"),
+        mid,
+        stacks_bar(30.0, "a"),
+    ]
+    let (b0, t0) = stack_bounds(series, 0, 0)
+    assert b0 == 0.0 && t0 == 10.0
+    let (b2, t2) = stack_bounds(series, 2, 0)
+    assert b2 == 10.0 && t2 == 40.0
+}

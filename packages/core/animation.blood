@@ -166,9 +166,29 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
     for hit in f.hits {
         hit_prims.insert(hit.prim)
     }
+    let hit_idx: Map<u64, u64> = Map.new()
+    let n_hits: u64 = 0
+    for i in 0..f.prims.len() {
+        if hit_prims.contains(i) {
+            hit_idx.insert(i, n_hits)
+            n_hits += 1
+        }
+    }
     let out = f.clone()
     for i in 0..f.prims.len() {
         let is_hit = hit_prims.contains(i)
+        let e_elem = if n_hits > 1 {
+            match hit_idx.lookup(i) {
+                .Some(idx) => {
+                    let delay = 0.30 * (idx.to_f64() / (n_hits - 1).to_f64())
+                    let local_t = ((tc - delay) / (1.0 - delay)).clamp(0.0, 1.0)
+                    ease_progress(local_t, easing)
+                }
+                .None => e,
+            }
+        } else {
+            e
+        }
         out.prims[i] = match f.prims[i] {
             .Sector { cx, cy, inner, outer, start, end, fill } => {
                 .Sector {
@@ -177,7 +197,7 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
                     inner,
                     outer,
                     start,
-                    end: start + (end - start) * e,
+                    end: start + (end - start) * e_elem,
                     fill: fill.clone(),
                 }
             }
@@ -188,7 +208,7 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
                     .Rect {
                         x,
                         y,
-                        w: w * e,
+                        w: w * e_elem,
                         h,
                         fill: fill.clone(),
                         stroke: stroke.clone(),
@@ -201,9 +221,9 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
                 } else {
                     .Rect {
                         x,
-                        y: y + h * (1.0 - e),
+                        y: y + h * (1.0 - e_elem),
                         w,
-                        h: h * e,
+                        h: h * e_elem,
                         fill: fill.clone(),
                         stroke: stroke.clone(),
                         width,
@@ -216,7 +236,7 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
             }
             .Circle { cx, cy, r, fill } => {
                 if is_hit {
-                    .Circle { cx, cy, r: r * e, fill: fill.clone() }
+                    .Circle { cx, cy, r: r * e_elem, fill: fill.clone() }
                 } else {
                     f.prims[i].clone()
                 }
