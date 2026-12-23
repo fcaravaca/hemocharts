@@ -3,14 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Playground</title>
+<title>Hemogram · Playground</title>
 <style>
-  html, body { margin: 0; min-height: 100%; background: #101416; color: #eaf4f2; font: 13px system-ui; }
-  body { display: grid; place-items: center; min-height: 100vh; overflow: auto; }
+  html, body { margin: 0; min-height: 100%; background: #090909; color: #e3e1dd; font: 13px/1.5 ui-monospace, "OpenMono", SFMono-Regular, Menlo, Consolas, monospace; }
+  body { display: grid; place-items: center; min-height: 100vh; overflow: auto; box-sizing: border-box; }
   #surface {
     position: relative; width: min(100%, 560px); height: 600px; margin: auto; overflow: hidden;
-    border-radius: 20px; background: #0d1214;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(94, 235, 206, 0.10);
+    border-radius: 0; background: #090909; border: 1px solid #23211e;
   }
   #surface canvas, #access { position: absolute; inset: 0; width: 100%; height: 100%; }
   #chrome { display: none; }

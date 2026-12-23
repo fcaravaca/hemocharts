@@ -6,14 +6,18 @@ pub enum Msg {
     Hover { series: u64, point: u64, prim: u64 },
     HoverOut,
     Legend { series: u64 },
-    Code
+    Code,
+    Ink, Paper, Claro, Json, Trama
 }
 
 pub struct Model {
     kind: u64 = 0
     previous: bool = false
     labels: bool = true
+    /// 0 = ink (Blood), 1 = paper (Blood paper), 2 = claro, 3 = oscuro.
     theme: u64 = 0
+    json: bool = false
+    trama: u64 = 0
     zoom_level: u64 = 0
     pan_step: i64 = 0
     /// Bit `i` hides series `i` (kept in the legend).
@@ -60,14 +64,26 @@ priv fn cloud() -> Vec<hemogram.Point> {
 
 priv fn kind_count() -> u64 { 12 }
 
-priv fn slices() -> Vec<hemogram.Slice> {
-    [
-        hemogram.Slice { value: 32.0, color: "#5eebce" },
-        hemogram.Slice { value: 24.0, color: "#ff8fa3" },
-        hemogram.Slice { value: 18.0, color: "#ffd43b" },
-        hemogram.Slice { value: 14.0, color: "#4dabf7" },
-        hemogram.Slice { value: 12.0, color: "#9775fa" }
-    ]
+/// Slice values and inks: the same data drives the frame, the strip and JSON.
+priv fn slices(t: u64) -> Vec<hemogram.Slice> {
+    let inks = if t == 0u64 {
+        ["#ff4057", "#ff8fb1", "#e3e1dd", "#ffe6a3", "#a2a2a2"]
+    }
+    else if t == 1u64 {
+        ["#ff4057", "#e84c61", "#090909", "#3a3835", "#8f8c86"]
+    }
+    else if t == 2u64 {
+        ["#b3001b", "#1f77b4", "#2ca02c", "#d62728", "#9467bd"]
+    }
+    else {
+        ["#ff6b6b", "#4dabf7", "#69db7c", "#ffd43b", "#b197fc"]
+    }
+    let values: Vec<f64> = [32.0, 24.0, 18.0, 14.0, 12.0]
+    let out: Vec<hemogram.Slice> = []
+    for i in 0..values.len() {
+        out.push(hemogram.Slice { value: values[i], color: inks[i].clone() })
+    }
+    out
 }
 
 priv fn heat_rows() -> Vec<Vec<f64>> {
@@ -114,7 +130,7 @@ priv fn kind_api(k: u64) -> str {
 }
 
 priv fn base_chart(s: Model, width: u64) -> hemogram.Chart {
-    let opts = hemogram.Options { width, height: 248 }
+    let opts = hemogram.Options { width, height: 224 }
     let vals = week(s.previous)
     let pts: Vec<hemogram.Point> = []
     for i in 0..vals.len() {
@@ -129,7 +145,7 @@ priv fn base_chart(s: Model, width: u64) -> hemogram.Chart {
                 opts
             )
             c.series[0].bar_labels = s.labels
-            c.series[0].color = "#5eebce"
+            c.series[0].color = hemogram.DEFAULT_SERIES_COLOR
             c.legend = false
             c
         }
@@ -173,16 +189,37 @@ priv fn base_chart(s: Model, width: u64) -> hemogram.Chart {
     chart
 }
 
+priv fn core_theme(t: u64) -> hemogram.Theme {
+    if t == 1u64 { return hemogram.Theme.blood_paper() }
+    if t == 2u64 { return hemogram.Theme.light() }
+    if t == 3u64 { return hemogram.Theme.dark() }
+    hemogram.Theme.blood()
+}
+
+priv fn theme_name(t: u64) -> str {
+    if t == 1u64 { return "blood paper" }
+    if t == 2u64 { return "claro" }
+    if t == 3u64 { return "oscuro" }
+    "blood ink"
+}
+
+priv fn theme_fn(t: u64) -> str {
+    if t == 1u64 { return "hemogram.Theme.blood_paper()" }
+    if t == 2u64 { return "hemogram.Theme.light()" }
+    if t == 3u64 { return "hemogram.Theme.dark()" }
+    "hemogram.Theme.blood()"
+}
+
 priv fn frame_for(s: Model, width: u64) -> hemogram.Frame {
     let theme = core_theme(s.theme)
     if s.kind == 10u64 {
-        return hemogram.doughnut(slices(), hemogram.Options { width, height: 248 }, 0.55)
+        return hemogram.doughnut(slices(s.theme), hemogram.Options { width, height: 224 }, 0.55)
     }
     if s.kind == 11u64 {
-        return hemogram.heatmap(heat_rows(), theme.palette, hemogram.Options { width, height: 248 })
+        return hemogram.heatmap(heat_rows(), theme.palette, hemogram.Options { width, height: 224 })
     }
     let chart = base_chart(s, width)
-    let chart = if s.theme >= 2u64 {
+    let chart = if s.theme < 2u64 {
         let tinted = chart.clone()
         for ser in mut tinted.series { ser.color = hemogram.DEFAULT_SERIES_COLOR }
         tinted
@@ -233,54 +270,40 @@ priv struct Palette {
 
 priv fn ink(hex: str) -> ui.Color { hemogram.ui.parse_color(hex) }
 
-priv fn core_theme(t: u64) -> hemogram.Theme {
-    if t == 0u64 { return hemogram.Theme.dark() }
-    if t == 1u64 { return hemogram.Theme.light() }
-    if t == 2u64 { return hemogram.Theme.blood() }
-    hemogram.Theme.blood_paper()
-}
-
-priv fn theme_name(t: u64) -> str {
-    if t == 0u64 { return "oscuro" }
-    if t == 1u64 { return "claro" }
-    if t == 2u64 { return "Blood ink" }
-    "Blood papel"
-}
-
 priv fn palette(t: u64) -> Palette {
-    if t == 2u64 {
-        return Palette {
-            bg: ink("#090909"),
-            frame: ink("#0c0c0c"),
-            frame_border: ink("#343230"),
-            ink: ink("#e3e1dd"),
-            muted: ink("#8f8c86"),
-            accent: ink("#ff4057"),
-            primary: ink("#ff4057"),
-            primary_ink: ink("#090909"),
-            primary_hover: ink("#ff8fb1"),
-            soft: ink("#131211"),
-            soft_border: ink("#343230"),
-            soft_ink: ink("#e3e1dd")
-        }
-    }
-    if t == 3u64 {
+    if t == 1u64 {
         return Palette {
             bg: ink("#eae8e2"),
-            frame: ink("#f5f3ee"),
+            frame: ink("#f2f0ea"),
             frame_border: ink("#cbc7bf"),
             ink: ink("#090909"),
-            muted: ink("#6b6862"),
+            muted: ink("#6f6c66"),
             accent: ink("#e84c61"),
-            primary: ink("#e84c61"),
+            primary: ink("#ff4057"),
             primary_ink: ink("#090909"),
-            primary_hover: ink("#ff4057"),
-            soft: ink("#ffffff"),
-            soft_border: ink("#cbc7bf"),
+            primary_hover: ink("#e84c61"),
+            soft: ink("#eae8e2"),
+            soft_border: ink("#b9b5ad"),
             soft_ink: ink("#090909")
         }
     }
-    if t == 0u64 {
+    if t == 2u64 {
+        return Palette {
+            bg: ink("#f2f6f6"),
+            frame: ink("#ffffff"),
+            frame_border: ink("#d6e0e2"),
+            ink: ink("#172326"),
+            muted: ink("#54686d"),
+            accent: ink("#0c7d66"),
+            primary: ink("#0c7d66"),
+            primary_ink: ink("#ffffff"),
+            primary_hover: ink("#0e977b"),
+            soft: ink("#ffffff"),
+            soft_border: ink("#cfdbde"),
+            soft_ink: ink("#1d2c30")
+        }
+    }
+    if t == 3u64 {
         return Palette {
             bg: ink("#0d1214"),
             frame: ink("#1e1e1e"),
@@ -297,19 +320,246 @@ priv fn palette(t: u64) -> Palette {
         }
     }
     Palette {
-        bg: ink("#f2f6f6"),
-        frame: ink("#ffffff"),
-        frame_border: ink("#d6e0e2"),
-        ink: ink("#172326"),
-        muted: ink("#54686d"),
-        accent: ink("#0c7d66"),
-        primary: ink("#0c7d66"),
-        primary_ink: ink("#ffffff"),
-        primary_hover: ink("#0e977b"),
-        soft: ink("#ffffff"),
-        soft_border: ink("#cfdbde"),
-        soft_ink: ink("#1d2c30")
+        bg: ink("#090909"),
+        frame: ink("#0c0c0c"),
+        frame_border: ink("#23211e"),
+        ink: ink("#e3e1dd"),
+        muted: ink("#8f8c86"),
+        accent: ink("#ff4057"),
+        primary: ink("#ff4057"),
+        primary_ink: ink("#090909"),
+        primary_hover: ink("#ff4258"),
+        soft: ink("#131211"),
+        soft_border: ink("#343230"),
+        soft_ink: ink("#e3e1dd")
     }
+}
+
+/// Serigraphy weave painted over solid fills. `mode` is a number so new
+/// weaves only need a new arm in `trama_marks`.
+priv struct Trama {
+    mode: u64 = 0
+    pitch: f64 = 3.0
+    cap: u64 = 96
+    gap: str = "#090909"
+}
+
+priv fn trama_named(mode: u64) -> str {
+    match mode {
+        0 => "líneas"
+        1 => "puntos"
+        _ => "cruzada"
+    }
+}
+
+priv fn trama_for(t: u64, mode: u64) -> Trama {
+    let pitch = if mode == 0u64 { 3.0 } else { 4.0 }
+    if t == 0u64 { Trama { mode, pitch, cap: 96, gap: "#090909" } }
+    else if t == 1u64 { Trama { mode, pitch: pitch + 1.0, cap: 96, gap: "#eae8e2" } }
+    else if t == 2u64 { Trama { mode, pitch: pitch + 1.0, cap: 96, gap: "#ffffff" } }
+    else { Trama { mode, pitch, cap: 96, gap: "#1e1e1e" } }
+}
+
+/// Deterministic noise in [0, 1) for spatter without a random source.
+priv fn noise(seed: u64) -> f64 {
+    ((seed * 73u64 + 41u64) % 997u64).to_f64() / 997.0
+}
+
+priv fn halftone_marks(x: f64, y: f64, w: f64, h: f64, t: Trama) -> Vec<hemogram.Prim> {
+    let out: Vec<hemogram.Prim> = []
+    let step = t.pitch
+    let cols = (w / step).floor().to_u64()
+    let rows = (h / step).floor().to_u64()
+    let total = cols * rows
+    if total == 0u64 { return out }
+    let stride = std.num.max(1u64, (total + t.cap - 1u64) / t.cap)
+    let dot = std.num.min(2.0, step - 1.0)
+    let n: u64 = 0
+    while n < total {
+        let r = n / cols
+        let c = n % cols
+        let stagger = if r % 2u64 == 1u64 { step / 2.0 } else { 0.0 }
+        let dx = x + c.to_f64() * step + stagger
+        let dy = y + r.to_f64() * step
+        if dx + dot <= x + w {
+            out.push(.Rect { x: dx, y: dy, w: dot, h: dot, fill: t.gap.clone() })
+        }
+        n += stride
+    }
+    out
+}
+
+/// Marks of one weave inside a block: at most `cap`, never outside it.
+priv fn trama_marks(x: f64, y: f64, w: f64, h: f64, t: Trama) -> Vec<hemogram.Prim> {
+    let out: Vec<hemogram.Prim> = []
+    if w < 4.0 || h < 4.0 { return out }
+    if t.mode == 1u64 { return halftone_marks(x, y, w, h, t) }
+    let step = t.pitch
+    let rows = (h / step).floor().to_u64()
+    if rows == 0u64 { return out }
+    let stride = std.num.max(1u64, (rows + t.cap - 1u64) / t.cap)
+    let phase = (x.to_u64() % step.to_u64()).to_f64()
+    let i: u64 = 0
+    while i < rows {
+        let ly = y + phase + i.to_f64() * step
+        if ly + 1.0 <= y + h {
+            // Broken ends keep the weave from reading as a printed grid.
+            let left = if i % 5u64 == 0u64 { 2.0 } else { 0.0 }
+            let right = if i % 7u64 == 3u64 { 3.0 } else { 0.0 }
+            if w - left - right > 1.0 {
+                out.push(.Rect { x: x + left, y: ly, w: w - left - right, h: 1.0, fill: t.gap.clone() })
+            }
+        }
+        i += stride
+    }
+    if t.mode == 2u64 {
+        let cols = (w / step).floor().to_u64()
+        let stride_c = std.num.max(1u64, (cols + t.cap - 1u64) / t.cap)
+        let j: u64 = 0
+        while j < cols && out.len() < t.cap {
+            out.push(.Rect { x: x + j.to_f64() * step, y, w: 1.0, h, fill: t.gap.clone() })
+            j += stride_c
+        }
+    }
+    out
+}
+
+/// Replace solid series fills with the same block plus a capped weave.
+/// Structural rects (background, grid, axis) are left untouched, and hit
+/// indices are not rewritten because this runs after hit tests.
+priv fn texturize(move frame: hemogram.Frame, t: u64, mode: u64) -> hemogram.Frame {
+    let tr = trama_for(t, mode)
+    let th = core_theme(t)
+    let out: Vec<hemogram.Prim> = []
+    let budget: u64 = 2000
+    for i in 0..frame.prims.len() {
+        match frame.prims[i] {
+            .Rect { x, y, w, h, fill, stroke, width } => {
+                out.push(.Rect { x, y, w, h, fill: fill.clone(), stroke: stroke.clone(), width })
+                if budget == 0u64 || w < 4.0 || h < 5.0 { continue }
+                if fill == th.background || fill == th.grid || fill == th.axis { continue }
+                let marks = trama_marks(x, y, w, h, tr)
+                for m in marks {
+                    if budget == 0u64 { break }
+                    out.push(m.clone())
+                    budget -= 1
+                }
+            }
+            other => out.push(other.clone())
+        }
+    }
+    frame.prims = out
+    frame
+}
+
+/// Data behind the strip under the tabs: the current chart, not decoration.
+priv fn strip_values(s: Model) -> Vec<u64> {
+    let out: Vec<u64> = []
+    if s.kind == 10u64 {
+        for sl in slices(s.theme) { out.push(sl.value.to_u64()) }
+        return out
+    }
+    if s.kind == 11u64 {
+        for row in heat_rows() {
+            let sum: f64 = 0.0
+            for cell in row { sum += cell }
+            out.push(sum.to_u64())
+        }
+        return out
+    }
+    week(s.previous)
+}
+
+priv fn strip_label(s: Model) -> str {
+    if s.kind == 10u64 { return "slices" }
+    if s.kind == 11u64 { return "filas" }
+    "semana"
+}
+
+priv fn values_max(vals: Vec<u64>) -> u64 {
+    let m: u64 = 0
+    for v in vals { m = std.num.max(m, v) }
+    m
+}
+
+priv fn values_min(vals: Vec<u64>) -> u64 {
+    if vals.len() == 0u64 { return 0u64 }
+    let m = vals[0]
+    for v in vals { m = std.num.min(m, v) }
+    m
+}
+
+priv fn num_text(v: f64) -> str {
+    let t = ""
+    std.text.push_f64_trimmed(mut t, v, 1)
+    t
+}
+
+priv fn axis_name(kind: hemogram.AxisType) -> str {
+    match kind {
+        .Linear => "linear"
+        .Category => "category"
+        .Log => "log"
+        .Time => "time"
+    }
+}
+
+priv fn json_axis(name: str, m: Option<hemogram.AxisMap>) -> str {
+    if m is .Some(a) {
+        return "\"${name}\": [\"${axis_name(a.kind)}\", ${num_text(a.lo)}, ${num_text(a.hi)}]"
+    }
+    "\"${name}\": null"
+}
+
+/// One JSON-ish line per fact of the chart currently on screen.
+priv fn json_lines(s: Model, width: u64, f: hemogram.Frame) -> Vec<str> {
+    let out: Vec<str> = []
+    let th = core_theme(s.theme)
+    let week_name = if s.previous { "anterior" } else { "actual" }
+    let pal_n = th.palette.len()
+    let pal0 = if pal_n > 0u64 { th.palette[0] } else { "" }
+    let prims_n = f.prims.len()
+    let hits_n = f.hits.len()
+    out.push("{")
+    out.push("  \"kind\": \"${kind_name(s.kind)}\",")
+    out.push("  \"api\": \"${kind_api(s.kind)}\",")
+    out.push("  \"series\": [")
+    if s.kind < 10u64 {
+        let chart = base_chart(s, width)
+        for j in 0..chart.series.len() {
+            let ser = chart.series[j]
+            let n = ser.points.len()
+            if n == 0u64 { continue }
+            let mn = ser.points[0].y
+            let mx = mn
+            let sum: f64 = 0.0
+            for p in ser.points {
+                mn = std.num.min(mn, p.y)
+                mx = std.num.max(mx, p.y)
+                sum += p.y
+            }
+            let sname = if ser.name.len() == 0u64 { "serie ${j + 1u64}" } else { ser.name }
+            out.push("    { \"name\": \"${sname}\", \"n\": ${n}, \"min\": ${num_text(mn)}, \"max\": ${num_text(mx)}, \"sum\": ${num_text(sum)} },")
+        }
+    }
+    else {
+        let vals = strip_values(s)
+        let n = vals.len()
+        let mn = values_min(vals)
+        let mx = values_max(vals)
+        let sum = total(vals)
+        out.push("    { \"name\": \"${strip_label(s)}\", \"n\": ${n}, \"min\": ${mn}, \"max\": ${mx}, \"sum\": ${sum} },")
+    }
+    out.push("  ],")
+    let ax = json_axis("x", f.x_map)
+    let ay = json_axis("y", f.y_map)
+    let ay2 = json_axis("y2", f.y2_map)
+    out.push("  \"axes\": { ${ax}, ${ay}, ${ay2} },")
+    out.push("  \"frame\": { \"w\": ${f.width}, \"h\": ${f.height}, \"prims\": ${prims_n}, \"hits\": ${hits_n} },")
+    out.push("  \"theme\": { \"name\": \"${theme_name(s.theme)}\", \"background\": \"${th.background}\", \"grid\": \"${th.grid}\", \"axis\": \"${th.axis}\", \"palette\": ${pal_n}, \"first\": \"${pal0}\" },")
+    out.push("  \"view\": { \"zoom\": ${s.zoom_level}, \"pan\": ${s.pan_step}, \"week\": \"${week_name}\", \"trama\": \"${trama_named(s.trama)}\", \"hidden\": ${s.hidden} }")
+    out.push("}")
+    out
 }
 
 priv fn point_hint(f: hemogram.Frame) -> str {
@@ -345,7 +595,7 @@ priv fn fmt_value(v: f64) -> str {
 
 priv fn hover_label(s: Model, hit: hemogram.Hit) -> str {
     if s.kind == 10u64 {
-        let parts = slices()
+        let parts = slices(s.theme)
         if hit.point < parts.len() {
             return "Sector #${hit.point + 1u64} · ${fmt_value(parts[hit.point].value)}"
         }
@@ -426,8 +676,8 @@ priv fn paint_hover<Msg>(mut v: ui.View<Msg>, frame: hemogram.Frame, hit: hemogr
     if tx + tw > fw - 4.0 { tx = ax.to_f32() - tw - 10.0 }
     tx = std.num.clamp(tx, 4.0, std.num.max(4.0, fw - tw - 4.0))
     ty = std.num.clamp(ty, 4.0, std.num.max(4.0, fh - th - 4.0))
-    paint_rect_at(mut v, tx, ty, tw, th, p.accent, 5.0)
-    paint_rect_at(mut v, tx + 1.0, ty + 1.0, tw - 2.0, th - 2.0, p.soft, 4.0)
+    paint_rect_at(mut v, tx, ty, tw, th, p.accent, 0.0)
+    paint_rect_at(mut v, tx + 1.0, ty + 1.0, tw - 2.0, th - 2.0, p.soft, 0.0)
     let _ = v.paint_text(label, ui.PaintText {
         at: ui.Rect.new(tx + 7.0, ty + 4.0, tw - 12.0, th - 6.0),
         color: p.ink,
@@ -437,23 +687,18 @@ priv fn paint_hover<Msg>(mut v: ui.View<Msg>, frame: hemogram.Frame, hit: hemogr
     })
 }
 
-
-priv fn theme_fn(t: u64) -> str {
-    if t == 0u64 { return "hemogram.Theme.dark()" }
-    if t == 1u64 { return "hemogram.Theme.light()" }
-    if t == 2u64 { return "hemogram.Theme.blood()" }
-    "hemogram.Theme.blood_paper()"
-}
-
 priv fn code_lines(s: Model) -> Vec<str> {
     let out: Vec<str> = []
     if s.kind == 10u64 {
         out.push("let slices = [ /* 5 porciones */ ]")
+        out.push("let opts = hemogram.Options { width: 520, height: 224 }")
         out.push("let frame = hemogram.doughnut(slices, opts, 0.55)")
         return out
     }
     if s.kind == 11u64 {
         out.push("let rows = [ /* 4 x 5 valores */ ]")
+        out.push("let theme = ${theme_fn(s.theme)}")
+        out.push("let opts = hemogram.Options { width: 520, height: 224 }")
         out.push("let frame = hemogram.heatmap(rows, theme.palette, opts)")
         return out
     }
@@ -468,6 +713,9 @@ priv fn code_lines(s: Model) -> Vec<str> {
     out.push("    options: opts")
     out.push("}")
     out.push("let frame = hemogram.themed(chart, ${theme_fn(s.theme)})")
+    if s.trama != 0u64 {
+        out.push("let marks = texturize(frame, theme, ${trama_named(s.trama)})")
+    }
     if s.zoom_level > 0u64 || s.pan_step != 0i64 {
         out.push("// + zoom_window / pan_window / view_chart")
     }
@@ -483,7 +731,7 @@ impl ui.App<Msg> for Model {
     fn draw(s: Model, mut v: ui.View<Msg>) {
         let p = palette(s.theme)
         let compact = v.width() < 440.0
-        let width = std.num.max(260.0, v.width() - 40.0).to_u64()
+        let width = std.num.max(200.0, v.width() - 44.0).to_u64()
         let frame = frame_for(s, width)
         let hint = point_hint(frame)
         let hover = hover_hit(s)
@@ -491,176 +739,361 @@ impl ui.App<Msg> for Model {
             .Some(h) => hover_label(s, h),
             .None => ""
         }
+        let frame_w = frame.width
+        let frame_h = frame.height
+        let n = s.kind + 1u64
+        let prims_n = frame.prims.len()
+        let hits_n = frame.hits.len()
+        let prims_w = std.num.min(180u64, 8u64 + prims_n * 3u64).to_f64().to_f32()
+        let hits_w = std.num.min(180u64, 8u64 + hits_n * 14u64).to_f64().to_f32()
+        let zoom_w = std.num.min(180u64, 8u64 + s.zoom_level * 40u64).to_f64().to_f32()
 
         let root_style = v.style(ui.Style { bg: .Some(p.bg) })
-        let card_style = v.style(ui.Style {
-            bg: .Some(p.frame),
-            border_w: 1.0,
-            border: .Some(p.frame_border),
-            radius: 10.0,
-            clip_children: true
-        })
+        let rule_style = v.style(ui.Style { bg: .Some(p.frame_border) })
+        let mark_style = v.style(ui.Style { bg: .Some(p.primary) })
+        let bar_style = v.style(ui.Style { bg: .Some(p.primary) })
+        let bar_off = v.style(ui.Style { bg: .Some(p.bg) })
+        let panel_style = v.style(ui.Style { bg: .Some(p.frame) })
+        let dep_a = v.style(ui.Style { bg: .Some(p.soft_border) })
+        let red_a = v.style(ui.Style { bg: .Some(p.primary) })
+        let red_b = v.style(ui.Style { bg: .Some(p.primary_hover) })
         let brand_style = v.style(ui.Style {
-            font: ui.Font.sized(10.0, ui.FACE_BOLD),
-            color: .Some(p.accent)
+            font: ui.Font.sized(9.0, ui.FACE_MONO),
+            color: .Some(p.muted)
         })
         let title_style = v.style(ui.Style {
-            font: ui.Font.sized(27.0, ui.FACE_BOLD),
+            font: ui.Font.sized(32.0, ui.FACE_BOLD),
             color: .Some(p.ink)
         })
-        let name_style = v.style(ui.Style {
-            font: ui.Font.sized(15.0, ui.FACE_SEMIBOLD),
-            color: .Some(p.ink)
-        })
-        let api_style = v.style(ui.Style {
+        let sub_style = v.style(ui.Style {
             font: ui.Font.sized(10.0, ui.FACE_MONO),
             color: .Some(p.muted)
         })
-        let meta_style = v.style(ui.Style {
-            font: ui.Font.sized(10.0, ui.FACE_MEDIUM),
+        let fig_style = v.style(ui.Style {
+            font: ui.Font.sized(9.0, ui.FACE_MONO),
+            color: .Some(p.accent)
+        })
+        let name_style = v.style(ui.Style {
+            font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD),
+            color: .Some(p.ink)
+        })
+        let api_style = v.style(ui.Style {
+            font: ui.Font.sized(9.0, ui.FACE_MONO),
             color: .Some(p.muted)
         })
-        let primary = v.style(ui.Style {
-            font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD),
-            pad: ui.Insets.xy(10.0, 8.0),
+        let micro_style = v.style(ui.Style {
+            font: ui.Font.sized(8.0, ui.FACE_MONO),
+            color: .Some(p.muted)
+        })
+        let num_style = v.style(ui.Style {
+            font: ui.Font.sized(9.0, ui.FACE_MONO),
+            color: .Some(p.ink)
+        })
+        let warn_bad_style = v.style(ui.Style {
+            font: ui.Font.sized(8.0, ui.FACE_MONO),
+            color: .Some(p.primary)
+        })
+        let sep_style = v.style(ui.Style {
+            font: ui.Font.sized(11.0, ui.FACE_MONO),
+            color: .Some(p.frame_border)
+        })
+        let code_style = v.style(ui.Style {
+            font: ui.Font.sized(8.5, ui.FACE_MONO),
+            color: .Some(p.ink)
+        })
+        let tab_btn = v.style(ui.Style {
+            font: ui.Font.sized(11.0, ui.FACE_MONO),
+            pad: ui.Insets.xy(10.0, 4.0),
+            bg: .Some(p.bg),
+            color: .Some(p.muted),
+            hover_bg: .Some(p.soft),
+            radius: 0.0
+        })
+        let tab_btn_on = v.style(ui.Style {
+            font: ui.Font.sized(11.0, ui.FACE_MONO),
+            pad: ui.Insets.xy(10.0, 4.0),
+            bg: .Some(p.bg),
+            color: .Some(p.ink),
+            hover_bg: .Some(p.soft),
+            radius: 0.0
+        })
+        let flat = v.style(ui.Style {
+            font: ui.Font.sized(10.0, ui.FACE_MONO),
+            pad: ui.Insets.xy(6.0, 3.0),
+            bg: .Some(p.bg),
+            color: .Some(p.soft_ink),
+            hover_bg: .Some(p.soft),
+            radius: 0.0
+        })
+        let mark_btn = v.style(ui.Style {
+            font: ui.Font.sized(10.0, ui.FACE_MONO),
+            pad: ui.Insets.xy(8.0, 3.0),
             bg: .Some(p.primary),
             color: .Some(p.primary_ink),
             hover_bg: .Some(p.primary_hover),
-            border_w: 1.0,
-            border: .Some(p.primary),
-            radius: 8.0
+            radius: 0.0
         })
-        let soft = v.style(ui.Style {
-            font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD),
-            pad: ui.Insets.xy(10.0, 8.0),
-            bg: .Some(p.soft),
-            color: .Some(p.soft_ink),
-            hover_bg: .Some(p.frame_border),
+        let square = v.style(ui.Style {
+            font: ui.Font.sized(12.0, ui.FACE_MONO),
+            pad: ui.Insets.xy(7.0, 2.0),
+            bg: .Some(p.bg),
+            color: .Some(p.ink),
+            hover_bg: .Some(p.soft),
             border_w: 1.0,
             border: .Some(p.soft_border),
-            radius: 8.0
+            radius: 0.0
         })
-        let week_label = if s.previous { "Ver esta semana" } else { "Ver semana anterior" }
-        let labels_label = if s.labels { "Ocultar valores" } else { "Mostrar valores" }
-        let theme_label = "Tema ${theme_name((s.theme + 1u64) % 4u64)}"
+        let week_label = if s.previous { "semana +" } else { "semana -" }
+        let labels_label = if s.labels { "valores off" } else { "valores on" }
+        let trama_label = if compact { "trama" } else { "trama · ${trama_named(s.trama)}" }
         let code_label = if s.code { "Ocultar código" } else { "Ver código" }
-        let code_style = v.style(ui.Style {
-            font: ui.Font.sized(9.5, ui.FACE_MONO),
-            color: .Some(p.ink)
-        })
+        let ink_btn = if s.theme == 0u64 { tab_btn_on } else { tab_btn }
+        let paper_btn = if s.theme == 1u64 { tab_btn_on } else { tab_btn }
+        let claro_btn = if s.theme == 2u64 { tab_btn_on } else { tab_btn }
+        let json_btn = if s.json { tab_btn_on } else { tab_btn }
+        let ink_bar = if s.theme == 0u64 { bar_style } else { bar_off }
+        let paper_bar = if s.theme == 1u64 { bar_style } else { bar_off }
+        let claro_bar = if s.theme == 2u64 { bar_style } else { bar_off }
+        let json_bar = if s.json { bar_style } else { bar_off }
 
         v.col("root", ui.Box {
-            style: root_style, gap: 10.0,
-            pad: ui.Insets { left: 18.0, top: 18.0, right: 18.0, bottom: 14.0 }
+            style: root_style, gap: 5.0,
+            pad: ui.Insets { left: 18.0, top: 14.0, right: 18.0, bottom: 10.0 }
         }, |mut v| {
-            v.text("brand", "HEMOGRAM  /  NÚCLEO", brand_style)
-            v.text("title", "Playground", title_style)
-            v.row("nav", ui.Box { gap: 8.0, align: .Center }, |mut v| {
-                v.button_box("prev", "<", ui.Sizing.fixed(34.0), ui.Sizing.fixed(34.0), soft, Msg.Prev)
-                v.col("name_box", ui.Box { w: .Fill, align: ui.Align.Center, style: soft, pad: ui.Insets.xy(6.0, 7.0) }, |mut v| {
-                    v.text("name", kind_name(s.kind), name_style)
+            v.row("masthead", ui.Box { justify: ui.Justify.SpaceBetween, align: .Center }, |mut v| {
+                v.row("brand_row", ui.Box { gap: 7.0, align: .Center }, |mut v| {
+                    v.rect("brand_mark", ui.Box { style: mark_style, ..ui.Box.fixed(9.0, 9.0) })
+                    v.text("brand", "HEMOGRAM / NÚCLEO", brand_style)
                 })
-                v.button_box("next", ">", ui.Sizing.fixed(34.0), ui.Sizing.fixed(34.0), soft, Msg.Next)
-                v.text("counter", "${s.kind + 1u64} / 12", api_style)
+                v.text("version", "v0.0.19", brand_style)
             })
-            v.text("api", "API · ${kind_api(s.kind)}", api_style)
-            v.spacer("chart_lead", ui.Sizing.fixed(1.0), ui.Sizing.fixed(18.0))
-            v.col("chart_card", ui.Box { style: card_style, pad: ui.Insets.all(2.0) }, |mut v| {
-                v.stack("chart_area", ui.Box.fixed(frame.width.to_f32(), frame.height.to_f32()), |mut v| {
-                    hemogram.ui.paint_colored(mut v, frame, 1.0)
-                    if hover is .Some(hit) {
-                        v.stack("hover_layer", ui.Box.fill(), |mut v| {
-                            paint_hover(mut v, frame, hit, hover_text, p)
+            v.text("title", "playground", title_style)
+            v.text("subtitle", "doce series. tinta, papel y rojo sangre.", sub_style)
+            v.row("warn_row", ui.Box { gap: 4.0, align: .Center }, |mut v| {
+                v.text("warn", "early pre-alpha ·", micro_style)
+                v.text("warn_bad", "charts sin auditar", warn_bad_style)
+            })
+            v.col("tabs_block", ui.Box { gap: 0.0 }, |mut v| {
+                v.row("tabs", ui.Box { gap: 2.0, align: .End }, |mut v| {
+                    v.col("tab_ink", ui.Box { align: ui.Align.Center, ..ui.Box.fixed(44.0, 22.0) }, |mut v| {
+                        v.button_styled("b_ink", "ink", ink_btn, Msg.Ink)
+                        v.rect("u_ink", ui.Box { style: ink_bar, ..ui.Box.fixed(44.0, 3.0) })
+                    })
+                    v.text("sep1", "|", sep_style)
+                    v.col("tab_paper", ui.Box { align: ui.Align.Center, ..ui.Box.fixed(56.0, 22.0) }, |mut v| {
+                        v.button_styled("b_paper", "paper", paper_btn, Msg.Paper)
+                        v.rect("u_paper", ui.Box { style: paper_bar, ..ui.Box.fixed(56.0, 3.0) })
+                    })
+                    v.text("sep2", "|", sep_style)
+                    v.col("tab_claro", ui.Box { align: ui.Align.Center, ..ui.Box.fixed(54.0, 22.0) }, |mut v| {
+                        v.button_styled("b_claro", "claro", claro_btn, Msg.Claro)
+                        v.rect("u_claro", ui.Box { style: claro_bar, ..ui.Box.fixed(54.0, 3.0) })
+                    })
+                    v.text("sep3", "|", sep_style)
+                    v.col("tab_json", ui.Box { align: ui.Align.Center, ..ui.Box.fixed(48.0, 22.0) }, |mut v| {
+                        v.button_styled("b_json", "JSON", json_btn, Msg.Json)
+                        v.rect("u_json", ui.Box { style: json_bar, ..ui.Box.fixed(48.0, 3.0) })
+                    })
+                })
+                v.rect("tab_rule", ui.Box { style: rule_style, ..ui.Box.fixed(v.width(), 1.0) })
+            })
+            v.row("series_strip", ui.Box { gap: 6.0, align: .Center }, |mut v| {
+                let vals = strip_values(s)
+                let vmax = values_max(vals)
+                let vsum = total(vals)
+                v.row("strip_bars", ui.Box { gap: 2.0, align: .End }, |mut v| {
+                    let i: u64 = 0
+                    for value in vals {
+                        let hh = if vmax == 0u64 { 1.0 } else { 2.0 + value.to_f64() / vmax.to_f64() * 8.0 }
+                        let st = if value == vmax { red_a } else { dep_a }
+                        v.col("sw${i}", ui.Box {
+                            pad: ui.Insets { left: 0.0, top: (10.0 - hh).to_f32(), right: 0.0, bottom: 0.0 },
+                            ..ui.Box.fixed(9.0, 10.0)
+                        }, |mut v| {
+                            v.rect("swr${i}", ui.Box { style: st, ..ui.Box.fixed(9.0, hh.to_f32()) })
                         })
+                        i += 1
                     }
                 })
-                v.on_input(|move ev| match ev.kind {
-                    .Move => {
-                        match hemogram.hit_test(frame, ev.x.to_f64(), ev.y.to_f64(), 5.0) {
-                            .Some(h) => {
-                                if s.hover_on && s.hover_series == h.series
-                                    && s.hover_point == h.point && s.hover_prim == h.prim {
-                                    .Take
-                                } else {
-                                    .Send(Msg.Hover { series: h.series, point: h.point, prim: h.prim })
-                                }
-                            }
-                            .None => if s.hover_on { .Send(Msg.HoverOut) } else { .Take }
-                        }
-                    }
-                    .Down { button, .. } => {
-                        if button is ui.Button.Left {
-                            match hemogram.legend_hit(frame, ev.x.to_f64(), ev.y.to_f64()) {
-                                .Some(idx) => .Send(Msg.Legend { series: idx }),
-                                .None => .Pass
-                            }
-                        } else { .Pass }
-                    }
-                    .Leave => if s.hover_on { .Send(Msg.HoverOut) } else { .Take },
-                    .Cancel => if s.hover_on { .Send(Msg.HoverOut) } else { .Take },
-                    _ => .Pass
+                v.col("splash", ui.Box {
+                    style: red_a, gap: 1.0,
+                    pad: ui.Insets { left: 3.0, top: 1.0, right: 3.0, bottom: 0.0 },
+                    ..ui.Box.fixed(46.0, 10.0)
+                }, |mut v| {
+                    v.row("sp0", ui.Box { gap: 2.0, pad: ui.Insets { left: 4.0, top: 0.0, right: 0.0, bottom: 0.0 } }, |mut v| {
+                        v.rect("sp0a", ui.Box { style: root_style, ..ui.Box.fixed(9.0, 1.0) })
+                        v.rect("sp0b", ui.Box { style: red_b, ..ui.Box.fixed(5.0, 1.0) })
+                    })
+                    v.row("sp1", ui.Box { pad: ui.Insets { left: 18.0, top: 0.0, right: 0.0, bottom: 0.0 } }, |mut v| {
+                        v.rect("sp1a", ui.Box { style: root_style, ..ui.Box.fixed(3.0, 1.0) })
+                    })
+                    v.row("sp2", ui.Box { gap: 2.0, pad: ui.Insets { left: 8.0, top: 0.0, right: 0.0, bottom: 0.0 } }, |mut v| {
+                        v.rect("sp2a", ui.Box { style: root_style, ..ui.Box.fixed(2.0, 1.0) })
+                        v.rect("sp2b", ui.Box { style: red_b, ..ui.Box.fixed(8.0, 1.0) })
+                    })
+                    v.row("sp3", ui.Box { pad: ui.Insets { left: 26.0, top: 0.0, right: 0.0, bottom: 0.0 } }, |mut v| {
+                        v.rect("sp3a", ui.Box { style: root_style, ..ui.Box.fixed(11.0, 1.0) })
+                    })
+                    v.row("sp4", ui.Box { gap: 2.0, pad: ui.Insets { left: 12.0, top: 0.0, right: 0.0, bottom: 0.0 } }, |mut v| {
+                        v.rect("sp4a", ui.Box { style: red_b, ..ui.Box.fixed(3.0, 1.0) })
+                        v.rect("sp4b", ui.Box { style: root_style, ..ui.Box.fixed(5.0, 1.0) })
+                    })
                 })
+                if !compact {
+                    v.text("strip_meta", "${strip_label(s)} · Σ ${vsum} · máx ${vmax}", micro_style)
+                }
             })
-            v.row("stats", ui.Box { gap: 6.0, justify: ui.Justify.SpaceBetween }, |mut v| {
-                v.text("prims", "${frame.prims.len()} primitivas · ${frame.hits.len()} seleccionables", meta_style)
-                v.text("state", view_state(s), meta_style)
+            v.rect("rule_band", ui.Box { style: rule_style, ..ui.Box.fixed(v.width(), 1.0) })
+            v.row("fig_row", ui.Box { justify: ui.Justify.SpaceBetween, align: .Center }, |mut v| {
+                v.row("fig_left", ui.Box { gap: 8.0, align: .Center }, |mut v| {
+                    v.text("fig", "FIG. ${n} / 12", fig_style)
+                    v.text("kind", kind_name(s.kind), name_style)
+                })
+                if !compact {
+                    v.text("api_short", kind_api(s.kind), api_style)
+                }
             })
             if s.code {
-                v.col("code", ui.Box { gap: 1.0, pad: ui.Insets.all(8.0) }, |mut v| {
-                    for line in code_lines(s) {
-                        v.text("line", line, code_style)
+                v.col("code_view", ui.Box {
+                    style: panel_style, gap: 2.0,
+                    pad: ui.Insets { left: 10.0, top: 8.0, right: 10.0, bottom: 8.0 },
+                    ..ui.Box.fixed(frame_w.to_f32(), frame_h.to_f32())
+                }, |mut v| {
+                    let lines = code_lines(s)
+                    let i: u64 = 0
+                    for line in lines {
+                        v.text("cl${i}", line, code_style)
+                        i += 1
+                    }
+                    v.row("code_close", ui.Box { gap: 6.0, align: .Center }, |mut v| {
+                        v.button_styled("code_back", "volver al gráfico", flat, Msg.Code)
+                    })
+                })
+            }
+            else if s.json {
+                v.col("json_view", ui.Box {
+                    style: panel_style, gap: 1.0,
+                    pad: ui.Insets { left: 10.0, top: 8.0, right: 10.0, bottom: 8.0 },
+                    ..ui.Box.fixed(frame_w.to_f32(), frame_h.to_f32())
+                }, |mut v| {
+                    let lines = json_lines(s, width, frame)
+                    let last = lines.len() - 1u64
+                    let i: u64 = 0
+                    while i < lines.len() {
+                        let st = if i == 1u64 { fig_style }
+                            else if i == 0u64 || i == last { micro_style }
+                            else { api_style }
+                        v.text("jl${i}", lines[i], st)
+                        i += 1
                     }
                 })
-                v.row("code_close", ui.Box { gap: 8.0 }, |mut v| {
-                    v.button_styled("code", code_label, primary, Msg.Code)
-                    v.button_styled("theme", theme_label, soft, Msg.Theme)
-                })
-                v.text("footer", "hemogram 0.0.19 · Canvas 2D${hint}", api_style)
-                return
-            }
-            v.row("viewport_controls", ui.Box { gap: 6.0 }, |mut v| {
-                v.button_styled("zoom_in", "Zoom +", primary, Msg.ZoomIn)
-                v.button_styled("zoom_out", "Zoom -", primary, Msg.ZoomOut)
-                v.button_styled("pan_l", "Pan <", soft, Msg.PanLeft)
-                v.button_styled("pan_r", "Pan >", soft, Msg.PanRight)
-                v.button_styled("reset", "Reset", soft, Msg.Reset)
-            })
-            let bar_only = s.kind == 0u64
-            if compact {
-                if bar_only {
-                    v.row("week_row", ui.Box { gap: 6.0 }, |mut v| {
-                        v.button_styled("week", week_label, primary, Msg.Week)
-                        v.button_styled("theme", theme_label, soft, Msg.Theme)
-                        v.button_styled("code", code_label, soft, Msg.Code)
-                    })
-                    v.row("labels_row", ui.Box { gap: 6.0 }, |mut v| {
-                        v.button_styled("labels", labels_label, soft, Msg.Labels)
-                    })
-                }
-                else {
-                    v.row("theme_row", ui.Box { gap: 6.0 }, |mut v| {
-                        v.button_styled("theme", theme_label, soft, Msg.Theme)
-                        v.button_styled("code", code_label, soft, Msg.Code)
-                    })
-                }
             }
             else {
-                if bar_only {
-                    v.row("more", ui.Box { gap: 8.0 }, |mut v| {
-                        v.button_styled("week", week_label, primary, Msg.Week)
-                        v.button_styled("labels", labels_label, soft, Msg.Labels)
-                        v.button_styled("theme", theme_label, soft, Msg.Theme)
-                        v.button_styled("code", code_label, soft, Msg.Code)
+                v.col("chart_card", ui.Box { gap: 0.0 }, |mut v| {
+                    v.stack("chart_area", ui.Box.fixed(frame_w.to_f32(), frame_h.to_f32()), |mut v| {
+                        hemogram.ui.paint_colored(mut v, texturize(frame.clone(), s.theme, s.trama), 1.0)
+                        if hover is .Some(hit) {
+                            v.stack("hover_layer", ui.Box.fill(), |mut v| {
+                                paint_hover(mut v, frame, hit, hover_text, p)
+                            })
+                        }
                     })
-                }
-                else {
-                    v.row("more", ui.Box { gap: 8.0 }, |mut v| {
-                        v.button_styled("theme", theme_label, soft, Msg.Theme)
-                        v.button_styled("code", code_label, soft, Msg.Code)
+                    v.on_input(|move ev| match ev.kind {
+                        .Move => {
+                            match hemogram.hit_test(frame, ev.x.to_f64(), ev.y.to_f64(), 5.0) {
+                                .Some(h) => {
+                                    if s.hover_on && s.hover_series == h.series
+                                        && s.hover_point == h.point && s.hover_prim == h.prim {
+                                        .Take
+                                    } else {
+                                        .Send(Msg.Hover { series: h.series, point: h.point, prim: h.prim })
+                                    }
+                                }
+                                .None => if s.hover_on { .Send(Msg.HoverOut) } else { .Take }
+                            }
+                        }
+                        .Down { button, .. } => {
+                            if button is ui.Button.Left {
+                                match hemogram.legend_hit(frame, ev.x.to_f64(), ev.y.to_f64()) {
+                                    .Some(idx) => .Send(Msg.Legend { series: idx }),
+                                    .None => .Pass
+                                }
+                            } else { .Pass }
+                        }
+                        .Leave => if s.hover_on { .Send(Msg.HoverOut) } else { .Take },
+                        .Cancel => if s.hover_on { .Send(Msg.HoverOut) } else { .Take },
+                        _ => .Pass
                     })
-                }
+                })
             }
-            v.text("footer", "hemogram 0.0.19 · Canvas 2D${hint}", api_style)
+            v.rect("rule_bench", ui.Box { style: rule_style, ..ui.Box.fixed(v.width(), 1.0) })
+            v.col("bench", ui.Box { style: panel_style, gap: 3.0, pad: ui.Insets { left: 10.0, top: 6.0, right: 10.0, bottom: 7.0 } }, |mut v| {
+                v.row("bench_head", ui.Box { justify: ui.Justify.SpaceBetween }, |mut v| {
+                    v.text("bench_lbl", "BENCHMARKS", micro_style)
+                    v.text("bench_meta", "${view_state(s)} · ${width} × ${frame_h}", micro_style)
+                })
+                v.row("bench_prims", ui.Box { gap: 8.0, align: .Center }, |mut v| {
+                    v.col("l_prims", ui.Box.fixed(44.0, 11.0), |mut v| {
+                        v.text("t_prims", "prims", micro_style)
+                    })
+                    v.col("track_prims", ui.Box { w: .Fill }, |mut v| {
+                        v.rect("bar_prims", ui.Box { style: bar_style, ..ui.Box.fixed(prims_w, 7.0) })
+                    })
+                    v.text("n_prims", "${prims_n}", num_style)
+                })
+                v.row("bench_hits", ui.Box { gap: 8.0, align: .Center }, |mut v| {
+                    v.col("l_hits", ui.Box.fixed(44.0, 11.0), |mut v| {
+                        v.text("t_hits", "hits", micro_style)
+                    })
+                    v.col("track_hits", ui.Box { w: .Fill }, |mut v| {
+                        v.rect("bar_hits", ui.Box { style: bar_style, ..ui.Box.fixed(hits_w, 7.0) })
+                    })
+                    v.text("n_hits", "${hits_n}", num_style)
+                })
+                v.row("bench_zoom", ui.Box { gap: 8.0, align: .Center }, |mut v| {
+                    v.col("l_zoom", ui.Box.fixed(44.0, 11.0), |mut v| {
+                        v.text("t_zoom", "zoom", micro_style)
+                    })
+                    v.col("track_zoom", ui.Box { w: .Fill }, |mut v| {
+                        v.rect("bar_zoom", ui.Box { style: bar_style, ..ui.Box.fixed(zoom_w, 7.0) })
+                    })
+                    v.text("n_zoom", "${s.zoom_level}", num_style)
+                })
+            })
+            v.row("nav", ui.Box { gap: 2.0, align: .Center }, |mut v| {
+                v.button_styled("prev", "<", square, Msg.Prev)
+                v.button_styled("next", ">", square, Msg.Next)
+                if s.kind == 0u64 {
+                    v.button_styled("week", week_label, flat, Msg.Week)
+                    v.button_styled("labels", labels_label, flat, Msg.Labels)
+                }
+                v.button_styled("theme", "tema", flat, Msg.Theme)
+            })
+            if compact {
+                v.row("viewport_controls", ui.Box { gap: 2.0, align: .Center }, |mut v| {
+                    v.button_styled("zoom_in", "zoom +", mark_btn, Msg.ZoomIn)
+                    v.button_styled("zoom_out", "zoom -", flat, Msg.ZoomOut)
+                    v.button_styled("reset", "reset", flat, Msg.Reset)
+                    v.button_styled("trama", trama_label, flat, Msg.Trama)
+                    v.button_styled("code", code_label, flat, Msg.Code)
+                })
+            }
+            else {
+                v.row("viewport_controls", ui.Box { gap: 2.0, align: .Center }, |mut v| {
+                    v.button_styled("zoom_in", "zoom +", mark_btn, Msg.ZoomIn)
+                    v.button_styled("zoom_out", "zoom -", flat, Msg.ZoomOut)
+                    v.button_styled("pan_l", "pan <", flat, Msg.PanLeft)
+                    v.button_styled("pan_r", "pan >", flat, Msg.PanRight)
+                    v.button_styled("reset", "reset", flat, Msg.Reset)
+                    v.button_styled("trama", trama_label, flat, Msg.Trama)
+                    v.button_styled("code", code_label, flat, Msg.Code)
+                })
+            }
+            v.rect("rule_foot", ui.Box { style: rule_style, ..ui.Box.fixed(v.width(), 1.0) })
+            v.row("footer", ui.Box { justify: ui.Justify.SpaceBetween, align: .Center }, |mut v| {
+                v.text("foot_left", "hemogram 0.0.19", micro_style)
+                v.text("foot_right", "canvas 2d · ${theme_name(s.theme)}${hint}", micro_style)
+            })
         })
     }
 
@@ -685,9 +1118,14 @@ impl ui.App<Msg> for Model {
             Msg.Prev => s.kind = (s.kind + kind_count() - 1u64) % kind_count()
             Msg.Next => s.kind = (s.kind + 1u64) % kind_count()
             Msg.Week => s.previous = !s.previous
-            Msg.Code => s.code = !s.code
             Msg.Labels => s.labels = !s.labels
             Msg.Theme => s.theme = (s.theme + 1u64) % 4u64
+            Msg.Ink => s.theme = 0u64
+            Msg.Paper => s.theme = 1u64
+            Msg.Claro => s.theme = 2u64
+            Msg.Json => { s.json = !s.json; s.code = false }
+            Msg.Trama => s.trama = (s.trama + 1u64) % 3u64
+            Msg.Code => { s.code = !s.code; s.json = false }
             Msg.ZoomIn => s.zoom_level += 1
             Msg.ZoomOut => if s.zoom_level > 0 { s.zoom_level -= 1 }
             Msg.PanLeft => s.pan_step -= 1
@@ -742,6 +1180,45 @@ test "hover label covers every chart kind" {
         let label = hover_label(Model { kind: k }, f.hits[0])
         assert label.len() > 0u64
     }
+}
+
+test "the weave caps marks and stays inside the block" {
+    for mode in 0..3u64 {
+        let t = trama_for(0, mode)
+        let marks = trama_marks(10.0, 20.0, 40.0, 190.0, t)
+        assert marks.len() <= 120
+        assert marks.len() >= 20
+        for m in marks {
+            let .Rect { x, y, w, h, .. } = m else { assert false; return }
+            assert x >= 9.999 && x + w <= 50.001
+            assert y >= 19.999 && y + h <= 210.001
+        }
+    }
+}
+
+test "texturize hatches fills and keeps the background" {
+    let f = frame_for(Model { kind: 0 }, 320)
+    let before = f.prims.len()
+    let tex = texturize(move f, 0, 0)
+    assert tex.prims.len() > before
+    let .Rect { x, y, w, fill, .. } = tex.prims[0] else { assert false; return }
+    assert x == 0.0 && y == 0.0 && w == 320.0
+    assert fill == "#090909"
+}
+
+test "strip mirrors the current chart data" {
+    assert total(strip_values(Model {})) == 420
+    assert total(strip_values(Model { kind: 10 })) == 100
+    assert total(strip_values(Model { kind: 11 })) == 90
+    assert values_max(strip_values(Model {})) == 95
+}
+
+test "json view mirrors the current chart" {
+    let f = frame_for(Model { kind: 3 }, 320)
+    let lines = json_lines(Model { kind: 3 }, 320, f)
+    assert lines.len() >= 8
+    assert lines[0] == "{"
+    assert lines[1] == "  \"kind\": \"Línea\","
 }
 
 @export("open_surface")
