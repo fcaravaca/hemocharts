@@ -113,7 +113,7 @@ td.muted{color:#8f8c86;font-size:11px}
 <a class="brand" href="#top">hemocharts<span class="slash"> / </span>BLOOD 0.0.19</a>
 <span class="top-meta">Experimental pre-alpha</span>
 <nav aria-label="Sections">
-<a href="#playground">Playground</a><a href="#gallery">Gallery</a><a href="#api">API</a><a href="#benchmarks">Benchmarks</a><a href="#status">Status</a>
+<a href="#playground">Playground</a><a href="#gallery">Gallery</a><a href="#api">API</a><a href="#status">Status</a>
 </nav>
 </header>
 <main id="top" class="wrap">
@@ -5538,7 +5538,7 @@ td.muted{color:#8f8c86;font-size:11px}
 <text x="38" y="28.5" font-size="10" fill="#e3e1dd" text-anchor="start">bench 2k</text>
 </svg>
 </div>
-<code class="card-api">2,000 bubbles · 2.6 ms/frame · fillRect fast path</code>
+<code class="card-api">2,000 interactive bubbles · spatial HitIndex</code>
 </article>
 <article class="chart-card">
 <div class="card-head"><span class="card-num">30</span><span class="card-title">Bench 20k</span><span class="card-fam">Stress</span></div>
@@ -6595,7 +6595,7 @@ td.muted{color:#8f8c86;font-size:11px}
 <text x="38" y="28.5" font-size="10" fill="#e3e1dd" text-anchor="start">bench 20k</text>
 </svg>
 </div>
-<code class="card-api">20,000 bubbles · 18.0 ms/frame · batched circles</code>
+<code class="card-api">20,000 interactive bubbles · batched Canvas 2D circles</code>
 </article>
 </div>
 </div>
@@ -6685,25 +6685,8 @@ let chosen = hemocharts.select_rect(frame, x0, y0, x1, y1)</code></pre>
 </div>
 <p class="wide-note"><strong>Zero JavaScript dependencies.</strong> The core depends only on the Blood standard library. <code>hemocharts.svg</code> emits standalone SVG documents; <code>hemocharts.ui.adapter_canvas</code> maps the same <code>Frame</code> onto Blood UI primitives; <code>hemocharts.web</code> bridges state to the <code>wasm32</code> playground.</p>
 </section>
-<section class="section" id="benchmarks">
-<div class="sec-head"><div class="sec-num">04</div><div>
-<h2>Performance benchmarks</h2>
-<p class="sec-desc">Measured in Chromium on the Canvas 2D playground with instrumented <code>CanvasRenderingContext2D</code> calls. Plain opaque quads and halftone dots take a direct <code>fillRect</code> fast path; contiguous same-color bubbles are batched into a single path fill.</p>
-</div></div>
-<div class="bench-wrap"><table>
-<thead><tr><th>Metric</th><th>Measured</th><th>Workload</th><th>Notes</th></tr></thead>
-<tbody>
-<tr><td><span class="ok">Steady-state charts</span></td><td class="num">29 / 30</td><td>< 2.6 ms/frame</td><td class="muted">Chromium, 960 × 740 viewport, 5 steady-state full-frame renders per chart</td></tr>
-<tr><td><span class="ok">Area</span></td><td class="num">1.6 ms</td><td>median full-frame render</td><td class="muted">Patterned area with halftone overlay</td></tr>
-<tr><td><span class="ok">Bench 2k</span></td><td class="num">2.6 ms</td><td>2,000 bubbles</td><td class="muted">fillRect / batched path fast path</td></tr>
-<tr><td><span class="ok">Bench 20k</span></td><td class="num">18.0 ms</td><td>20,000 bubbles</td><td class="muted">20,000 circles batched by color; single-frame stress case</td></tr>
-<tr><td><span class="ok">Native core</span></td><td class="num">zero deps</td><td>layout + hit_test</td><td class="muted">Reproducible native harness under packages/core/perf</td></tr>
-</tbody>
-</table></div>
-<p class="wide-note">Timings come from instrumented Canvas 2D calls in Chromium (<code>packages/core/perf/bench_playground.py</code>), not end-to-end presentation or GPU completion.</p>
-</section>
 <section class="section" id="status">
-<div class="sec-head"><div class="sec-num">05</div><div>
+<div class="sec-head"><div class="sec-num">04</div><div>
 <h2>Status &amp; packages</h2>
 <p class="sec-desc">A transparent snapshot of what exists today in Blood 0.0.19, what is experimental, and how the workspace packages fit together.</p>
 </div></div>

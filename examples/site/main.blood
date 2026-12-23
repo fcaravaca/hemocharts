@@ -549,7 +549,7 @@ pub fn site_html() -> str {
     s.push("<a class=\"brand\" href=\"#top\">${PROJECT_NAME}<span class=\"slash\"> / </span>BLOOD 0.0.19</a>\n")
     s.push("<span class=\"top-meta\">Experimental pre-alpha</span>\n")
     s.push("<nav aria-label=\"Sections\">\n")
-    s.push("<a href=\"#playground\">Playground</a><a href=\"#gallery\">Gallery</a><a href=\"#api\">API</a><a href=\"#benchmarks\">Benchmarks</a><a href=\"#status\">Status</a>\n")
+    s.push("<a href=\"#playground\">Playground</a><a href=\"#gallery\">Gallery</a><a href=\"#api\">API</a><a href=\"#status\">Status</a>\n")
     s.push("</nav>\n</header>\n")
 
     s.push("<main id=\"top\" class=\"wrap\">\n")
@@ -742,13 +742,13 @@ pub fn site_html() -> str {
         series: [hemocharts.Series { kind: .Bubble, color: "#ff4057", name: "bench 2k", points: cloud_points(2000u64, 7717u64) }],
         options: OPTS
     }
-    stress.push(card("29", "Bench 2k", "Stress", "2,000 bubbles · 2.6 ms/frame · fillRect fast path",
+    stress.push(card("29", "Bench 2k", "Stress", "2,000 interactive bubbles · spatial HitIndex",
         hemocharts.svg.svg(hemocharts.themed(b2k, ink))))
     let b20k = hemocharts.Chart {
         series: [hemocharts.Series { kind: .Bubble, color: "#ff8fb1", name: "bench 20k", points: cloud_points(1000u64, 31337u64) }],
         options: OPTS
     }
-    stress.push(card("30", "Bench 20k", "Stress", "20,000 bubbles · 18.0 ms/frame · batched circles",
+    stress.push(card("30", "Bench 20k", "Stress", "20,000 interactive bubbles · batched Canvas 2D circles",
         hemocharts.svg.svg(hemocharts.themed(b20k, vault))))
     s.push(family_block("G", "Stress benchmarks", "2 charts", "SVG previews; full clouds run live in the Wasm playground", stress))
 
@@ -764,27 +764,9 @@ pub fn site_html() -> str {
     s.push("<p class=\"wide-note\"><strong>Zero JavaScript dependencies.</strong> The core depends only on the Blood standard library. <code>hemocharts.svg</code> emits standalone SVG documents; <code>hemocharts.ui.adapter_canvas</code> maps the same <code>Frame</code> onto Blood UI primitives; <code>hemocharts.web</code> bridges state to the <code>wasm32</code> playground.</p>\n")
     s.push("</section>\n")
 
-    // Benchmarks
-    s.push("<section class=\"section\" id=\"benchmarks\">\n")
-    s.push("<div class=\"sec-head\"><div class=\"sec-num\">04</div><div>\n")
-    s.push("<h2>Performance benchmarks</h2>\n")
-    s.push("<p class=\"sec-desc\">Measured in Chromium on the Canvas 2D playground with instrumented <code>CanvasRenderingContext2D</code> calls. Plain opaque quads and halftone dots take a direct <code>fillRect</code> fast path; contiguous same-color bubbles are batched into a single path fill.</p>\n")
-    s.push("</div></div>\n")
-    s.push("<div class=\"bench-wrap\"><table>\n")
-    s.push("<thead><tr><th>Metric</th><th>Measured</th><th>Workload</th><th>Notes</th></tr></thead>\n")
-    s.push("<tbody>\n")
-    s.push(bench_row("Steady-state charts", "29 / 30", "< 2.6 ms/frame", "Chromium, 960 × 740 viewport, 5 steady-state full-frame renders per chart"))
-    s.push(bench_row("Area", "1.6 ms", "median full-frame render", "Patterned area with halftone overlay"))
-    s.push(bench_row("Bench 2k", "2.6 ms", "2,000 bubbles", "fillRect / batched path fast path"))
-    s.push(bench_row("Bench 20k", "18.0 ms", "20,000 bubbles", "20,000 circles batched by color; single-frame stress case"))
-    s.push(bench_row("Native core", "zero deps", "layout + hit_test", "Reproducible native harness under packages/core/perf"))
-    s.push("</tbody>\n</table></div>\n")
-    s.push("<p class=\"wide-note\">Timings come from instrumented Canvas 2D calls in Chromium (<code>packages/core/perf/bench_playground.py</code>), not end-to-end presentation or GPU completion.</p>\n")
-    s.push("</section>\n")
-
     // Status
     s.push("<section class=\"section\" id=\"status\">\n")
-    s.push("<div class=\"sec-head\"><div class=\"sec-num\">05</div><div>\n")
+    s.push("<div class=\"sec-head\"><div class=\"sec-num\">04</div><div>\n")
     s.push("<h2>Status &amp; packages</h2>\n")
     s.push("<p class=\"sec-desc\">A transparent snapshot of what exists today in Blood 0.0.19, what is experimental, and how the workspace packages fit together.</p>\n")
     s.push("</div></div>\n")
@@ -831,13 +813,10 @@ test "site_html renders the editorial page" {
     assert page.contains("id=\"playground\"")
     assert page.contains("id=\"gallery\"")
     assert page.contains("id=\"api\"")
-    assert page.contains("id=\"benchmarks\"")
     assert page.contains("id=\"status\"")
     assert page.contains("Theme.blood_vault()")
     assert page.contains("Theme.blood()")
     assert page.contains("<pattern")
-    assert page.contains("29 / 30")
-    assert page.contains("18.0 ms")
     let svg_count = page.split("<svg").len() - 1u64
     assert svg_count >= 24u64
 }
