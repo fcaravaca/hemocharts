@@ -98,3 +98,11 @@ pub fn Axis.tick_text(a: Axis, v: f64, step: f64) -> str {
     }
     tick_label(v, step)
 }
+/// Transform a data coordinate using the same domain as the axis ticks.
+pub fn project(kind: AxisType, value: f64, lo: f64, hi: f64, start: f64, end: f64) -> f64 {
+    if kind is .Log {
+        if value <= 0.0 || lo <= 0.0 || hi <= lo { return start }
+        return scale(value.log10(), lo.log10(), hi.log10(), start, end)
+    }
+    scale(value, lo, hi, start, end)
+}

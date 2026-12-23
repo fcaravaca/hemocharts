@@ -1,0 +1,122 @@
+namespace hemogram
+
+priv fn theme_rect_fills(f: Frame) -> Vec<str> {
+    let out: Vec<str> = []
+    for p in f.prims {
+        match p {
+            .Rect { fill, .. } => out.push(fill.clone()),
+            _ => ()
+        }
+    }
+    out
+}
+
+priv fn theme_line_strokes(f: Frame) -> Vec<str> {
+    let out: Vec<str> = []
+    for p in f.prims {
+        match p {
+            .Line { stroke, .. } => out.push(stroke.clone()),
+            _ => ()
+        }
+    }
+    out
+}
+
+priv fn theme_text_fills(f: Frame) -> Vec<str> {
+    let out: Vec<str> = []
+    for p in f.prims {
+        match p {
+            .Text { fill, .. } => out.push(fill.clone()),
+            _ => ()
+        }
+    }
+    out
+}
+
+priv fn theme_text_sizes(f: Frame) -> Vec<f64> {
+    let out: Vec<f64> = []
+    for p in f.prims {
+        match p {
+            .Text { size, .. } => out.push(size),
+            _ => ()
+        }
+    }
+    out
+}
+
+priv fn theme_two_points() -> Vec<Point> {
+    [Point { x: 0.0, y: 0.0 }, Point { x: 1.0, y: 1.0 }]
+}
+
+test "themed paints the theme background" {
+    let f = themed(Chart { series: [Series { points: theme_two_points() }] }, Theme.dark())
+    assert theme_rect_fills(f).contains("#1e1e1e")
+}
+
+test "themed keeps a custom background" {
+    let f = themed(Chart {
+        series: [Series { points: theme_two_points() }]
+        background: "#123456"
+    }, Theme.dark())
+    let fills = theme_rect_fills(f)
+    assert fills.contains("#123456")
+    assert !fills.contains("#1e1e1e")
+}
+
+test "themed recolors axis lines and text" {
+    let t = Theme { axis: "#abcdef", text: "#fedcba" }
+    let f = themed(Chart { series: [Series { points: theme_two_points() }] }, t)
+    let strokes = theme_line_strokes(f)
+    assert strokes.contains("#abcdef")
+    assert !strokes.contains("#333333")
+    let texts = theme_text_fills(f)
+    assert texts.len() > 0
+    assert texts.contains("#fedcba")
+    assert !texts.contains("#333333")
+}
+
+test "themed keeps a custom series color" {
+    let f = themed(Chart {
+        series: [Series { points: theme_two_points(), color: "#00aa00" }]
+    }, Theme.dark())
+    assert theme_line_strokes(f).contains("#00aa00")
+}
+
+test "themed assigns distinct palette colors to distinct series" {
+    let t = Theme { palette: ["#111111", "#222222"], axis: "#000000", show_grid: false }
+    let f = themed(Chart {
+        series: [
+            Series { points: theme_two_points() },
+            Series { points: [Point { x: 0.0, y: 1.0 }, Point { x: 1.0, y: 0.0 }] },
+        ]
+    }, t)
+    let strokes = theme_line_strokes(f)
+    assert strokes.contains("#111111")
+    assert strokes.contains("#222222")
+    assert !strokes.contains("#b3001b")
+}
+
+test "themed draws grid lines in the grid ink" {
+    let f = themed(Chart {
+        series: [Series { points: theme_two_points() }]
+        options: Options { width: 400, height: 300 }
+    }, Theme { grid: "#999999" })
+    assert theme_line_strokes(f).contains("#999999")
+}
+
+test "themed can hide the grid" {
+    let f = themed(Chart {
+        series: [Series { points: theme_two_points() }]
+        options: Options { width: 400, height: 300 }
+    }, Theme { grid: "#999999", show_grid: false })
+    assert !theme_line_strokes(f).contains("#999999")
+}
+
+test "themed applies the font size to every text" {
+    let f = themed(Chart { series: [Series { points: theme_two_points() }] }, Theme { font_size: 14.0 })
+    let sizes = theme_text_sizes(f)
+    assert sizes.len() > 0
+    for s in sizes {
+        assert s == 14.0
+    }
+}

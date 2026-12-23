@@ -1,0 +1,66 @@
+namespace hemogram
+
+/// Bounds `(base, top)` of the bar segment that `series[index]` draws at `point`.
+///
+/// Bars sharing the same non-empty `stack` key form one group: positive values
+/// stack upward from 0 and negative values stack downward from 0, keeping the
+/// two sides independent. An empty key, or a series that is not a bar, is
+/// standalone and spans `(0, value)`. A zero value stacks on the positive side
+/// with no height. Earlier series that lack the point contribute nothing.
+///
+/// An out-of-range series or point index returns `(0, 0)`.
+pub fn stack_bounds(series: Vec<Series>, index: u64, point: u64) -> (f64, f64) {
+    if index >= series.len() { return (0.0, 0.0) }
+    let s = series[index]
+    let value = match s.points.get_view(point) {
+        .Some(p) => p.y,
+        .None => return (0.0, 0.0),
+    }
+    if !(s.kind is .Bar) || s.stack.is_empty() { return (0.0, value) }
+
+    let pos: f64 = 0.0
+    let neg: f64 = 0.0
+    for j in 0..index {
+        let other = series[j]
+        if other.kind is .Bar && other.stack == s.stack {
+            if other.points.get_view(point) is .Some(p) {
+                if p.y > 0.0 { pos += p.y }
+                if p.y < 0.0 { neg += p.y }
+            }
+        }
+    }
+    if value >= 0.0 { (pos, pos + value) } else { (neg, neg + value) }
+}
+
+/// The bar slot `series[index]` occupies and the total number of bar slots.
+///
+/// Each bar with an empty `stack` key gets its own slot; bars sharing a
+/// non-empty key share the slot of the first bar with that key. A non-bar
+/// series, or an out-of-range index, has no slot and reports `(total, total)`.
+pub fn bar_slot(series: Vec<Series>, index: u64) -> (u64, u64) {
+    let slots: Map<str, u64> = Map.new()
+    let total: u64 = 0
+    let slot: u64 = 0
+    let found = false
+    for i in 0..series.len() {
+        let s = series[i]
+        if s.kind is .Bar {
+            let at: u64 = 0
+            if s.stack.is_empty() {
+                at = total
+                total += 1
+            } else if slots.lookup(s.stack) is .Some(existing) {
+                at = existing
+            } else {
+                at = total
+                slots.insert(s.stack.clone(), total)
+                total += 1
+            }
+            if i == index {
+                slot = at
+                found = true
+            }
+        }
+    }
+    if found { (slot, total) } else { (total, total) }
+}

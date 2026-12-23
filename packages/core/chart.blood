@@ -5,6 +5,8 @@ namespace hemogram
 pub struct Point {
     x: f64
     y: f64
+    /// Radius in output units for Bubble series.
+    radius: f64 = 3.0
 }
 
 /// Ajustes de dibujo.

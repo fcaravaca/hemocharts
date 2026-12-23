@@ -1,0 +1,46 @@
+namespace hemogram
+
+/// Equally sized cells, one series per row. Missing trailing cells stay transparent.
+/// Bins divide the observed range evenly; constant data uses the middle color.
+pub fn heatmap(rows: Vec<Vec<f64>>, palette: Vec<str>, opts: Options) -> Frame {
+    let f = Frame { width: opts.width, height: opts.height, prims: [] }
+    let columns: u64 = 0
+    let lo: f64 = 0.0
+    let hi: f64 = 0.0
+    for row in rows {
+        if row.is_empty() { continue }
+        if columns == 0 { lo = row[0]; hi = row[0] }
+        columns = std.num.max(columns, row.len())
+        for value in row {
+            lo = std.num.min(lo, value)
+            hi = std.num.max(hi, value)
+        }
+    }
+    if columns == 0 || palette.is_empty() { return f }
+    let pad = std.num.max(0.0, opts.pad)
+    let w = (opts.width.to_f64() - 2.0 * pad) / columns.to_f64()
+    let h = (opts.height.to_f64() - 2.0 * pad) / rows.len().to_f64()
+    if w <= 0.0 || h <= 0.0 { return f }
+    for j in 0..rows.len() {
+        for i in 0..rows[j].len() {
+            let bin = if hi > lo {
+                let t = (rows[j][i] - lo) / (hi - lo)
+                std.num.min((t * palette.len().to_f64()).floor().to_u64(), palette.len() - 1)
+            } else { palette.len() / 2 }
+            f.hits.push(Hit { series: j, point: i, prim: f.prims.len() })
+            f.prims.push(.Rect {
+                x: pad + w * i.to_f64(), y: pad + h * j.to_f64(),
+                w, h, fill: palette[bin].clone()
+            })
+        }
+    }
+    f
+}
+
+test "heatmap respects ragged input and palette endpoints" {
+    let f = heatmap([[0.0, 3.0], [], [1.0]], ["blue", "red"], Options {})
+    assert f.hits.len() == 3
+    assert f.hits[2].series == 2 && f.hits[2].point == 0
+    if f.prims[1] is .Rect { fill, .. } { assert fill == "red" } else { assert false }
+    assert heatmap([[]], [], Options {}).prims.is_empty()
+}

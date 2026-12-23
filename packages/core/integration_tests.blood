@@ -1,0 +1,60 @@
+namespace hemogram
+
+test "mixed-sign grouped stacks retain original series and point ids" {
+    let frame = layout(Chart { legend: false, series: [
+        Series { kind: .Bar, stack: "a", points: [Point { x: 0.0, y: 3.0 }] },
+        Series { kind: .Bar, stack: "a", points: [Point { x: 0.0, y: 7.0 }] },
+        Series { kind: .Bar, stack: "a", points: [Point { x: 0.0, y: -2.0 }] },
+        Series { kind: .Bar, points: [Point { x: 0.0, y: 5.0 }] }
+    ] })
+    assert frame.hits.len() == 4
+    let left: f64 = 0.0
+    let base: f64 = 0.0
+    let seam: f64 = 0.0
+    for i in 0..4 {
+        let .Rect { x, y, w, h, .. } = frame.prims[frame.hits[i].prim] else { assert false; return }
+        assert h > 0.0
+        if i == 0 { left = x; base = y + h; seam = y }
+        if i == 1 { assert (y + h - seam).abs() < 0.001 }
+        if i == 2 { assert (y - base).abs() < 0.001 }
+        if i == 3 { assert x > left + w } else { assert x == left }
+        let .Some(hit) = hit_test(frame, x + w / 2.0, y + h / 2.0, 0.0) else { assert false; return }
+        assert hit.series == i && hit.point == 0
+    }
+    assert hit_test(frame, 1.0, 1.0, 0.0).is_none()
+}
+
+
+test "radial hit testing respects the hole and skipped slices" {
+    let slices: Vec<Slice> = [Slice { value: 0.0, color: "red" }, Slice { value: 1.0, color: "blue" }, Slice { value: 1.0, color: "green" }]
+    let ring = doughnut(slices, Options {}, 0.5)
+    assert hit_test(ring, 160.0, 100.0, 0.0).is_none()
+    let .Some(right) = hit_test(ring, 220.0, 100.5, 0.0) else { assert false; return }
+    assert right.point == 1
+    let disk = pie(slices, Options {})
+    assert hit_test(disk, 150.0, 100.5, 0.0).is_some()
+    assert pie([], Options {}).prims.is_empty()
+}
+
+test "additional cartesian series emit selectable geometry" {
+    let kinds: Vec<SeriesKind> = [.Step, .Stem, .Area, .Smooth, .Bubble]
+    for kind in kinds {
+        let f = layout(Chart { series: [Series { kind, points: [
+            Point { x: 0.0, y: 1.0 }, Point { x: 1.0, y: 2.0, radius: 8.0 }
+        ] }] })
+        assert f.hits.len() >= 2
+        if kind is .Bubble {
+            let .Circle { r, .. } = f.prims[f.hits[1].prim] else { assert false; return }
+            assert r == 8.0
+        }
+    }
+}
+
+test "themed grid does not displace selectable primitives" {
+    let c = Chart { series: [Series { kind: .Bar, color: "#333333", points: [Point { x: 0.0, y: 1.0 }] }] }
+    let f = themed(c, Theme.dark())
+    assert f.hits.len() == 1
+    let .Rect { x, y, w, h, fill, .. } = f.prims[f.hits[0].prim] else { assert false; return }
+    assert fill == "#333333"
+    assert hit_test(f, x + w / 2.0, y + h / 2.0, 0.0).is_some()
+}

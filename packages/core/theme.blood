@@ -1,0 +1,62 @@
+namespace hemogram
+
+/// The series color a Series starts with; a themed chart treats it as unset.
+pub const DEFAULT_SERIES_COLOR: str = "#b3001b"
+
+/// The chart background a Chart starts with; a themed chart treats it as unset.
+pub const DEFAULT_BACKGROUND: str = "#ffffff"
+
+/// Canvas inks, series palette and type size for a chart.
+/// Every field has a default, so `Theme {}` is the neutral light theme.
+pub struct Theme {
+    /// Series colors assigned in order to series without a custom color.
+    pub palette: Vec<str> = ["#b3001b", "#1f77b4", "#2ca02c", "#d62728", "#9467bd", "#ff7f0e"]
+    pub background: str = "#ffffff"
+    pub axis: str = "#333333"
+    pub text: str = "#333333"
+    pub grid: str = "#e5e5e5"
+    pub font_size: f64 = 10.0
+    /// Draw grid lines behind the plot.
+    pub show_grid: bool = true
+}
+
+/// A light theme: white canvas and saturated series colors.
+pub fn Theme.light() -> Theme {
+    Theme {
+        palette: ["#b3001b", "#1f77b4", "#2ca02c", "#d62728", "#9467bd", "#ff7f0e"]
+        background: "#ffffff"
+        axis: "#333333"
+        text: "#222222"
+        grid: "#e5e5e5"
+    }
+}
+
+/// A dark theme: charcoal canvas and bright series colors.
+pub fn Theme.dark() -> Theme {
+    Theme {
+        palette: ["#ff6b6b", "#4dabf7", "#69db7c", "#ffd43b", "#b197fc", "#ffa94d"]
+        background: "#1e1e1e"
+        axis: "#cccccc"
+        text: "#dddddd"
+        grid: "#3a3a3a"
+    }
+}
+
+/// Apply a theme to a chart and lay it out into a frame.
+/// A chart keeps its own background when it is not the default one, and a
+/// series keeps its own color when it is not the default one.
+pub fn themed(c: Chart, theme: Theme) -> Frame {
+    let chart = c.clone()
+    let n = theme.palette.len()
+    let i: u64 = 0
+    for s in mut chart.series {
+        if s.color == DEFAULT_SERIES_COLOR && n > 0 {
+            s.color = theme.palette[i % n].clone()
+        }
+        i += 1
+    }
+    if chart.background == DEFAULT_BACKGROUND {
+        chart.background = theme.background.clone()
+    }
+    layout_ink(chart, theme)
+}

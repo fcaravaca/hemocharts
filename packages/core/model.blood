@@ -6,6 +6,11 @@ pub enum SeriesKind {
     Line
     Bar
     Scatter
+    Step
+    Area
+    Smooth
+    Stem
+    Bubble
 }
 
 /// One named data series.
@@ -16,6 +21,8 @@ pub struct Series {
     pub kind: SeriesKind = .Line
     /// Emit centered numeric labels at the tips of bars.
     pub bar_labels: bool = false
+    /// Nonempty keys stack bars in the same slot.
+    pub stack: str = ""
 }
 
 /// What an axis measures.
@@ -25,7 +32,7 @@ pub enum AxisType {
     Linear
     /// One slot per category index.
     Category
-    /// Reserved for a logarithmic scale; resolves like Linear for now.
+    /// Positive values on a base-10 scale.
     Log
 }
 

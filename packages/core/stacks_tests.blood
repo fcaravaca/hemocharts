@@ -1,0 +1,137 @@
+namespace hemogram
+
+priv fn stacks_bar(y: f64, key: str) -> Series {
+    Series { points: [Point { x: 0.0, y: y }], kind: .Bar, stack: key.clone() }
+}
+
+test "second stacked segment starts where the first ends" {
+    let series: Vec<Series> = [stacks_bar(3.0, "a"), stacks_bar(4.0, "a")]
+    let (b0, t0) = stack_bounds(series, 0, 0)
+    let (b1, t1) = stack_bounds(series, 1, 0)
+    assert b0 == 0.0
+    assert t0 == 3.0
+    assert b1 == 3.0
+    assert t1 == 7.0
+}
+
+test "positive and negative segments stack separately" {
+    let series: Vec<Series> = [
+        stacks_bar(5.0, "g"),
+        stacks_bar(-3.0, "g"),
+        stacks_bar(2.0, "g"),
+        stacks_bar(-4.0, "g"),
+    ]
+    let (b1, t1) = stack_bounds(series, 1, 0)
+    assert b1 == 0.0
+    assert t1 == -3.0
+    let (b2, t2) = stack_bounds(series, 2, 0)
+    assert b2 == 5.0
+    assert t2 == 7.0
+    let (b3, t3) = stack_bounds(series, 3, 0)
+    assert b3 == -3.0
+    assert t3 == -7.0
+}
+
+test "different stack keys do not accumulate" {
+    let series: Vec<Series> = [stacks_bar(3.0, "a"), stacks_bar(4.0, "b")]
+    let (b, t) = stack_bounds(series, 1, 0)
+    assert b == 0.0
+    assert t == 4.0
+}
+
+test "only bar series join a stack group" {
+    let line = Series { points: [Point { x: 0.0, y: 10.0 }], kind: .Line, stack: "a" }
+    let series: Vec<Series> = [stacks_bar(2.0, "a"), line, stacks_bar(1.0, "a")]
+    let (b, t) = stack_bounds(series, 2, 0)
+    assert b == 2.0
+    assert t == 3.0
+    assert bar_slot(series, 1) == (1, 1)
+}
+
+test "a series without the point contributes nothing" {
+    let short = Series { points: [Point { x: 0.0, y: 4.0 }], kind: .Bar, stack: "m" }
+    let long = Series {
+        points: [Point { x: 0.0, y: 1.0 }, Point { x: 1.0, y: 2.0 }]
+        kind: .Bar
+        stack: "m"
+    }
+    let series: Vec<Series> = [short, long]
+    let (b, t) = stack_bounds(series, 1, 1)
+    assert b == 0.0
+    assert t == 2.0
+}
+
+test "stacking is per point index" {
+    let a = Series {
+        points: [Point { x: 0.0, y: 1.0 }, Point { x: 1.0, y: 2.0 }]
+        kind: .Bar
+        stack: "p"
+    }
+    let b = Series {
+        points: [Point { x: 0.0, y: 3.0 }, Point { x: 1.0, y: 4.0 }]
+        kind: .Bar
+        stack: "p"
+    }
+    let series: Vec<Series> = [a, b]
+    let (b0, t0) = stack_bounds(series, 1, 0)
+    assert b0 == 1.0
+    assert t0 == 4.0
+    let (b1, t1) = stack_bounds(series, 1, 1)
+    assert b1 == 2.0
+    assert t1 == 6.0
+}
+
+test "standalone bars span from zero" {
+    let series: Vec<Series> = [stacks_bar(-4.0, "")]
+    let (b, t) = stack_bounds(series, 0, 0)
+    assert b == 0.0
+    assert t == -4.0
+}
+
+test "zero values keep zero height at the top of the positive stack" {
+    let series: Vec<Series> = [stacks_bar(2.0, "z"), stacks_bar(0.0, "z")]
+    let (b, t) = stack_bounds(series, 1, 0)
+    assert b == 2.0
+    assert t == 2.0
+}
+
+test "single series is its own stack and slot" {
+    let series: Vec<Series> = [stacks_bar(2.5, "solo")]
+    let (b, t) = stack_bounds(series, 0, 0)
+    assert b == 0.0
+    assert t == 2.5
+    assert bar_slot(series, 0) == (0, 1)
+}
+
+test "empty stack keys get distinct slots" {
+    let series: Vec<Series> = [stacks_bar(1.0, ""), stacks_bar(2.0, ""), stacks_bar(3.0, "")]
+    assert bar_slot(series, 0) == (0, 3)
+    assert bar_slot(series, 1) == (1, 3)
+    assert bar_slot(series, 2) == (2, 3)
+}
+
+test "bars sharing a stack key share one slot" {
+    let series: Vec<Series> = [
+        stacks_bar(1.0, "a"),
+        stacks_bar(2.0, "a"),
+        stacks_bar(3.0, "b"),
+        stacks_bar(4.0, ""),
+        stacks_bar(5.0, "b"),
+    ]
+    assert bar_slot(series, 0) == (0, 3)
+    assert bar_slot(series, 1) == (0, 3)
+    assert bar_slot(series, 2) == (1, 3)
+    assert bar_slot(series, 3) == (2, 3)
+    assert bar_slot(series, 4) == (1, 3)
+}
+
+test "out of range indexes are empty" {
+    let series: Vec<Series> = [stacks_bar(1.0, "a")]
+    let (b, t) = stack_bounds(series, 0, 5)
+    assert b == 0.0
+    assert t == 0.0
+    let (b2, t2) = stack_bounds(series, 9, 0)
+    assert b2 == 0.0
+    assert t2 == 0.0
+    assert bar_slot(series, 9) == (1, 1)
+}

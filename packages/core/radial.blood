@@ -1,0 +1,96 @@
+namespace hemogram
+
+/// Slice indices are preserved even when zero or negative weights are skipped.
+pub struct Slice {
+    pub value: f64
+    pub color: str
+}
+
+priv fn radial_frame(slices: Vec<Slice>, opts: Options, hole: f64) -> Frame {
+    let f = Frame { width: opts.width, height: opts.height, prims: [] }
+    let cx = opts.width.to_f64() / 2.0
+    let cy = opts.height.to_f64() / 2.0
+    let radius = std.num.min(cx, cy) - std.num.max(0.0, opts.pad)
+    let total: f64 = 0.0
+    for s in slices {
+        if s.value > 0.0 { total += s.value }
+    }
+    if total <= 0.0 || radius <= 0.0 || hole >= 1.0 { return f }
+    let start: f64 = -1.5707963267948966
+    for i in 0..slices.len() {
+        let s = slices[i]
+        if s.value <= 0.0 { continue }
+        let end = start + 6.283185307179586 * (s.value / total)
+        let first = f.prims.len()
+        sector(mut f, cx, cy, radius * std.num.max(hole, 0.0), radius, start, end, s.color)
+        for k in first..f.prims.len() {
+            f.hits.push(Hit { series: 0, point: i, prim: k })
+        }
+        start = end
+    }
+    f
+}
+
+/// Clockwise from twelve o'clock, on a transparent frame.
+pub fn pie(slices: Vec<Slice>, opts: Options) -> Frame {
+    radial_frame(slices, opts, 0.0)
+}
+
+/// Hole is a fraction of the available radius.
+pub fn doughnut(slices: Vec<Slice>, opts: Options, hole: f64) -> Frame {
+    radial_frame(slices, opts, hole)
+}
+
+/// Spokes share a zero origin. Each point's y is clamped to [0, maximum].
+pub fn radar(series: Vec<Series>, maximum: f64, opts: Options) -> Frame {
+    let f = Frame { width: opts.width, height: opts.height, prims: [] }
+    let cx = opts.width.to_f64() / 2.0
+    let cy = opts.height.to_f64() / 2.0
+    let radius = std.num.min(cx, cy) - std.num.max(0.0, opts.pad)
+    if maximum <= 0.0 || radius <= 0.0 || series.is_empty() { return f }
+    let n = series[0].points.len()
+    if n < 3 { return f }
+    let spokes: Vec<Point> = []
+    for i in 0..n {
+        let angle = 6.283185307179586 * i.to_f64() / n.to_f64()
+        let dx = angle.sin() * radius
+        let dy = -angle.cos() * radius
+        spokes.push(Point { x: dx, y: dy })
+        f.prims.push(.Line { x1: cx, y1: cy, x2: cx + dx, y2: cy + dy, stroke: "#bbbbbb" })
+    }
+    for j in 0..series.len() {
+        let s = series[j]
+        if s.points.len() != n { continue }
+        let vertices: Vec<Point> = []
+        for i in 0..n {
+            let ratio = (s.points[i].y / maximum).clamp(0.0, 1.0)
+            vertices.push(Point { x: cx + spokes[i].x * ratio, y: cy + spokes[i].y * ratio })
+        }
+        for i in 0..n {
+            let a = vertices[i]
+            let b = vertices[(i + 1) % n]
+            f.prims.push(.Line { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: s.color.clone() })
+        }
+        for i in 0..n {
+            f.hits.push(Hit { series: j, point: i, prim: f.prims.len() })
+            f.prims.push(.Circle { cx: vertices[i].x, cy: vertices[i].y, r: 3.0, fill: s.color.clone() })
+        }
+    }
+    f
+}
+
+test "radar closes its outline and indexes only markers" {
+    let f = radar([Series { points: [
+        Point { x: 0.0, y: 1.0 }, Point { x: 1.0, y: 0.5 }, Point { x: 2.0, y: 0.25 }
+    ] }], 1.0, Options {})
+    assert f.hits.len() == 3 && f.prims.len() == 9
+    let .Line { x2, y2, .. } = f.prims[5] else { assert false; return }
+    assert x2 == 160.0 && y2 == 20.0
+}
+
+priv fn sector(mut f: Frame, cx: f64, cy: f64, inner: f64, outer: f64, start: f64, end: f64, color: str) {
+    let parts = flatten(.Arc {
+        center: Point { x: cx, y: cy }, inner, outer, start, end, fill: color.clone()
+    })
+    for p in move parts { f.prims.push(move p) }
+}
