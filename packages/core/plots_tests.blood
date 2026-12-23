@@ -347,6 +347,32 @@ test "waterfall tracks running total, colors, patterns, and hits" {
     assert hit is .Some(h2) && h2.point == 2
 }
 
+test "waterfall negative bars carry a negative pattern scale" {
+    let vault = Theme.blood_vault()
+    let steps: Vec<WaterfallStep> = [
+        WaterfallStep { label: "Deposit", delta: 120.0 },
+        WaterfallStep { label: "Withdraw", delta: -45.0 },
+        WaterfallStep { label: "Net", delta: 0.0, total: true },
+    ]
+    let f = waterfall(steps, Options {}, vault.clone())
+    assert f.hits.len() == 3
+    match (f.prims[f.hits[0].prim], f.prims[f.hits[1].prim], f.prims[f.hits[2].prim]) {
+        (.Rect { pattern_scale: p0, .. }, .Rect { pattern_scale: p1, .. }, .Rect { pattern_scale: p2, .. }) => {
+            assert p0 == 0.0
+            assert (p1 + 2.2).abs() < 1e-9
+            assert p2 == 0.0
+        }
+        _ => assert false,
+    }
+    let custom = Theme.blood_vault()
+    custom.pattern_scale = 3.5
+    let f2 = waterfall(steps, Options {}, custom)
+    match f2.prims[f2.hits[1].prim] {
+        .Rect { pattern_scale: p, .. } => assert (p + 3.5).abs() < 1e-9,
+        _ => assert false,
+    }
+}
+
 test "waterfall handles empty and non-finite steps" {
     let f_empty = waterfall([], Options {}, Theme.light())
     assert f_empty.hits.is_empty()

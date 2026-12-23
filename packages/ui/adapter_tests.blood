@@ -78,6 +78,67 @@ test "paint_sector triangles have consistent clockwise winding" {
     }
 }
 
+priv fn halftone_frame(scale: f64) -> hemogram.Frame {
+    hemogram.Frame {
+        width: 100u64,
+        height: 100u64,
+        prims: [hemogram.Prim.Rect {
+            x: 10.0, y: 20.0, w: 40.0, h: 60.0, fill: "#ff4057",
+            pattern: .Halftone, pattern_ink: "#090909", pattern_scale: scale
+        }]
+    }
+}
+
+priv struct HalftoneStats {
+    ridge_y: f64
+    upper: u64
+    lower: u64
+}
+
+priv fn halftone_stats(quads: [ui.engine.QuadInst]) -> HalftoneStats {
+    let bright = parse_color("#ff4057")
+    let st = HalftoneStats { ridge_y: -1.0, upper: 0u64, lower: 0u64 }
+    for q in quads {
+        let rect = std.simd.f32x4.to_array(q.rect)
+        let fill = std.simd.f16x4.to_array(q.fill)
+        if (fill[0u64].to_f32() - bright.r).abs() > 0.05 { continue }
+        let qy = rect[1u64].to_f64()
+        let qw = rect[2u64].to_f64()
+        let qh = rect[3u64].to_f64()
+        if qw > 39.0 && qh < 2.0 {
+            st.ridge_y = qy
+            continue
+        }
+        if qy < 50.0 { st.upper += 1 } else { st.lower += 1 }
+    }
+    st
+}
+
+test "negative pattern_scale flips halftone ridge to the bottom and fades upward" {
+    let frame_up = halftone_frame(2.2)
+    let frame_down = halftone_frame(-2.2)
+    let w_up = ui.Scene.open<u64>(64, 100.0, 100.0)
+    w_up.prefer(.Instant)
+    let sh_up = ui.Window.headless(.Dark)
+    let text_up = ui.OutlineText {}
+    let _ = w_up.step_with(0u64, mut sh_up, text_up, |_, mut v| {
+        paint_colored(mut v, frame_up, 1.0)
+    })
+    let w_down = ui.Scene.open<u64>(65, 100.0, 100.0)
+    w_down.prefer(.Instant)
+    let sh_down = ui.Window.headless(.Dark)
+    let text_down = ui.OutlineText {}
+    let _ = w_down.step_with(0u64, mut sh_down, text_down, |_, mut v| {
+        paint_colored(mut v, frame_down, 1.0)
+    })
+    let up = halftone_stats(sh_up.core.fb.quads)
+    let down = halftone_stats(sh_down.core.fb.quads)
+    assert (up.ridge_y - 20.0).abs() < 0.01
+    assert (down.ridge_y - (20.0 + 60.0 - 1.8)).abs() < 0.01
+    assert up.upper > up.lower
+    assert down.lower > down.upper
+}
+
 test "short stacked bar segments keep square bottom corners" {
     let frame = hemogram.Frame {
         width: 100u64,

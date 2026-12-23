@@ -785,3 +785,66 @@ test "reveal lifts real boxplot medians vertically with their IQR boxes" {
         }
     }
 }
+
+test "reveal drops negative patterned bars from a fixed top edge" {
+    let f = Frame {
+        width: 200
+        height: 200
+        prims: [
+            .Rect {
+                x: 20.0, y: 60.0, w: 30.0, h: 80.0, fill: "#ff4057",
+                pattern: .Halftone, pattern_ink: "#090909", pattern_scale: -2.2
+            }
+            .Rect {
+                x: 80.0, y: 60.0, w: 30.0, h: 80.0, fill: "#ff4057",
+                pattern: .Halftone, pattern_ink: "#090909", pattern_scale: 2.2
+            }
+        ]
+        hits: [
+            Hit { series: 0, point: 0, prim: 0 }
+            Hit { series: 0, point: 1, prim: 1 }
+        ]
+    }
+    let r = reveal(f, 0.5, .Linear)
+    match r.prims[0] {
+        .Rect { y, h, pattern, pattern_scale, .. } => {
+            assert anim_near(y, 60.0) && anim_near(h, 40.0)
+            assert pattern is .Halftone && anim_near(pattern_scale, -2.2)
+        }
+        _ => assert false,
+    }
+    let e1 = (0.5 - 0.3) / 0.7
+    match r.prims[1] {
+        .Rect { y, h, pattern_scale, .. } => {
+            assert anim_near(y, 60.0 + 80.0 * (1.0 - e1))
+            assert anim_near(h, 80.0 * e1)
+            assert anim_near(pattern_scale, 2.2)
+        }
+        _ => assert false,
+    }
+}
+
+test "reveal drops a real waterfall negative bar downward from its top" {
+    let steps: Vec<WaterfallStep> = [
+        WaterfallStep { label: "Deposit", delta: 120.0 },
+        WaterfallStep { label: "Withdraw", delta: -45.0 },
+    ]
+    let f = waterfall(steps, Options {}, Theme.blood_vault())
+    let neg = f.hits[1].prim
+    let .Rect { y: final_y, h: final_h, pattern_scale, .. } = f.prims[neg] else {
+        assert false
+        return
+    }
+    assert pattern_scale < 0.0
+    match reveal(f, 0.5, .Linear).prims[neg] {
+        .Rect { y, h, .. } => {
+            assert anim_near(y, final_y)
+            assert h > 0.0 && h < final_h
+        }
+        _ => assert false,
+    }
+    match reveal(f, 0.0, .Linear).prims[neg] {
+        .Rect { y, h, .. } => assert anim_near(y, final_y) && anim_near(h, 0.0),
+        _ => assert false,
+    }
+}

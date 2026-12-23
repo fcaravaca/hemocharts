@@ -197,7 +197,51 @@ priv fn band_points() -> Vec<hemogram.BandPoint> {
     ]
 }
 
-priv fn kind_count() -> u64 { 21 }
+// Park-Miller LCG: deterministic 2,000-point stress data without allocation churn.
+priv fn lcg_step(mut state: u64) -> f64 {
+    state = (state * 48271u64) % 2147483647u64
+    state.to_f64() / 2147483647.0
+}
+
+priv fn bench2k_cloud(name: str, color: str, count: u64, cx: f64, cy: f64,
+    rx: f64, ry: f64, mut seed: u64) -> hemogram.Series {
+    let pts: Vec<hemogram.Point> = Vec.with_capacity<hemogram.Point>(count)
+    for _ in 0..count {
+        let u1 = lcg_step(mut seed)
+        let u2 = lcg_step(mut seed)
+        let u3 = lcg_step(mut seed)
+        let u4 = lcg_step(mut seed)
+        let ur = lcg_step(mut seed)
+        pts.push(hemogram.Point {
+            x: cx + (u1 + u2 - 1.0) * rx,
+            y: cy + (u3 + u4 - 1.0) * ry,
+            radius: 2.0 + ur * 3.5
+        })
+    }
+    hemogram.Series { points: move pts, name: name.clone(), color: color.clone(), kind: .Bubble }
+}
+
+priv fn bench2k_chart(s: Model, width: u64, height: u64) -> hemogram.Chart {
+    let th = core_theme(s.theme)
+    let pal = th.palette
+    let c0 = if pal.len() > 0u64 { pal[0] } else { "#ff4057" }
+    let c1 = if pal.len() > 1u64 { pal[1] } else { "#4dabf7" }
+    let c2 = if pal.len() > 2u64 { pal[2] } else { "#69db7c" }
+    let chart = hemogram.Chart {
+        series: [
+            bench2k_cloud("Core", c0, 700u64, 1.0, 68.0, 0.85, 16.0, mut 12345u64),
+            bench2k_cloud("Edge", c1, 700u64, 3.0, 38.0, 0.85, 12.0, mut 67891u64),
+            bench2k_cloud("Cloud", c2, 600u64, 5.0, 80.0, 0.85, 15.0, mut 24680u64)
+        ],
+        options: hemogram.Options { width, height }
+    }
+    for i in 0..chart.series.len() {
+        chart.series[i].hidden = (s.hidden & (1u64 << i)) != 0u64
+    }
+    chart
+}
+
+priv fn kind_count() -> u64 { 22 }
 
 /// Slice values and inks: the same data drives the frame, the strip and JSON.
 priv fn slices(t: u64) -> Vec<hemogram.Slice> {
@@ -254,7 +298,8 @@ priv fn picker_label(k: u64) -> str {
         17 => "Radar"
         18 => "Heatmap"
         19 => "Waterfall"
-        _ => "Band"
+        20 => "Band"
+        _ => "Bench 2k"
     }
 }
 
@@ -280,7 +325,8 @@ priv fn kind_name(k: u64) -> str {
         17 => "Radar"
         18 => "Heatmap"
         19 => "Waterfall"
-        _ => "Error Band"
+        20 => "Error Band"
+        _ => "Stress 2k"
     }
 }
 
@@ -306,7 +352,8 @@ priv fn kind_api(k: u64) -> str {
         17 => "radar_labeled(2x6, 4 rings)"
         18 => "heatmap(8x6 matrix, opts)"
         19 => "waterfall(8 vault steps, opts)"
-        _ => "error_band(12pt CI, opts, theme)"
+        20 => "error_band(12pt CI, opts, theme)"
+        _ => "2,000 bubbles · spatial HitIndex + zoom/pan"
     }
 }
 
@@ -407,6 +454,7 @@ priv fn base_chart(s: Model, width: u64, height: u64) -> hemogram.Chart {
             ],
             options: opts
         }
+        21 => bench2k_chart(s, width, height)
         _ => {
             let conv = hemogram.Series.smooth("Conv %", [2.4, 2.9, 3.3, 3.1, 3.8, 4.2, 4.0, 4.6, 4.9, 5.3, 5.1, 5.8])
             conv.secondary = true
@@ -660,6 +708,17 @@ priv fn strip_values(s: Model) -> Vec<u64> {
         for bp in band_points() { out.push(bp.y.to_u64()) }
         return out
     }
+    if s.kind == 21u64 {
+        let chart = bench2k_chart(s, 320u64, 230u64)
+        for ser in chart.series {
+            let mean: f64 = 0.0
+            for p in ser.points { mean += p.y }
+            if ser.points.len() > 0u64 {
+                out.push((mean / ser.points.len().to_f64()).round().to_u64())
+            }
+        }
+        return out
+    }
     week(s.previous)
 }
 
@@ -672,6 +731,7 @@ priv fn strip_label(s: Model) -> str {
     if s.kind == 18u64 { return "rows" }
     if s.kind == 19u64 { return "balance" }
     if s.kind == 20u64 { return "band" }
+    if s.kind == 21u64 { return "clouds" }
     "week"
 }
 
@@ -723,8 +783,8 @@ priv fn json_lines(s: Model, width: u64, f: hemogram.Frame) -> Vec<str> {
     out.push("  \"kind\": \"${kind_name(s.kind)}\",")
     out.push("  \"api\": \"${kind_api(s.kind)}\",")
     out.push("  \"series\": [")
-    if s.kind < 13u64 && s.kind != 3u64 {
-        let chart = base_chart(s, width, f.height)
+    if s.kind == 21u64 || (s.kind < 13u64 && s.kind != 3u64) {
+        let chart = if s.kind == 21u64 { bench2k_chart(s, width, f.height) } else { base_chart(s, width, f.height) }
         for j in 0..chart.series.len() {
             let ser = chart.series[j]
             let n = ser.points.len()
@@ -875,6 +935,17 @@ priv fn hover_label(s: Model, hit: hemogram.Hit) -> str {
         }
         return "Point #${hit.point + 1u64}"
     }
+    if s.kind == 21u64 {
+        let cs = bench2k_chart(s, 320u64, 230u64)
+        if hit.series < cs.series.len() {
+            let ser = cs.series[hit.series]
+            if hit.point < ser.points.len() {
+                let p = ser.points[hit.point]
+                return "${ser.name} · #${hit.point + 1u64} · x ${fmt_value(p.x)} · y ${fmt_value(p.y)} · r ${fmt_value(p.radius)}"
+            }
+        }
+        return "Bench 2k · point #${hit.point + 1u64}"
+    }
     let chart = base_chart(s, 320u64, 230u64)
     if hit.series < chart.series.len() {
         let ser = chart.series[hit.series]
@@ -1014,7 +1085,11 @@ priv fn code_lines(s: Model) -> Vec<str> {
         17 => out.push("let frame = hemogram.radar_labeled(series_2x6, axes_6, 100.0, opts, theme)")
         18 => out.push("let frame = hemogram.heatmap(matrix_8x6, theme.palette, opts)")
         19 => out.push("let frame = hemogram.waterfall(vault_steps_8, opts, theme)")
-        _ => out.push("let frame = hemogram.error_band(band_12, [\"M1\"..\"M12\"], opts, theme)")
+        20 => out.push("let frame = hemogram.error_band(band_12, [\"M1\"..\"M12\"], opts, theme)")
+        _ => {
+            out.push("// 2,000 deterministic bubbles via Park-Miller LCG: 700 + 700 + 600")
+            out.push("let frame = Chart { series: [core_700, edge_700, cloud_600], options: opts }.render(theme)")
+        }
     }
     if s.zoom_level > 0u64 || s.pan_step != 0i64 {
         out.push("// + zoom_window / pan_window / view_chart")
@@ -1253,7 +1328,7 @@ impl ui.App<Msg> for Model {
                         }
                     })
                     v.row("pick_r1", ui.Box { gap: 3.0, align: .Center }, |mut v| {
-                        for k in 11u64..21u64 {
+                        for k in 11u64..22u64 {
                             let st = if s.kind == k { pill_on } else { pill_off }
                             v.button_styled("pick_${k}", picker_label(k), st, Msg.Select { kind: k })
                         }
@@ -1272,7 +1347,7 @@ impl ui.App<Msg> for Model {
                         }
                     })
                     v.row("pick_r2", ui.Box { gap: 2.0, align: .Center }, |mut v| {
-                        for k in 14u64..21u64 {
+                        for k in 14u64..22u64 {
                             let st = if s.kind == k { pill_on } else { pill_off }
                             v.button_styled("pick_${k}", picker_label(k), st, Msg.Select { kind: k })
                         }
@@ -1297,7 +1372,7 @@ impl ui.App<Msg> for Model {
                         }
                     })
                     v.row("pick_r3", ui.Box { gap: 2.0, align: .Center }, |mut v| {
-                        for k in 17u64..21u64 {
+                        for k in 17u64..22u64 {
                             let st = if s.kind == k { pill_on } else { pill_off }
                             v.button_styled("pick_${k}", picker_label(k), st, Msg.Select { kind: k })
                         }
@@ -1681,7 +1756,7 @@ test "strip mirrors the current chart data" {
 }
 
 test "workbench has 21 chart kinds and 3 curated patterns" {
-    assert kind_count() == 21u64
+    assert kind_count() == 22u64
     assert pattern_enum(0u64) is .Halftone
     assert pattern_enum(1u64) is .Hatch
     assert pattern_enum(2u64) is .Solid
@@ -1694,6 +1769,39 @@ test "workbench has 21 chart kinds and 3 curated patterns" {
     assert f_wf.hits.len() == 8u64
     let f_eb = frame_for(Model { kind: 20u64 }, 900)
     assert f_eb.hits.len() == 12u64
+}
+
+test "Bench 2k lays out 2,000 interactive bubbles with fast spatial hits" {
+    let m = Model { kind: 21u64 }
+    let f = frame_for(m, 900)
+    assert f.hits.len() == 2000
+    assert f.index.side > 0
+    let .Circle { cx, cy, r, .. } = f.prims[f.hits[0].prim] else { assert false; return }
+    let .Circle { cx: cx1, cy: cy1, .. } = f.prims[f.hits[1].prim] else { assert false; return }
+    assert (cx - cx1).abs() + (cy - cy1).abs() > 1e-6
+    assert r >= 2.0 && r <= 5.5
+    match hemogram.hit_test(f, cx, cy, 0.0) {
+        .Some(h) => {
+            assert h.point < 700u64
+            assert hover_label(m, h).contains("r ")
+        }
+        .None => assert false,
+    }
+    let label = hover_label(m, f.hits[0])
+    assert label.contains("Core") && label.contains("r ")
+    assert strip_values(m).len() == 3
+    assert strip_label(m) == "clouds"
+    let lines = json_lines(m, 900, f)
+    assert std.text.join(lines, "\n").contains("\"n\": 700")
+    assert std.text.join(lines, "\n").contains("\"n\": 600")
+    assert code_lines(m).len() >= 4
+    let zoom = frame_for(Model { kind: 21u64, zoom_level: 2 }, 900)
+    assert zoom.hits.len() > 0 && zoom.hits.len() <= 2000
+    let hidden = frame_for(Model { kind: 21u64, hidden: 1u64 }, 900)
+    assert hidden.hits.len() == 1300
+    let r = hemogram.reveal(f, 0.5, .EaseOut)
+    assert r.prims.len() == f.prims.len()
+    assert r.hits.len() == f.hits.len()
 }
 
 test "json view mirrors the current chart" {

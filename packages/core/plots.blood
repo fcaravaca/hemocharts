@@ -501,11 +501,19 @@ pub fn waterfall(steps: Vec<WaterfallStep>, opts: Options, theme: Theme) -> Fram
             neg_ink.clone()
         }
 
+        // A negative pattern scale marks a downward-growing bar: the halftone
+        // ridge sits on the bottom edge and reveal drops it from the top.
+        let pat_scale = if !s.total && s.delta < 0.0 {
+            -(if theme.pattern_scale > 0.0 { theme.pattern_scale } else { 2.2 })
+        } else {
+            theme.pattern_scale
+        }
+
         f.hits.push(Hit { series: 0, point: i, prim: f.prims.len() })
         f.prims.push(Prim.Rect {
             x: cx - bar_w / 2.0, y: bar_y, w: bar_w, h: bar_h,
             fill, radius,
-            pattern: theme.pattern, pattern_ink: pat_ink.clone(), pattern_scale: theme.pattern_scale
+            pattern: theme.pattern, pattern_ink: pat_ink.clone(), pattern_scale: pat_scale
         })
 
         let val = if s.total { v_to } else { s.delta }

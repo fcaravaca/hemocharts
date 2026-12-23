@@ -311,9 +311,16 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
                     match (cols.lookup(reveal_col_key(x, w)), f.y_map is .Some(_) || w <= h * 1.5) {
                         (.Some((count, base_y)), true) => {
                             let progress = if count > 1u64 { e } else { e_elem }
+                            // A negative pattern_scale marks a downward bar:
+                            // keep the top edge fixed and grow toward the bottom.
+                            let ny = if pattern_scale < 0.0 {
+                                y
+                            } else {
+                                base_y - (base_y - y) * progress
+                            }
                             .Rect {
                                 x,
-                                y: base_y - (base_y - y) * progress,
+                                y: ny,
                                 w,
                                 h: h * progress,
                                 fill: fill.clone(),
