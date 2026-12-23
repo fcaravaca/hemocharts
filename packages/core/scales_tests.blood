@@ -1,0 +1,162 @@
+namespace hemogram
+
+fn scales_close(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-9
+}
+
+test "log range has positive increasing ticks" {
+    let a = Axis { kind: .Log, pad: 0.0 }
+    let r = log_range(a, .Some((1.0, 1000.0)))
+    let lo = r.lo
+    let hi = r.hi
+    let step = r.step
+    assert lo > 0.0
+    assert hi >= 1000.0
+    assert step > 0.0
+    assert r.ticks.len() >= 3
+    let prev: f64 = 0.0
+    for t in r.ticks {
+        assert t > 0.0
+        assert t > prev
+        assert t >= lo && t <= hi
+        let q = t / step
+        assert (q - q.round()).abs() < 1e-9
+        prev = t
+    }
+}
+
+test "log range respects explicit min and max" {
+    let a = Axis { kind: .Log, min: .Some(10.0), max: .Some(1000.0), pad: 0.0 }
+    let r = log_range(a, .Some((0.1, 100000.0)))
+    let lo = r.lo
+    let hi = r.hi
+    assert lo == 10.0
+    assert hi == 1000.0
+    assert r.ticks.len() > 0
+    for t in r.ticks {
+        assert t >= lo && t <= hi
+    }
+}
+
+test "log range ignores non-positive data" {
+    let a = Axis { kind: .Log, pad: 0.0 }
+    let r = log_range(a, .Some((-100.0, 50.0)))
+    assert r.lo > 0.0
+    assert r.lo < 50.0
+    assert r.hi > 50.0
+    assert r.ticks.len() > 0
+}
+
+test "log range falls back on all non-positive data" {
+    let a = Axis { kind: .Log, pad: 0.0 }
+    let r = log_range(a, .Some((-5.0, -1.0)))
+    assert r.lo > 0.0
+    assert r.hi > r.lo
+    assert r.ticks.len() > 0
+}
+
+test "log range handles empty and single data" {
+    let a = Axis { kind: .Log, pad: 0.0 }
+    let empty = log_range(a, .None)
+    assert empty.lo > 0.0
+    assert empty.hi > empty.lo
+    assert empty.ticks.len() > 0
+    let single = log_range(a, .Some((5.0, 5.0)))
+    assert single.lo < 5.0
+    assert single.hi > 5.0
+    assert single.ticks.len() > 0
+}
+
+test "time range ticks are aligned and within range" {
+    let a = Axis { pad: 0.0 }
+    let r = time_range(a, .Some((1_700_000_000.0, 1_700_086_400.0)))
+    let lo = r.lo
+    let hi = r.hi
+    let step = r.step
+    assert lo <= 1_700_000_000.0
+    assert hi >= 1_700_086_400.0
+    assert step > 0.0
+    assert r.ticks.len() > 1
+    let prev = lo - step
+    for t in r.ticks {
+        assert t >= lo && t <= hi
+        let q = t / step
+        assert (q - q.round()).abs() < 1e-9
+        assert t > prev
+        prev = t
+    }
+}
+
+test "time range respects explicit bounds" {
+    let a = Axis { min: .Some(1_700_000_000.0), max: .Some(1_700_003_600.0), pad: 0.0 }
+    let r = time_range(a, .Some((1_600_000_000.0, 1_800_000_000.0)))
+    assert r.lo == 1_700_000_000.0
+    assert r.hi == 1_700_003_600.0
+    assert r.step == 900.0
+    assert r.ticks.len() > 0
+    for t in r.ticks {
+        assert t >= 1_700_000_000.0 && t <= 1_700_003_600.0
+    }
+}
+
+test "time labels by granularity" {
+    assert time_label(0.0, 86400.0) == "1970-01-01"
+    assert time_label(1_700_000_000.0, 86400.0) == "2023-11-14"
+    assert time_label(1_700_000_000.0, 604800.0) == "2023-11-14"
+    assert time_label(1_700_000_000.0, 86400.0).contains("2023")
+    assert time_label(3661.0, 1.0) == "01:01:01"
+    assert time_label(3661.0, 60.0) == "01:01"
+    assert time_label(90061.0, 3600.0) == "01:01"
+    assert time_label(-1.0, 1.0) == "23:59:59"
+}
+
+test "time range handles empty and single data" {
+    let a = Axis { pad: 0.0 }
+    let empty = time_range(a, .None)
+    assert empty.hi > empty.lo
+    assert empty.ticks.len() > 0
+    let single = time_range(a, .Some((1_700_000_000.0, 1_700_000_000.0)))
+    assert single.lo < 1_700_000_000.0
+    assert single.hi > 1_700_000_000.0
+    assert single.ticks.len() > 0
+}
+
+test "time steps follow the ladder" {
+    let a = Axis { tick_target: 4, pad: 0.0 }
+    let r = time_range(a, .Some((0.0, 3600.0)))
+    assert scales_close(r.step, 900.0)
+    let b = Axis { tick_target: 5, pad: 0.0 }
+    let d = time_range(b, .Some((0.0, 86_400.0 * 7.0)))
+    assert scales_close(d.step, 604800.0)
+}
+
+test "log range spans many decades" {
+    let a = Axis { kind: .Log, pad: 0.0 }
+    let r = log_range(a, .Some((1e-9, 1e9)))
+    let lo = r.lo
+    let hi = r.hi
+    assert r.ticks.len() > 0
+    assert r.ticks.len() <= 1000
+    for t in r.ticks {
+        assert t > 0.0
+        assert t >= lo && t <= hi
+    }
+}
+
+test "log range with only a min bound" {
+    let a = Axis { kind: .Log, min: .Some(100.0), pad: 0.0 }
+    let r = log_range(a, .Some((1.0, 1000.0)))
+    let hi = r.hi
+    assert r.lo == 100.0
+    assert hi >= 1000.0
+    for t in r.ticks {
+        assert t >= 100.0 && t <= hi
+    }
+}
+
+test "time labels for leap day and before the epoch" {
+    assert time_label(951_782_400.0, 86400.0) == "2000-02-29"
+    assert time_label(-86_400.0, 86400.0) == "1969-12-31"
+    assert time_label(1_700_000_000.0, 30.0) == "22:13:20"
+    assert time_label(1_700_000_000.0, 1800.0) == "22:13"
+}

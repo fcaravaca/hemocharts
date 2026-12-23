@@ -10,6 +10,8 @@ pub struct AxisRange {
 
 /// The padded data domain of an axis, before rounding to ticks.
 pub fn Axis.domain(a: Axis, data: Option<(f64, f64)>) -> (f64, f64) {
+    if a.kind is .Log { return log_domain(a, data) }
+    if a.kind is .Time { return time_domain(a, data) }
     if a.kind is .Category {
         let (lo, hi) = data ?? (0.0, 0.0)
         let flo = lo.floor() - 0.5
@@ -55,6 +57,8 @@ pub fn Axis.domain(a: Axis, data: Option<(f64, f64)>) -> (f64, f64) {
 
 /// Resolve an axis to its final domain, step and ticks.
 pub fn Axis.range(a: Axis, data: Option<(f64, f64)>) -> AxisRange {
+    if a.kind is .Log { return log_range(a, data) }
+    if a.kind is .Time { return time_range(a, data) }
     let (lo, hi) = a.domain(data)
     if a.kind is .Category {
         let out: Vec<f64> = []
@@ -86,6 +90,8 @@ pub fn Axis.range(a: Axis, data: Option<(f64, f64)>) -> AxisRange {
 
 /// A tick's label: category name when available, otherwise a clean number.
 pub fn Axis.tick_text(a: Axis, v: f64, step: f64) -> str {
+    if a.kind is .Time { return time_label(v, step) }
+    if a.kind is .Log { return tick_label(v, std.num.min(step, v)) }
     if a.kind is .Category {
         let i = v.round().to_i64()
         if i >= 0 {
@@ -98,6 +104,7 @@ pub fn Axis.tick_text(a: Axis, v: f64, step: f64) -> str {
     }
     tick_label(v, step)
 }
+
 /// Transform a data coordinate using the same domain as the axis ticks.
 pub fn project(kind: AxisType, value: f64, lo: f64, hi: f64, start: f64, end: f64) -> f64 {
     if kind is .Log {

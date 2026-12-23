@@ -24,6 +24,20 @@ test "mixed-sign grouped stacks retain original series and point ids" {
     assert hit_test(frame, 1.0, 1.0, 0.0).is_none()
 }
 
+test "equal decades project equally and invalid log points break lines" {
+    let pts: Vec<Point> = [Point { x: 0.0, y: 1.0 }, Point { x: 1.0, y: 10.0 }, Point { x: 2.0, y: 100.0 }]
+    let f = layout(Chart { series: [Series { kind: .Scatter, points: pts }], y: Axis { kind: .Log } })
+    let ys: Vec<f64> = []
+    for hit in f.hits {
+        if f.prims[hit.prim] is .Circle { cy, .. } { ys.push(cy) }
+    }
+    assert ys.len() == 3
+    assert ys[0] > ys[1] && (ys[0] + ys[2] - 2.0 * ys[1]).abs() < 0.001
+    let g = layout(Chart { series: [Series { points: [
+        Point { x: 1.0, y: 1.0 }, Point { x: 2.0, y: 0.0 }, Point { x: 3.0, y: 3.0 }
+    ] }], y: Axis { kind: .Log } })
+    assert g.hits.is_empty()
+}
 
 test "radial hit testing respects the hole and skipped slices" {
     let slices: Vec<Slice> = [Slice { value: 0.0, color: "red" }, Slice { value: 1.0, color: "blue" }, Slice { value: 1.0, color: "green" }]
@@ -57,4 +71,20 @@ test "themed grid does not displace selectable primitives" {
     let .Rect { x, y, w, h, fill, .. } = f.prims[f.hits[0].prim] else { assert false; return }
     assert fill == "#333333"
     assert hit_test(f, x + w / 2.0, y + h / 2.0, 0.0).is_some()
+}
+
+test "log ticks span decades and time ticks drive rendered UTC text" {
+    let a = Axis { kind: .Log, pad: 0.0 }
+    let r = a.range(.Some((1.0, 1000.0)))
+    assert r.ticks.contains(1.0) && r.ticks.contains(10.0)
+    assert r.ticks.contains(100.0) && r.ticks.contains(1000.0)
+    let f = layout(Chart {
+        x: Axis { kind: .Time, pad: 0.0, tick_target: 4 }
+        series: [Series { points: [Point { x: 0.0, y: 1.0 }, Point { x: 3600.0, y: 3.0 }] }]
+    })
+    let found = false
+    for p in f.prims {
+        if p is .Text { text, .. } && text == "00:15" { found = true }
+    }
+    assert found
 }

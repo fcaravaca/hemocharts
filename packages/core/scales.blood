@@ -1,0 +1,268 @@
+namespace hemogram
+
+// Logarithmic and time scales over the shared Axis/AxisRange types.
+// Log ticks use the classic 1-2-5 grid: a step of m * 10^k with
+// m in {1, 2, 5}, so one decade gets 10, 5 or 2 ticks. Time ticks use a
+// fixed ladder of human-friendly steps and are aligned to UTC multiples.
+
+// True for values a log domain can use: positive and finite.
+priv fn log_ok(v: f64) -> bool {
+    v > 0.0 && std.f64.is_finite(v)
+}
+
+// Multiples of step within [lo, hi], snapped to the step's precision.
+priv fn aligned_ticks(lo: f64, hi: f64, step: f64) -> Vec<f64> {
+    let out: Vec<f64> = []
+    if step <= 0.0 || hi < lo { return out }
+    let eps = step * 1e-9
+    let i0 = ((lo - eps) / step).ceil().to_i64()
+    let i1 = ((hi + eps) / step).floor().to_i64()
+    if i1 < i0 { return out }
+    if (i1 - i0).to_u64() > 1000 { return out }
+    for i in i0..=i1 {
+        let t = snap_tick(i.to_f64() * step, step)
+        if t >= lo && t <= hi {
+            out.push(t)
+        }
+    }
+    out
+}
+
+// The positive domain of a log axis, padded in log space. Non-positive or
+// non-finite data is ignored; empty or all-non-positive data falls back to
+// one decade (1..10) and a single positive value widens to +/- one decade.
+// Non-positive a.min/a.max values are ignored.
+priv fn log_domain(a: Axis, data: Option<(f64, f64)>) -> (f64, f64) {
+    let (first, second) = data ?? (1.0, 10.0)
+    let d0 = if first < second { first } else { second }
+    let d1 = if first < second { second } else { first }
+    let lo: f64 = 1.0
+    let hi: f64 = 10.0
+    let seen: bool = false
+    if log_ok(d0) {
+        lo = d0
+        hi = d0
+        seen = true
+    }
+    if log_ok(d1) {
+        if seen {
+            if d1 > hi { hi = d1 }
+        } else {
+            lo = d1
+            hi = d1
+            seen = true
+        }
+    }
+    if !seen {
+        lo = 1.0
+        hi = 10.0
+    } else if hi == lo {
+        lo = lo / 10.0
+        hi = hi * 10.0
+    }
+    let pad = if a.pad > 0.0 { a.pad } else { 0.0 }
+    let ten: f64 = 10.0
+    if !log_ok(lo) { lo = 1e-300 }
+    if !log_ok(hi) { hi = 1e300 }
+    let span = hi.log10() - lo.log10()
+    if span > 0.0 {
+        if a.min is .None { lo = lo / ten.pow(span * pad) }
+        if a.max is .None { hi = hi * ten.pow(span * pad) }
+    }
+    if a.min is .Some(v) {
+        if log_ok(v) { lo = v }
+    }
+    if a.max is .Some(v) {
+        if log_ok(v) { hi = v }
+    }
+    if hi < lo {
+        let t = lo
+        lo = hi
+        hi = t
+    }
+    if !log_ok(lo) { lo = 1e-300 }
+    if !log_ok(hi) { hi = 1e300 }
+    if hi == lo { hi = lo * 10.0 }
+    (lo, hi)
+}
+
+/// Positive log ticks use powers of ten, adding 2 and 5 for short ranges.
+/// Step is the base magnitude of the first decade, not a linear tick interval.
+pub fn log_range(a: Axis, data: Option<(f64, f64)>) -> AxisRange {
+    let (lo, hi) = log_domain(a, data)
+    let k0 = lo.log10().floor().to_i64()
+    let k1 = hi.log10().floor().to_i64()
+    let count = (k1 - k0 + 1).to_u64()
+    let target = std.num.max(2u64, a.tick_target)
+    let stride = (count - 1) / target + 1
+    let ten: f64 = 10.0
+    let out: Vec<f64> = []
+    for i in 0..count {
+        if i % stride != 0 && i != count - 1 { continue }
+        let base = ten.pow(k0.to_f64() + i.to_f64())
+        let factors: Vec<f64> = [1.0, 2.0, 5.0]
+        for m in factors {
+            if m > 1.0 && count > target / 2 { continue }
+            let t = base * m
+            if t >= lo && t <= hi { out.push(t) }
+        }
+    }
+    if out.len() < 2 { out = [lo, hi] }
+    AxisRange { lo, hi, step: ten.pow(k0.to_f64()), ticks: move out }
+}
+
+// The seconds domain of a time axis. Non-finite endpoints are replaced by
+// the fallback, equal endpoints widen to one day, and finite a.min/a.max
+// values win. Padding mirrors Axis.domain.
+priv fn time_domain(a: Axis, data: Option<(f64, f64)>) -> (f64, f64) {
+    let (first, second) = data ?? (0.0, 86400.0)
+    let f0 = if std.f64.is_finite(first) { first } else { 0.0 }
+    let f1 = if std.f64.is_finite(second) { second } else { 86400.0 }
+    let lo = if f0 < f1 { f0 } else { f1 }
+    let hi = if f0 < f1 { f1 } else { f0 }
+    if hi == lo {
+        if lo == 0.0 {
+            hi = 86400.0
+        } else {
+            lo -= 43200.0
+            hi += 43200.0
+        }
+    }
+    if a.min is .Some(v) {
+        if std.f64.is_finite(v) { lo = v }
+    }
+    if a.max is .Some(v) {
+        if std.f64.is_finite(v) { hi = v }
+    }
+    if hi < lo {
+        let t = lo
+        lo = hi
+        hi = t
+    }
+    if hi == lo { hi = lo + 86400.0 }
+    let pad = if a.pad > 0.0 { a.pad } else { 0.0 }
+    let span = hi - lo
+    if span > 0.0 {
+        if a.min is .None { lo -= span * pad }
+        if a.max is .None { hi += span * pad }
+    }
+    (lo, hi)
+}
+
+// The first rung of the time ladder at or above rough: 1s, 5s, 15s, 30s,
+// 1m, 5m, 15m, 30m, 1h, 3h, 6h, 12h, 1d, 7d, 30d, 90d, 365d, then decades
+// of 365d.
+priv fn time_step(rough: f64) -> f64 {
+    if !std.f64.is_finite(rough) { return 31536000.0 }
+    if rough <= 1.0 { return 1.0 }
+    if rough <= 5.0 { return 5.0 }
+    if rough <= 15.0 { return 15.0 }
+    if rough <= 30.0 { return 30.0 }
+    if rough <= 60.0 { return 60.0 }
+    if rough <= 300.0 { return 300.0 }
+    if rough <= 900.0 { return 900.0 }
+    if rough <= 1800.0 { return 1800.0 }
+    if rough <= 3600.0 { return 3600.0 }
+    if rough <= 10800.0 { return 10800.0 }
+    if rough <= 21600.0 { return 21600.0 }
+    if rough <= 43200.0 { return 43200.0 }
+    if rough <= 86400.0 { return 86400.0 }
+    if rough <= 604800.0 { return 604800.0 }
+    if rough <= 2592000.0 { return 2592000.0 }
+    if rough <= 7776000.0 { return 7776000.0 }
+    if rough <= 31536000.0 { return 31536000.0 }
+    let s: f64 = 31536000.0
+    while s < rough { s *= 10.0 }
+    s
+}
+
+/// Resolve a time axis: a seconds domain and ladder-aligned UTC ticks.
+pub fn time_range(a: Axis, data: Option<(f64, f64)>) -> AxisRange {
+    let (lo0, hi0) = time_domain(a, data)
+    let span = hi0 - lo0
+    let n = if a.tick_target == 0 {
+        1.0
+    } else if a.tick_target > 1000 {
+        1000.0
+    } else {
+        a.tick_target.to_f64()
+    }
+    let step = time_step(span / n)
+    let lo = if a.min is .None { (lo0 / step).floor() * step } else { lo0 }
+    let hi = if a.max is .None { (hi0 / step).ceil() * step } else { hi0 }
+    let ts = aligned_ticks(lo, hi, step)
+    AxisRange { lo: lo, hi: hi, step: step, ticks: ts }
+}
+
+// Truncating division toward zero is the language default, but day
+// arithmetic for dates before the epoch needs floor.
+priv fn floor_div(a: i64, b: i64) -> i64 {
+    let q = a / b
+    let r = a % b
+    if r < 0 { q - 1 } else { q }
+}
+
+// Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
+priv fn civil_from_days(days: i64) -> (i64, u64, u64) {
+    let z = days + 719468
+    let era = floor_div(z, 146097)
+    let doe = z - era * 146097
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    let y = yoe + era * 400
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    let mp = (5 * doy + 2) / 153
+    let d = doy - (153 * mp + 2) / 5 + 1
+    let m = if mp < 10 { mp + 3 } else { mp - 9 }
+    let yy = if m <= 2 { y + 1 } else { y }
+    (yy, m.to_u64(), d.to_u64())
+}
+
+// Two decimal digits with a leading zero.
+priv fn push_pad2(mut s: str, n: u64) {
+    if n < 10 { s.push("0") }
+    std.text.push_u64(mut s, n)
+}
+
+// A year as at least four digits, keeping a leading minus for BCE dates.
+priv fn push_year(mut s: str, y: i64) {
+    if y < 0 {
+        s.push("-")
+        std.text.push_i64(mut s, -y)
+    } else if y >= 10000 {
+        std.text.push_i64(mut s, y)
+    } else {
+        push_pad2(mut s, (y / 100).to_u64())
+        push_pad2(mut s, (y % 100).to_u64())
+    }
+}
+
+/// A readable UTC label for Unix seconds. Steps of a day or more print the
+/// date (YYYY-MM-DD); smaller steps print HH:MM, with seconds when the step
+/// is below a minute.
+pub fn time_label(v: f64, step: f64) -> str {
+    let secs_f = if std.f64.is_finite(v) { v.floor() } else { 0.0 }
+    let secs = secs_f.to_i64()
+    let days = floor_div(secs, 86400)
+    let rem = secs - days * 86400
+    let s = ""
+    if step >= 86400.0 {
+        let (y, m, d) = civil_from_days(days)
+        push_year(mut s, y)
+        s.push("-")
+        push_pad2(mut s, m)
+        s.push("-")
+        push_pad2(mut s, d)
+        return s
+    }
+    let hh = rem / 3600
+    let mm = (rem % 3600) / 60
+    let ss = rem % 60
+    push_pad2(mut s, hh.to_u64())
+    s.push(":")
+    push_pad2(mut s, mm.to_u64())
+    if step < 60.0 {
+        s.push(":")
+        push_pad2(mut s, ss.to_u64())
+    }
+    s
+}

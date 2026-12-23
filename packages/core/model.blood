@@ -34,6 +34,8 @@ pub enum AxisType {
     Category
     /// Positive values on a base-10 scale.
     Log
+    /// Unix timestamps in seconds, formatted in UTC.
+    Time
 }
 
 /// One axis and its display settings.
