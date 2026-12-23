@@ -1,0 +1,102 @@
+namespace hemogram.ui
+
+/// Parse a `#rrggbb` core color into a UI color.
+pub fn parse_color(s: str) -> ui.Color {
+    if s.len() >= 7 && std.text.byte(s, 0) == 0x23 {
+        let r = srgb_to_linear(hex_byte(std.text.byte(s, 1), std.text.byte(s, 2)))
+        let g = srgb_to_linear(hex_byte(std.text.byte(s, 3), std.text.byte(s, 4)))
+        let b = srgb_to_linear(hex_byte(std.text.byte(s, 5), std.text.byte(s, 6)))
+        return ui.Color { r, g, b, a: 1.0 }
+    }
+    ui.Color { r: 0.74, g: 0.82, b: 0.90, a: 1.0 }
+}
+
+// UI inks are linear; core hex colors are sRGB.
+priv fn srgb_to_linear(v: f32) -> f32 {
+    let x = v / 255.0
+    if x <= 0.04045 { return x / 12.92 }
+    ((x + 0.055) / 1.055).pow(2.4)
+}
+
+priv fn hex_digit(c: u8) -> u64 {
+    if c >= 0x30 && c <= 0x39 { return (c - 0x30).to_u64() }
+    if c >= 0x41 && c <= 0x46 { return (c - 0x41 + 10u8).to_u64() }
+    if c >= 0x61 && c <= 0x66 { return (c - 0x61 + 10u8).to_u64() }
+    0
+}
+
+priv fn hex_byte(hi: u8, lo: u8) -> f32 {
+    (hex_digit(hi) * 16 + hex_digit(lo)).to_f32()
+}
+
+priv fn paint_shape<Msg>(mut v: ui.View<Msg>, p: hemogram.Prim) {
+    match p {
+        .Rect { x, y, w, h, fill, .. } => {
+            if w <= 0.0 || h <= 0.0 { return }
+            let _ = v.paint_rect(ui.PaintRect {
+                at: ui.Rect.new(x.to_f32(), y.to_f32(), w.to_f32(), h.to_f32()),
+                fill: parse_color(fill)
+            })
+        }
+        .Circle { cx, cy, r, fill } => {
+            if r <= 0.0 { return }
+            let rr = r.to_f32()
+            let _ = v.paint_rect(ui.PaintRect {
+                at: ui.Rect.new((cx - r).to_f32(), (cy - r).to_f32(), rr * 2.0, rr * 2.0),
+                fill: parse_color(fill),
+                radius: rr
+            })
+        }
+        .Line { x1, y1, x2, y2, stroke, width } => {
+            if !std.f64.is_finite(x1) || !std.f64.is_finite(y1) || !std.f64.is_finite(x2) || !std.f64.is_finite(y2) { return }
+            let dx = x2 - x1
+            let dy = y2 - y1
+            let len = (dx * dx + dy * dy).sqrt()
+            let steps = std.num.min(240.0, len.ceil()).to_u64()
+            let ink = parse_color(stroke)
+            let sz = std.num.max(width, 2.0).to_f32()
+            for k in 0..=steps {
+                let t = if steps == 0 { 0.0 } else { k.to_f64() / steps.to_f64() }
+                let px = (x1 + dx * t).to_f32()
+                let py = (y1 + dy * t).to_f32()
+                let _ = v.paint_rect(ui.PaintRect {
+                    at: ui.Rect.new(px - sz / 2.0, py - sz / 2.0, sz, sz),
+                    fill: ink
+                })
+            }
+        }
+        .Text { .. } => ()
+    }
+}
+
+/// Paint a frame with exact per-primitive colors and text, using paint marks
+/// that work on both the Canvas 2D and WebGPU backends. Diagonal lines are
+/// approximated by small squares; circles use a full-radius rounded mark.
+pub fn paint_colored<Msg>(mut v: ui.View<Msg>, frame: hemogram.Frame, font_scale: f32) {
+    let w = frame.width.to_f32()
+    let h = frame.height.to_f32()
+    v.stack("shapes", ui.Box.fixed(w, h), |mut v| {
+        for i in 0..frame.prims.len() { paint_shape(mut v, frame.prims[i]) }
+    })
+    for i in 0..frame.prims.len() {
+        match frame.prims[i] {
+            .Text { x, y, text, size: fs, fill, anchor } => {
+                let font = ui.Font { size_pt: std.num.max(fs.to_f32() * font_scale, 1.0) }
+                let width = v.measure_text(text, font) + 6.0
+                let left = text_left(x, width.to_f64(), anchor).to_f32()
+                let box_w = std.num.max(width, 12.0)
+                let box_h = std.num.max(fs.to_f32() * font_scale * 1.6, 12.0)
+                v.stack("txt$i", ui.Box.fixed(w, h), |mut v| {
+                    let _ = v.paint_text(text, ui.PaintText {
+                        at: ui.Rect.new(left, (y - fs).to_f32(), box_w, box_h),
+                        color: parse_color(fill),
+                        font,
+                        pin_x: .Start,
+                        pin_y: .Start
+                    })
+                })
+            }
+            _ => ()
+        }
+    }
+}

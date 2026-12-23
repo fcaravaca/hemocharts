@@ -1,12 +1,18 @@
 namespace playground
 
 @derive(Copy)
-pub enum Msg { Toggle, ToggleLabels }
+pub enum Msg {
+    Prev, Next, Week, Labels, Theme, ZoomIn, ZoomOut, PanLeft, PanRight, Reset
+}
 
 @derive(Copy)
 pub struct Model {
+    kind: u64 = 0
     previous: bool = false
     labels: bool = true
+    dark: bool = true
+    zoom_level: u64 = 0
+    pan_step: i64 = 0
 }
 
 priv fn week(previous: bool) -> Vec<u64> {
@@ -20,99 +26,251 @@ priv fn total(values: Vec<u64>) -> u64 {
     sum
 }
 
-priv fn weekly_frame(values: Vec<u64>, width: u64, labels: bool) -> hemogram.Frame {
-    let points: Vec<hemogram.Point> = []
-    for i in 0..values.len() {
-        points.push(hemogram.Point { x: i.to_f64(), y: values[i].to_f64() })
+priv fn ys(values: Vec<f64>) -> Vec<hemogram.Point> {
+    let out: Vec<hemogram.Point> = []
+    let i: u64 = 0
+    for v in values {
+        out.push(hemogram.Point { x: i.to_f64(), y: v })
+        i += 1
     }
-    let chart = hemogram.Chart {
-        series: [hemogram.Series { points: move points, kind: .Bar, bar_labels: labels, color: "#5eebce" }],
-        x: hemogram.Axis { kind: .Category, categories: ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"] },
-        y: hemogram.Axis { min: .Some(0.0), max: .Some(100.0), pad: 0.0 },
-        options: hemogram.Options { width, height: 224, pad: 14.0 },
-        legend: false, background: ""
+    out
+}
+
+priv fn cloud() -> Vec<hemogram.Point> {
+    let out: Vec<hemogram.Point> = []
+    let i: u64 = 0
+    let xs: Vec<f64> = [0.4, 1.2, 1.9, 2.7, 3.4, 4.2, 4.9, 5.7, 6.4, 7.2, 7.9, 8.7]
+    let vs: Vec<f64> = [2.0, 5.0, 3.5, 8.0, 6.5, 11.0, 9.0, 14.0, 12.0, 17.0, 15.0, 20.0]
+    for x in xs {
+        out.push(hemogram.Point { x, y: vs[i], radius: 3.0 + (i % 4).to_f64() * 2.0 })
+        i += 1
     }
-    hemogram.layout(chart)
+    out
+}
+
+priv fn kind_count() -> u64 { 12 }
+
+priv fn kind_name(k: u64) -> str {
+    match k {
+        0 => "Barras"
+        1 => "Agrupadas"
+        2 => "Apiladas"
+        3 => "Línea"
+        4 => "Suave"
+        5 => "Escalones"
+        6 => "Área"
+        7 => "Dispersión"
+        8 => "Burbujas"
+        9 => "Eje doble"
+        10 => "Anillo"
+        _ => "Mapa de calor"
+    }
+}
+
+priv fn kind_api(k: u64) -> str {
+    match k {
+        0 => "categories_with + bar_labels"
+        1 => "Series.Bar agrupadas + leyenda"
+        2 => "Series.stack apilado"
+        3 => "Series.Line + zoom/pan"
+        4 => "Series.Smooth (curvas cúbicas)"
+        5 => "Series.Step"
+        6 => "Series.Area (relleno adaptativo)"
+        7 => "Series.Scatter + hit_test"
+        8 => "Series.Bubble + Point.radius"
+        9 => "Series.secondary + Chart.y2"
+        10 => "doughnut(slices, opts, 0.55)"
+        _ => "heatmap(rows, palette, opts)"
+    }
+}
+
+priv fn base_chart(s: Model, width: u64) -> hemogram.Chart {
+    let opts = hemogram.Options { width, height: 248 }
+    let vals = week(s.previous)
+    let pts: Vec<hemogram.Point> = []
+    for i in 0..vals.len() {
+        pts.push(hemogram.Point { x: i.to_f64(), y: vals[i].to_f64() })
+    }
+    match s.kind {
+        0 => {
+            let c = hemogram.categories_with(
+                ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"],
+                [vals[0].to_f64(), vals[1].to_f64(), vals[2].to_f64(), vals[3].to_f64(),
+                 vals[4].to_f64(), vals[5].to_f64(), vals[6].to_f64()],
+                opts
+            )
+            c.series[0].bar_labels = s.labels
+            c.series[0].color = "#5eebce"
+            c.legend = false
+            c
+        }
+        1 => hemogram.Chart {
+            series: [
+                hemogram.Series { kind: .Bar, name: "Local", color: "#5eebce", points: pts },
+                hemogram.Series { kind: .Bar, name: "Web", color: "#ff8fa3", points: ys([34.0, 47.0, 39.0, 55.0, 42.0, 61.0, 48.0]) }
+            ],
+            x: hemogram.Axis { kind: .Category },
+            options: opts
+        }
+        2 => hemogram.Chart {
+            series: [
+                hemogram.Series { kind: .Bar, stack: "s", name: "A", color: "#5eebce", points: pts },
+                hemogram.Series { kind: .Bar, stack: "s", name: "B", color: "#ffd43b", points: ys([20.0, 28.0, 24.0, 31.0, 26.0, 35.0, 29.0]) },
+                hemogram.Series { kind: .Bar, stack: "s", name: "C", color: "#ff8fa3", points: ys([12.0, 16.0, 14.0, 19.0, 15.0, 22.0, 17.0]) }
+            ],
+            x: hemogram.Axis { kind: .Category },
+            options: opts
+        }
+        3 => hemogram.Chart { series: [hemogram.Series { kind: .Line, name: "línea", color: "#5eebce", points: pts }], options: opts }
+        4 => hemogram.Chart { series: [hemogram.Series { kind: .Smooth, name: "suave", color: "#ff8fa3", points: pts }], options: opts }
+        5 => hemogram.Chart { series: [hemogram.Series { kind: .Step, name: "escalones", color: "#ffd43b", points: pts }], options: opts }
+        6 => hemogram.Chart { series: [hemogram.Series { kind: .Area, name: "área", color: "#9775fa", points: pts }], options: opts }
+        7 => hemogram.Chart { series: [hemogram.Series { kind: .Scatter, name: "nube", color: "#5eebce", points: cloud() }], options: opts }
+        8 => hemogram.Chart { series: [hemogram.Series { kind: .Bubble, name: "burbujas", color: "#4dabf7", points: cloud() }], options: opts }
+        _ => hemogram.Chart {
+            series: [
+                hemogram.Series { kind: .Bar, name: "Unidades", color: "#5eebce", points: ys([10.0, 20.0, 15.0, 25.0, 18.0, 22.0, 14.0]) },
+                hemogram.Series { kind: .Line, name: "Ingresos", color: "#ff8fa3", secondary: true,
+                    points: ys([1000.0, 2400.0, 1800.0, 3600.0, 2900.0, 3300.0, 2100.0]) }
+            ],
+            x: hemogram.Axis { kind: .Category },
+            y2: hemogram.Axis { label: "€" },
+            options: opts
+        }
+    }
+}
+
+priv fn frame_for(s: Model, width: u64) -> hemogram.Frame {
+    let theme = if s.dark { hemogram.Theme.dark() } else { hemogram.Theme.light() }
+    if s.kind == 10u64 {
+        let slices: Vec<hemogram.Slice> = [
+            hemogram.Slice { value: 32.0, color: "#5eebce" },
+            hemogram.Slice { value: 24.0, color: "#ff8fa3" },
+            hemogram.Slice { value: 18.0, color: "#ffd43b" },
+            hemogram.Slice { value: 14.0, color: "#4dabf7" },
+            hemogram.Slice { value: 12.0, color: "#9775fa" }
+        ]
+        return hemogram.doughnut(slices, hemogram.Options { width, height: 248 }, 0.55)
+    }
+    if s.kind == 11u64 {
+        let rows: Vec<Vec<f64>> = [
+            [1.0, 3.0, 5.0, 2.0, 7.0],
+            [4.0, 6.0, 2.0, 8.0, 3.0],
+            [7.0, 2.0, 9.0, 4.0, 6.0],
+            [2.0, 8.0, 4.0, 6.0, 1.0]
+        ]
+        return hemogram.heatmap(rows, theme.palette, hemogram.Options { width, height: 248 })
+    }
+    let chart = base_chart(s, width)
+    if s.zoom_level == 0 && s.pan_step == 0 {
+        return hemogram.themed(chart, theme)
+    }
+    let probe = chart.clone()
+    let base = hemogram.layout(hemogram.Chart { index_hits: false, ..probe })
+    let .Some(xm) = base.x_map else { return hemogram.themed(chart, theme) }
+    let .Some(ym) = base.y_map else { return hemogram.themed(chart, theme) }
+    let xw0 = hemogram.Window { lo: xm.lo, hi: xm.hi }
+    let yw0 = hemogram.Window { lo: ym.lo, hi: ym.hi }
+    let anchor_x = (xm.lo + xm.hi) / 2.0
+    let anchor_y = (ym.lo + ym.hi) / 2.0
+    let step: f64 = 1.25
+    let factor = step.pow(s.zoom_level.to_f64())
+    let xw1 = hemogram.zoom_window(xm.kind, xw0, anchor_x, factor)
+    let yw1 = hemogram.zoom_window(ym.kind, yw0, anchor_y, factor)
+    let shift = s.pan_step.to_f64() * 0.15
+    let xw = hemogram.pan_window(xm.kind, xw1, shift)
+    let yw = yw1
+    let view = hemogram.view_chart(chart, xw, yw)
+    if s.kind == 9u64 {
+        let .Some(ym2) = base.y2_map else { return hemogram.themed(view, theme) }
+        let y2w0 = hemogram.Window { lo: ym2.lo, hi: ym2.hi }
+        let y2w = hemogram.zoom_window(ym2.kind, y2w0, (ym2.lo + ym2.hi) / 2.0, factor)
+        view.y2.min = .Some(y2w.lo)
+        view.y2.max = .Some(y2w.hi)
+    }
+    hemogram.themed(view, theme)
 }
 
 impl ui.App<Msg> for Model {
     fn draw(s: Model, mut v: ui.View<Msg>) {
-        let values = week(s.previous)
-        let frame = weekly_frame(values, std.num.max(220.0, v.width() - 40.0).to_u64(), s.labels)
+        let width = std.num.max(280.0, v.width() - 40.0).to_u64()
+        let frame = frame_for(s, width)
         let accent = ui.Color { r: 0.12, g: 0.84, b: 0.62, a: 1.0 }
-        let ink = ui.Color { r: 0.01, g: 0.02, b: 0.03, a: 1.0 }
+        let big = v.style(ui.Style { font: ui.Font { size_pt: 30.0, face: ui.FACE_BOLD } })
         let label = v.style(ui.Style { color: .Some(accent) })
-        let big = v.style(ui.Style { font: ui.Font { size_pt: 32.0, face: ui.FACE_BOLD } })
-        let tick = v.style(ui.Style { font: ui.Font { size_pt: 12.0 } })
-        let bar = v.style(ui.Style { bg: .Some(accent), radius: 5.0 })
-        let rule = v.style(ui.Style { bg: .Some(ui.Color { r: 0.13, g: 0.16, b: 0.18, a: 1.0 }) })
         let action = v.style(ui.Style {
-            pad: ui.Insets.all(12.0), bg: .Some(accent), color: .Some(ink), radius: 9.0,
+            pad: ui.Insets.all(10.0), bg: .Some(accent),
+            color: .Some(ui.Color { r: 0.01, g: 0.02, b: 0.03, a: 1.0 }), radius: 9.0,
             hover_bg: .Some(ui.Color { r: 0.40, g: 1.0, b: 0.8, a: 1.0 })
         })
-        let styles = hemogram.ui.Styles { shape: bar, rule, text: tick, label, label_fill: "#5eebce" }
-        v.col("root", ui.Box { gap: 16.0, pad: ui.Insets.all(20.0) }, |mut v| {
-            v.text("brand", "HEMOGRAM   /   ACTIVIDAD", label)
+        let soft = v.style(ui.Style {
+            pad: ui.Insets.all(10.0), bg: .Some(ui.Color { r: 0.13, g: 0.18, b: 0.20, a: 1.0 }),
+            color: .Some(accent), radius: 9.0
+        })
+        v.col("root", ui.Box { gap: 12.0, pad: ui.Insets.all(20.0) }, |mut v| {
+            v.text("brand", "HEMOGRAM   /   NÚCLEO", label)
             v.text("title", "Playground", big)
-            v.text("period", if s.previous { "Semana anterior" } else { "Esta semana" }, ui.StyleId.none())
-            v.text("total", "${total(values)} eventos", big)
-            v.stack("chart", ui.Box.fixed(frame.width.to_f32(), frame.height.to_f32()), |mut v| {
-                hemogram.ui.paint(mut v, frame, styles)
+            v.row("nav", ui.Box { gap: 10.0 }, |mut v| {
+                v.button_styled("prev", "<", soft, Msg.Prev)
+                v.text("name", kind_name(s.kind), label)
+                v.button_styled("next", ">", soft, Msg.Next)
             })
-            v.button_styled("switch", if s.previous { "Ver esta semana" } else { "Ver semana anterior" }, action, Msg.Toggle)
-            v.button_styled("labels", if s.labels { "Ocultar valores" } else { "Mostrar valores" }, action, Msg.ToggleLabels)
-            v.text("note", "Datos simulados · Eventos por día", ui.StyleId.none())
+            v.text("api", kind_api(s.kind), ui.StyleId.none())
+            v.stack("chart_area", ui.Box.fixed(frame.width.to_f32(), frame.height.to_f32()), |mut v| {
+                hemogram.ui.paint_colored(mut v, frame, 1.0)
+            })
+            v.text("stats", "${frame.prims.len()} primitivas · ${frame.hits.len()} seleccionables · zoom ${s.zoom_level}", ui.StyleId.none())
+            v.row("controls", ui.Box { gap: 8.0 }, |mut v| {
+                v.button_styled("zoom_in", "Zoom +", action, Msg.ZoomIn)
+                v.button_styled("zoom_out", "Zoom -", action, Msg.ZoomOut)
+                v.button_styled("pan_l", "Pan <", soft, Msg.PanLeft)
+                v.button_styled("pan_r", "Pan >", soft, Msg.PanRight)
+                v.button_styled("reset", "Reset", soft, Msg.Reset)
+            })
+            v.row("more", ui.Box { gap: 8.0 }, |mut v| {
+                v.button_styled("week", if s.previous { "Esta semana" } else { "Semana anterior" }, action, Msg.Week)
+                v.button_styled("labels", if s.labels { "Ocultar valores" } else { "Mostrar valores" }, soft, Msg.Labels)
+                v.button_styled("theme", if s.dark { "Tema claro" } else { "Tema oscuro" }, soft, Msg.Theme)
+            })
         })
     }
 
     fn on(mut s: Model, msg: Msg, mut cmds: ui.Cmds<Msg>) {
         match msg {
-            Msg.Toggle => s.previous = !s.previous
-            Msg.ToggleLabels => s.labels = !s.labels
+            Msg.Prev => s.kind = (s.kind + kind_count() - 1u64) % kind_count()
+            Msg.Next => s.kind = (s.kind + 1u64) % kind_count()
+            Msg.Week => s.previous = !s.previous
+            Msg.Labels => s.labels = !s.labels
+            Msg.Theme => s.dark = !s.dark
+            Msg.ZoomIn => s.zoom_level += 1
+            Msg.ZoomOut => if s.zoom_level > 0 { s.zoom_level -= 1 }
+            Msg.PanLeft => s.pan_step -= 1
+            Msg.PanRight => s.pan_step += 1
+            Msg.Reset => { s.zoom_level = 0; s.pan_step = 0 }
         }
     }
-}
-
-test "frames contain seven bars and matching value labels for both weeks" {
-    for previous in [false, true] {
-        let values = week(previous)
-        let frame = weekly_frame(values, 280, true)
-        let bars: u64 = 0
-        let tags: u64 = 0
-        for p in frame.prims {
-            if p is .Rect { x, y, w, h, fill, .. } {
-                if fill == "#5eebce" {
-                    assert x >= 0.0 && x + w <= 280.0
-                    assert y >= 0.0 && y + h <= 224.0
-                    bars += 1
-                }
-            }
-            if p is .Text { text, fill, .. } {
-                if fill == "#5eebce" {
-                    assert text == "${values[tags]}"
-                    tags += 1
-                }
-            }
-        }
-        assert bars == 7 && tags == 7
-    }
-}
-
-test "bar labels can be hidden" {
-    let values = week(false)
-    let frame = weekly_frame(values, 280, false)
-    let tags: u64 = 0
-    for p in frame.prims {
-        if p is .Text { fill, .. } {
-            if fill == "#5eebce" { tags += 1 }
-        }
-    }
-    assert tags == 0
 }
 
 test "weekly totals" {
     assert total(week(false)) == 420
     assert total(week(true)) == 320
+}
+
+test "every chart kind produces selectable geometry" {
+    for k in 0..kind_count() {
+        let f = frame_for(Model { kind: k }, 320)
+        assert f.prims.len() > 4
+        assert f.hits.len() > 0
+    }
+}
+
+test "zoom changes geometry and reset restores it" {
+    let a = frame_for(Model { kind: 3 }, 320)
+    let z = frame_for(Model { kind: 3, zoom_level: 2 }, 320)
+    assert z.prims.len() > 4
+    let .Some(xa) = a.x_map else { assert false; return }
+    let .Some(xz) = z.x_map else { assert false; return }
+    assert xz.hi - xz.lo < xa.hi - xa.lo
 }
 
 @export("open_surface")
