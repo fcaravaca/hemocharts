@@ -1,8 +1,6 @@
 <p align="left">
-  <img src="assets/hemocharts-icon.svg" alt="hemocharts logo" width="44" height="44">
+  <img src="assets/hemocharts-lockup.svg" alt="HEMOCHARTS" height="64">
 </p>
-
-# hemocharts
 
 > [!NOTE]
 > **Just an experiment.** Built out of curiosity to see what data visualization looks like in Blood `0.0.20` — not necessarily the most natural use case for the language, and not intended as a serious production library (APIs, scales, and charts are unaudited). If people find it useful, happy to take it further; otherwise, enjoy exploring it for what it is.
