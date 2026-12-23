@@ -346,3 +346,149 @@ test "sector fields interpolate and fill swaps at the midpoint" {
         _ => assert false,
     }
 }
+
+test "reveal animates hit vertical and horizontal bars while preserving FillPattern and static rects" {
+    let f = Frame {
+        width: 400
+        height: 300
+        prims: [
+            // 0: background rect (not in hits -> stays static)
+            .Rect { x: 0.0, y: 0.0, w: 400.0, h: 300.0, fill: "#090909" }
+            // 1: vertical bar (in hits, w <= h * 1.5 -> grows upward from bottom y + h)
+            .Rect {
+                x: 40.0, y: 50.0, w: 20.0, h: 100.0,
+                fill: "#ff4057", stroke: "#ffffff", width: 1.0, radius: 3.0,
+                pattern: .Halftone, pattern_ink: "#090909", pattern_scale: 6.0,
+            }
+            // 2: horizontal bar (in hits, w > h * 1.5 -> grows rightward from x)
+            .Rect {
+                x: 30.0, y: 180.0, w: 120.0, h: 20.0,
+                fill: "#4dabf7", pattern: .Hatch, pattern_ink: "#111111", pattern_scale: 4.0,
+            }
+        ]
+        hits: [
+            Hit { series: 0, point: 0, prim: 1 }
+            Hit { series: 1, point: 0, prim: 2 }
+        ]
+    }
+
+    let r0 = reveal(f, 0.0, .Linear)
+    match r0.prims[0] {
+        .Rect { x, y, w, h, .. } => {
+            assert anim_near(x, 0.0) && anim_near(y, 0.0)
+            assert anim_near(w, 400.0) && anim_near(h, 300.0)
+        }
+        _ => assert false,
+    }
+    match r0.prims[1] {
+        .Rect { x, y, w, h, pattern, pattern_ink, pattern_scale, radius, .. } => {
+            assert anim_near(x, 40.0) && anim_near(y, 150.0)
+            assert anim_near(w, 20.0) && anim_near(h, 0.0)
+            assert pattern is .Halftone
+            assert pattern_ink == "#090909"
+            assert anim_near(pattern_scale, 6.0)
+            assert anim_near(radius, 3.0)
+        }
+        _ => assert false,
+    }
+    match r0.prims[2] {
+        .Rect { x, y, w, h, pattern, .. } => {
+            assert anim_near(x, 30.0) && anim_near(y, 180.0)
+            assert anim_near(w, 0.0) && anim_near(h, 20.0)
+            assert pattern is .Hatch
+        }
+        _ => assert false,
+    }
+
+    let r5 = reveal(f, 0.5, .Linear)
+    match r5.prims[1] {
+        .Rect { y, h, pattern, .. } => {
+            assert anim_near(y, 100.0) && anim_near(h, 50.0)
+            assert pattern is .Halftone
+        }
+        _ => assert false,
+    }
+    match r5.prims[2] {
+        .Rect { x, w, h, pattern, .. } => {
+            assert anim_near(x, 30.0) && anim_near(w, 60.0) && anim_near(h, 20.0)
+            assert pattern is .Hatch
+        }
+        _ => assert false,
+    }
+
+    let r1 = reveal(f, 1.0, .Linear)
+    match r1.prims[1] {
+        .Rect { y, h, .. } => assert anim_near(y, 50.0) && anim_near(h, 100.0),
+        _ => assert false,
+    }
+    match r1.prims[2] {
+        .Rect { w, .. } => assert anim_near(w, 120.0),
+        _ => assert false,
+    }
+}
+
+test "reveal sweeps Sector, pops hit Circle, and grows data Line" {
+    let f = Frame {
+        width: 200
+        height: 200
+        prims: [
+            // 0: Sector
+            .Sector { cx: 100.0, cy: 100.0, inner: 20.0, outer: 60.0, start: 0.5, end: 2.5, fill: "#ff4057" }
+            // 1: Hit Circle
+            .Circle { cx: 50.0, cy: 60.0, r: 8.0, fill: "#4dabf7" }
+            // 2: Axis Line (width 1.0 and axis ink -> stays static)
+            .Line { x1: 10.0, y1: 180.0, x2: 190.0, y2: 180.0, stroke: "#333333", width: 1.0 }
+            // 3: Data Line (width >= 1.5 -> grows from (x1, y1) to (x2, y2))
+            .Line { x1: 10.0, y1: 100.0, x2: 90.0, y2: 20.0, stroke: "#ff4057", width: 2.0 }
+        ]
+        hits: [
+            Hit { series: 0, point: 0, prim: 1 }
+        ]
+    }
+
+    let r0 = reveal(f, 0.0, .Linear)
+    match r0.prims[0] {
+        .Sector { start, end, .. } => assert anim_near(start, 0.5) && anim_near(end, 0.5),
+        _ => assert false,
+    }
+    match r0.prims[1] {
+        .Circle { r, .. } => assert anim_near(r, 0.0),
+        _ => assert false,
+    }
+    match r0.prims[2] {
+        .Line { x2, y2, .. } => assert anim_near(x2, 190.0) && anim_near(y2, 180.0),
+        _ => assert false,
+    }
+    match r0.prims[3] {
+        .Line { x2, y2, .. } => assert anim_near(x2, 10.0) && anim_near(y2, 100.0),
+        _ => assert false,
+    }
+
+    let r5 = reveal(f, 0.5, .Linear)
+    match r5.prims[0] {
+        .Sector { start, end, .. } => assert anim_near(start, 0.5) && anim_near(end, 1.5),
+        _ => assert false,
+    }
+    match r5.prims[1] {
+        .Circle { r, .. } => assert anim_near(r, 4.0),
+        _ => assert false,
+    }
+    match r5.prims[3] {
+        .Line { x2, y2, .. } => assert anim_near(x2, 50.0) && anim_near(y2, 60.0),
+        _ => assert false,
+    }
+
+    let r1 = reveal(f, 1.0, .Linear)
+    match r1.prims[0] {
+        .Sector { start, end, .. } => assert anim_near(start, 0.5) && anim_near(end, 2.5),
+        _ => assert false,
+    }
+    match r1.prims[1] {
+        .Circle { r, .. } => assert anim_near(r, 8.0),
+        _ => assert false,
+    }
+    match r1.prims[3] {
+        .Line { x2, y2, .. } => assert anim_near(x2, 90.0) && anim_near(y2, 20.0),
+        _ => assert false,
+    }
+}

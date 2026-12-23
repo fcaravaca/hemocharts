@@ -141,3 +141,102 @@ pub fn interpolate_eased(from: Frame, to: Frame, t: f64, easing: Easing) -> Fram
 pub fn interpolate(from: Frame, to: Frame, t: f64) -> Frame {
     interpolate_eased(from, to, t, .Linear)
 }
+
+priv fn is_axis_or_grid_line(stroke: str, width: f64) -> bool {
+    if width >= 1.5 { return false }
+    stroke == "#e5e5e5" || stroke == "#333333" ||
+    stroke == "#cccccc" || stroke == "#3a3a3a" ||
+    stroke == "#343230" || stroke == "#23211e" ||
+    stroke == "#090909" || stroke == "#cbc7bf" ||
+    stroke == "#2a2826" || stroke == "#1b1917"
+}
+
+/// Reveal a frame from zero geometry up to its final state along an easing curve.
+/// Background, grid, axes, legend swatches, and text remain static.
+pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
+    let tc = if !std.f64.is_finite(t) || t <= 0.0 {
+        0.0
+    } else if t >= 1.0 {
+        return f.clone()
+    } else {
+        t
+    }
+    let e = ease_progress(tc, easing)
+    let hit_prims: Set<u64> = Set.new()
+    for hit in f.hits {
+        hit_prims.insert(hit.prim)
+    }
+    let out = f.clone()
+    for i in 0..f.prims.len() {
+        let is_hit = hit_prims.contains(i)
+        out.prims[i] = match f.prims[i] {
+            .Sector { cx, cy, inner, outer, start, end, fill } => {
+                .Sector {
+                    cx,
+                    cy,
+                    inner,
+                    outer,
+                    start,
+                    end: start + (end - start) * e,
+                    fill: fill.clone(),
+                }
+            }
+            .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale } => {
+                if !is_hit {
+                    f.prims[i].clone()
+                } else if w > h * 1.5 {
+                    .Rect {
+                        x,
+                        y,
+                        w: w * e,
+                        h,
+                        fill: fill.clone(),
+                        stroke: stroke.clone(),
+                        width,
+                        radius,
+                        pattern,
+                        pattern_ink: pattern_ink.clone(),
+                        pattern_scale,
+                    }
+                } else {
+                    .Rect {
+                        x,
+                        y: y + h * (1.0 - e),
+                        w,
+                        h: h * e,
+                        fill: fill.clone(),
+                        stroke: stroke.clone(),
+                        width,
+                        radius,
+                        pattern,
+                        pattern_ink: pattern_ink.clone(),
+                        pattern_scale,
+                    }
+                }
+            }
+            .Circle { cx, cy, r, fill } => {
+                if is_hit {
+                    .Circle { cx, cy, r: r * e, fill: fill.clone() }
+                } else {
+                    f.prims[i].clone()
+                }
+            }
+            .Line { x1, y1, x2, y2, stroke, width } => {
+                if !is_axis_or_grid_line(stroke, width) {
+                    .Line {
+                        x1,
+                        y1,
+                        x2: mix(x1, x2, e),
+                        y2: mix(y1, y2, e),
+                        stroke: stroke.clone(),
+                        width,
+                    }
+                } else {
+                    f.prims[i].clone()
+                }
+            }
+            .Text { .. } => f.prims[i].clone(),
+        }
+    }
+    out
+}

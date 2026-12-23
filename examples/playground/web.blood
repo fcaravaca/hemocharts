@@ -8,6 +8,7 @@ pub enum Msg {
     Legend { series: u64 },
     Code,
     Ink, Vault, Paper, Light, Json, Pattern,
+    Replay,
     AnimTick { gen: u64 }
 }
 
@@ -30,6 +31,7 @@ pub struct Model {
     hover_prim: u64 = 0
     code: bool = false
     animating: bool = false
+    anim_mode: u64 = 0
     anim_step: u64 = 0
     anim_gen: u64 = 0
     anim_prev_previous: bool = false
@@ -1037,7 +1039,10 @@ impl ui.App<Msg> for Model {
         let width = std.num.min(900.0, std.num.max(200.0, v.width() - 44.0)).to_u64()
         let height: u64 = if wide { 310u64 } else { 230u64 }
         let next_frame = frame_for_sized(s, width, height)
-        let frame = if s.animating {
+        let frame = if s.animating && s.anim_mode == 2u64 {
+            let t = s.anim_step.to_f64() / 22.0
+            hemogram.reveal(next_frame, t, .EaseOut)
+        } else if s.animating && s.anim_mode == 1u64 {
             let prev_s = Model {
                 previous: s.anim_prev_previous,
                 zoom_level: s.anim_prev_zoom,
@@ -1046,7 +1051,7 @@ impl ui.App<Msg> for Model {
                 ..s
             }
             let prev_frame = frame_for_sized(prev_s, width, height)
-            let t = s.anim_step.to_f64() / 14.0
+            let t = s.anim_step.to_f64() / 18.0
             hemogram.interpolate_eased(prev_frame, next_frame, t, .EaseOut)
         } else {
             next_frame
@@ -1452,6 +1457,7 @@ impl ui.App<Msg> for Model {
                     v.button_styled("labels", labels_label, flat, Msg.Labels)
                 }
                 v.button_styled("theme", "theme", flat, Msg.Theme)
+                v.button_styled("replay", "replay", flat, Msg.Replay)
             })
             if compact {
                 v.row("viewport_controls", ui.Box { gap: 2.0, align: .Center }, |mut v| {
@@ -1497,8 +1503,10 @@ impl ui.App<Msg> for Model {
             Msg.AnimTick { gen } => {
                 if !s.animating || gen != s.anim_gen { return }
                 s.anim_step += 1u64
-                if s.anim_step >= 14u64 {
+                let total_steps = if s.anim_mode == 2u64 { 22u64 } else { 18u64 }
+                if s.anim_step >= total_steps {
                     s.animating = false
+                    s.anim_mode = 0u64
                 } else {
                     cmds.after(std.time.nanos(16000000), Msg.AnimTick { gen: s.anim_gen })
                 }
@@ -1507,22 +1515,22 @@ impl ui.App<Msg> for Model {
             _ => ()
         }
         s.hover_on = false
-        let animate = false
+        let next_mode = 0u64
         let prev_previous = s.previous
         let prev_zoom = s.zoom_level
         let prev_pan = s.pan_step
         match msg {
             Msg.Legend { series } => if series < 12u64 { s.hidden = s.hidden ^ (1u64 << series) }
-            Msg.Prev => { s.kind = (s.kind + kind_count() - 1u64) % kind_count(); s.animating = false; s.anim_gen += 1u64 }
-            Msg.Next => { s.kind = (s.kind + 1u64) % kind_count(); s.animating = false; s.anim_gen += 1u64 }
+            Msg.Prev => { s.kind = (s.kind + kind_count() - 1u64) % kind_count(); next_mode = 2u64 }
+            Msg.Next => { s.kind = (s.kind + 1u64) % kind_count(); next_mode = 2u64 }
             Msg.Select { kind } => {
                 if kind < kind_count() {
                     s.kind = kind
-                    s.animating = false
-                    s.anim_gen += 1u64
+                    next_mode = 2u64
                 }
             }
-            Msg.Week => { s.previous = !s.previous; animate = true }
+            Msg.Replay => { next_mode = 2u64 }
+            Msg.Week => { s.previous = !s.previous; next_mode = 1u64 }
             Msg.Labels => s.labels = !s.labels
             Msg.Theme => s.theme = (s.theme + 1u64) % 4u64
             Msg.Ink => s.theme = 0u64
@@ -1532,17 +1540,18 @@ impl ui.App<Msg> for Model {
             Msg.Json => { s.json = !s.json; s.code = false }
             Msg.Pattern => s.pattern = (s.pattern + 1u64) % 3u64
             Msg.Code => { s.code = !s.code; s.json = false }
-            Msg.ZoomIn => { s.zoom_level += 1; animate = true }
-            Msg.ZoomOut => if s.zoom_level > 0 { s.zoom_level -= 1; animate = true }
-            Msg.PanLeft => { s.pan_step -= 1; animate = true }
-            Msg.PanRight => { s.pan_step += 1; animate = true }
-            Msg.Reset => { s.zoom_level = 0; s.pan_step = 0; s.hidden = 0; animate = true }
+            Msg.ZoomIn => { s.zoom_level += 1; next_mode = 1u64 }
+            Msg.ZoomOut => if s.zoom_level > 0 { s.zoom_level -= 1; next_mode = 1u64 }
+            Msg.PanLeft => { s.pan_step -= 1; next_mode = 1u64 }
+            Msg.PanRight => { s.pan_step += 1; next_mode = 1u64 }
+            Msg.Reset => { s.zoom_level = 0; s.pan_step = 0; s.hidden = 0; next_mode = 1u64 }
             _ => ()
         }
-        if animate {
+        if next_mode > 0u64 {
             s.anim_prev_previous = prev_previous
             s.anim_prev_zoom = prev_zoom
             s.anim_prev_pan = prev_pan
+            s.anim_mode = next_mode
             s.animating = true
             s.anim_step = 0u64
             s.anim_gen += 1u64
