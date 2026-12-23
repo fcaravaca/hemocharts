@@ -329,3 +329,45 @@ test "halftone density keeps a 0.18 floor so bar bases stay dotted" {
     }
     assert base_dots > 0u64
 }
+
+test "large halftone bar keeps dots through the bottom 10 percent" {
+    // A 90x240 wide bar must not exhaust dot_budget before reaching y1:
+    // the lower 10% would otherwise be an empty black band.
+    let rect_y = 10.0
+    let rect_h = 240.0
+    let frame = hemogram.Frame {
+        width: 120u64,
+        height: 270u64,
+        prims: [hemogram.Prim.Rect {
+            x: 10.0, y: rect_y, w: 90.0, h: rect_h, fill: "#ff4057",
+            pattern: .Halftone, pattern_ink: "#090909", pattern_scale: 2.2
+        }]
+    }
+    let w = ui.Scene.open<u64>(84, 120.0, 270.0)
+    w.prefer(.Instant)
+    let sh = ui.Window.headless(.Dark)
+    let text = ui.OutlineText {}
+    let _ = w.step_with(0u64, mut sh, text, |_, mut v| {
+        paint_colored(mut v, frame, 1.0)
+    })
+    let bright = parse_color("#ff4057")
+    let threshold = rect_y + 0.90 * rect_h
+    let bottom_dots = 0u64
+    let lowest_dot_y = -1.0
+    for q in sh.core.fb.quads {
+        let rect = std.simd.f32x4.to_array(q.rect)
+        let c = std.simd.f16x4.to_array(q.fill)
+        if (c[0u64].to_f32() - bright.r).abs() > 0.05 { continue }
+        let qw = rect[2u64].to_f64()
+        let qh = rect[3u64].to_f64()
+        // Skip the full-width bright ridge and the dark base fill.
+        if qw > 40.0 || qh > 8.0 { continue }
+        let qy = rect[1u64].to_f64()
+        if qy >= threshold {
+            bottom_dots += 1
+            if qy > lowest_dot_y { lowest_dot_y = qy }
+        }
+    }
+    assert bottom_dots > 0u64
+    assert lowest_dot_y >= rect_y + rect_h - 8.0
+}

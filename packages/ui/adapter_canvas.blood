@@ -314,10 +314,11 @@ priv fn paint_halftone_rect<Msg>(
         return
     }
     let area = std.num.max(0.0, (w - 1.0) * span_y)
-    let cell_target = 0.55 * area / dot_budget.to_f64()
     // One uniform square step on both axes keeps wide Stacked bars and narrow
     // Area strips equally dense, with round dots instead of horizontal stripes.
-    let step = std.num.max(base_step, cell_target.sqrt())
+    // Use a 0.72 average-density headroom over the real Bayer threshold so
+    // dot_budget never runs out before dy reaches y1, leaving a black base.
+    let step = std.num.max(base_step, (0.72 * area / dot_budget.to_f64()).sqrt())
     let step_x = step
     let step_y = step
     let scale_f = std.num.min(step_x / 2.2, 1.8)
@@ -560,7 +561,7 @@ pub fn paint_colored<Msg>(mut v: ui.View<Msg>, frame: hemogram.Frame, font_scale
     // Dense frames (Stacked, Area) use a 3px square halftone lattice and a
     // shared 1800-quad budget so every strip and bar keeps crisp square dots.
     let grid_step = if ht_count > 30u64 { 3.0 } else { 2.2 }
-    let per_rect = if ht_count <= 12u64 { 450u64 } else { std.num.max(8u64, 1800u64 / ht_count) }
+    let per_rect = if ht_count <= 12u64 { 650u64 } else { std.num.max(12u64, 2400u64 / ht_count) }
     v.stack("shapes", ui.Box.fixed(w, h), |mut v| {
         for i in 0..frame.prims.len() {
             paint_shape(mut v, frame.prims[i], per_rect, grid_step)
