@@ -221,7 +221,8 @@ priv fn push_visible(mut f: Frame, move prim: Prim, j: u64, i: u64, b: Plot, sel
             // out-of-view points on the axis. Inside, the radius shrinks to
             // the available room but never below 1.5 px, so edge points stay
             // visible without poking out.
-            if cx < b.left || cx > b.right || cy < b.top || cy > b.bottom { return }
+            let eps = 1e-9
+            if cx < b.left - eps || cx > b.right + eps || cy < b.top - eps || cy > b.bottom + eps { return }
             let avail = std.num.min(
                 std.num.min(cx - b.left, b.right - cx),
                 std.num.min(cy - b.top, b.bottom - cy)
@@ -385,14 +386,22 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
     if bottom <= top + 1.0 { bottom = top + 40.0 }
     let bar_series: u64 = 0
     let other_series: u64 = 0
+    let stem_series: u64 = 0
     for s in c.series {
         if s.hidden { continue }
         if s.kind is .Bar { bar_series += 1 } else { other_series += 1 }
+        if s.kind is .Stem { stem_series += 1 }
     }
     let auto_slots = bar_series > 0 && other_series == 0 && c.x.kind is .Linear && c.x.min is .None && c.x.max is .None
+    // Stems stand at their exact X positions. A linear axis anchored at 0
+    // hugs the first and last sample, shrinking their circular heads to 1.5 px
+    // on the Y axis and right border. A category scale reserves a half-slot
+    // margin on each side so every head stays fully visible inside the plot.
+    let stem_slots = stem_series > 0 && c.x.kind is .Linear && c.x.min is .None && c.x.max is .None && !c.x.tight
+    let category_x = auto_slots || stem_slots
     let bounds = stack_bounds_table(c.series)
     let (bar_slots, bar_slot_total) = bar_slots_table(c.series)
-    let xr = if auto_slots {
+    let xr = if category_x {
         let slot_axis = Axis { kind: .Category }
         slot_axis.range(extent(collect_x(c)))
     } else {
@@ -456,7 +465,7 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
     if c.y.label.len() > 0 {
         prims.push(Prim.Text { size: ink.font_size, fill: ink.text.clone(), x: pad, y: top - 5.0, text: c.y.label.clone() })
     }
-    let x_kind = if auto_slots { AxisType.Category } else { c.x.kind }
+    let x_kind = if category_x { AxisType.Category } else { c.x.kind }
     let y1 = AxisMap { kind: c.y.kind, lo: y_lo, hi: y_hi, start: bottom, end: top }
     let y2 = AxisMap { kind: c.y2.kind, lo: yr2.lo, hi: yr2.hi, start: bottom, end: top }
     let frame = Frame {

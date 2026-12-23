@@ -679,7 +679,7 @@ pub fn site_html() -> str {
     let c9 = hemocharts.Chart { series: [hemocharts.Series { kind: .Bubble, color: "#ff4057", name: "bubbles", points: bubble_points() }], options: OPTS }
     cartesian.push(card("09", "Bubble", "Cartesian", "Series.Bubble + Point.radius", hemocharts.svg.svg(c9.render(ink))))
 
-    let c10 = hemocharts.Chart { series: [hemocharts.Series { kind: .Stem, color: "#ffe6a3", name: "stems", points: ys([4.0, 9.0, 6.0, 13.0, 11.0, 16.0]) }], options: OPTS }
+    let c10 = hemocharts.Chart { series: [hemocharts.Series { kind: .Stem, color: "#ffe6a3", name: "stems", points: ys([4.0, 9.0, 6.0, 13.0, 11.0, 16.0, 8.0]) }], options: OPTS }
     cartesian.push(card("10", "Stem", "Cartesian", "Series.Stem", hemocharts.svg.svg(c10.render(ink))))
 
     let c11 = hemocharts.Chart {

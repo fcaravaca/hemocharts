@@ -312,3 +312,38 @@ test "polygon prim clips to the plot area and keeps its hit" {
     assert f.prims.len() == 1
     assert f.hits.len() == 1
 }
+
+test "stem series keeps all seven stems and head markers inside the plot" {
+    let vals: Vec<f64> = [4.0, 9.0, 6.0, 13.0, 11.0, 16.0, 8.0]
+    let pts: Vec<Point> = []
+    for i in 0..vals.len() {
+        pts.push(Point { x: i.to_f64(), y: vals[i] })
+    }
+    let f = layout(Chart {
+        series: [Series { kind: .Stem, color: "#abcdef", points: pts }]
+        options: Options { width: 420, height: 240 }
+    })
+    assert f.hits.len() == 7
+    let .Some(xm) = f.x_map else { assert false; return }
+    let .Some(ym) = f.y_map else { assert false; return }
+    assert xm.lo < 0.0 && xm.hi > 6.0
+    let ylo = std.num.min(ym.start, ym.end)
+    let yhi = std.num.max(ym.start, ym.end)
+    let stems: u64 = 0
+    let heads: u64 = 0
+    for p in f.prims {
+        if p is .Line { x1, x2, stroke, .. } {
+            if stroke == "#abcdef" && x1 == x2 { stems += 1 }
+        }
+        if p is .Circle { cx, cy, r, fill } {
+            if fill == "#abcdef" {
+                heads += 1
+                assert r >= 3.0
+                assert cx - r >= xm.start - 1e-9 && cx + r <= xm.end + 1e-9
+                assert cy - r >= ylo - 1e-9 && cy + r <= yhi + 1e-9
+            }
+        }
+    }
+    assert stems == 7
+    assert heads == 7
+}

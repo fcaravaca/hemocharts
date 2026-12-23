@@ -135,6 +135,60 @@ Agreement is the count of identical selected IDs out of 1000 versus the hemochar
 - **Repeatability**: a second complete independent run (`/tmp/hc_suite_results2.json`) reproduced all medians within ~0.1 ms for Wasm, Chart.js and uPlot, and confirmed the same ID agreement counts. ECharts scatter `hit1000` p50 showed larger run-to-run variance: 135.8 ms vs 197.0 ms at 10k points, and 204.0 ms vs 277.6 ms at 20k points (same order of magnitude; treat ECharts scatter hit numbers as approximate).
 - **Legacy `compare_chartjs.py`**: with the current core its fixed `[0,120000]` scale/padding alignment raises `Geometry or selection mismatch at 10000 points` (it checks 1000 exact IDs). `compare_suite.py` supersedes it with geometry aligned to the native plot rectangle and verified 1000/1000 ID agreement for Chart.js.
 
+## 4. Independent reproduction (Debian 12 QEMU VM, Blood 0.0.20)
+
+Measured on 2026-12-23 on a separate virtualized Linux machine at commit `31c3e0a978eacbaa5ad1f9c93dd6f233002c7132` (`main`) using Blood `0.0.20` (`#46d1449e`), Clang `16.0.6` (native) / `19.1.7` + `wasm-ld` `19` (Wasm), Python `3.11.2`, and Playwright Chromium `161.0.8219.4` on a 4-vCPU QEMU Virtual CPU (`3.8 GiB` RAM, Debian 12 kernel `6.1.0-43-amd64`).
+
+> **Note:** Because this is a 4-vCPU virtual machine, treat these numbers as an internal comparison on that host and as a determinism/reproducibility check, not as bare-metal absolutes.
+
+### Native (`bench.sh`, 2 runs, best of 3) & index comparison (`compare_index.py`, p50 of 21)
+
+- **`bench.sh` (`layout` / `hit1000` ms)**:
+  - `1,000` pts: `0.141 / 0.103` (run 1), `0.168 / 0.110` (run 2) — checksum `1644633429` (exact match)
+  - `10,000` pts: `2.062 / 0.166` (run 1), `1.871 / 0.158` (run 2) — checksum `15079170654` (exact match)
+  - `100,000` pts: `18.040 / 0.862` (run 1), `14.501 / 0.818` (run 2) — checksum `149439732180` (exact match)
+- **`compare_index.py` (linear vs. indexed `hit1000` p50 ms)**:
+  - `1,000` pts: `3.952` vs `0.108` (~37x) — checksum `16195`
+  - `10,000` pts: `38.693` vs `0.177` (~219x) — checksum `1969042`
+  - `100,000` pts: `611.520` vs `0.451` (~1,355x) — checksum `52363202`
+
+### Cross-library Chromium suite (`compare_suite.py`, p50 / p95 ms)
+
+Same JS bundle SHA-256s as above; Wasm fixture `148,518` bytes (`SHA-256: 8683a0423b14901592e1f05bb1287a4857f95d1e3defa2b773c49493b4d20752`).
+
+| Workload | Engine | Prepare p50 | Prepare p95 | Hit1000 p50 | Hit1000 p95 | ID agreement |
+|---|---|---:|---:|---:|---:|---:|
+| scatter_1k | hemocharts Wasm | 0.2 | 0.4 | 0.6 | 1.8 | 1000/1000 |
+| scatter_1k | Chart.js 4.4.9 | 2.7 | 4.3 | 10.2 | 18.4 | 1000/1000 |
+| scatter_1k | ECharts 5.6.0 | 11.7 | 21.9 | 56.7 | 63.1 | 1000/1000 |
+| scatter_1k | uPlot 1.6.32* | 0.1 | 0.2 | 7.2 | 9.6 | 1000/1000 |
+| scatter_10k | hemocharts Wasm | 1.7 | 1.9 | 0.6 | 0.8 | 1000/1000 |
+| scatter_10k | Chart.js 4.4.9 | 13.2 | 22.5 | 128.0 | 139.2 | 1000/1000 |
+| scatter_10k | ECharts 5.6.0 | 121.7 | 144.8 | 679.7 | 795.6 | 1000/1000 |
+| scatter_10k | uPlot 1.6.32* | 0.1 | 0.2 | 11.1 | 12.6 | 1000/1000 |
+| scatter_20k | hemocharts Wasm | 3.3 | 3.5 | 0.7 | 0.8 | 1000/1000 |
+| scatter_20k | Chart.js 4.4.9 | 24.6 | 37.4 | 278.9 | 329.9 | 1000/1000 |
+| scatter_20k | ECharts 5.6.0 | 245.1 | 273.5 | 1242.4 | 1413.4 | 1000/1000 |
+| scatter_20k | uPlot 1.6.32* | 0.2 | 0.2 | 15.1 | 17.8 | 1000/1000 |
+| line_1k | hemocharts Wasm | 0.4 | 0.5 | 0.6 | 0.6 | 1000/1000 |
+| line_1k | Chart.js 4.4.9 | 2.0 | 2.5 | 9.3 | 18.1 | 1000/1000 |
+| line_1k | ECharts 5.6.0 | 14.1 | 23.1 | 218.4 | 230.0 | 972/1000 |
+| line_1k | uPlot 1.6.32* | 0.1 | 0.1 | 7.1 | 7.5 | 1000/1000 |
+| line_10k | hemocharts Wasm | 4.3 | 4.5 | 0.6 | 0.7 | 1000/1000 |
+| line_10k | Chart.js 4.4.9 | 7.5 | 11.3 | 99.3 | 114.5 | 1000/1000 |
+| line_10k | ECharts 5.6.0 | 187.2 | 229.8 | 1765.6 | 2152.6 | 704/1000 |
+| line_10k | uPlot 1.6.32* | 0.1 | 0.2 | 11.3 | 12.7 | 1000/1000 |
+| bars_100 | hemocharts Wasm | 0.0 | 0.1 | 0.8 | 0.9 | 1000/1000 |
+| bars_100 | Chart.js 4.4.9 | 2.3 | 3.1 | 2.7 | 3.4 | 921/1000 |
+| bars_100 | ECharts 5.6.0 | 2.9 | 4.8 | 15.4 | 24.0 | 921/1000 |
+| bars_100 | uPlot 1.6.32* | 0.0 | 0.1 | 7.2 | 9.0 | 1000/1000 |
+| bars_1k | hemocharts Wasm | 0.1 | 0.2 | 0.8 | 1.1 | 1000/1000 |
+| bars_1k | Chart.js 4.4.9 | 11.0 | 19.5 | 21.8 | 34.1 | 511/1000 |
+| bars_1k | ECharts 5.6.0 | 13.2 | 23.1 | 148.7 | 157.3 | 608/1000 |
+| bars_1k | uPlot 1.6.32* | 0.0 | 0.1 | 7.0 | 12.8 | 1000/1000 |
+
+- **Toolchain note (Debian 12):** compiling the `wasm32` fixture on Blood `0.0.20` requires **Clang 19+ and `wasm-ld` 19** (Clang 16/18 reject `getelementptr nuw` emitted by Blood; use `BLOOD_WASM_LD` to point to `wasm-ld-19`).
+
 ## Reproduction commands
 
 From `/home/fran/repos/hemogram` (WSL2):

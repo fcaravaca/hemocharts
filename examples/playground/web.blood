@@ -678,7 +678,7 @@ priv fn base_chart(s: Model, width: u64, height: u64) -> hemocharts.Chart {
                 hemocharts.Series {
                     kind: .Stem,
                     name: "Impulse",
-                    points: ys([48.0, -32.0, 64.0, -18.0, 38.0, -44.0, 72.0, -26.0, 54.0, -36.0, 29.0, -14.0, 61.0, -22.0, 42.0, -10.0])
+                    points: ys([48.0, -32.0, 64.0, -18.0, 38.0, -44.0, 72.0])
                 }
             ],
             options: opts
@@ -1499,8 +1499,7 @@ priv fn code_lines(s: Model) -> Vec<str> {
             out.push("let frame = Chart { series: [Series.area(\"Throughput\", ys)], options: opts }.render(theme)")
         }
         9 => {
-            out.push("let pts = [48.0, -32.0, 64.0, -18.0, 38.0, -44.0, 72.0, -26.0,")
-            out.push("    54.0, -36.0, 29.0, -14.0, 61.0, -22.0, 42.0, -10.0]")
+            out.push("let pts = [48.0, -32.0, 64.0, -18.0, 38.0, -44.0, 72.0]")
             out.push("let s = Series { kind: .Stem, name: \"Impulse\", points: ys(pts) }")
             out.push("let frame = Chart { series: [s], options: opts }.render(theme)")
         }
