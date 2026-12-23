@@ -175,3 +175,209 @@ test "candlestick handles empty and non-finite candles" {
     assert f.hits.len() == 1
     assert f.hits[0].point == 1
 }
+
+test "boxplot applies pattern, high-contrast median ink, and outliers" {
+    let vault = Theme.blood_vault()
+    let groups: Vec<BoxGroup> = [
+        BoxGroup {
+            label: "VaultA", min: 10.0, q1: 20.0, median: 25.0, q3: 30.0, max: 40.0,
+            outliers: [5.0, 48.0, std.f64.NAN],
+        },
+        BoxGroup {
+            label: "VaultB", min: 12.0, q1: 18.0, median: 24.0, q3: 32.0, max: 38.0,
+        },
+    ]
+    let f = boxplot(groups, Options {}, vault.clone())
+    assert f.hits.len() == 2
+
+    // First group uses palette[0] (#e3e1dd, light) -> pattern Halftone, median stroke #090909.
+    let p0 = f.hits[0].prim
+    let .Rect { pattern, pattern_ink, fill: fill0, .. } = f.prims[p0] else {
+        assert false
+        return
+    }
+    assert fill0 == "#e3e1dd"
+    assert pattern is .Halftone
+    assert pattern_ink == "#090909"
+    let .Line { stroke: med0, width: mw0, .. } = f.prims[p0 + 1] else {
+        assert false
+        return
+    }
+    assert med0 == "#090909" && mw0 == 2.5
+
+    // Two finite outliers follow the median line of group 0.
+    let .Circle { r: r0, fill: of0, .. } = f.prims[p0 + 2] else {
+        assert false
+        return
+    }
+    let .Circle { r: r1, fill: of1, .. } = f.prims[p0 + 3] else {
+        assert false
+        return
+    }
+    assert r0 == 3.0 && of0 == vault.accent
+    assert r1 == 3.0 && of1 == vault.accent
+
+    // Second group uses palette[1] (#ff4057, red/dark) -> median stroke #ffffff.
+    let p1 = f.hits[1].prim
+    let .Line { stroke: med1, .. } = f.prims[p1 + 1] else {
+        assert false
+        return
+    }
+    assert med1 == "#ffffff"
+}
+
+test "radar_labeled renders rings, spokes, anchored labels, and themed series" {
+    let theme = Theme.blood()
+    let s1 = Series.line("A", [0.8, 0.6, 0.9, 0.5])
+    let s2 = Series {
+        name: "B", color: "#00ff88",
+        points: [
+            Point { x: 0.0, y: 0.4 }, Point { x: 1.0, y: 0.7 },
+            Point { x: 2.0, y: 0.3 }, Point { x: 3.0, y: 0.8 },
+        ],
+    }
+    let labels: Vec<str> = ["North", "East", "South", "West"]
+    let f = radar_labeled([s1, s2], labels, 1.0, Options {}, theme.clone())
+
+    // 4 points per series * 2 series = 8 hits.
+    assert f.hits.len() == 8
+
+    // Background rect is prim 0.
+    let .Rect { fill: bg, .. } = f.prims[0] else {
+        assert false
+        return
+    }
+    assert bg == theme.background
+
+    // Check label anchors: North (.Middle), East (.Start), South (.Middle), West (.End).
+    let anchors: Vec<Anchor> = []
+    for p in f.prims {
+        if p is .Text {
+            let .Text { anchor, .. } = p else { continue }
+            anchors.push(anchor)
+        }
+    }
+    assert anchors.len() == 4
+    assert anchors[0] is .Middle
+    assert anchors[1] is .Start
+    assert anchors[2] is .Middle
+    assert anchors[3] is .End
+
+    // Series 0 gets theme.palette[0]; series 1 keeps custom #00ff88.
+    let .Circle { cx, cy, fill: c0, .. } = f.prims[f.hits[0].prim] else {
+        assert false
+        return
+    }
+    let .Circle { fill: c1, .. } = f.prims[f.hits[4].prim] else {
+        assert false
+        return
+    }
+    assert c0 == theme.palette[0]
+    assert c1 == "#00ff88"
+    let hit = hit_test(f, cx, cy, 2.0)
+    assert hit is .Some(h0) && h0.series == 0 && h0.point == 0
+}
+
+test "radar_labeled handles invalid inputs" {
+    let f_empty = radar_labeled([], ["A", "B", "C"], 1.0, Options {}, Theme.light())
+    assert f_empty.hits.is_empty()
+
+    let f_small = radar_labeled([Series.line("Tiny", [1.0, 2.0])], ["A", "B"], 5.0, Options {}, Theme.light())
+    assert f_small.hits.is_empty()
+
+    let f_bad_max = radar_labeled([Series.line("Ok", [1.0, 2.0, 3.0])], ["A", "B", "C"], 0.0, Options {}, Theme.light())
+    assert f_bad_max.hits.is_empty()
+}
+
+test "waterfall tracks running total, colors, patterns, and hits" {
+    let vault = Theme.blood_vault()
+    let steps: Vec<WaterfallStep> = [
+        WaterfallStep { label: "Deposit", delta: 120.0 },
+        WaterfallStep { label: "Withdraw", delta: -45.0 },
+        WaterfallStep { label: "Net", delta: 0.0, total: true },
+    ]
+    let f = waterfall(steps, Options {}, vault.clone())
+    assert f.hits.len() == 3
+
+    let .Rect { fill: f0, pattern: pat0, .. } = f.prims[f.hits[0].prim] else {
+        assert false
+        return
+    }
+    let .Rect { fill: f1, .. } = f.prims[f.hits[1].prim] else {
+        assert false
+        return
+    }
+    let .Rect { x, y, w, h, fill: f2, .. } = f.prims[f.hits[2].prim] else {
+        assert false
+        return
+    }
+    assert f0 == vault.palette[0]
+    assert pat0 is .Halftone
+    assert f1 == vault.accent
+    assert f2 == vault.palette[2]
+
+    let hit = hit_test(f, x + w / 2.0, y + h / 2.0, 1.0)
+    assert hit is .Some(h2) && h2.point == 2
+}
+
+test "waterfall handles empty and non-finite steps" {
+    let f_empty = waterfall([], Options {}, Theme.light())
+    assert f_empty.hits.is_empty()
+
+    let steps: Vec<WaterfallStep> = [
+        WaterfallStep { label: "Start", delta: 50.0 },
+        WaterfallStep { label: "Bad", delta: std.f64.NAN },
+        WaterfallStep { label: "Total", delta: 0.0, total: true },
+    ]
+    let f = waterfall(steps, Options {}, Theme.blood())
+    assert f.hits.len() == 2
+    assert f.hits[0].point == 0
+    assert f.hits[1].point == 2
+}
+
+test "error_band renders patterned strips, caps, line, and hits" {
+    let vault = Theme.blood_vault()
+    let pts: Vec<BandPoint> = [
+        BandPoint { x: 0.0, y: 10.0, lo: 7.0, hi: 13.0 },
+        BandPoint { x: 1.0, y: 15.0, lo: 11.0, hi: 19.0 },
+        BandPoint { x: 2.0, y: 12.0, lo: 9.0, hi: 15.0 },
+    ]
+    let f = error_band(pts, ["T0", "T1", "T2"], Options {}, vault.clone())
+    assert f.hits.len() == 3
+    assert f.x_map is .Some(_)
+    assert f.y_map is .Some(_)
+
+    // At least 3 patterned strip rects (plus background rect).
+    let halftone_rects: u64 = 0
+    for p in f.prims {
+        if p is .Rect {
+            let .Rect { pattern, .. } = p else { continue }
+            if pattern is .Halftone { halftone_rects += 1 }
+        }
+    }
+    assert halftone_rects == 3
+
+    let .Circle { cx, cy, fill, .. } = f.prims[f.hits[1].prim] else {
+        assert false
+        return
+    }
+    assert fill == vault.palette[0]
+    let hit = hit_test(f, cx, cy, 2.0)
+    assert hit is .Some(h1) && h1.point == 1
+}
+
+test "error_band handles empty, single-point, and non-finite inputs" {
+    let f_empty = error_band([], [], Options {}, Theme.light())
+    assert f_empty.hits.is_empty()
+
+    let f_single = error_band([BandPoint { x: 5.0, y: 20.0, lo: 15.0, hi: 25.0 }], ["Only"], Options {}, Theme.dark())
+    assert f_single.hits.len() == 1
+
+    let pts: Vec<BandPoint> = [
+        BandPoint { x: 0.0, y: std.f64.NAN, lo: 1.0, hi: 2.0 },
+        BandPoint { x: 1.0, y: 5.0, lo: 3.0, hi: 7.0 },
+    ]
+    let f_nan = error_band(pts, ["A", "B"], Options {}, Theme.light())
+    assert f_nan.hits.len() == 1
+    assert f_nan.hits[0].point == 1
+}

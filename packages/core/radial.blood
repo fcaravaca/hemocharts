@@ -110,6 +110,118 @@ pub fn radar(series: Vec<Series>, maximum: f64, opts: Options) -> Frame {
     f
 }
 
+/// Themed radar chart with 4 concentric polygon rings (25%, 50%, 75%, 100%),
+/// radial spokes, spoke labels positioned outside the outer ring, and series
+/// outlines + markers indexed for hit-testing.
+pub fn radar_labeled(series: Vec<Series>, labels: Vec<str>, maximum: f64, opts: Options, theme: Theme) -> Frame {
+    let f = Frame { width: opts.width, height: opts.height, prims: [] }
+    if !theme.background.is_empty() {
+        f.prims.push(.Rect {
+            x: 0.0, y: 0.0, w: opts.width.to_f64(), h: opts.height.to_f64(),
+            fill: theme.background.clone()
+        })
+    }
+    let cx = opts.width.to_f64() / 2.0
+    let cy = opts.height.to_f64() / 2.0
+    let radius = std.num.min(cx, cy) - std.num.max(0.0, opts.pad)
+    if maximum <= 0.0 || radius <= 0.0 || series.is_empty() {
+        reindex(mut f)
+        return f
+    }
+    let n = series[0].points.len()
+    if n < 3 {
+        reindex(mut f)
+        return f
+    }
+
+    let unit_dirs: Vec<Point> = []
+    for i in 0..n {
+        let angle = 6.283185307179586 * i.to_f64() / n.to_f64()
+        unit_dirs.push(Point { x: angle.sin(), y: -angle.cos() })
+    }
+
+    // 4 concentric polygon rings at 25%, 50%, 75%, and 100% of radius.
+    let rings: Vec<f64> = [0.25, 0.5, 0.75, 1.0]
+    for r_frac in rings {
+        let r = radius * r_frac
+        for i in 0..n {
+            let next = (i + 1) % n
+            f.prims.push(.Line {
+                x1: cx + unit_dirs[i].x * r, y1: cy + unit_dirs[i].y * r,
+                x2: cx + unit_dirs[next].x * r, y2: cy + unit_dirs[next].y * r,
+                stroke: theme.grid.clone(), width: theme.grid_width
+            })
+        }
+    }
+
+    // Radial spokes and outer spoke labels.
+    for i in 0..n {
+        let dx = unit_dirs[i].x
+        let dy = unit_dirs[i].y
+        f.prims.push(.Line {
+            x1: cx, y1: cy, x2: cx + dx * radius, y2: cy + dy * radius,
+            stroke: theme.axis.clone(), width: theme.axis_width
+        })
+        if i < labels.len() && !labels[i].is_empty() {
+            let anchor = if dx > 0.15 {
+                Anchor.Start
+            } else if dx < -0.15 {
+                Anchor.End
+            } else {
+                Anchor.Middle
+            }
+            f.prims.push(.Text {
+                x: cx + dx * (radius + 14.0),
+                y: cy + dy * (radius + 14.0) + theme.font_size * 0.35,
+                text: labels[i].clone(),
+                size: theme.font_size,
+                fill: theme.text.clone(),
+                anchor
+            })
+        }
+    }
+
+    // Series outlines and data markers.
+    let pal_i: u64 = 0
+    let pal_len = theme.palette.len()
+    for j in 0..series.len() {
+        let s = series[j]
+        if s.points.len() != n { continue }
+        let color = if s.color == DEFAULT_SERIES_COLOR && pal_len > 0 {
+            let c = theme.palette[pal_i % pal_len].clone()
+            pal_i += 1
+            c
+        } else {
+            s.color.clone()
+        }
+
+        let vertices: Vec<Point> = []
+        for i in 0..n {
+            let raw = s.points[i].y / maximum
+            let ratio = if std.f64.is_finite(raw) { raw.clamp(0.0, 1.0) } else { 0.0 }
+            vertices.push(Point { x: cx + unit_dirs[i].x * radius * ratio, y: cy + unit_dirs[i].y * radius * ratio })
+        }
+        for i in 0..n {
+            let a = vertices[i]
+            let b = vertices[(i + 1) % n]
+            f.prims.push(.Line {
+                x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+                stroke: color.clone(), width: theme.line_width
+            })
+        }
+        for i in 0..n {
+            f.hits.push(Hit { series: j, point: i, prim: f.prims.len() })
+            f.prims.push(.Circle {
+                cx: vertices[i].x, cy: vertices[i].y,
+                r: theme.point_radius, fill: color.clone()
+            })
+        }
+    }
+
+    reindex(mut f)
+    f
+}
+
 test "radar closes its outline and indexes only markers" {
     let f = radar([Series { points: [
         Point { x: 0.0, y: 1.0 }, Point { x: 1.0, y: 0.5 }, Point { x: 2.0, y: 0.25 }
