@@ -1,5 +1,10 @@
 # hemocharts
 
+> [!NOTE]
+> **Experimental pre-alpha** built for Blood `0.0.19` to explore data visualization in a new language. APIs, scales, and charts are unaudited — expect sharp edges and breaking changes.
+>
+> **Live docs & WebAssembly playground:** https://fcaravaca.github.io/hemocharts/
+
 A charting library written in Blood: a pure core turns data into a `Frame` of
 renderer-independent drawing primitives, pluggable renderers draw that frame as
 SVG or through Blood UI, and an interactive playground compiles to WebAssembly.
