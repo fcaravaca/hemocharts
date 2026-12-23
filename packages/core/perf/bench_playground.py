@@ -261,7 +261,7 @@ def print_table(rows):
 
 
 def print_report(url, results):
-    print(f"Hemogram playground benchmark | {url} | {VIEWPORT['width']}x{VIEWPORT['height']} | "
+    print(f"Hemocharts playground benchmark | {url} | {VIEWPORT['width']}x{VIEWPORT['height']} | "
           f"{SAMPLES} samples (median), pattern=halftone")
     print()
     print_table(results)

@@ -1,4 +1,4 @@
-# hemogram core perf
+# hemocharts core perf
 
 Reproducible native benchmark for the two hot paths of the core package:
 `layout(Chart) -> Frame` and `hit_test(Frame, x, y, tolerance)`.
@@ -29,7 +29,7 @@ Environment overrides:
 | `BLOOD` | compiler to use (default `blood`) |
 | `KEEP=1` | keep the generated package directory instead of deleting it |
 
-The generated directory is `/tmp/hemogram-perf.XXXXXX` (or under `$TMPDIR`);
+The generated directory is `/tmp/hemocharts-perf.XXXXXX` (or under `$TMPDIR`);
 it is removed on exit unless `KEEP=1`.
 
 ## What is measured
@@ -90,18 +90,18 @@ with Playwright Chromium, Blood, Clang and wasm-ld available. The comparison
 uses a local UMD bundle, tested with Chart.js 4.4.9 from the npm distribution
 (`dist/chart.umd.js`, SHA-256
 `de315773454b6076b63990bfa05ce5155a37f71992c87d7bb5f9a2ea698697ef`).
-No charting package is added to Hemogram dependencies.
+No charting package is added to Hemocharts dependencies.
 
 The dataset and queries match `compare_index.py`. The two browser workloads
 run in the same page at DPR 1. Chart.js uses a fixed plot rectangle and bounds
-matching the Hemogram output, no animation, and point mode including margins.
+matching the Hemocharts output, no animation, and point mode including margins.
 Each engine gets one discarded iteration followed by 21 samples. The output
 reports medians and nearest-rank p95 for batches in milliseconds. Each of the
 1,000 selected IDs per size is checked against native output outside the timed
 region. For overlaps the last intersecting index is used. Chart.js returns an
-array of all intersections whereas Hemogram returns only the topmost one.
+array of all intersections whereas Hemocharts returns only the topmost one.
 
-Hemogram Wasm layout returns a frame handle and builds the selection index.
+Hemocharts Wasm layout returns a frame handle and builds the selection index.
 The hit measurement includes 1,000 JavaScript-to-Wasm calls. Chart.js update
 runs on a pre-existing chart and cancels drawing in beforeDraw. Its draw
 measurement times the canvas API call, without waiting for presentation.

@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 // Shortcuts for building common charts without writing Series and Axis by hand.
 

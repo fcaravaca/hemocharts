@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 test "values arma una serie de línea por índice" {
     let c = values([3.0, 4.0, 5.0])

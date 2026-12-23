@@ -1,75 +1,75 @@
 namespace preview
 
-priv fn points(values: Vec<f64>) -> Vec<hemogram.Point> {
-    let out: Vec<hemogram.Point> = []
+priv fn points(values: Vec<f64>) -> Vec<hemocharts.Point> {
+    let out: Vec<hemocharts.Point> = []
     let i: u64 = 0
     for v in values {
-        out.push(hemogram.Point { x: i.to_f64(), y: v })
+        out.push(hemocharts.Point { x: i.to_f64(), y: v })
         i += 1
     }
     out
 }
 
-priv fn bar_frame(width: u64) -> hemogram.Frame {
-    let opts = hemogram.Options { width, height: 260 }
-    let c = hemogram.categories_with(
+priv fn bar_frame(width: u64) -> hemocharts.Frame {
+    let opts = hemocharts.Options { width, height: 260 }
+    let c = hemocharts.categories_with(
         ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
         [48.0, 36.0, 82.0, 63.0, 95.0, 55.0, 41.0],
         opts
     )
     c.series[0].bar_labels = true
     c.legend = false
-    hemogram.themed(c, hemogram.Theme.blood())
+    hemocharts.themed(c, hemocharts.Theme.blood())
 }
 
-priv fn line_frame(width: u64) -> hemogram.Frame {
-    let chart = hemogram.Chart {
+priv fn line_frame(width: u64) -> hemocharts.Frame {
+    let chart = hemocharts.Chart {
         series: [
-            hemogram.Series { kind: .Line, name: "series", points: points([12.0, 18.0, 15.0, 24.0, 21.0, 30.0, 27.0]) },
-            hemogram.Series { kind: .Smooth, name: "smooth", points: points([8.0, 14.0, 11.0, 19.0, 26.0, 22.0, 34.0]) }
+            hemocharts.Series { kind: .Line, name: "series", points: points([12.0, 18.0, 15.0, 24.0, 21.0, 30.0, 27.0]) },
+            hemocharts.Series { kind: .Smooth, name: "smooth", points: points([8.0, 14.0, 11.0, 19.0, 26.0, 22.0, 34.0]) }
         ],
-        options: hemogram.Options { width, height: 220 }
+        options: hemocharts.Options { width, height: 220 }
     }
-    hemogram.themed(chart, hemogram.Theme.blood())
+    hemocharts.themed(chart, hemocharts.Theme.blood())
 }
 
-priv fn cloud_frame(width: u64) -> hemogram.Frame {
-    let out: Vec<hemogram.Point> = []
+priv fn cloud_frame(width: u64) -> hemocharts.Frame {
+    let out: Vec<hemocharts.Point> = []
     let xs: Vec<f64> = [0.4, 1.2, 1.9, 2.7, 3.4, 4.2, 4.9, 5.7, 6.4, 7.2]
     let vs: Vec<f64> = [2.0, 5.0, 3.5, 8.0, 6.5, 11.0, 9.0, 14.0, 12.0, 17.0]
     let i: u64 = 0
     for x in xs {
-        out.push(hemogram.Point { x, y: vs[i], radius: 3.0 + (i % 4).to_f64() * 2.0 })
+        out.push(hemocharts.Point { x, y: vs[i], radius: 3.0 + (i % 4).to_f64() * 2.0 })
         i += 1
     }
-    let chart = hemogram.Chart {
-        series: [hemogram.Series { kind: .Bubble, name: "cloud", points: out }],
-        options: hemogram.Options { width, height: 220 }
+    let chart = hemocharts.Chart {
+        series: [hemocharts.Series { kind: .Bubble, name: "cloud", points: out }],
+        options: hemocharts.Options { width, height: 220 }
     }
-    hemogram.themed(chart, hemogram.Theme.blood())
+    hemocharts.themed(chart, hemocharts.Theme.blood())
 }
 
-priv fn ring_frame(width: u64) -> hemogram.Frame {
-    let theme = hemogram.Theme.blood()
-    let slices: Vec<hemogram.Slice> = [
-        hemogram.Slice { value: 32.0, color: theme.palette[0].clone() },
-        hemogram.Slice { value: 24.0, color: theme.palette[1].clone() },
-        hemogram.Slice { value: 18.0, color: theme.palette[2].clone() },
-        hemogram.Slice { value: 14.0, color: theme.palette[3].clone() },
-        hemogram.Slice { value: 12.0, color: theme.palette[4].clone() }
+priv fn ring_frame(width: u64) -> hemocharts.Frame {
+    let theme = hemocharts.Theme.blood()
+    let slices: Vec<hemocharts.Slice> = [
+        hemocharts.Slice { value: 32.0, color: theme.palette[0].clone() },
+        hemocharts.Slice { value: 24.0, color: theme.palette[1].clone() },
+        hemocharts.Slice { value: 18.0, color: theme.palette[2].clone() },
+        hemocharts.Slice { value: 14.0, color: theme.palette[3].clone() },
+        hemocharts.Slice { value: 12.0, color: theme.palette[4].clone() }
     ]
-    hemogram.doughnut(slices, hemogram.Options { width, height: 220 }, 0.55)
+    hemocharts.doughnut(slices, hemocharts.Options { width, height: 220 }, 0.55)
 }
 
-priv fn paper_frame(width: u64) -> hemogram.Frame {
-    let opts = hemogram.Options { width, height: 200 }
-    let c = hemogram.categories_with(
+priv fn paper_frame(width: u64) -> hemocharts.Frame {
+    let opts = hemocharts.Options { width, height: 200 }
+    let c = hemocharts.categories_with(
         ["Ink", "Paper", "Stamp", "Rule", "Note"],
         [24.0, 38.0, 31.0, 17.0, 9.0],
         opts
     )
     c.legend = false
-    hemogram.themed(c, hemogram.Theme.blood_paper())
+    hemocharts.themed(c, hemocharts.Theme.blood_paper())
 }
 
 // --- ink: hand-tuned tones for the band pattern ---
@@ -119,9 +119,9 @@ priv fn red_speck(i: u64) -> str {
 }
 
 /// Three-block ink band: line hatching, print noise, and spattered red.
-/// Everything is core prims, drawn by hemogram.svg.
-priv fn vault_frame() -> hemogram.Frame {
-    let prims: Vec<hemogram.Prim> = []
+/// Everything is core prims, drawn by hemocharts.svg.
+priv fn vault_frame() -> hemocharts.Frame {
+    let prims: Vec<hemocharts.Prim> = []
     let top: f64 = 34.0
     let bot: f64 = 124.0
     let xa: f64 = 30.0
@@ -133,10 +133,10 @@ priv fn vault_frame() -> hemogram.Frame {
     let i: u64 = 0
     while y < bot {
         let j = (i % 3u64).to_f64()
-        prims.push(hemogram.Prim.Line { x1: xa + j, y1: y, x2: xb - (i % 4u64).to_f64(), y2: y, stroke: grey_tone(i) })
-        prims.push(hemogram.Prim.Line { x1: xb + j, y1: y, x2: xc - (i % 3u64).to_f64(), y2: y, stroke: lock_tone(i) })
+        prims.push(hemocharts.Prim.Line { x1: xa + j, y1: y, x2: xb - (i % 4u64).to_f64(), y2: y, stroke: grey_tone(i) })
+        prims.push(hemocharts.Prim.Line { x1: xb + j, y1: y, x2: xc - (i % 3u64).to_f64(), y2: y, stroke: lock_tone(i) })
         if i % 3u64 != 0u64 {
-            prims.push(hemogram.Prim.Line { x1: xc + j, y1: y, x2: xd - (i % 5u64).to_f64(), y2: y, stroke: red_tone(i) })
+            prims.push(hemocharts.Prim.Line { x1: xc + j, y1: y, x2: xd - (i % 5u64).to_f64(), y2: y, stroke: red_tone(i) })
         }
         y += 1.5
         i += 1
@@ -146,52 +146,52 @@ priv fn vault_frame() -> hemogram.Frame {
     while k < 420u64 {
         let rx = xc + ((k * 37u64) % 286u64).to_f64()
         let ry = top + ((k * 53u64) % 88u64).to_f64()
-        prims.push(hemogram.Prim.Rect { x: rx, y: ry, w: 1.0 + (k % 3u64).to_f64(), h: 1.0, fill: red_speck(k) })
+        prims.push(hemocharts.Prim.Rect { x: rx, y: ry, w: 1.0 + (k % 3u64).to_f64(), h: 1.0, fill: red_speck(k) })
         k += 1
     }
     let g: u64 = 0
     while g < 140u64 {
         let gx = xa + ((g * 41u64) % 266u64).to_f64()
         let gy = top + ((g * 59u64) % 88u64).to_f64()
-        prims.push(hemogram.Prim.Rect { x: gx, y: gy, w: 1.0 + (g % 2u64).to_f64(), h: 1.0, fill: grey_tone(g + 1u64) })
+        prims.push(hemocharts.Prim.Rect { x: gx, y: gy, w: 1.0 + (g % 2u64).to_f64(), h: 1.0, fill: grey_tone(g + 1u64) })
         g += 1
     }
     let l: u64 = 0
     while l < 60u64 {
         let lx = xb + ((l * 43u64) % 256u64).to_f64()
         let ly = top + ((l * 61u64) % 88u64).to_f64()
-        prims.push(hemogram.Prim.Rect { x: lx, y: ly, w: 1.0, h: 1.0, fill: lock_tone(l + 2u64) })
+        prims.push(hemocharts.Prim.Rect { x: lx, y: ly, w: 1.0, h: 1.0, fill: lock_tone(l + 2u64) })
         l += 1
     }
 
-    prims.push(hemogram.Prim.Line { x1: xa, y1: top, x2: xb, y2: top, stroke: "#8f8c86" })
-    prims.push(hemogram.Prim.Line { x1: xa, y1: bot, x2: xb, y2: bot, stroke: "#8f8c86" })
-    prims.push(hemogram.Prim.Line { x1: xa, y1: top, x2: xa, y2: bot, stroke: "#343230" })
-    prims.push(hemogram.Prim.Line { x1: xb, y1: top, x2: xb, y2: bot, stroke: "#343230" })
-    prims.push(hemogram.Prim.Line { x1: xc, y1: top, x2: xc, y2: bot, stroke: "#343230" })
-    prims.push(hemogram.Prim.Line { x1: xc, y1: top, x2: xd, y2: top, stroke: "#ff4057" })
-    prims.push(hemogram.Prim.Line { x1: xc, y1: bot, x2: xd, y2: bot, stroke: "#ff4057" })
-    prims.push(hemogram.Prim.Line { x1: xd, y1: top, x2: xd, y2: bot, stroke: "#ff4057" })
+    prims.push(hemocharts.Prim.Line { x1: xa, y1: top, x2: xb, y2: top, stroke: "#8f8c86" })
+    prims.push(hemocharts.Prim.Line { x1: xa, y1: bot, x2: xb, y2: bot, stroke: "#8f8c86" })
+    prims.push(hemocharts.Prim.Line { x1: xa, y1: top, x2: xa, y2: bot, stroke: "#343230" })
+    prims.push(hemocharts.Prim.Line { x1: xb, y1: top, x2: xb, y2: bot, stroke: "#343230" })
+    prims.push(hemocharts.Prim.Line { x1: xc, y1: top, x2: xc, y2: bot, stroke: "#343230" })
+    prims.push(hemocharts.Prim.Line { x1: xc, y1: top, x2: xd, y2: top, stroke: "#ff4057" })
+    prims.push(hemocharts.Prim.Line { x1: xc, y1: bot, x2: xd, y2: bot, stroke: "#ff4057" })
+    prims.push(hemocharts.Prim.Line { x1: xd, y1: top, x2: xd, y2: bot, stroke: "#ff4057" })
 
     let rail = xb
     let rk: u64 = 0
     while rail < xc {
         let fill = if rk % 2u64 == 0u64 { "#3a3835" } else { "#141312" }
-        prims.push(hemogram.Prim.Rect { x: rail, y: top - 7.0, w: 4.0, h: 3.0, fill })
+        prims.push(hemocharts.Prim.Rect { x: rail, y: top - 7.0, w: 4.0, h: 3.0, fill })
         rail += 4.0
         rk += 1
     }
 
-    prims.push(hemogram.Prim.Text { x: 4.0, y: bot + 12.0, text: "0", size: 8.0, fill: "#8f8c86" })
-    prims.push(hemogram.Prim.Text { x: xd - 4.0, y: bot + 12.0, text: "0", size: 8.0, fill: "#ff4057", anchor: .End })
-    prims.push(hemogram.Prim.Text { x: (xa + xb) / 2.0, y: top - 8.0, text: "1", size: 9.0, fill: "#e3e1dd", anchor: .Middle })
-    prims.push(hemogram.Prim.Text { x: (xb + xc) / 2.0, y: top - 10.0, text: "locked", size: 9.0, fill: "#a2a2a2", anchor: .Middle })
-    prims.push(hemogram.Prim.Text { x: (xa + xb) / 2.0, y: bot + 20.0, text: "deposit", size: 10.0, fill: "#8f8c86", anchor: .Middle })
-    prims.push(hemogram.Prim.Text { x: (xb + xc) / 2.0, y: bot + 20.0, text: "lock", size: 10.0, fill: "#8f8c86", anchor: .Middle })
-    prims.push(hemogram.Prim.Text { x: (xc + xd) / 2.0, y: bot + 20.0, text: "withdraw", size: 10.0, fill: "#ff4057", anchor: .Middle })
-    prims.push(hemogram.Prim.Text { x: xd, y: 14.0, text: "case 6 failed", size: 10.0, fill: "#ff4057", anchor: .End })
+    prims.push(hemocharts.Prim.Text { x: 4.0, y: bot + 12.0, text: "0", size: 8.0, fill: "#8f8c86" })
+    prims.push(hemocharts.Prim.Text { x: xd - 4.0, y: bot + 12.0, text: "0", size: 8.0, fill: "#ff4057", anchor: .End })
+    prims.push(hemocharts.Prim.Text { x: (xa + xb) / 2.0, y: top - 8.0, text: "1", size: 9.0, fill: "#e3e1dd", anchor: .Middle })
+    prims.push(hemocharts.Prim.Text { x: (xb + xc) / 2.0, y: top - 10.0, text: "locked", size: 9.0, fill: "#a2a2a2", anchor: .Middle })
+    prims.push(hemocharts.Prim.Text { x: (xa + xb) / 2.0, y: bot + 20.0, text: "deposit", size: 10.0, fill: "#8f8c86", anchor: .Middle })
+    prims.push(hemocharts.Prim.Text { x: (xb + xc) / 2.0, y: bot + 20.0, text: "lock", size: 10.0, fill: "#8f8c86", anchor: .Middle })
+    prims.push(hemocharts.Prim.Text { x: (xc + xd) / 2.0, y: bot + 20.0, text: "withdraw", size: 10.0, fill: "#ff4057", anchor: .Middle })
+    prims.push(hemocharts.Prim.Text { x: xd, y: 14.0, text: "case 6 failed", size: 10.0, fill: "#ff4057", anchor: .End })
 
-    hemogram.Frame { width: 880u64, height: 158u64, prims }
+    hemocharts.Frame { width: 880u64, height: 158u64, prims }
 }
 
 priv struct Figure {
@@ -207,7 +207,7 @@ priv fn figure(f: Figure) -> str {
     s.push("<figure class='figure'>\n")
     s.push("<div class='figure-head'><span class='fig'>FIG. ${f.num}</span><span class='title'>${f.title}</span><span class='api'>${f.api}</span></div>\n")
     s.push("<div class='figure-plot'>\n${f.svg}</div>\n")
-    s.push("<div class='figure-foot'><span>${f.note}</span><span>hemogram 0.0.19</span></div>\n")
+    s.push("<div class='figure-foot'><span>${f.note}</span><span>hemocharts 0.0.19</span></div>\n")
     s.push("</figure>\n")
     s
 }
@@ -225,7 +225,7 @@ priv fn html_head() -> str {
     let s = ""
     s.push("<!doctype html>\n<html lang='en'>\n<head>\n<meta charset='utf-8'>\n")
     s.push("<meta name='viewport' content='width=device-width, initial-scale=1'>\n")
-    s.push("<title>Hemogram · charts for blood</title>\n")
+    s.push("<title>Hemocharts · charts for blood</title>\n")
     s.push("<style>\n")
     s.push("@font-face { font-family: 'Anton'; src: url('fonts/anton.woff2') format('woff2'); font-weight: 400; font-display: swap; }\n")
     s.push("@font-face { font-family: 'OpenMono'; src: url('fonts/openmono-kinky-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }\n")
@@ -332,13 +332,13 @@ pub fn main() needs { std.sys.Fs } fails { std.sys.IoError } {
     let counts: Vec<u64> = [pb, pl, pc, pr, pp]
     let top: u64 = 1
     for c in counts { if c > top { top = c } }
-    let bar_svg = hemogram.svg.svg(bar).replace("fill=\"#ff4057\"/>", "fill=\"url(#hatch-red)\"/>")
+    let bar_svg = hemocharts.svg.svg(bar).replace("fill=\"#ff4057\"/>", "fill=\"url(#hatch-red)\"/>")
 
     let page = ""
     page.push(html_head())
     page.push("<header class='hero'>\n")
-    page.push("<div class='corner'><span class='brand'>HEMOGRAM / CORE</span><span class='corner-rule'></span><span>charts <span class='count'>12</span></span><span>svg</span><span class='groove'>v0.0.19</span></div>\n")
-    page.push("<div class='lockup'><span class='word'>HEMOGRAM</span>")
+    page.push("<div class='corner'><span class='brand'>HEMOCHARTS / CORE</span><span class='corner-rule'></span><span>charts <span class='count'>12</span></span><span>svg</span><span class='groove'>v0.0.19</span></div>\n")
+    page.push("<div class='lockup'><span class='word'>HEMOCHARTS</span>")
     page.push("<svg class='drop' viewBox='0 0 64 70' fill='currentColor' aria-hidden='true'><path d='M 32 2 C 32 2 8 30 8 44 A 24 24 0 0 0 56 44 C 56 30 32 2 32 2 Z'/></svg></div>\n")
     page.push("<p class='lead'>charts for a <a class='stamp' href='#bench'>stupidly fast</a> language.<br>")
     page.push("<a class='stamp' href='#figs'>ink</a> and <a class='stamp' href='#figs'>paper</a>, one <a class='stamp' href='#figs'>blood red</a> series.<br>twelve charts. no dashboard.</p>\n")
@@ -365,9 +365,9 @@ pub fn main() needs { std.sys.Fs } fails { std.sys.IoError } {
     page.push("<section class='band' id='ink'>\n<div class='rail'>\n")
     page.push("<h2>ink</h2>\n")
     page.push("<p>the weave is ink: 1 px lines, print noise, and a red block that is never a flat fill.</p>\n")
-    page.push("<p><span class='stamp'>every dot is a prim</span> drawn by hemogram.svg.</p>\n")
+    page.push("<p><span class='stamp'>every dot is a prim</span> drawn by hemocharts.svg.</p>\n")
     page.push("</div>\n<div class='body'>\n")
-    page.push("<div class='vault'>\n${hemogram.svg.svg(vault_frame())}</div>\n")
+    page.push("<div class='vault'>\n${hemocharts.svg.svg(vault_frame())}</div>\n")
     page.push("<p class='vault-note'>deposit / lock / withdraw · the red is <span class='red'>#ff4057</span> spattered, not painted.</p>\n")
     page.push("</div>\n</section>\n")
 
@@ -377,19 +377,19 @@ pub fn main() needs { std.sys.Fs } fails { std.sys.IoError } {
     page.push("<p><span class='stamp-mark'>unaudited charts</span></p>\n")
     page.push("</div>\n<div class='body figs'>\n")
     page.push(figure(Figure { num: "01", title: "bars", api: "categories_with + bar_labels", note: "ink · 640 px", svg: bar_svg }))
-    page.push(figure(Figure { num: "02", title: "line + smooth", api: "Series.Line + Series.Smooth", note: "ink · 640 px", svg: hemogram.svg.svg(line) }))
-    page.push(figure(Figure { num: "03", title: "bubbles", api: "Series.Bubble + Point.radius", note: "ink · 640 px", svg: hemogram.svg.svg(cloud) }))
-    page.push(figure(Figure { num: "04", title: "doughnut", api: "doughnut(slices, opts, 0.55)", note: "ink · 640 px", svg: hemogram.svg.svg(ring) }))
+    page.push(figure(Figure { num: "02", title: "line + smooth", api: "Series.Line + Series.Smooth", note: "ink · 640 px", svg: hemocharts.svg.svg(line) }))
+    page.push(figure(Figure { num: "03", title: "bubbles", api: "Series.Bubble + Point.radius", note: "ink · 640 px", svg: hemocharts.svg.svg(cloud) }))
+    page.push(figure(Figure { num: "04", title: "doughnut", api: "doughnut(slices, opts, 0.55)", note: "ink · 640 px", svg: hemocharts.svg.svg(ring) }))
     page.push("<div class='paper-sheet'>\n")
-    page.push(figure(Figure { num: "05", title: "paper", api: "Theme.blood_paper()", note: "paper · 640 px", svg: hemogram.svg.svg(paper) }))
+    page.push(figure(Figure { num: "05", title: "paper", api: "Theme.blood_paper()", note: "paper · 640 px", svg: hemocharts.svg.svg(paper) }))
     page.push("</div>\n")
-    page.push("<div class='figure'>\n<div class='figure-head'><span class='fig'>FIG. 06</span><span class='title'>API</span><span class='api'>hemogram.svg.svg + Theme</span></div>\n")
-    page.push("<pre class='code'><span class='kw'>let</span> frame <span class='p'>=</span> hemogram.<span class='fn'>themed</span><span class='p'>(</span>chart<span class='p'>,</span> hemogram.Theme.<span class='ty'>blood</span><span class='p'>()</span>)\n")
-    page.push("<span class='kw'>let</span> svg <span class='p'>=</span> hemogram.svg.<span class='fn'>svg</span><span class='p'>(</span>frame<span class='p'>)</span>\n")
+    page.push("<div class='figure'>\n<div class='figure-head'><span class='fig'>FIG. 06</span><span class='title'>API</span><span class='api'>hemocharts.svg.svg + Theme</span></div>\n")
+    page.push("<pre class='code'><span class='kw'>let</span> frame <span class='p'>=</span> hemocharts.<span class='fn'>themed</span><span class='p'>(</span>chart<span class='p'>,</span> hemocharts.Theme.<span class='ty'>blood</span><span class='p'>()</span>)\n")
+    page.push("<span class='kw'>let</span> svg <span class='p'>=</span> hemocharts.svg.<span class='fn'>svg</span><span class='p'>(</span>frame<span class='p'>)</span>\n")
     page.push("<span class='cm'>// ink #090909 · paper #eae8e2 · <mark>#ff4057</mark></span></pre>\n</div>\n")
     page.push("</div>\n</section>\n")
 
-    page.push("<footer class='footer'><span>©2026 hemogram</span><span>blood 0.0.19 · svg probe · wsl</span></footer>\n")
+    page.push("<footer class='footer'><span>©2026 hemocharts</span><span>blood 0.0.19 · svg probe · wsl</span></footer>\n")
     page.push("</main>\n</body>\n</html>\n")
     std.sys.write_text("preview.html", page)?
 }

@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 fn hit_rect_frame() -> Frame {
     Frame {

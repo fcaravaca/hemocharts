@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 /// Decimal places a nice step needs when printed.
 pub fn step_decimals(step: f64) -> u64 {

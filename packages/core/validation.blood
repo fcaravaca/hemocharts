@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 // Chart validation: structural and numeric checks that callers can run
 // before layout or drawing, so bad input becomes readable issues instead of

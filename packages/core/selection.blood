@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 /// Select every interactive primitive of the frame that intersects the
 /// axis-aligned box (x0, y0)-(x1, y1). The box is normalized first, so any

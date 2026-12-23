@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 test "escala lineal" {
     assert scale(5.0, 0.0, 10.0, 0.0, 100.0) == 50.0

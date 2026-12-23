@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 /// Curve shaping the animation progress.
 @derive(Copy, Eq)

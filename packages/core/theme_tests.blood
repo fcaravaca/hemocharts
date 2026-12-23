@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 priv fn theme_rect_fills(f: Frame) -> Vec<str> {
     let out: Vec<str> = []

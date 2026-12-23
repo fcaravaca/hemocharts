@@ -1,6 +1,6 @@
-# Hemogram core
+# Hemocharts core
 
-The `hemogram` package converts data into an environment-independent `Frame`.
+The `hemocharts` package converts data into an environment-independent `Frame`.
 Coordinates are expressed in canvas units with the origin at the top-left; the
 screen Y axis grows downward. The package has no DOM, GPU, SVG or Blood UI
 dependency and provides all 30 chart builders, themes and `FillPattern`
@@ -9,11 +9,11 @@ textures, hit testing, viewport math and frame animation.
 ## Quick construction and validation
 
 ```blood
-let line = hemogram.values([5.0, 7.0, 3.0])
-let bars = hemogram.categories(["Jan", "Feb"], [12.0, 17.0])
-let scatter = hemogram.xy([hemogram.Point { x: 1.5, y: 2.5 }])
-let gaps = hemogram.gapped_values([.Some(3.0), .Some(1.0), .None, .Some(7.0), .Some(6.0)])
-let issues = hemogram.validate(gaps)
+let line = hemocharts.values([5.0, 7.0, 3.0])
+let bars = hemocharts.categories(["Jan", "Feb"], [12.0, 17.0])
+let scatter = hemocharts.xy([hemocharts.Point { x: 1.5, y: 2.5 }])
+let gaps = hemocharts.gapped_values([.Some(3.0), .Some(1.0), .None, .Some(7.0), .Some(6.0)])
+let issues = hemocharts.validate(gaps)
 ```
 
 The `values_with`, `categories_with`, and `xy_with` variants accept `Options` as
@@ -34,14 +34,14 @@ Named `Series` constructors build sequence-indexed series from plain numbers;
 `Chart.render(theme)` applies a theme and produces a `Frame` in one step:
 
 ```blood
-let ink = hemogram.Theme.blood()
-let chart = hemogram.Chart {
+let ink = hemocharts.Theme.blood()
+let chart = hemocharts.Chart {
     series: [
-        hemogram.Series.bar("Compute", [28.0, 34.0, 26.0, 39.0]),
-        hemogram.Series.line("Target", [30.0, 32.0, 35.0, 38.0])
+        hemocharts.Series.bar("Compute", [28.0, 34.0, 26.0, 39.0]),
+        hemocharts.Series.line("Target", [30.0, 32.0, 35.0, 38.0])
     ],
-    x: hemogram.Axis { kind: .Category },
-    options: hemogram.Options { width: 420, height: 240 }
+    x: hemocharts.Axis { kind: .Category },
+    options: hemocharts.Options { width: 420, height: 240 }
 }
 let frame = chart.render(ink)
 ```
@@ -64,17 +64,17 @@ function behind `Chart.render`.
 ## Bars and selection
 
 ```blood
-let chart = hemogram.Chart {
-    x: hemogram.Axis { kind: .Category, categories: ["Mon", "Tue"] },
+let chart = hemocharts.Chart {
+    x: hemocharts.Axis { kind: .Category, categories: ["Mon", "Tue"] },
     series: [
-        hemogram.Series { kind: .Bar, stack: "sales", name: "Local",
-            points: [hemogram.Point { x: 0.0, y: 3.0 }, hemogram.Point { x: 1.0, y: 5.0 }] },
-        hemogram.Series { kind: .Bar, stack: "sales", name: "Web",
-            points: [hemogram.Point { x: 0.0, y: 4.0 }, hemogram.Point { x: 1.0, y: 2.0 }] }
+        hemocharts.Series { kind: .Bar, stack: "sales", name: "Local",
+            points: [hemocharts.Point { x: 0.0, y: 3.0 }, hemocharts.Point { x: 1.0, y: 5.0 }] },
+        hemocharts.Series { kind: .Bar, stack: "sales", name: "Web",
+            points: [hemocharts.Point { x: 0.0, y: 4.0 }, hemocharts.Point { x: 1.0, y: 2.0 }] }
     ]
 }
-let frame = hemogram.themed(chart, hemogram.Theme.dark())
-let selected = hemogram.hit_test(frame, 120.0, 100.0, 2.0)
+let frame = hemocharts.themed(chart, hemocharts.Theme.dark())
+let selected = hemocharts.hit_test(frame, 120.0, 100.0, 2.0)
 ```
 
 - The default colors `#b3001b` and `#ffffff` are replaced by the theme, unless
@@ -123,7 +123,7 @@ Empty `pattern_ink` resolves from `theme.background` when rendering; zero
 match any theme with any pattern:
 
 ```blood
-let theme = hemogram.Theme.blood()
+let theme = hemocharts.Theme.blood()
 theme.pattern = .Hatch
 theme.pattern_ink = "#090909"
 theme.pattern_scale = 2.0
@@ -248,10 +248,10 @@ let zoomed = layout(view_chart(chart, win, Window { lo: y_lo, hi: y_hi }))
   grid, axes, legend swatches and text remain static.
 
 ```blood
-let theme = hemogram.Theme.blood_vault()
+let theme = hemocharts.Theme.blood_vault()
 let frame = chart.render(theme)
-let entering = hemogram.reveal(frame, 0.4, .EaseInOut)
-let blended = hemogram.interpolate_eased(from_frame, frame, 0.5, .EaseOut)
+let entering = hemocharts.reveal(frame, 0.4, .EaseInOut)
+let blended = hemocharts.interpolate_eased(from_frame, frame, 0.5, .EaseOut)
 ```
 
 ## Spatial index
@@ -263,20 +263,20 @@ cost can still be linear. With few elements, large tolerances, or no index,
 reverse linear scan is used.
 
 For static output use `Chart { index_hits: false, .. }`. If you build a frame
-manually or mutate its primitives or hit order, call `hemogram.reindex(mut frame)`
+manually or mutate its primitives or hit order, call `hemocharts.reindex(mut frame)`
 before querying. Length changes automatically invalidate indexed lookup. An
 in-place edit keeping the same length requires rebuilding the index.
 
 ## Rendering downstream
 
-`Frame` is renderer-independent: `hemogram.svg.svg(frame)` emits SVG with
+`Frame` is renderer-independent: `hemocharts.svg.svg(frame)` emits SVG with
 `<defs>` / `<pattern>` tiles for non-solid `FillPattern`s, while
-`hemogram.ui.adapter_canvas.paint_colored` emits vector triangles through
+`hemocharts.ui.adapter_canvas.paint_colored` emits vector triangles through
 `ui.engine.tri_solid`. The playground's Canvas 2D fallback draws those triangles
 with `drawTris2d` (batched by clip and color for seam-free edges) and uses a
 direct `fillRect` fast path for plain quads and halftone dots plus batched paths
 for circles.
 
-From the repository root run `blood check hemogram`, `blood test packages/core`,
-and `blood lint hemogram`. Consumers exhaustively matching `SeriesKind`,
+From the repository root run `blood check hemocharts`, `blood test packages/core`,
+and `blood lint hemocharts`. Consumers exhaustively matching `SeriesKind`,
 `AxisType`, or `FillPattern` must handle all variants.

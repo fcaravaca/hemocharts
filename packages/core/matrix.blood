@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 /// Equally sized cells, one series per row. Missing trailing cells stay transparent.
 /// Bins divide the observed range evenly; constant data uses the middle color.

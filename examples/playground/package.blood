@@ -3,9 +3,9 @@ Package {
     version: "0.1.0"
     entry: "playground.main"
     deps: [
-        Dep { name: "hemogram", source: .Path { path: "../../packages/core" } }
-        Dep { name: "hemogram.ui", source: .Path { path: "../../packages/ui" } }
-        Dep { name: "hemogram.web", source: .Path { path: "../../packages/web" } }
+        Dep { name: "hemocharts", source: .Path { path: "../../packages/core" } }
+        Dep { name: "hemocharts.ui", source: .Path { path: "../../packages/ui" } }
+        Dep { name: "hemocharts.web", source: .Path { path: "../../packages/web" } }
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
         Dep { name: "ui.web", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
     ]

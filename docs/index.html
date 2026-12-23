@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="hemogram: a zero-dependency charting IR and renderer suite written in Blood, with 30 chart types, SVG output and a WebAssembly playground.">
-<title>hemogram · charts for Blood 0.0.19</title>
+<meta name="description" content="hemocharts: a zero-dependency charting IR and renderer suite written in Blood, with 30 chart types, SVG output and a WebAssembly playground.">
+<title>hemocharts · charts for Blood 0.0.19</title>
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box;border-radius:0}
@@ -110,7 +110,7 @@ td.muted{color:#8f8c86;font-size:11px}
 </head>
 <body>
 <header class="topbar">
-<a class="brand" href="#top">hemogram<span class="slash"> / </span>BLOOD 0.0.19</a>
+<a class="brand" href="#top">hemocharts<span class="slash"> / </span>BLOOD 0.0.19</a>
 <span class="top-meta">Experimental pre-alpha</span>
 <nav aria-label="Sections">
 <a href="#playground">Playground</a><a href="#gallery">Gallery</a><a href="#api">API</a><a href="#benchmarks">Benchmarks</a><a href="#status">Status</a>
@@ -118,9 +118,9 @@ td.muted{color:#8f8c86;font-size:11px}
 </header>
 <main id="top" class="wrap">
 <section class="hero">
-<div class="kicker"><span class="name">hemogram</span><span class="slash">/</span><span>BLOOD 0.0.19</span><span class="badge">Experimental pre-alpha</span><span class="rule"></span><span>Zero JS dependencies · SVG + Wasm</span></div>
+<div class="kicker"><span class="name">hemocharts</span><span class="slash">/</span><span>BLOOD 0.0.19</span><span class="badge">Experimental pre-alpha</span><span class="rule"></span><span>Zero JS dependencies · SVG + Wasm</span></div>
 <h1 class="display">A zero-dependency charting <em>IR</em> and renderer suite written in Blood.</h1>
-<p class="hero-lede">hemogram turns data into a renderer-independent <code>Frame</code> of drawing primitives in pure Blood, then paints it as standalone SVG or native vector geometry on Canvas 2D. Thirty chart types, four themes, customizable fill patterns, eased animations and a live WebAssembly playground — with no JavaScript charting library, framework or runtime dependency.</p>
+<p class="hero-lede">hemocharts turns data into a renderer-independent <code>Frame</code> of drawing primitives in pure Blood, then paints it as standalone SVG or native vector geometry on Canvas 2D. Thirty chart types, four themes, customizable fill patterns, eased animations and a live WebAssembly playground — with no JavaScript charting library, framework or runtime dependency.</p>
 <p class="hero-warn"><strong>An honest experiment.</strong> This is an early pre-alpha built in Blood 0.0.19 to explore what data visualization looks like in a new language. The API, scales and charts are unaudited: expect sharp edges and breaking changes. Please do not use it to make decisions that matter.</p>
 <div class="cta-row">
 <a class="btn" href="#playground">Try Live Playground</a>
@@ -1044,7 +1044,7 @@ td.muted{color:#8f8c86;font-size:11px}
 <text x="38" y="28.5" font-size="10" fill="#e3e1dd" text-anchor="start">throughput</text>
 </svg>
 </div>
-<figcaption class="fig-foot">Series.area laid out by hemogram.core, rendered to SVG by hemogram.svg with a halftone pattern overlay.</figcaption>
+<figcaption class="fig-foot">Series.area laid out by hemocharts.core, rendered to SVG by hemocharts.svg with a halftone pattern overlay.</figcaption>
 </figure>
 <figure class="hero-fig">
 <div class="fig-head"><span class="fig-num">FIG 02</span><span class="fig-title">Sankey · layered flows</span><span class="fig-theme">Theme.blood()</span></div>
@@ -1088,15 +1088,15 @@ td.muted{color:#8f8c86;font-size:11px}
 <p class="sec-desc">Blood compiled to <code>wasm32</code> driving Canvas 2D directly in your browser. Step through 30 chart types, cycle themes and fill patterns, toggle series in the legend, zoom and pan, replay eased animations and inspect prims / hits counters — no server required after the page loads.</p>
 </div></div>
 <div class="pg-wrap">
-<div class="pg-bar"><span class="dot"></span><span class="ok">hemogram / surface.wasm</span><span>30 charts · 4 themes · Canvas 2D</span><span class="right"><a href="#playground">Embed</a><a href="./playground/index.html">Open Fullscreen ↗</a></span></div>
-<iframe src="./playground/index.html" title="hemogram WebAssembly playground" style="width:100%;max-width:980px;height:760px;border:1px solid #23211e;background:#090909;display:block;"></iframe>
-<div class="pg-caption"><span>Rendered by <code>hemogram.ui.adapter_canvas.paint_colored</code> · vector triangles, <code>fillRect</code> fast path, batched circles</span><span><code>&lt; / &gt;</code> step charts · <code>theme</code> · <code>pattern</code> · <code>Replay</code></span></div>
+<div class="pg-bar"><span class="dot"></span><span class="ok">hemocharts / surface.wasm</span><span>30 charts · 4 themes · Canvas 2D</span><span class="right"><a href="#playground">Embed</a><a href="./playground/index.html">Open Fullscreen ↗</a></span></div>
+<iframe src="./playground/index.html" title="hemocharts WebAssembly playground" style="width:100%;max-width:980px;height:760px;border:1px solid #23211e;background:#090909;display:block;"></iframe>
+<div class="pg-caption"><span>Rendered by <code>hemocharts.ui.adapter_canvas.paint_colored</code> · vector triangles, <code>fillRect</code> fast path, batched circles</span><span><code>&lt; / &gt;</code> step charts · <code>theme</code> · <code>pattern</code> · <code>Replay</code></span></div>
 </div>
 </section>
 <section class="section" id="gallery">
 <div class="sec-head"><div class="sec-num">02</div><div>
-<h2>30 chart types, real SVG</h2>
-<p class="sec-desc">Every plot below is an actual <code>&lt;svg&gt;</code> generated at build time by <code>hemogram.svg.svg(frame)</code> from the pure core. Themes alternate between <code>Theme.blood()</code> and the halftone <code>Theme.blood_vault()</code>; each card shows the core entry point that built it.</p>
+<h2>30 chart types</h2>
+<p class="sec-desc">Rendered to inline SVG at build time by <code>hemocharts.svg</code>. Themes alternate between <code>Theme.blood()</code> and the halftone <code>Theme.blood_vault()</code>; each card shows the core entry point that built it.</p>
 </div></div>
 <div class="fam" id="fam-A">
 <div class="fam-head"><span class="fam-tag">A</span><h3>Cartesian</h3><span class="fam-count">12 charts</span><span class="fam-note">bars, lines, areas, scatter, bubbles, stems, log & dual axis</span></div>
@@ -6608,82 +6608,82 @@ td.muted{color:#8f8c86;font-size:11px}
 <div class="api-grid">
 <article class="doc-card">
 <div class="doc-head"><span>Quick Cartesian</span><span class="tag">01 / START HERE</span></div>
-<pre><code>let theme = hemogram.Theme.blood()
+<pre><code>let theme = hemocharts.Theme.blood()
 
-let chart = hemogram.Chart {
+let chart = hemocharts.Chart {
     series: [
-        hemogram.Series.bar(&quot;Compute&quot;, [28.0, 34.0, 26.0, 39.0]),
-        hemogram.Series.line(&quot;Target&quot;, [30.0, 32.0, 35.0, 38.0])
+        hemocharts.Series.bar(&quot;Compute&quot;, [28.0, 34.0, 26.0, 39.0]),
+        hemocharts.Series.line(&quot;Target&quot;, [30.0, 32.0, 35.0, 38.0])
     ],
-    x: hemogram.Axis { kind: .Category },
-    options: hemogram.Options { width: 420, height: 240 }
+    x: hemocharts.Axis { kind: .Category },
+    options: hemocharts.Options { width: 420, height: 240 }
 }
 
-let frame = chart.render(theme)       // hemogram.Frame
-let drawing = hemogram.svg.svg(frame) // standalone SVG</code></pre>
+let frame = chart.render(theme)       // hemocharts.Frame
+let drawing = hemocharts.svg.svg(frame) // standalone SVG</code></pre>
 <div class="doc-note">Named constructors build ordinary Series values; Chart.render(theme) lays out a renderer-independent Frame.</div>
 </article>
 <article class="doc-card">
 <div class="doc-head"><span>Themes & FillPattern</span><span class="tag">02 / INK SYSTEM</span></div>
-<pre><code>let ink   = hemogram.Theme.blood()
-let vault = hemogram.Theme.blood_vault()
-let paper = hemogram.Theme.blood_paper()
+<pre><code>let ink   = hemocharts.Theme.blood()
+let vault = hemocharts.Theme.blood_vault()
+let paper = hemocharts.Theme.blood_paper()
 
 // Ink #090909, accent #ff4057, zero border-radius.
-let themed = hemogram.themed(chart, vault)
+let themed = hemocharts.themed(chart, vault)
 
 // FillPattern: .Solid | .Halftone | .Scanlines | .Stipple | .Hatch
-let ink_theme = hemogram.Theme.blood()
+let ink_theme = hemocharts.Theme.blood()
 ink_theme.pattern = .Hatch
 ink_theme.pattern_ink = &quot;#090909&quot;
 ink_theme.pattern_scale = 2.0
 let textured = chart.render(ink_theme)</code></pre>
-<div class="doc-note">hemogram.svg collects non-solid patterns into &lt;defs&gt;&lt;pattern&gt; overlays; Canvas 2D paints halftone dots with a fillRect fast path.</div>
+<div class="doc-note">hemocharts.svg collects non-solid patterns into &lt;defs&gt;&lt;pattern&gt; overlays; Canvas 2D paints halftone dots with a fillRect fast path.</div>
 </article>
 <article class="doc-card">
 <div class="doc-head"><span>Specialized plots</span><span class="tag">03 / 30 TYPES</span></div>
-<pre><code>let opts = hemogram.Options { width: 420, height: 240 }
-let ink  = hemogram.Theme.blood()
-let vault = hemogram.Theme.blood_vault()
+<pre><code>let opts = hemocharts.Options { width: 420, height: 240 }
+let ink  = hemocharts.Theme.blood()
+let vault = hemocharts.Theme.blood_vault()
 
-hemogram.boxplot(box_groups(), opts, vault)
-hemogram.candlestick(candles, opts, ink)
-hemogram.waterfall(steps, opts, vault)
-hemogram.radar_labeled(series, labels, 10.0, opts, ink)
-hemogram.sankey(nodes, links, opts, ink)
-hemogram.violin(groups, opts, vault)
-hemogram.calendar_matrix(days, 3u64, opts, ink)
-hemogram.pie_themed(slices, opts, ink)
-hemogram.heatmap_themed(rows, opts, vault)</code></pre>
+hemocharts.boxplot(box_groups(), opts, vault)
+hemocharts.candlestick(candles, opts, ink)
+hemocharts.waterfall(steps, opts, vault)
+hemocharts.radar_labeled(series, labels, 10.0, opts, ink)
+hemocharts.sankey(nodes, links, opts, ink)
+hemocharts.violin(groups, opts, vault)
+hemocharts.calendar_matrix(days, 3u64, opts, ink)
+hemocharts.pie_themed(slices, opts, ink)
+hemocharts.heatmap_themed(rows, opts, vault)</code></pre>
 <div class="doc-note">Density, financial, radial, flow, matrix and calendar builders all return the same Frame of prims and hits.</div>
 </article>
 <article class="doc-card">
 <div class="doc-head"><span>Animation & hit testing</span><span class="tag">04 / INTERACTION</span></div>
-<pre><code>let frame = chart.render(hemogram.Theme.blood())
+<pre><code>let frame = chart.render(hemocharts.Theme.blood())
 
 // Stagger bars, sectors and marks from zero geometry.
-let entering = hemogram.reveal(frame, t, .EaseInOut)
+let entering = hemocharts.reveal(frame, t, .EaseInOut)
 
 // Blend compatible frames, preserving hit identity and the spatial index.
-let next = hemogram.interpolate_eased(frame, entering, t, .EaseOut)
+let next = hemocharts.interpolate_eased(frame, entering, t, .EaseOut)
 
 // Spatial hover / rectangular selection on the pure core.
-let hit = hemogram.hit_test(frame, mx, my, 2.0)
-let chosen = hemogram.select_rect(frame, x0, y0, x1, y1)</code></pre>
+let hit = hemocharts.hit_test(frame, mx, my, 2.0)
+let chosen = hemocharts.select_rect(frame, x0, y0, x1, y1)</code></pre>
 <div class="doc-note">Easing curves: .Linear, .EaseIn, .EaseOut, .EaseInOut. Incompatible topologies switch discretely at the midpoint.</div>
 </article>
 <article class="doc-card">
 <div class="doc-head"><span>Architecture</span><span class="tag">05 / PIPELINE</span></div>
-<pre><code>data -&gt; hemogram (core)
+<pre><code>data -&gt; hemocharts (core)
         -&gt; Chart / Series / Axis / Theme
         -&gt; layout(Chart) -&gt; Frame { prims, hits, legend_items }
-        -&gt; hemogram.svg.svg(frame)       // standalone SVG
-        -&gt; hemogram.ui.adapter_canvas    // Canvas 2D / WebGPU triangles
-        -&gt; hemogram.web + ui.web         // wasm32 bridge for the playground</code></pre>
+        -&gt; hemocharts.svg.svg(frame)       // standalone SVG
+        -&gt; hemocharts.ui.adapter_canvas    // Canvas 2D / WebGPU triangles
+        -&gt; hemocharts.web + ui.web         // wasm32 bridge for the playground</code></pre>
 <div class="doc-note">Five primitives: Line, Rect, Text, Circle, Sector. The core has no DOM, GPU, UI or JS dependency.</div>
 </article>
 </div>
-<p class="wide-note"><strong>Zero JavaScript dependencies.</strong> The core depends only on the Blood standard library. <code>hemogram.svg</code> emits standalone SVG documents; <code>hemogram.ui.adapter_canvas</code> maps the same <code>Frame</code> onto Blood UI primitives; <code>hemogram.web</code> bridges state to the <code>wasm32</code> playground.</p>
+<p class="wide-note"><strong>Zero JavaScript dependencies.</strong> The core depends only on the Blood standard library. <code>hemocharts.svg</code> emits standalone SVG documents; <code>hemocharts.ui.adapter_canvas</code> maps the same <code>Frame</code> onto Blood UI primitives; <code>hemocharts.web</code> bridges state to the <code>wasm32</code> playground.</p>
 </section>
 <section class="section" id="benchmarks">
 <div class="sec-head"><div class="sec-num">04</div><div>
@@ -6724,10 +6724,10 @@ let chosen = hemogram.select_rect(frame, x0, y0, x1, y1)</code></pre>
 <li>Not a dashboard, not a replacement for a production charting library</li>
 </ul></div>
 <div class="status-card"><h3>Packages</h3><ul>
-<li><span>packages/core</span> → <code>hemogram</code>: Chart, Series, Theme, Frame, Prim, Hit</li>
-<li><span>packages/svg</span> → <code>hemogram.svg</code>: svg(frame), render(chart)</li>
-<li><span>packages/ui</span> → <code>hemogram.ui</code>: Canvas 2D / UI adapters</li>
-<li><span>packages/web</span> → <code>hemogram.web</code>: Wasm bridge</li>
+<li><span>packages/core</span> → <code>hemocharts</code>: Chart, Series, Theme, Frame, Prim, Hit</li>
+<li><span>packages/svg</span> → <code>hemocharts.svg</code>: svg(frame), render(chart)</li>
+<li><span>packages/ui</span> → <code>hemocharts.ui</code>: Canvas 2D / UI adapters</li>
+<li><span>packages/web</span> → <code>hemocharts.web</code>: Wasm bridge</li>
 <li><span>examples/site</span> → <code>site</code>: this page generator</li>
 </ul></div>
 </div>
@@ -6741,7 +6741,7 @@ python3 -m http.server 8125 --directory docs</code></pre>
 </div>
 </section>
 <footer class="footer">
-<span>hemogram · Blood 0.0.19 experimental pre-alpha · unaudited charts</span>
+<span>hemocharts · Blood 0.0.19 experimental pre-alpha · unaudited charts</span>
 <span>Generated by <code>site.main</code> · <a href="./playground/index.html">Playground ↗</a> · <a href="#top">Back to top ↑</a></span>
 </footer>
 </main>

@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 /// Slice indices are preserved even when zero or negative weights are skipped.
 /// An empty `color` selects the next color from `theme.palette` in themed calls.

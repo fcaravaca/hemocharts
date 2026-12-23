@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 // Self-contained luma helper for contrast assertions (#rrggbb only).
 fn adv_test_luma(c: str) -> f64 {

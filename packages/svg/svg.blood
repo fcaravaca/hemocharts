@@ -1,4 +1,4 @@
-namespace hemogram.svg
+namespace hemocharts.svg
 
 /// Escape XML text content and attribute values.
 pub fn escape_xml(s: str) -> str {
@@ -12,7 +12,7 @@ priv fn num(v: f64) -> str {
     s
 }
 
-priv fn anchor_name(a: hemogram.Anchor) -> str {
+priv fn anchor_name(a: hemocharts.Anchor) -> str {
     match a {
         .Start => "start"
         .Middle => "middle"
@@ -63,12 +63,12 @@ priv fn sector_d(cx: f64, cy: f64, inner: f64, outer: f64, start: f64, end: f64)
 
 priv struct PatternDef {
     id: str
-    pattern: hemogram.FillPattern
+    pattern: hemocharts.FillPattern
     ink: str
     scale: f64
 }
 
-priv fn pattern_name(p: hemogram.FillPattern) -> str {
+priv fn pattern_name(p: hemocharts.FillPattern) -> str {
     match p {
         .Solid => "solid"
         .Halftone => "halftone"
@@ -86,7 +86,7 @@ priv fn resolve_pattern_scale(scale: f64) -> f64 {
     if scale <= 0.0 { 1.0 } else { scale }
 }
 
-priv fn find_pattern_id(defs: Vec<PatternDef>, p: hemogram.FillPattern, raw_ink: str, raw_scale: f64) -> str {
+priv fn find_pattern_id(defs: Vec<PatternDef>, p: hemocharts.FillPattern, raw_ink: str, raw_scale: f64) -> str {
     let ink = resolve_pattern_ink(raw_ink)
     let scale = resolve_pattern_scale(raw_scale)
     for d in defs {
@@ -97,7 +97,7 @@ priv fn find_pattern_id(defs: Vec<PatternDef>, p: hemogram.FillPattern, raw_ink:
     ""
 }
 
-priv fn collect_patterns(prims: Vec<hemogram.Prim>) -> Vec<PatternDef> {
+priv fn collect_patterns(prims: Vec<hemocharts.Prim>) -> Vec<PatternDef> {
     let defs: Vec<PatternDef> = []
     for p in prims {
         if p is .Rect { pattern, pattern_ink, pattern_scale, .. } {
@@ -153,7 +153,7 @@ priv fn push_pattern_def(mut s: str, d: PatternDef) {
     }
 }
 
-priv fn push_prim(mut s: str, p: hemogram.Prim, defs: Vec<PatternDef>) {
+priv fn push_prim(mut s: str, p: hemocharts.Prim, defs: Vec<PatternDef>) {
     match p {
         .Line { x1, y1, x2, y2, stroke, width } => {
             s.push("<line x1=\"${num(x1)}\" y1=\"${num(y1)}\" x2=\"${num(x2)}\" y2=\"${num(y2)}\" stroke=\"${escape_xml(stroke)}\" stroke-width=\"${num(width)}\"/>\n")
@@ -203,7 +203,7 @@ priv fn push_prim(mut s: str, p: hemogram.Prim, defs: Vec<PatternDef>) {
 }
 
 /// Render a frame as an SVG document.
-pub fn svg(f: hemogram.Frame) -> str {
+pub fn svg(f: hemocharts.Frame) -> str {
     let s = ""
     s.push("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ${f.width} ${f.height}\" width=\"${f.width}\" height=\"${f.height}\">\n")
     let defs = collect_patterns(f.prims)

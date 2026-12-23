@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 test "mixed-sign grouped stacks retain original series and point ids" {
     let frame = layout(Chart { legend: false, series: [

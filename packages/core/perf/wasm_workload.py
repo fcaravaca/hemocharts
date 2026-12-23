@@ -9,7 +9,7 @@ import tempfile
 from compare_index import CORE
 
 SOURCE = """
-namespace hemogram
+namespace hemocharts
 
 @export("fixture")
 pub fn fixture(size: u64) -> u64 {
@@ -47,15 +47,15 @@ pub fn release_chart(handle: u64) { std.hot.box_drop<Chart>(handle) }
 
 
 def build():
-    with tempfile.TemporaryDirectory(prefix="hemogram-wasm-") as directory:
+    with tempfile.TemporaryDirectory(prefix="hemocharts-wasm-") as directory:
         for path in CORE.glob("*.blood"):
             if path.is_file() and not path.name.endswith("_tests.blood"):
                 shutil.copyfile(path, Path(directory, path.name))
         Path(directory, "package.blood").write_text(
-            'Package { name: "hemogram", version: "0.1.0", ffi: Ffi { symbols: '
+            'Package { name: "hemocharts", version: "0.1.0", ffi: Ffi { symbols: '
             '["fixture","prepare","pick","release_frame","release_chart"] } }')
         Path(directory, "driver.blood").write_text(SOURCE)
-        subprocess.run([os.environ.get("BLOOD", "blood"), "build", "hemogram",
+        subprocess.run([os.environ.get("BLOOD", "blood"), "build", "hemocharts",
                         "--target", "wasm32", "--emit", "cdylib", "-o", "measure.wasm"],
                        cwd=directory, check=True)
         return base64.b64encode(Path(directory, "measure.wasm").read_bytes()).decode()

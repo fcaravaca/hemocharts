@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 /// A resolved axis: visible domain, tick step and tick values.
 pub struct AxisRange {

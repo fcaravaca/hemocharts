@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 /// Clickable item in frame coordinates. Index points into Chart.series.
 @derive(Copy)

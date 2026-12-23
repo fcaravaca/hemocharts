@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 // Logarithmic and time scales over the shared Axis/AxisRange types.
 // Log ticks use the classic 1-2-5 grid: a step of m * 10^k with

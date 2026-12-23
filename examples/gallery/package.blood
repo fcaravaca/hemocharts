@@ -3,7 +3,7 @@ Package {
     version: "0.1.0"
     entry: "gallery.main"
     deps: [
-        Dep { name: "hemogram", source: .Path { path: "../../packages/core" } }
-        Dep { name: "hemogram.svg", source: .Path { path: "../../packages/svg" } }
+        Dep { name: "hemocharts", source: .Path { path: "../../packages/core" } }
+        Dep { name: "hemocharts.svg", source: .Path { path: "../../packages/svg" } }
     ]
 }

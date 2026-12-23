@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 fn anim_wordcloud_texts(r: Frame) -> Vec<str> {
     let out: Vec<str> = []

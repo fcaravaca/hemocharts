@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 /// How a series is drawn.
 @derive(Copy, Eq)

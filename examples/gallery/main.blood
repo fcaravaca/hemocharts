@@ -1,9 +1,9 @@
 namespace gallery
 
-// SVG gallery covering all 30 chart types in hemogram.
-// Geometry comes from the pure core; hemogram.svg draws it without DOM, GPU or UI.
+// SVG gallery covering all 30 chart types in hemocharts.
+// Geometry comes from the pure core; hemocharts.svg draws it without DOM, GPU or UI.
 
-const OPTS: hemogram.Options = hemogram.Options { width: 420, height: 240 }
+const OPTS: hemocharts.Options = hemocharts.Options { width: 420, height: 240 }
 
 priv fn card(title: str, note: str, drawing: str) -> str {
     let s = "<article class=\"card\"><h2>${title}</h2><p>${note}</p><div class=\"plot\">"
@@ -12,38 +12,38 @@ priv fn card(title: str, note: str, drawing: str) -> str {
     s
 }
 
-priv fn ys(values: Vec<f64>) -> Vec<hemogram.Point> {
-    let out: Vec<hemogram.Point> = []
+priv fn ys(values: Vec<f64>) -> Vec<hemocharts.Point> {
+    let out: Vec<hemocharts.Point> = []
     let i: u64 = 0
     for v in values {
-        out.push(hemogram.Point { x: i.to_f64(), y: v })
+        out.push(hemocharts.Point { x: i.to_f64(), y: v })
         i += 1
     }
     out
 }
 
-priv fn line_points() -> Vec<hemogram.Point> {
+priv fn line_points() -> Vec<hemocharts.Point> {
     ys([6.0, 11.0, 8.0, 17.0, 14.0, 22.0, 19.0])
 }
 
-priv fn scatter_points() -> Vec<hemogram.Point> {
-    let out: Vec<hemogram.Point> = []
+priv fn scatter_points() -> Vec<hemocharts.Point> {
+    let out: Vec<hemocharts.Point> = []
     let i: u64 = 0
     let vs: Vec<f64> = [3.0, 8.0, 5.0, 12.0, 9.0, 15.0, 11.0, 18.0, 14.0, 21.0]
     for v in vs {
-        out.push(hemogram.Point { x: i.to_f64() * 1.2, y: v })
+        out.push(hemocharts.Point { x: i.to_f64() * 1.2, y: v })
         i += 1
     }
     out
 }
 
-priv fn slices() -> Vec<hemogram.Slice> {
+priv fn slices() -> Vec<hemocharts.Slice> {
     [
-        hemogram.Slice { value: 32.0, color: "#e64980" },
-        hemogram.Slice { value: 24.0, color: "#4dabf7" },
-        hemogram.Slice { value: 18.0, color: "#69db7c" },
-        hemogram.Slice { value: 14.0, color: "#ffd43b" },
-        hemogram.Slice { value: 12.0, color: "#9775fa" }
+        hemocharts.Slice { value: 32.0, color: "#e64980" },
+        hemocharts.Slice { value: 24.0, color: "#4dabf7" },
+        hemocharts.Slice { value: 18.0, color: "#69db7c" },
+        hemocharts.Slice { value: 14.0, color: "#ffd43b" },
+        hemocharts.Slice { value: 12.0, color: "#9775fa" }
     ]
 }
 
@@ -63,51 +63,51 @@ priv fn hist_samples() -> Vec<f64> {
      79.0, 84.0, 88.0, 92.0]
 }
 
-priv fn box_groups() -> Vec<hemogram.BoxGroup> {
+priv fn box_groups() -> Vec<hemocharts.BoxGroup> {
     [
-        hemogram.BoxGroup { label: "API", min: 12.0, q1: 22.0, median: 31.0, q3: 44.0, max: 68.0, outliers: [79.0, 86.0] },
-        hemogram.BoxGroup { label: "DB", min: 18.0, q1: 34.0, median: 48.0, q3: 66.0, max: 89.0, outliers: [97.0] },
-        hemogram.BoxGroup { label: "Cache", min: 4.0, q1: 9.0, median: 15.0, q3: 24.0, max: 42.0, outliers: [53.0] },
-        hemogram.BoxGroup { label: "Render", min: 8.0, q1: 16.0, median: 27.0, q3: 41.0, max: 63.0, outliers: [74.0] }
+        hemocharts.BoxGroup { label: "API", min: 12.0, q1: 22.0, median: 31.0, q3: 44.0, max: 68.0, outliers: [79.0, 86.0] },
+        hemocharts.BoxGroup { label: "DB", min: 18.0, q1: 34.0, median: 48.0, q3: 66.0, max: 89.0, outliers: [97.0] },
+        hemocharts.BoxGroup { label: "Cache", min: 4.0, q1: 9.0, median: 15.0, q3: 24.0, max: 42.0, outliers: [53.0] },
+        hemocharts.BoxGroup { label: "Render", min: 8.0, q1: 16.0, median: 27.0, q3: 41.0, max: 63.0, outliers: [74.0] }
     ]
 }
 
-priv fn candle_data() -> Vec<hemogram.Candle> {
+priv fn candle_data() -> Vec<hemocharts.Candle> {
     [
-        hemogram.Candle { label: "S01", open: 42.0, high: 54.0, low: 38.0, close: 51.0 },
-        hemogram.Candle { label: "S02", open: 51.0, high: 58.0, low: 46.0, close: 48.0 },
-        hemogram.Candle { label: "S03", open: 48.0, high: 62.0, low: 45.0, close: 60.0 },
-        hemogram.Candle { label: "S04", open: 60.0, high: 66.0, low: 54.0, close: 60.0 },
-        hemogram.Candle { label: "S05", open: 60.0, high: 71.0, low: 57.0, close: 69.0 },
-        hemogram.Candle { label: "S06", open: 69.0, high: 74.0, low: 61.0, close: 63.0 },
-        hemogram.Candle { label: "S07", open: 63.0, high: 67.0, low: 55.0, close: 56.0 },
-        hemogram.Candle { label: "S08", open: 56.0, high: 64.0, low: 51.0, close: 62.0 },
-        hemogram.Candle { label: "S09", open: 62.0, high: 75.0, low: 60.0, close: 73.0 },
-        hemogram.Candle { label: "S10", open: 73.0, high: 81.0, low: 68.0, close: 78.0 }
+        hemocharts.Candle { label: "S01", open: 42.0, high: 54.0, low: 38.0, close: 51.0 },
+        hemocharts.Candle { label: "S02", open: 51.0, high: 58.0, low: 46.0, close: 48.0 },
+        hemocharts.Candle { label: "S03", open: 48.0, high: 62.0, low: 45.0, close: 60.0 },
+        hemocharts.Candle { label: "S04", open: 60.0, high: 66.0, low: 54.0, close: 60.0 },
+        hemocharts.Candle { label: "S05", open: 60.0, high: 71.0, low: 57.0, close: 69.0 },
+        hemocharts.Candle { label: "S06", open: 69.0, high: 74.0, low: 61.0, close: 63.0 },
+        hemocharts.Candle { label: "S07", open: 63.0, high: 67.0, low: 55.0, close: 56.0 },
+        hemocharts.Candle { label: "S08", open: 56.0, high: 64.0, low: 51.0, close: 62.0 },
+        hemocharts.Candle { label: "S09", open: 62.0, high: 75.0, low: 60.0, close: 73.0 },
+        hemocharts.Candle { label: "S10", open: 73.0, high: 81.0, low: 68.0, close: 78.0 }
     ]
 }
 
-priv fn waterfall_steps() -> Vec<hemogram.WaterfallStep> {
+priv fn waterfall_steps() -> Vec<hemocharts.WaterfallStep> {
     [
-        hemogram.WaterfallStep { label: "open", delta: 71.0, total: false },
-        hemogram.WaterfallStep { label: "dep", delta: 33.0, total: false },
-        hemogram.WaterfallStep { label: "fee", delta: -12.0, total: false },
-        hemogram.WaterfallStep { label: "yield", delta: 19.0, total: false },
-        hemogram.WaterfallStep { label: "audit", delta: -14.0, total: false },
-        hemogram.WaterfallStep { label: "net", delta: 0.0, total: true }
+        hemocharts.WaterfallStep { label: "open", delta: 71.0, total: false },
+        hemocharts.WaterfallStep { label: "dep", delta: 33.0, total: false },
+        hemocharts.WaterfallStep { label: "fee", delta: -12.0, total: false },
+        hemocharts.WaterfallStep { label: "yield", delta: 19.0, total: false },
+        hemocharts.WaterfallStep { label: "audit", delta: -14.0, total: false },
+        hemocharts.WaterfallStep { label: "net", delta: 0.0, total: true }
     ]
 }
 
-priv fn band_points() -> Vec<hemogram.BandPoint> {
+priv fn band_points() -> Vec<hemocharts.BandPoint> {
     [
-        hemogram.BandPoint { x: 0.0, y: 42.0, lo: 34.0, hi: 50.0 },
-        hemogram.BandPoint { x: 1.0, y: 48.0, lo: 39.0, hi: 57.0 },
-        hemogram.BandPoint { x: 2.0, y: 45.0, lo: 33.0, hi: 58.0 },
-        hemogram.BandPoint { x: 3.0, y: 56.0, lo: 46.0, hi: 65.0 },
-        hemogram.BandPoint { x: 4.0, y: 63.0, lo: 51.0, hi: 74.0 },
-        hemogram.BandPoint { x: 5.0, y: 59.0, lo: 44.0, hi: 73.0 },
-        hemogram.BandPoint { x: 6.0, y: 68.0, lo: 58.0, hi: 77.0 },
-        hemogram.BandPoint { x: 7.0, y: 74.0, lo: 63.0, hi: 85.0 }
+        hemocharts.BandPoint { x: 0.0, y: 42.0, lo: 34.0, hi: 50.0 },
+        hemocharts.BandPoint { x: 1.0, y: 48.0, lo: 39.0, hi: 57.0 },
+        hemocharts.BandPoint { x: 2.0, y: 45.0, lo: 33.0, hi: 58.0 },
+        hemocharts.BandPoint { x: 3.0, y: 56.0, lo: 46.0, hi: 65.0 },
+        hemocharts.BandPoint { x: 4.0, y: 63.0, lo: 51.0, hi: 74.0 },
+        hemocharts.BandPoint { x: 5.0, y: 59.0, lo: 44.0, hi: 73.0 },
+        hemocharts.BandPoint { x: 6.0, y: 68.0, lo: 58.0, hi: 77.0 },
+        hemocharts.BandPoint { x: 7.0, y: 74.0, lo: 63.0, hi: 85.0 }
     ]
 }
 
@@ -134,127 +134,127 @@ priv fn calendar_values() -> Vec<f64> {
     out
 }
 
-priv fn treemap_items() -> Vec<hemogram.TreeItem> {
+priv fn treemap_items() -> Vec<hemocharts.TreeItem> {
     [
-        hemogram.TreeItem { label: "Core", value: 42.0 },
-        hemogram.TreeItem { label: "Layout", value: 31.0 },
-        hemogram.TreeItem { label: "Canvas", value: 27.0 },
-        hemogram.TreeItem { label: "Tests", value: 25.0 },
-        hemogram.TreeItem { label: "Wasm", value: 23.0 },
-        hemogram.TreeItem { label: "HitIndex", value: 19.0 },
-        hemogram.TreeItem { label: "SVG", value: 18.0 },
-        hemogram.TreeItem { label: "Anim", value: 14.0 }
+        hemocharts.TreeItem { label: "Core", value: 42.0 },
+        hemocharts.TreeItem { label: "Layout", value: 31.0 },
+        hemocharts.TreeItem { label: "Canvas", value: 27.0 },
+        hemocharts.TreeItem { label: "Tests", value: 25.0 },
+        hemocharts.TreeItem { label: "Wasm", value: 23.0 },
+        hemocharts.TreeItem { label: "HitIndex", value: 19.0 },
+        hemocharts.TreeItem { label: "SVG", value: 18.0 },
+        hemocharts.TreeItem { label: "Anim", value: 14.0 }
     ]
 }
 
-priv fn graph_nodes() -> Vec<hemogram.GraphNode> {
+priv fn graph_nodes() -> Vec<hemocharts.GraphNode> {
     [
-        hemogram.GraphNode { label: "Data", group: 0u64 },
-        hemogram.GraphNode { label: "Model", group: 0u64 },
-        hemogram.GraphNode { label: "Scales", group: 1u64 },
-        hemogram.GraphNode { label: "Layout", group: 1u64 },
-        hemogram.GraphNode { label: "Frame", group: 2u64 },
-        hemogram.GraphNode { label: "HitIndex", group: 2u64 },
-        hemogram.GraphNode { label: "SVG", group: 3u64 },
-        hemogram.GraphNode { label: "Canvas", group: 3u64 }
+        hemocharts.GraphNode { label: "Data", group: 0u64 },
+        hemocharts.GraphNode { label: "Model", group: 0u64 },
+        hemocharts.GraphNode { label: "Scales", group: 1u64 },
+        hemocharts.GraphNode { label: "Layout", group: 1u64 },
+        hemocharts.GraphNode { label: "Frame", group: 2u64 },
+        hemocharts.GraphNode { label: "HitIndex", group: 2u64 },
+        hemocharts.GraphNode { label: "SVG", group: 3u64 },
+        hemocharts.GraphNode { label: "Canvas", group: 3u64 }
     ]
 }
 
-priv fn graph_edges() -> Vec<hemogram.GraphEdge> {
+priv fn graph_edges() -> Vec<hemocharts.GraphEdge> {
     [
-        hemogram.GraphEdge { from: 0u64, to: 1u64, weight: 2.5 },
-        hemogram.GraphEdge { from: 0u64, to: 2u64, weight: 1.0 },
-        hemogram.GraphEdge { from: 1u64, to: 2u64, weight: 1.5 },
-        hemogram.GraphEdge { from: 1u64, to: 3u64, weight: 3.0 },
-        hemogram.GraphEdge { from: 2u64, to: 3u64, weight: 2.0 },
-        hemogram.GraphEdge { from: 3u64, to: 4u64, weight: 3.5 },
-        hemogram.GraphEdge { from: 3u64, to: 5u64, weight: 1.8 },
-        hemogram.GraphEdge { from: 4u64, to: 5u64, weight: 2.8 },
-        hemogram.GraphEdge { from: 4u64, to: 6u64, weight: 2.0 },
-        hemogram.GraphEdge { from: 4u64, to: 7u64, weight: 3.2 },
-        hemogram.GraphEdge { from: 5u64, to: 7u64, weight: 1.2 },
-        hemogram.GraphEdge { from: 6u64, to: 7u64, weight: 1.0 }
+        hemocharts.GraphEdge { from: 0u64, to: 1u64, weight: 2.5 },
+        hemocharts.GraphEdge { from: 0u64, to: 2u64, weight: 1.0 },
+        hemocharts.GraphEdge { from: 1u64, to: 2u64, weight: 1.5 },
+        hemocharts.GraphEdge { from: 1u64, to: 3u64, weight: 3.0 },
+        hemocharts.GraphEdge { from: 2u64, to: 3u64, weight: 2.0 },
+        hemocharts.GraphEdge { from: 3u64, to: 4u64, weight: 3.5 },
+        hemocharts.GraphEdge { from: 3u64, to: 5u64, weight: 1.8 },
+        hemocharts.GraphEdge { from: 4u64, to: 5u64, weight: 2.8 },
+        hemocharts.GraphEdge { from: 4u64, to: 6u64, weight: 2.0 },
+        hemocharts.GraphEdge { from: 4u64, to: 7u64, weight: 3.2 },
+        hemocharts.GraphEdge { from: 5u64, to: 7u64, weight: 1.2 },
+        hemocharts.GraphEdge { from: 6u64, to: 7u64, weight: 1.0 }
     ]
 }
 
-priv fn word_items() -> Vec<hemogram.WordItem> {
+priv fn word_items() -> Vec<hemocharts.WordItem> {
     [
-        hemogram.WordItem { text: "Blood", weight: 100.0 },
-        hemogram.WordItem { text: "Wasm", weight: 88.0 },
-        hemogram.WordItem { text: "Halftone", weight: 76.0 },
-        hemogram.WordItem { text: "Canvas", weight: 74.0 },
-        hemogram.WordItem { text: "Vector", weight: 66.0 },
-        hemogram.WordItem { text: "Layer", weight: 60.0 },
-        hemogram.WordItem { text: "Frame", weight: 58.0 },
-        hemogram.WordItem { text: "Theme", weight: 52.0 },
-        hemogram.WordItem { text: "SVG", weight: 48.0 },
-        hemogram.WordItem { text: "Spline", weight: 44.0 },
-        hemogram.WordItem { text: "Sankey", weight: 42.0 },
-        hemogram.WordItem { text: "Violin", weight: 40.0 },
-        hemogram.WordItem { text: "Treemap", weight: 38.0 },
-        hemogram.WordItem { text: "Easing", weight: 30.0 }
+        hemocharts.WordItem { text: "Blood", weight: 100.0 },
+        hemocharts.WordItem { text: "Wasm", weight: 88.0 },
+        hemocharts.WordItem { text: "Halftone", weight: 76.0 },
+        hemocharts.WordItem { text: "Canvas", weight: 74.0 },
+        hemocharts.WordItem { text: "Vector", weight: 66.0 },
+        hemocharts.WordItem { text: "Layer", weight: 60.0 },
+        hemocharts.WordItem { text: "Frame", weight: 58.0 },
+        hemocharts.WordItem { text: "Theme", weight: 52.0 },
+        hemocharts.WordItem { text: "SVG", weight: 48.0 },
+        hemocharts.WordItem { text: "Spline", weight: 44.0 },
+        hemocharts.WordItem { text: "Sankey", weight: 42.0 },
+        hemocharts.WordItem { text: "Violin", weight: 40.0 },
+        hemocharts.WordItem { text: "Treemap", weight: 38.0 },
+        hemocharts.WordItem { text: "Easing", weight: 30.0 }
     ]
 }
 
-priv fn violin_groups() -> Vec<hemogram.ViolinGroup> {
+priv fn violin_groups() -> Vec<hemocharts.ViolinGroup> {
     [
-        hemogram.ViolinGroup {
+        hemocharts.ViolinGroup {
             label: "API",
             samples: [28.0, 31.0, 34.0, 36.0, 39.0, 42.0, 48.0, 52.0, 68.0, 72.0, 76.0, 81.0]
         },
-        hemogram.ViolinGroup {
+        hemocharts.ViolinGroup {
             label: "DB",
             samples: [32.0, 38.0, 42.0, 47.0, 53.0, 58.0, 64.0, 71.0, 78.0, 84.0, 89.0, 93.0]
         },
-        hemogram.ViolinGroup {
+        hemocharts.ViolinGroup {
             label: "Cache",
             samples: [6.0, 9.0, 11.0, 13.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0, 26.0, 29.0]
         },
-        hemogram.ViolinGroup {
+        hemocharts.ViolinGroup {
             label: "Auth",
             samples: [42.0, 46.0, 49.0, 51.0, 53.0, 55.0, 57.0, 59.0, 61.0, 64.0, 67.0, 70.0]
         },
-        hemogram.ViolinGroup {
+        hemocharts.ViolinGroup {
             label: "Wasm",
             samples: [14.0, 19.0, 24.0, 30.0, 35.0, 42.0, 55.0, 61.0, 66.0, 72.0, 77.0, 83.0]
         }
     ]
 }
 
-priv fn sankey_nodes() -> Vec<hemogram.SankeyNode> {
+priv fn sankey_nodes() -> Vec<hemocharts.SankeyNode> {
     [
-        hemogram.SankeyNode { label: "Web", layer: 0u64 },
-        hemogram.SankeyNode { label: "API", layer: 0u64 },
-        hemogram.SankeyNode { label: "CLI", layer: 0u64 },
-        hemogram.SankeyNode { label: "Core", layer: 1u64 },
-        hemogram.SankeyNode { label: "Cache", layer: 1u64 },
-        hemogram.SankeyNode { label: "Canvas 2D", layer: 2u64 },
-        hemogram.SankeyNode { label: "SVG", layer: 2u64 },
-        hemogram.SankeyNode { label: "Wasm", layer: 2u64 }
+        hemocharts.SankeyNode { label: "Web", layer: 0u64 },
+        hemocharts.SankeyNode { label: "API", layer: 0u64 },
+        hemocharts.SankeyNode { label: "CLI", layer: 0u64 },
+        hemocharts.SankeyNode { label: "Core", layer: 1u64 },
+        hemocharts.SankeyNode { label: "Cache", layer: 1u64 },
+        hemocharts.SankeyNode { label: "Canvas 2D", layer: 2u64 },
+        hemocharts.SankeyNode { label: "SVG", layer: 2u64 },
+        hemocharts.SankeyNode { label: "Wasm", layer: 2u64 }
     ]
 }
 
-priv fn sankey_links() -> Vec<hemogram.SankeyLink> {
+priv fn sankey_links() -> Vec<hemocharts.SankeyLink> {
     [
-        hemogram.SankeyLink { from: 0u64, to: 3u64, value: 42.0 },
-        hemogram.SankeyLink { from: 0u64, to: 4u64, value: 18.0 },
-        hemogram.SankeyLink { from: 1u64, to: 3u64, value: 35.0 },
-        hemogram.SankeyLink { from: 1u64, to: 4u64, value: 26.0 },
-        hemogram.SankeyLink { from: 2u64, to: 3u64, value: 14.0 },
-        hemogram.SankeyLink { from: 3u64, to: 5u64, value: 48.0 },
-        hemogram.SankeyLink { from: 3u64, to: 6u64, value: 22.0 },
-        hemogram.SankeyLink { from: 3u64, to: 7u64, value: 16.0 },
-        hemogram.SankeyLink { from: 4u64, to: 5u64, value: 20.0 },
-        hemogram.SankeyLink { from: 4u64, to: 7u64, value: 19.0 }
+        hemocharts.SankeyLink { from: 0u64, to: 3u64, value: 42.0 },
+        hemocharts.SankeyLink { from: 0u64, to: 4u64, value: 18.0 },
+        hemocharts.SankeyLink { from: 1u64, to: 3u64, value: 35.0 },
+        hemocharts.SankeyLink { from: 1u64, to: 4u64, value: 26.0 },
+        hemocharts.SankeyLink { from: 2u64, to: 3u64, value: 14.0 },
+        hemocharts.SankeyLink { from: 3u64, to: 5u64, value: 48.0 },
+        hemocharts.SankeyLink { from: 3u64, to: 6u64, value: 22.0 },
+        hemocharts.SankeyLink { from: 3u64, to: 7u64, value: 16.0 },
+        hemocharts.SankeyLink { from: 4u64, to: 5u64, value: 20.0 },
+        hemocharts.SankeyLink { from: 4u64, to: 7u64, value: 19.0 }
     ]
 }
 
 pub fn html() -> str {
-    let ink = hemogram.Theme.blood()
-    let vault = hemogram.Theme.blood_vault()
+    let ink = hemocharts.Theme.blood()
+    let vault = hemocharts.Theme.blood_vault()
     let out = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
     out.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
-    out.push("<title>Hemogram · Core Gallery</title><style>")
+    out.push("<title>Hemocharts · Core Gallery</title><style>")
     out.push("*{box-sizing:border-box}body{margin:0;background:#0f172a;color:#e2e8f0;font:15px system-ui,sans-serif}")
     out.push("header{padding:28px 32px 12px}header h1{margin:0;font-size:28px;letter-spacing:-.02em}")
     out.push("header p{margin:8px 0 0;color:#94a3b8}")
@@ -262,121 +262,121 @@ pub fn html() -> str {
     out.push(".card{background:#f8fafc;color:#0f172a;border-radius:14px;padding:16px 18px;box-shadow:0 8px 24px #0003}")
     out.push(".card h2{margin:0 0 4px;font-size:16px}.card p{margin:0 0 10px;font-size:12px;color:#64748b}")
     out.push(".plot{display:flex;justify-content:center;align-items:center}svg{max-width:100%;height:auto}")
-    out.push("</style></head><body><header><h1>Hemogram · core gallery</h1>")
-    out.push("<p>30 chart types: geometry generated by <code>hemogram</code>, drawn by <code>hemogram.svg</code> with themed palettes and SVG <code>&lt;pattern&gt;</code> fills.</p></header><main class=\"grid\">")
+    out.push("</style></head><body><header><h1>Hemocharts · core gallery</h1>")
+    out.push("<p>30 chart types: geometry generated by <code>hemocharts</code>, drawn by <code>hemocharts.svg</code> with themed palettes and SVG <code>&lt;pattern&gt;</code> fills.</p></header><main class=\"grid\">")
 
     // 1. Categorical bars
-    let c1 = hemogram.categories_with(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], [48.0, 36.0, 82.0, 63.0, 95.0, 55.0, 41.0], OPTS)
+    let c1 = hemocharts.categories_with(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], [48.0, 36.0, 82.0, 63.0, 95.0, 55.0, 41.0], OPTS)
     c1.series[0].bar_labels = true
     c1.series[0].color = "#e64980"
     c1.legend = false
-    out.push(card("Bars", "categories_with + bar_labels + Axis.Category", hemogram.svg.render(c1)))
+    out.push(card("Bars", "categories_with + bar_labels + Axis.Category", hemocharts.svg.render(c1)))
 
     // 2. Grouped bars
-    let c2 = hemogram.Chart {
+    let c2 = hemocharts.Chart {
         series: [
-            hemogram.Series.bar("Local", [12.0, 18.0, 15.0, 21.0]),
-            hemogram.Series.bar("Online", [9.0, 14.0, 22.0, 17.0])
+            hemocharts.Series.bar("Local", [12.0, 18.0, 15.0, 21.0]),
+            hemocharts.Series.bar("Online", [9.0, 14.0, 22.0, 17.0])
         ],
-        x: hemogram.Axis { kind: .Category },
+        x: hemocharts.Axis { kind: .Category },
         options: OPTS
     }
-    out.push(card("Grouped bars", "Series.bar + Chart.render(Theme.blood())", hemogram.svg.svg(c2.render(ink))))
+    out.push(card("Grouped bars", "Series.bar + Chart.render(Theme.blood())", hemocharts.svg.svg(c2.render(ink))))
 
     // 3. Stacked bars
-    let s3a = hemogram.Series.bar("A", [8.0, 12.0, 6.0, 10.0])
+    let s3a = hemocharts.Series.bar("A", [8.0, 12.0, 6.0, 10.0])
     s3a.stack = "s"
-    let s3b = hemogram.Series.bar("B", [5.0, 7.0, 11.0, 4.0])
+    let s3b = hemocharts.Series.bar("B", [5.0, 7.0, 11.0, 4.0])
     s3b.stack = "s"
-    let s3c = hemogram.Series.bar("C", [3.0, 4.0, 5.0, 8.0])
+    let s3c = hemocharts.Series.bar("C", [3.0, 4.0, 5.0, 8.0])
     s3c.stack = "s"
-    let c3 = hemogram.Chart {
+    let c3 = hemocharts.Chart {
         series: [s3a, s3b, s3c],
-        x: hemogram.Axis { kind: .Category },
+        x: hemocharts.Axis { kind: .Category },
         options: OPTS
     }
-    out.push(card("Stacked bars", "Series.stack + Theme.blood_vault() halftone", hemogram.svg.svg(c3.render(vault))))
+    out.push(card("Stacked bars", "Series.stack + Theme.blood_vault() halftone", hemocharts.svg.svg(c3.render(vault))))
 
     // 4. Line
-    let c4 = hemogram.Chart {
-        series: [hemogram.Series.line("trend", [6.0, 11.0, 8.0, 17.0, 14.0, 22.0, 19.0])],
+    let c4 = hemocharts.Chart {
+        series: [hemocharts.Series.line("trend", [6.0, 11.0, 8.0, 17.0, 14.0, 22.0, 19.0])],
         options: OPTS
     }
     c4.legend = false
-    out.push(card("Line", "Series.line + Chart.render(Theme.blood())", hemogram.svg.svg(c4.render(ink))))
+    out.push(card("Line", "Series.line + Chart.render(Theme.blood())", hemocharts.svg.svg(c4.render(ink))))
 
     // 5. Smooth line
-    let c5 = hemogram.Chart { series: [hemogram.Series.smooth("smooth", [6.0, 11.0, 8.0, 17.0, 14.0, 22.0, 19.0])], options: OPTS }
-    out.push(card("Smooth line", "Series.smooth → cubic curves", hemogram.svg.svg(c5.render(ink))))
+    let c5 = hemocharts.Chart { series: [hemocharts.Series.smooth("smooth", [6.0, 11.0, 8.0, 17.0, 14.0, 22.0, 19.0])], options: OPTS }
+    out.push(card("Smooth line", "Series.smooth → cubic curves", hemocharts.svg.svg(c5.render(ink))))
 
     // 6. Step
-    let c6 = hemogram.Chart { series: [hemogram.Series.step("step", [6.0, 11.0, 8.0, 17.0, 14.0, 22.0, 19.0])], options: OPTS }
-    out.push(card("Step", "Series.step", hemogram.svg.svg(c6.render(ink))))
+    let c6 = hemocharts.Chart { series: [hemocharts.Series.step("step", [6.0, 11.0, 8.0, 17.0, 14.0, 22.0, 19.0])], options: OPTS }
+    out.push(card("Step", "Series.step", hemocharts.svg.svg(c6.render(ink))))
 
     // 7. Area
-    let c7 = hemogram.Chart { series: [hemogram.Series.area("area", [6.0, 11.0, 8.0, 17.0, 14.0, 22.0, 19.0])], options: OPTS }
-    out.push(card("Area", "Series.area + patterned fill", hemogram.svg.svg(c7.render(vault))))
+    let c7 = hemocharts.Chart { series: [hemocharts.Series.area("area", [6.0, 11.0, 8.0, 17.0, 14.0, 22.0, 19.0])], options: OPTS }
+    out.push(card("Area", "Series.area + patterned fill", hemocharts.svg.svg(c7.render(vault))))
 
     // 8. Scatter
-    let c8 = hemogram.Chart { series: [hemogram.Series.scatter("points", scatter_points())], options: OPTS }
-    out.push(card("Scatter", "Series.scatter + markers", hemogram.svg.svg(c8.render(ink))))
+    let c8 = hemocharts.Chart { series: [hemocharts.Series.scatter("points", scatter_points())], options: OPTS }
+    out.push(card("Scatter", "Series.scatter + markers", hemocharts.svg.svg(c8.render(ink))))
 
     // 9. Bubble
-    let bubbles: Vec<hemogram.Point> = []
+    let bubbles: Vec<hemocharts.Point> = []
     let i: u64 = 0
     for p in scatter_points() {
-        bubbles.push(hemogram.Point { x: p.x, y: p.y, radius: 2.0 + (i % 5).to_f64() * 2.5 })
+        bubbles.push(hemocharts.Point { x: p.x, y: p.y, radius: 2.0 + (i % 5).to_f64() * 2.5 })
         i += 1
     }
-    let c9 = hemogram.Chart { series: [hemogram.Series { kind: .Bubble, color: "#4dabf7", name: "bubbles", points: bubbles }], options: OPTS }
-    out.push(card("Bubble", "Series.Bubble + Point.radius", hemogram.svg.render(c9)))
+    let c9 = hemocharts.Chart { series: [hemocharts.Series { kind: .Bubble, color: "#4dabf7", name: "bubbles", points: bubbles }], options: OPTS }
+    out.push(card("Bubble", "Series.Bubble + Point.radius", hemocharts.svg.render(c9)))
 
     // 10. Stem
-    let c10 = hemogram.Chart { series: [hemogram.Series { kind: .Stem, color: "#ffa94d", name: "stems", points: ys([4.0, 9.0, 6.0, 13.0, 11.0, 16.0]) }], options: OPTS }
-    out.push(card("Stem", "Series.Stem", hemogram.svg.render(c10)))
+    let c10 = hemocharts.Chart { series: [hemocharts.Series { kind: .Stem, color: "#ffa94d", name: "stems", points: ys([4.0, 9.0, 6.0, 13.0, 11.0, 16.0]) }], options: OPTS }
+    out.push(card("Stem", "Series.Stem", hemocharts.svg.render(c10)))
 
     // 11. Logarithmic axis
-    let c11 = hemogram.Chart { series: [hemogram.Series { kind: .Scatter, color: "#69db7c", name: "log", points: [
-        hemogram.Point { x: 1.0, y: 1.0 }, hemogram.Point { x: 2.0, y: 10.0 },
-        hemogram.Point { x: 3.0, y: 100.0 }, hemogram.Point { x: 4.0, y: 1000.0 }
-    ] }], y: hemogram.Axis { kind: .Log }, options: OPTS }
-    out.push(card("Logarithmic axis", "Axis.kind = .Log + powers of ten", hemogram.svg.render(c11)))
+    let c11 = hemocharts.Chart { series: [hemocharts.Series { kind: .Scatter, color: "#69db7c", name: "log", points: [
+        hemocharts.Point { x: 1.0, y: 1.0 }, hemocharts.Point { x: 2.0, y: 10.0 },
+        hemocharts.Point { x: 3.0, y: 100.0 }, hemocharts.Point { x: 4.0, y: 1000.0 }
+    ] }], y: hemocharts.Axis { kind: .Log }, options: OPTS }
+    out.push(card("Logarithmic axis", "Axis.kind = .Log + powers of ten", hemocharts.svg.render(c11)))
 
     // 12. UTC time axis
-    let c12 = hemogram.Chart { series: [hemogram.Series { color: "#4dabf7", name: "UTC", points: [
-        hemogram.Point { x: 0.0, y: 2.0 }, hemogram.Point { x: 1800.0, y: 8.0 },
-        hemogram.Point { x: 3600.0, y: 5.0 }, hemogram.Point { x: 5400.0, y: 12.0 }
-    ] }], x: hemogram.Axis { kind: .Time, pad: 0.0, tick_target: 4 }, options: OPTS }
-    out.push(card("UTC time", "Axis.kind = .Time", hemogram.svg.render(c12)))
+    let c12 = hemocharts.Chart { series: [hemocharts.Series { color: "#4dabf7", name: "UTC", points: [
+        hemocharts.Point { x: 0.0, y: 2.0 }, hemocharts.Point { x: 1800.0, y: 8.0 },
+        hemocharts.Point { x: 3600.0, y: 5.0 }, hemocharts.Point { x: 5400.0, y: 12.0 }
+    ] }], x: hemocharts.Axis { kind: .Time, pad: 0.0, tick_target: 4 }, options: OPTS }
+    out.push(card("UTC time", "Axis.kind = .Time", hemocharts.svg.render(c12)))
 
     // 13. Dual Y axis + Blood theme
-    let s13bar = hemogram.Series.bar("Units", [10.0, 20.0, 15.0, 25.0, 18.0])
-    let s13line = hemogram.Series.line("Revenue", [1000.0, 2400.0, 1800.0, 3600.0, 2900.0])
+    let s13bar = hemocharts.Series.bar("Units", [10.0, 20.0, 15.0, 25.0, 18.0])
+    let s13line = hemocharts.Series.line("Revenue", [1000.0, 2400.0, 1800.0, 3600.0, 2900.0])
     s13line.secondary = true
-    let c13 = hemogram.Chart {
+    let c13 = hemocharts.Chart {
         series: [s13bar, s13line],
-        x: hemogram.Axis { kind: .Category },
-        y2: hemogram.Axis { label: "€" },
+        x: hemocharts.Axis { kind: .Category },
+        y2: hemocharts.Axis { label: "€" },
         options: OPTS
     }
-    out.push(card("Right Y axis + blood theme", "Series.secondary + Chart.render(Theme.blood())", hemogram.svg.svg(c13.render(ink))))
+    out.push(card("Right Y axis + blood theme", "Series.secondary + Chart.render(Theme.blood())", hemocharts.svg.svg(c13.render(ink))))
 
     // 14. Light theme with grid
-    let c14 = hemogram.Chart { series: [hemogram.Series.bar("Values", [12.0, 18.0, 9.0, 21.0, 15.0])], options: OPTS }
-    out.push(card("Light theme", "Chart.render(Theme.light()) + grid", hemogram.svg.svg(c14.render(hemogram.Theme.light()))))
+    let c14 = hemocharts.Chart { series: [hemocharts.Series.bar("Values", [12.0, 18.0, 9.0, 21.0, 15.0])], options: OPTS }
+    out.push(card("Light theme", "Chart.render(Theme.light()) + grid", hemocharts.svg.svg(c14.render(hemocharts.Theme.light()))))
 
     // 15. Pie
-    out.push(card("Pie", "pie(slices, opts)", hemogram.svg.svg(hemogram.pie(slices(), OPTS))))
+    out.push(card("Pie", "pie(slices, opts)", hemocharts.svg.svg(hemocharts.pie(slices(), OPTS))))
 
     // 16. Doughnut
-    out.push(card("Doughnut", "doughnut(slices, opts, 0.55)", hemogram.svg.svg(hemogram.doughnut(slices(), OPTS, 0.55))))
+    out.push(card("Doughnut", "doughnut(slices, opts, 0.55)", hemocharts.svg.svg(hemocharts.doughnut(slices(), OPTS, 0.55))))
 
     // 17. Radar
-    let radar_series: Vec<hemogram.Series> = [
-        hemogram.Series { name: "A", color: "#e64980", points: ys([4.0, 8.0, 6.0, 9.0, 5.0, 7.0]) },
-        hemogram.Series { name: "B", color: "#4dabf7", points: ys([7.0, 5.0, 9.0, 4.0, 8.0, 6.0]) }
+    let radar_series: Vec<hemocharts.Series> = [
+        hemocharts.Series { name: "A", color: "#e64980", points: ys([4.0, 8.0, 6.0, 9.0, 5.0, 7.0]) },
+        hemocharts.Series { name: "B", color: "#4dabf7", points: ys([7.0, 5.0, 9.0, 4.0, 8.0, 6.0]) }
     ]
-    out.push(card("Radar", "radar(series, maximum, opts)", hemogram.svg.svg(hemogram.radar(radar_series, 10.0, OPTS))))
+    out.push(card("Radar", "radar(series, maximum, opts)", hemocharts.svg.svg(hemocharts.radar(radar_series, 10.0, OPTS))))
 
     // 18. Heatmap
     let rows: Vec<Vec<f64>> = [
@@ -385,56 +385,56 @@ pub fn html() -> str {
         [7.0, 2.0, 9.0, 4.0, 6.0],
         [2.0, 8.0, 4.0, 6.0, 1.0]
     ]
-    out.push(card("Heatmap", "heatmap(rows, palette, opts)", hemogram.svg.svg(hemogram.heatmap(rows, palette(), OPTS))))
+    out.push(card("Heatmap", "heatmap(rows, palette, opts)", hemocharts.svg.svg(hemocharts.heatmap(rows, palette(), OPTS))))
 
     // 19. Horizontal bars
     out.push(card("Horizontal bars", "hbar(categories, values, opts, Theme.blood())",
-        hemogram.svg.svg(hemogram.hbar(["Core", "Layout", "Canvas", "Tests", "Wasm", "SVG"], [42.0, 31.0, 27.0, 25.0, 23.0, 18.0], OPTS, ink))))
+        hemocharts.svg.svg(hemocharts.hbar(["Core", "Layout", "Canvas", "Tests", "Wasm", "SVG"], [42.0, 31.0, 27.0, 25.0, 23.0, 18.0], OPTS, ink))))
 
     // 20. Histogram
-    let c20 = hemogram.histogram(hist_samples(), 10, OPTS)
+    let c20 = hemocharts.histogram(hist_samples(), 10, OPTS)
     out.push(card("Histogram", "histogram(44 samples, 10 bins) + Chart.render(Theme.blood_vault())",
-        hemogram.svg.svg(c20.render(vault))))
+        hemocharts.svg.svg(c20.render(vault))))
 
     // 21. Boxplot
     out.push(card("Boxplot", "boxplot(groups + outliers, opts, Theme.blood_vault())",
-        hemogram.svg.svg(hemogram.boxplot(box_groups(), OPTS, vault))))
+        hemocharts.svg.svg(hemocharts.boxplot(box_groups(), OPTS, vault))))
 
     // 22. Candlestick
     out.push(card("Candlestick", "candlestick(OHLC sessions, opts, Theme.blood())",
-        hemogram.svg.svg(hemogram.candlestick(candle_data(), OPTS, ink))))
+        hemocharts.svg.svg(hemocharts.candlestick(candle_data(), OPTS, ink))))
 
     // 23. Waterfall
     out.push(card("Waterfall", "waterfall(cumulative steps, opts, Theme.blood_vault())",
-        hemogram.svg.svg(hemogram.waterfall(waterfall_steps(), OPTS, vault))))
+        hemocharts.svg.svg(hemocharts.waterfall(waterfall_steps(), OPTS, vault))))
 
     // 24. Error band
     out.push(card("Error band", "error_band(confidence intervals, opts, Theme.blood())",
-        hemogram.svg.svg(hemogram.error_band(band_points(), band_labels(), OPTS, ink))))
+        hemocharts.svg.svg(hemocharts.error_band(band_points(), band_labels(), OPTS, ink))))
 
     // 25. Calendar
     out.push(card("Calendar", "calendar_matrix(140 days, opts, Theme.blood())",
-        hemogram.svg.svg(hemogram.calendar_matrix(calendar_values(), 3u64, OPTS, ink))))
+        hemocharts.svg.svg(hemocharts.calendar_matrix(calendar_values(), 3u64, OPTS, ink))))
 
     // 26. Treemap
     out.push(card("Treemap", "treemap(weighted items, opts, Theme.blood_vault())",
-        hemogram.svg.svg(hemogram.treemap(treemap_items(), OPTS, vault))))
+        hemocharts.svg.svg(hemocharts.treemap(treemap_items(), OPTS, vault))))
 
     // 27. Graph
     out.push(card("Graph", "graph(nodes, weighted edges, opts, Theme.blood())",
-        hemogram.svg.svg(hemogram.graph(graph_nodes(), graph_edges(), OPTS, ink))))
+        hemocharts.svg.svg(hemocharts.graph(graph_nodes(), graph_edges(), OPTS, ink))))
 
     // 28. Wordcloud
     out.push(card("Wordcloud", "wordcloud(weighted terms, opts, Theme.blood())",
-        hemogram.svg.svg(hemogram.wordcloud(word_items(), OPTS, ink))))
+        hemocharts.svg.svg(hemocharts.wordcloud(word_items(), OPTS, ink))))
 
     // 29. Violin
     out.push(card("Violin", "violin(KDE groups, opts, Theme.blood_vault())",
-        hemogram.svg.svg(hemogram.violin(violin_groups(), OPTS, vault))))
+        hemocharts.svg.svg(hemocharts.violin(violin_groups(), OPTS, vault))))
 
     // 30. Sankey
     out.push(card("Sankey", "sankey(layered nodes, flows, opts, Theme.blood())",
-        hemogram.svg.svg(hemogram.sankey(sankey_nodes(), sankey_links(), OPTS, ink))))
+        hemocharts.svg.svg(hemocharts.sankey(sankey_nodes(), sankey_links(), OPTS, ink))))
 
     out.push("</main></body></html>\n")
     out

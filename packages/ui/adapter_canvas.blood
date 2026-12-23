@@ -1,4 +1,4 @@
-namespace hemogram.ui
+namespace hemocharts.ui
 
 /// Parse a `#rrggbb` core color into a UI color.
 pub fn parse_color(s: str) -> ui.Color {
@@ -83,7 +83,7 @@ priv fn paint_sector<Msg>(mut v: ui.View<Msg>, cx: f64, cy: f64, inner: f64, out
 
 // Twice the signed area of a closed polygon: positive for clockwise winding
 // in screen coordinates (y grows downward).
-priv fn poly_area2(points: Vec<hemogram.Point>) -> f64 {
+priv fn poly_area2(points: Vec<hemocharts.Point>) -> f64 {
     let n = points.len()
     let sum: f64 = 0.0
     let j = n - 1
@@ -95,16 +95,16 @@ priv fn poly_area2(points: Vec<hemogram.Point>) -> f64 {
 }
 
 // Cross product of (b - a) x (c - a): positive for a clockwise turn on screen.
-priv fn poly_cross(a: hemogram.Point, b: hemogram.Point, c: hemogram.Point) -> f64 {
+priv fn poly_cross(a: hemocharts.Point, b: hemocharts.Point, c: hemocharts.Point) -> f64 {
     (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
 }
 
 // Strict interior of a clockwise-oriented triangle.
-priv fn poly_in_tri(a: hemogram.Point, b: hemogram.Point, c: hemogram.Point, p: hemogram.Point) -> bool {
+priv fn poly_in_tri(a: hemocharts.Point, b: hemocharts.Point, c: hemocharts.Point, p: hemocharts.Point) -> bool {
     poly_cross(a, b, p) > 0.0 && poly_cross(b, c, p) > 0.0 && poly_cross(c, a, p) > 0.0
 }
 
-priv fn poly_tri<Msg>(mut v: ui.View<Msg>, a: hemogram.Point, b: hemogram.Point, c: hemogram.Point, ink: ui.Color) {
+priv fn poly_tri<Msg>(mut v: ui.View<Msg>, a: hemocharts.Point, b: hemocharts.Point, c: hemocharts.Point, ink: ui.Color) {
     v.tri(ui.engine.tri_solid(
         a.x.to_f32(), a.y.to_f32(),
         b.x.to_f32(), b.y.to_f32(),
@@ -115,22 +115,22 @@ priv fn poly_tri<Msg>(mut v: ui.View<Msg>, a: hemogram.Point, b: hemogram.Point,
 /// Triangulate a closed polygon with ear clipping. Vertex order is normalized
 /// to clockwise screen winding so every emitted triangle has positive cross
 /// product, matching `paint_sector` for drawTris2d's nonzero fill rule.
-priv fn paint_polygon<Msg>(mut v: ui.View<Msg>, points: Vec<hemogram.Point>, fill: str) {
+priv fn paint_polygon<Msg>(mut v: ui.View<Msg>, points: Vec<hemocharts.Point>, fill: str) {
     let n = points.len()
     if n < 3 { return }
     for p in points {
         if !std.f64.is_finite(p.x) || !std.f64.is_finite(p.y) { return }
     }
     let ink = parse_color(fill)
-    let verts: Vec<hemogram.Point> = []
+    let verts: Vec<hemocharts.Point> = []
     if poly_area2(points) < 0.0 {
         let i = n
         while i > 0 {
             i -= 1
-            verts.push(hemogram.Point { x: points[i].x, y: points[i].y })
+            verts.push(hemocharts.Point { x: points[i].x, y: points[i].y })
         }
     } else {
-        for p in points { verts.push(hemogram.Point { x: p.x, y: p.y }) }
+        for p in points { verts.push(hemocharts.Point { x: p.x, y: p.y }) }
     }
     let ring: Vec<u64> = []
     for i in 0..n { ring.push(i) }
@@ -449,7 +449,7 @@ priv fn paint_hatch_rect<Msg>(
     }
 }
 
-priv fn paint_shape<Msg>(mut v: ui.View<Msg>, p: hemogram.Prim, halftone_budget: u64, halftone_step: f64) {
+priv fn paint_shape<Msg>(mut v: ui.View<Msg>, p: hemocharts.Prim, halftone_budget: u64, halftone_step: f64) {
     match p {
         .Rect { x, y, w, h, fill, radius, pattern, pattern_ink, pattern_scale, .. } => {
             if w <= 0.0 || h <= 0.0 { return }
@@ -527,7 +527,7 @@ priv fn paint_shape<Msg>(mut v: ui.View<Msg>, p: hemogram.Prim, halftone_budget:
 /// Lines, triangulated Sectors and Text at `font_scale`. It paints into the
 /// current stack without opening a group, so callers can overpaint a shape
 /// (a hover highlight, for example) inside their own stack.
-pub fn paint_prim<Msg>(mut v: ui.View<Msg>, prim: hemogram.Prim, font_scale: f32) {
+pub fn paint_prim<Msg>(mut v: ui.View<Msg>, prim: hemocharts.Prim, font_scale: f32) {
     if prim is .Text { x, y, text, size: fs, fill, anchor } {
         let font = ui.Font { size_pt: std.num.max(fs.to_f32() * font_scale, 1.0) }
         let measured = v.measure_text(text, font)
@@ -547,7 +547,7 @@ pub fn paint_prim<Msg>(mut v: ui.View<Msg>, prim: hemogram.Prim, font_scale: f32
 
 /// Paint a frame with exact per-primitive colors and text, using vector
 /// triangles and paint marks on both the Canvas 2D and WebGPU backends.
-pub fn paint_colored<Msg>(mut v: ui.View<Msg>, frame: hemogram.Frame, font_scale: f32) {
+pub fn paint_colored<Msg>(mut v: ui.View<Msg>, frame: hemocharts.Frame, font_scale: f32) {
     let w = frame.width.to_f32()
     let h = frame.height.to_f32()
     // Split one shared halftone quad budget across all patterned rects so

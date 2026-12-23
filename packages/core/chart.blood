@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 /// Un punto de datos.
 @derive(Copy)

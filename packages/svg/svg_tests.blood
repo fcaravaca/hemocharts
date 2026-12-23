@@ -1,13 +1,13 @@
-namespace hemogram.svg
+namespace hemocharts.svg
 
 test "svg wraps prims" {
-    let prims: Vec<hemogram.Prim> = [
-        hemogram.Prim.Rect { x: 0.0, y: 0.0, w: 10.0, h: 10.0, fill: "#fff" },
-        hemogram.Prim.Line { x1: 0.0, y1: 0.0, x2: 5.0, y2: 5.0, stroke: "#000" },
-        hemogram.Prim.Circle { cx: 1.0, cy: 2.0, r: 3.0, fill: "#f00" },
-        hemogram.Prim.Text { x: 1.0, y: 2.0, text: "a<b" },
+    let prims: Vec<hemocharts.Prim> = [
+        hemocharts.Prim.Rect { x: 0.0, y: 0.0, w: 10.0, h: 10.0, fill: "#fff" },
+        hemocharts.Prim.Line { x1: 0.0, y1: 0.0, x2: 5.0, y2: 5.0, stroke: "#000" },
+        hemocharts.Prim.Circle { cx: 1.0, cy: 2.0, r: 3.0, fill: "#f00" },
+        hemocharts.Prim.Text { x: 1.0, y: 2.0, text: "a<b" },
     ]
-    let out = svg(hemogram.Frame { width: 100, height: 50, prims: prims })
+    let out = svg(hemocharts.Frame { width: 100, height: 50, prims: prims })
     assert out.starts_with("<svg")
     assert out.ends_with("</svg>\n")
     assert out.contains("<rect")
@@ -19,29 +19,29 @@ test "svg wraps prims" {
 }
 
 test "rect with stroke emits stroke" {
-    let prims: Vec<hemogram.Prim> = [hemogram.Prim.Rect { x: 0.0, y: 0.0, w: 1.0, h: 1.0, fill: "#fff", stroke: "#000" }]
-    let out = svg(hemogram.Frame { width: 10, height: 10, prims: prims })
+    let prims: Vec<hemocharts.Prim> = [hemocharts.Prim.Rect { x: 0.0, y: 0.0, w: 1.0, h: 1.0, fill: "#fff", stroke: "#000" }]
+    let out = svg(hemocharts.Frame { width: 10, height: 10, prims: prims })
     assert out.contains("stroke=\"#000\"")
 }
 
 test "text anchor names" {
-    let prims: Vec<hemogram.Prim> = [hemogram.Prim.Text { x: 0.0, y: 0.0, text: "t", anchor: .Middle }]
-    let out = svg(hemogram.Frame { width: 10, height: 10, prims: prims })
+    let prims: Vec<hemocharts.Prim> = [hemocharts.Prim.Text { x: 0.0, y: 0.0, text: "t", anchor: .Middle }]
+    let out = svg(hemocharts.Frame { width: 10, height: 10, prims: prims })
     assert out.contains("text-anchor=\"middle\"")
 }
 
 test "coordinates are trimmed" {
-    let prims: Vec<hemogram.Prim> = [hemogram.Prim.Circle { cx: 1.5, cy: 2.25, r: 3.0, fill: "#f00" }]
-    let out = svg(hemogram.Frame { width: 10, height: 10, prims: prims })
+    let prims: Vec<hemocharts.Prim> = [hemocharts.Prim.Circle { cx: 1.5, cy: 2.25, r: 3.0, fill: "#f00" }]
+    let out = svg(hemocharts.Frame { width: 10, height: 10, prims: prims })
     assert out.contains("cx=\"1.5\"")
     assert out.contains("cy=\"2.25\"")
     assert out.contains("r=\"3\"")
 }
 
 test "render produces a full document" {
-    let out = render(hemogram.Chart {
-        series: [hemogram.Series { points: [hemogram.Point { x: 0.0, y: 1.0 }, hemogram.Point { x: 2.0, y: 3.0 }] }]
-        annotations: [hemogram.Annotation.HLine { y: 2.0, label: "media" }]
+    let out = render(hemocharts.Chart {
+        series: [hemocharts.Series { points: [hemocharts.Point { x: 0.0, y: 1.0 }, hemocharts.Point { x: 2.0, y: 3.0 }] }]
+        annotations: [hemocharts.Annotation.HLine { y: 2.0, label: "media" }]
     })
     assert out.starts_with("<svg")
     assert out.ends_with("</svg>\n")
@@ -50,39 +50,39 @@ test "render produces a full document" {
 }
 
 test "bar chart helper renders rects" {
-    let pts: Vec<hemogram.Point> = [hemogram.Point { x: 0.0, y: 1.0 }, hemogram.Point { x: 1.0, y: 2.0 }]
-    let out = bar_chart(pts, hemogram.Options { width: 320, height: 200 })
+    let pts: Vec<hemocharts.Point> = [hemocharts.Point { x: 0.0, y: 1.0 }, hemocharts.Point { x: 1.0, y: 2.0 }]
+    let out = bar_chart(pts, hemocharts.Options { width: 320, height: 200 })
     assert out.contains("<rect")
     assert out.contains("<svg")
 }
 
 test "svg del gráfico de líneas" {
-    let pts: Vec<hemogram.Point> = [hemogram.Point { x: 0.0, y: 0.0 }, hemogram.Point { x: 1.0, y: 1.0 }]
-    let out = line_chart(pts, hemogram.Options {})
+    let pts: Vec<hemocharts.Point> = [hemocharts.Point { x: 0.0, y: 0.0 }, hemocharts.Point { x: 1.0, y: 1.0 }]
+    let out = line_chart(pts, hemocharts.Options {})
     assert out.contains("<svg")
     assert out.contains("<polyline")
     assert out.contains("</svg>")
 }
 
 test "svg de ejemplo para el navegador" {
-    let pts: Vec<hemogram.Point> = [
-        hemogram.Point { x: 0.0, y: 3.0 },
-        hemogram.Point { x: 1.0, y: 8.0 },
-        hemogram.Point { x: 2.0, y: 5.0 },
-        hemogram.Point { x: 3.0, y: 12.0 },
-        hemogram.Point { x: 4.0, y: 9.0 },
+    let pts: Vec<hemocharts.Point> = [
+        hemocharts.Point { x: 0.0, y: 3.0 },
+        hemocharts.Point { x: 1.0, y: 8.0 },
+        hemocharts.Point { x: 2.0, y: 5.0 },
+        hemocharts.Point { x: 3.0, y: 12.0 },
+        hemocharts.Point { x: 4.0, y: 9.0 },
     ]
-    let svg_text = line_chart(pts, hemogram.Options { width: 400, height: 240 })
+    let svg_text = line_chart(pts, hemocharts.Options { width: 400, height: 240 })
     assert svg_text.contains("<polyline")
     let _ = dbg(svg_text)
 }
 
 
 test "sector renders as one path with arcs" {
-    let prims: Vec<hemogram.Prim> = [
-        hemogram.Prim.Sector { cx: 50.0, cy: 50.0, inner: 10.0, outer: 40.0, start: 0.0, end: std.f64.HALF_PI, fill: "#ff0000" },
+    let prims: Vec<hemocharts.Prim> = [
+        hemocharts.Prim.Sector { cx: 50.0, cy: 50.0, inner: 10.0, outer: 40.0, start: 0.0, end: std.f64.HALF_PI, fill: "#ff0000" },
     ]
-    let out = svg(hemogram.Frame { width: 100, height: 100, prims })
+    let out = svg(hemocharts.Frame { width: 100, height: 100, prims })
     assert out.contains("<path")
     assert out.contains(" A 40 40 ")
     assert out.contains(" A 10 10 ")
@@ -92,33 +92,33 @@ test "sector renders as one path with arcs" {
 }
 
 test "full sector path uses two arcs and cuts the hole" {
-    let prims: Vec<hemogram.Prim> = [
-        hemogram.Prim.Sector { cx: 50.0, cy: 50.0, inner: 10.0, outer: 40.0, start: 0.0, end: 6.283185307179586, fill: "#00ff00" },
+    let prims: Vec<hemocharts.Prim> = [
+        hemocharts.Prim.Sector { cx: 50.0, cy: 50.0, inner: 10.0, outer: 40.0, start: 0.0, end: 6.283185307179586, fill: "#00ff00" },
     ]
-    let out = svg(hemogram.Frame { width: 100, height: 100, prims })
+    let out = svg(hemocharts.Frame { width: 100, height: 100, prims })
     // Outer full circle clockwise, inner one counter-clockwise so it cuts.
     assert out.contains("A 40 40 0 1 1")
     assert out.contains("A 10 10 0 1 0")
 }
 
 test "solid rect emits no defs or pattern" {
-    let prims: Vec<hemogram.Prim> = [
-        hemogram.Prim.Rect { x: 0.0, y: 0.0, w: 20.0, h: 20.0, fill: "#ff0000" },
+    let prims: Vec<hemocharts.Prim> = [
+        hemocharts.Prim.Rect { x: 0.0, y: 0.0, w: 20.0, h: 20.0, fill: "#ff0000" },
     ]
-    let out = svg(hemogram.Frame { width: 40, height: 40, prims })
+    let out = svg(hemocharts.Frame { width: 40, height: 40, prims })
     assert !out.contains("<defs>")
     assert !out.contains("<pattern")
     assert !out.contains("url(#")
 }
 
 test "non-solid FillPatterns emit defs and overlay rects" {
-    let prims: Vec<hemogram.Prim> = [
-        hemogram.Prim.Rect { x: 0.0, y: 0.0, w: 20.0, h: 20.0, fill: "#e3e1dd", pattern: .Halftone, pattern_ink: "#090909" },
-        hemogram.Prim.Rect { x: 25.0, y: 0.0, w: 20.0, h: 20.0, fill: "#ff4057", pattern: .Scanlines, pattern_ink: "#111111" },
-        hemogram.Prim.Rect { x: 50.0, y: 0.0, w: 20.0, h: 20.0, fill: "#a2a2a2", pattern: .Stipple, pattern_ink: "#222222" },
-        hemogram.Prim.Rect { x: 75.0, y: 0.0, w: 20.0, h: 20.0, fill: "#ffe6a3", pattern: .Hatch, pattern_ink: "#333333" },
+    let prims: Vec<hemocharts.Prim> = [
+        hemocharts.Prim.Rect { x: 0.0, y: 0.0, w: 20.0, h: 20.0, fill: "#e3e1dd", pattern: .Halftone, pattern_ink: "#090909" },
+        hemocharts.Prim.Rect { x: 25.0, y: 0.0, w: 20.0, h: 20.0, fill: "#ff4057", pattern: .Scanlines, pattern_ink: "#111111" },
+        hemocharts.Prim.Rect { x: 50.0, y: 0.0, w: 20.0, h: 20.0, fill: "#a2a2a2", pattern: .Stipple, pattern_ink: "#222222" },
+        hemocharts.Prim.Rect { x: 75.0, y: 0.0, w: 20.0, h: 20.0, fill: "#ffe6a3", pattern: .Hatch, pattern_ink: "#333333" },
     ]
-    let out = svg(hemogram.Frame { width: 100, height: 30, prims })
+    let out = svg(hemocharts.Frame { width: 100, height: 30, prims })
     assert out.contains("<defs>")
     assert out.contains("</defs>")
     assert out.contains("id=\"pat_halftone_0\"")
@@ -133,21 +133,21 @@ test "non-solid FillPatterns emit defs and overlay rects" {
 }
 
 test "duplicate pattern definitions are deduplicated and scale is respected" {
-    let prims: Vec<hemogram.Prim> = [
-        hemogram.Prim.Rect { x: 0.0, y: 0.0, w: 10.0, h: 10.0, fill: "#e3e1dd", pattern: .Halftone, pattern_ink: "#090909", pattern_scale: 2.0 },
-        hemogram.Prim.Rect { x: 15.0, y: 0.0, w: 10.0, h: 10.0, fill: "#ff4057", pattern: .Halftone, pattern_ink: "#090909", pattern_scale: 2.0 },
+    let prims: Vec<hemocharts.Prim> = [
+        hemocharts.Prim.Rect { x: 0.0, y: 0.0, w: 10.0, h: 10.0, fill: "#e3e1dd", pattern: .Halftone, pattern_ink: "#090909", pattern_scale: 2.0 },
+        hemocharts.Prim.Rect { x: 15.0, y: 0.0, w: 10.0, h: 10.0, fill: "#ff4057", pattern: .Halftone, pattern_ink: "#090909", pattern_scale: 2.0 },
     ]
-    let out = svg(hemogram.Frame { width: 40, height: 20, prims })
+    let out = svg(hemocharts.Frame { width: 40, height: 20, prims })
     assert out.contains("id=\"pat_halftone_0\"")
     assert !out.contains("id=\"pat_halftone_1\"")
     assert out.contains("width=\"10\" height=\"10\"")
 }
 
 test "themed blood_vault bar chart renders svg with halftone defs" {
-    let f = hemogram.themed(hemogram.Chart {
-        series: [hemogram.Series.bar("Vault", [10.0, 25.0, 15.0])]
-        options: hemogram.Options { width: 320, height: 200 }
-    }, hemogram.Theme.blood_vault())
+    let f = hemocharts.themed(hemocharts.Chart {
+        series: [hemocharts.Series.bar("Vault", [10.0, 25.0, 15.0])]
+        options: hemocharts.Options { width: 320, height: 200 }
+    }, hemocharts.Theme.blood_vault())
     let out = svg(f)
     assert out.contains("<defs>")
     assert out.contains("pat_halftone_0")
@@ -156,18 +156,18 @@ test "themed blood_vault bar chart renders svg with halftone defs" {
 }
 
 test "polygon renders as one polygon element with trimmed coordinates" {
-    let prims: Vec<hemogram.Prim> = [
-        hemogram.Prim.Polygon {
+    let prims: Vec<hemocharts.Prim> = [
+        hemocharts.Prim.Polygon {
             points: [
-                hemogram.Point { x: 1.5, y: 2.25 },
-                hemogram.Point { x: 10.0, y: 2.25 },
-                hemogram.Point { x: 5.0, y: 12.5 }
+                hemocharts.Point { x: 1.5, y: 2.25 },
+                hemocharts.Point { x: 10.0, y: 2.25 },
+                hemocharts.Point { x: 5.0, y: 12.5 }
             ],
             fill: "#ff4057"
         }
     ]
-    let out = svg(hemogram.Frame { width: 20, height: 20, prims })
+    let out = svg(hemocharts.Frame { width: 20, height: 20, prims })
     assert out.contains("<polygon points=\"1.5,2.25 10,2.25 5,12.5\" fill=\"#ff4057\"/>")
-    let empty = svg(hemogram.Frame { width: 20, height: 20, prims: [hemogram.Prim.Polygon { points: [], fill: "#000000" }] })
+    let empty = svg(hemocharts.Frame { width: 20, height: 20, prims: [hemocharts.Prim.Polygon { points: [], fill: "#000000" }] })
     assert !empty.contains("<polygon")
 }

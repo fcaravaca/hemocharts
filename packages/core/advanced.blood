@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 priv const ADV_TAU: f64 = 6.283185307179586
 priv const ADV_HALF_PI: f64 = 1.5707963267948966

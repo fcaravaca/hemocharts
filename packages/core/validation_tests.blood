@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 // Field paths reported by `validate`, so tests can assert membership without
 // depending on issue order.

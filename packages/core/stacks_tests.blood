@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 priv fn stacks_bar(y: f64, key: str) -> Series {
     Series { points: [Point { x: 0.0, y: y }], kind: .Bar, stack: key.clone() }

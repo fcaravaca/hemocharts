@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 /// Horizontal text alignment.
 @derive(Copy, Eq)

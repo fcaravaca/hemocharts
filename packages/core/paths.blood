@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 /// Straight segments used to approximate one cubic Bezier.
 priv const CURVE_SEGMENTS: u64 = 16

@@ -1,4 +1,4 @@
-namespace hemogram.ui
+namespace hemocharts.ui
 
 /// Style handles an app hands the adapter.
 pub struct Styles {
@@ -15,7 +15,7 @@ pub struct Styles {
 }
 
 /// Where a text run starts, given its anchor and measured width.
-pub fn text_left(x: f64, width: f64, anchor: hemogram.Anchor) -> f64 {
+pub fn text_left(x: f64, width: f64, anchor: hemocharts.Anchor) -> f64 {
     match anchor {
         .Start => x
         .Middle => x - width / 2.0
@@ -28,7 +28,7 @@ priv fn at_xy(x: f64, y: f64) -> ui.Box {
     ui.Box { pad: ui.Insets { left: x.to_f32(), top: y.to_f32(), right: 0.0, bottom: 0.0 } }
 }
 
-priv fn paint_one<Msg>(mut v: ui.View<Msg>, i: u64, p: hemogram.Prim, styles: Styles) {
+priv fn paint_one<Msg>(mut v: ui.View<Msg>, i: u64, p: hemocharts.Prim, styles: Styles) {
     match p {
         .Rect { x, y, w, h, .. } => {
             v.col("rect$i", at_xy(x, y), |mut v| {
@@ -68,7 +68,7 @@ priv fn paint_one<Msg>(mut v: ui.View<Msg>, i: u64, p: hemogram.Prim, styles: St
 }
 
 /// Paint every primitive of a laid-out chart frame into a view.
-pub fn paint<Msg>(mut v: ui.View<Msg>, frame: hemogram.Frame, styles: Styles) {
+pub fn paint<Msg>(mut v: ui.View<Msg>, frame: hemocharts.Frame, styles: Styles) {
     for i in 0..frame.prims.len() {
         paint_one(mut v, i, frame.prims[i], styles)
     }

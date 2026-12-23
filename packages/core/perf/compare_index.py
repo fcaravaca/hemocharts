@@ -8,7 +8,7 @@ from pathlib import Path
 
 CORE = Path(__file__).resolve().parents[1]
 DRIVER = """
-namespace hemogram
+namespace hemocharts
 
 priv fn measure(size: u64, indexed: bool, verify: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
     let pts: Vec<Point> = []
@@ -52,12 +52,12 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
 
 
 def run_native():
-    with tempfile.TemporaryDirectory(prefix="hemogram-index-") as directory:
+    with tempfile.TemporaryDirectory(prefix="hemocharts-index-") as directory:
         for path in CORE.glob("*.blood"):
             if path.is_file() and not path.name.endswith("_tests.blood"):
                 shutil.copyfile(path, Path(directory, path.name))
         Path(directory, "main.blood").write_text(DRIVER)
-        subprocess.run([os.environ.get("BLOOD", "blood"), "build", "hemogram.main",
+        subprocess.run([os.environ.get("BLOOD", "blood"), "build", "hemocharts.main",
                         "-o", "measure"], cwd=directory, check=True)
         output = subprocess.check_output(["./measure"], cwd=directory, text=True)
     samples = {}

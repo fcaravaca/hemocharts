@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 /// Full turn in radians.
 priv const TAU: f64 = 6.283185307179586

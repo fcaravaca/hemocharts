@@ -1,4 +1,4 @@
-namespace hemogram.web
+namespace hemocharts.web
 
 /// Everything the browser owns across wasm calls, kept alive in a `std.hot` box.
 pub struct WebState<Msg, A> {

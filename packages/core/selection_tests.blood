@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 // Prims: 0 rect, 1 circle, 2 line, 3 text (non-interactive), 4 and 5 two
 // primitives of the same series point. Prim 6 is a background rect that no

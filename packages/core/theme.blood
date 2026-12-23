@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 /// The series color a Series starts with; a themed chart treats it as unset.
 pub const DEFAULT_SERIES_COLOR: str = "#b3001b"

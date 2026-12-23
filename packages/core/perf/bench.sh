@@ -1,5 +1,5 @@
 #!/bin/sh
-# hemogram core perf benchmark.
+# hemocharts core perf benchmark.
 #
 # Builds a throwaway Blood package under $TMPDIR (default /tmp) from this
 # checkout's core sources plus a generated benchmark entry, then reports:
@@ -24,7 +24,7 @@ script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 core_dir=$(dirname "$script_dir")
 
 if [ ! -f "$core_dir/package.blood" ] || [ ! -f "$core_dir/layout.blood" ]; then
-    echo "error: $core_dir does not look like the hemogram core package" >&2
+    echo "error: $core_dir does not look like the hemocharts core package" >&2
     exit 1
 fi
 
@@ -35,7 +35,7 @@ if ! command -v "$BLOOD" >/dev/null 2>&1; then
 fi
 
 tmp_root=${TMPDIR:-/tmp}
-pkg_dir=$(mktemp -d "$tmp_root/hemogram-perf.XXXXXX")
+pkg_dir=$(mktemp -d "$tmp_root/hemocharts-perf.XXXXXX")
 
 cleanup() {
     if [ "${KEEP:-0}" = "1" ]; then
@@ -57,7 +57,7 @@ done
 
 cat > "$pkg_dir/package.blood" <<'EOF'
 Package {
-    name: "hemogram_perf"
+    name: "hemocharts_perf"
     version: "0.1.0"
 }
 EOF
@@ -94,25 +94,25 @@ pub fn Lcg.next_unit(mut g: Lcg) -> f64 {
     v.to_f64() / 16_777_216.0
 }
 
-pub fn make_scatter(n: u64, seed: u64) -> hemogram.Chart {
-    let pts: Vec<hemogram.Point> = Vec.with_capacity<hemogram.Point>(n)
+pub fn make_scatter(n: u64, seed: u64) -> hemocharts.Chart {
+    let pts: Vec<hemocharts.Point> = Vec.with_capacity<hemocharts.Point>(n)
     let g = Lcg.new(seed)
     for _ in 0..n {
         let x = g.next_unit() * 100.0
         let y = g.next_unit() * 100.0
-        pts.push(hemogram.Point { x: x, y: y })
+        pts.push(hemocharts.Point { x: x, y: y })
     }
-    let series: Vec<hemogram.Series> = []
-    series.push(hemogram.Series { points: move pts, kind: .Scatter, name: "s" })
-    hemogram.Chart { series: move series }
+    let series: Vec<hemocharts.Series> = []
+    series.push(hemocharts.Series { points: move pts, kind: .Scatter, name: "s" })
+    hemocharts.Chart { series: move series }
 }
 
 // layout() already records one Hit per drawn primitive for scatter series;
 // this covers the case where a frame comes back without hits.
-pub fn ensure_hits(mut f: hemogram.Frame) {
+pub fn ensure_hits(mut f: hemocharts.Frame) {
     if f.hits.is_empty() {
         for k in 0..f.prims.len() {
-            f.hits.push(hemogram.Hit { series: 0, point: k, prim: k })
+            f.hits.push(hemocharts.Hit { series: 0, point: k, prim: k })
         }
     }
 }
@@ -122,7 +122,7 @@ pub fn coord_key(v: f64) -> u64 {
     (v * 1024.0 + 0.5).to_u64()
 }
 
-pub fn prim_key(p: hemogram.Prim) -> u64 {
+pub fn prim_key(p: hemocharts.Prim) -> u64 {
     match p {
         .Line { x1, y1, x2, y2, .. } => coord_key(x1) + coord_key(y1) * 3 + coord_key(x2) * 5 + coord_key(y2) * 7
         .Rect { x, y, w, h, .. } => coord_key(x) + coord_key(y) * 3 + coord_key(w) * 5 + coord_key(h) * 7
@@ -131,7 +131,7 @@ pub fn prim_key(p: hemogram.Prim) -> u64 {
     }
 }
 
-pub fn frame_key(f: hemogram.Frame) -> u64 {
+pub fn frame_key(f: hemocharts.Frame) -> u64 {
     let acc: u64 = 0
     for k in 0..f.prims.len() {
         acc += prim_key(f.prims[k])
@@ -144,7 +144,7 @@ pub struct HitStats {
     key: u64
 }
 
-pub fn run_hits(f: hemogram.Frame, queries: u64, seed: u64) -> HitStats {
+pub fn run_hits(f: hemocharts.Frame, queries: u64, seed: u64) -> HitStats {
     let g = Lcg.new(seed)
     let count: u64 = 0
     let key: u64 = 0
@@ -153,7 +153,7 @@ pub fn run_hits(f: hemogram.Frame, queries: u64, seed: u64) -> HitStats {
     for _ in 0..queries {
         let x = g.next_unit() * w
         let y = g.next_unit() * h
-        if hemogram.hit_test(f, x, y, 2.0) is .Some(hit) {
+        if hemocharts.hit_test(f, x, y, 2.0) is .Some(hit) {
             count += 1
             key += hit.prim + hit.point * 3 + hit.series * 7
         }
@@ -175,7 +175,7 @@ pub fn bench(n: u64) needs { std.sys.Clock, std.sys.Stdio } {
     for _ in 0..REPS {
         let c = make_scatter(n, 0x9e37_79b9 + n)
         let t0 = std.sys.Clock.now()
-        let f = hemogram.layout(c)
+        let f = hemocharts.layout(c)
         let t1 = std.sys.Clock.now()
         ensure_hits(mut f)
         let h0 = std.sys.Clock.now()
@@ -199,7 +199,7 @@ pub fn bench(n: u64) needs { std.sys.Clock, std.sys.Stdio } {
 }
 
 pub fn run() -> u8 needs { std.sys.Clock, std.sys.Stdio } {
-    let head = "hemogram perf: scatter 1k/10k/100k, layout + 1000 hit_test (best of 3)\n"
+    let head = "hemocharts perf: scatter 1k/10k/100k, layout + 1000 hit_test (best of 3)\n"
     std.sys.Stdio.write_out(head) catch { std.sys.IoError { .. } => () }
     bench(1_000)
     bench(10_000)

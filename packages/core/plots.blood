@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 /// Format a numeric value cleanly for value and range labels.
 priv fn format_num(v: f64, step: f64) -> str {

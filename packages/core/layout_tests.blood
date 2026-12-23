@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 fn layout_rect_count(f: Frame, fill: str) -> u64 {
     let n: u64 = 0

@@ -1,30 +1,30 @@
-namespace hemogram.svg
+namespace hemocharts.svg
 
 /// Lay out and render a chart as SVG.
-pub fn render(c: hemogram.Chart) -> str {
-    svg(hemogram.layout(c))
+pub fn render(c: hemocharts.Chart) -> str {
+    svg(hemocharts.layout(c))
 }
 
 /// A bar chart through `points`, rendered as SVG.
-pub fn bar_chart(points: Vec<hemogram.Point>, opts: hemogram.Options) -> str {
-    render(hemogram.Chart {
-        series: [hemogram.Series { points: points.clone(), kind: .Bar, color: "#2f6f9f" }]
-        x: hemogram.Axis { kind: .Category }
+pub fn bar_chart(points: Vec<hemocharts.Point>, opts: hemocharts.Options) -> str {
+    render(hemocharts.Chart {
+        series: [hemocharts.Series { points: points.clone(), kind: .Bar, color: "#2f6f9f" }]
+        x: hemocharts.Axis { kind: .Category }
         options: opts
     })
 }
 
 /// El SVG completo de un gráfico de líneas.
 /// Legacy entry point with a fixed style; prefer `render(Chart)` for new code.
-pub fn line_chart(points: Vec<hemogram.Point>, opts: hemogram.Options) -> str {
+pub fn line_chart(points: Vec<hemocharts.Point>, opts: hemocharts.Options) -> str {
     let xs: Vec<f64> = []
     let ys: Vec<f64> = []
     for p in points {
         xs.push(p.x)
         ys.push(p.y)
     }
-    let (x_lo, x_hi) = hemogram.extent(xs) ?? (0.0, 1.0)
-    let (y_lo, y_hi) = hemogram.extent(ys) ?? (0.0, 1.0)
+    let (x_lo, x_hi) = hemocharts.extent(xs) ?? (0.0, 1.0)
+    let (y_lo, y_hi) = hemocharts.extent(ys) ?? (0.0, 1.0)
 
     let left = opts.pad
     let right = opts.width.to_f64() - opts.pad
@@ -38,8 +38,8 @@ pub fn line_chart(points: Vec<hemogram.Point>, opts: hemogram.Options) -> str {
     s.push("<line x1=\"${left}\" y1=\"${bottom}\" x2=\"${right}\" y2=\"${bottom}\" stroke=\"black\"/>\n")
     s.push("<polyline fill=\"none\" stroke=\"#b3001b\" points=\"")
     for p in points {
-        let px = hemogram.scale(p.x, x_lo, x_hi, left, right)
-        let py = hemogram.scale(p.y, y_lo, y_hi, bottom, top)
+        let px = hemocharts.scale(p.x, x_lo, x_hi, left, right)
+        let py = hemocharts.scale(p.y, y_lo, y_hi, bottom, top)
         s.push("${px},${py} ")
     }
     s.push("\"/>\n</svg>\n")

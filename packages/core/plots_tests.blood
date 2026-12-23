@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 test "series ergonomic constructors" {
     let s_line = Series.line("CPU", [10.0, 20.0, 30.0])

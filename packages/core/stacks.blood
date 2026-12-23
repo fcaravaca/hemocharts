@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 /// Bounds `(base, top)` of the bar segment that `series[index]` draws at `point`.
 ///

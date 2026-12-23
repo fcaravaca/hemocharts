@@ -1,4 +1,4 @@
-namespace hemogram
+namespace hemocharts
 
 fn paths_segments(ps: Vec<Prim>) -> Vec<(f64, f64, f64, f64)> {
     let out: Vec<(f64, f64, f64, f64)> = []
