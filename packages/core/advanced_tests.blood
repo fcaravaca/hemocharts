@@ -24,6 +24,16 @@ fn adv_test_hex(b: u8) -> u64 {
     0u64
 }
 
+// Similar contrast factor to the core luma helper, for readability assertions.
+fn adv_test_contrast(a: str, b: str) -> f64 {
+    let la = adv_test_luma(a)
+    let lb = adv_test_luma(b)
+    if la < 0.0 || lb < 0.0 { return 0.0 }
+    let hi = std.num.max(la, lb)
+    let lo = std.num.min(la, lb)
+    (hi + 15.0) / (lo + 15.0)
+}
+
 test "calendar_matrix renders 5-level ramp, weekday labels, and hits" {
     let vals: Vec<f64> = [0.0, 1.0, 2.0, 3.0, 4.0, 0.0, 4.0, 2.0, 1.0, 0.0]
     let f = calendar_matrix(vals, 0u64, Options {}, Theme.blood())
@@ -43,6 +53,26 @@ test "calendar_matrix renders 5-level ramp, weekday labels, and hits" {
 
     let hit = hit_test(f, x + w * 0.5, y + h * 0.5, 1.0)
     assert hit is .Some(h0) && h0.point == 0u64
+}
+
+test "calendar_matrix labels all seven weekday rows" {
+    let vals: Vec<f64> = [0.0, 1.0, 2.0, 3.0, 4.0, 0.0, 4.0, 2.0, 1.0, 0.0]
+    let f = calendar_matrix(vals, 0u64, Options {}, Theme.blood())
+    let days: Vec<str> = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    let seen: Vec<str> = []
+    let last_y: f64 = -1.0
+    for p in f.prims {
+        if p is .Text { x, y, text, .. } {
+            seen.push(text.clone())
+            assert x == 41.0
+            assert y > last_y
+            last_y = y
+        }
+    }
+    assert seen.len() == 7u64
+    for k in 0..7u64 {
+        assert seen[k] == days[k]
+    }
 }
 
 test "calendar_matrix handles empty and non-finite or negative inputs" {
@@ -168,6 +198,59 @@ test "graph nodes have high-contrast fills, clear radii, and readable labels" {
     }
 }
 
+test "graph nodes stay bright, saturated, and non-black for groups 0..7 on dark themes" {
+    let nodes: Vec<GraphNode> = [
+        GraphNode { label: "G0", group: 0u64 },
+        GraphNode { label: "G1", group: 1u64 },
+        GraphNode { label: "G2", group: 2u64 },
+        GraphNode { label: "G3", group: 3u64 },
+        GraphNode { label: "G4", group: 4u64 },
+        GraphNode { label: "G5", group: 5u64 },
+        GraphNode { label: "G6", group: 6u64 },
+        GraphNode { label: "G7", group: 7u64 },
+    ]
+    let themes: Vec<Theme> = [Theme.blood(), Theme.blood_vault()]
+    for t in themes {
+        let f = graph(nodes.clone(), [], Options { width: 560u64, height: 360u64, pad: 16.0 }, t.clone())
+        assert f.hits.len() == 8u64
+        for h in f.hits {
+            let .Circle { fill, .. } = f.prims[h.prim] else {
+                assert false
+                return
+            }
+            assert fill != "#090909"
+            assert fill != "#000000"
+            assert adv_test_luma(fill) >= 100.0
+            assert adv_test_contrast(fill, t.background) >= 4.0
+        }
+    }
+}
+
+test "graph nodes stay chromatic and non-black for groups 0..7 on light paper" {
+    let nodes: Vec<GraphNode> = [
+        GraphNode { label: "G0", group: 0u64 },
+        GraphNode { label: "G1", group: 1u64 },
+        GraphNode { label: "G2", group: 2u64 },
+        GraphNode { label: "G3", group: 3u64 },
+        GraphNode { label: "G4", group: 4u64 },
+        GraphNode { label: "G5", group: 5u64 },
+        GraphNode { label: "G6", group: 6u64 },
+        GraphNode { label: "G7", group: 7u64 },
+    ]
+    let t = Theme.blood_paper()
+    let f = graph(nodes, [], Options { width: 560u64, height: 360u64, pad: 16.0 }, t)
+    assert f.hits.len() == 8u64
+    for h in f.hits {
+        let .Circle { fill, .. } = f.prims[h.prim] else {
+            assert false
+            return
+        }
+        assert fill != "#090909"
+        assert fill != "#000000"
+        assert adv_test_contrast(fill, t.background) >= 4.0
+    }
+}
+
 test "graph ignores empty nodes, self-loops, out-of-bounds, and NaN weights" {
     assert graph([], [], Options {}, Theme.light()).hits.is_empty()
 
@@ -268,6 +351,72 @@ test "wordcloud centers the heaviest word and packs others compactly without col
     assert (y + h * 0.5 - cy).abs() < 0.001
     // Compact packing: no word drifts far from the center.
     assert max_dist < 130.0
+}
+
+test "wordcloud packs 18 weighted terms compactly with monospace metrics and zero overlap" {
+    let words: Vec<WordItem> = [
+        WordItem { text: "Blood", weight: 100.0 },
+        WordItem { text: "Wasm", weight: 88.0 },
+        WordItem { text: "Halftone", weight: 76.0 },
+        WordItem { text: "Canvas", weight: 74.0 },
+        WordItem { text: "Vector", weight: 66.0 },
+        WordItem { text: "Spatial", weight: 62.0 },
+        WordItem { text: "Layout", weight: 60.0 },
+        WordItem { text: "Frame", weight: 58.0 },
+        WordItem { text: "Theme", weight: 52.0 },
+        WordItem { text: "SVG", weight: 48.0 },
+        WordItem { text: "Spline", weight: 44.0 },
+        WordItem { text: "Sankey", weight: 42.0 },
+        WordItem { text: "Violin", weight: 40.0 },
+        WordItem { text: "Treemap", weight: 38.0 },
+        WordItem { text: "Ticks", weight: 34.0 },
+        WordItem { text: "Legend", weight: 32.0 },
+        WordItem { text: "Easing", weight: 30.0 },
+        WordItem { text: "HitIndex", weight: 28.0 },
+    ]
+    let f = wordcloud(words, Options { width: 420u64, height: 240u64, pad: 20.0 }, Theme.blood())
+    assert f.hits.len() == 18u64
+
+    let cx = 210.0
+    let cy = 120.0
+    let max_dist: f64 = 0.0
+    for i in 0..f.hits.len() {
+        let .Rect { x, y, w, h, .. } = f.prims[f.hits[i].prim] else {
+            assert false
+            return
+        }
+        let .Text { text, size, .. } = f.prims[f.hits[i].prim + 1u64] else {
+            assert false
+            return
+        }
+        // Monospace advance ~0.66 em/char plus 4 px margin, 1.15 em line box plus 2 px.
+        assert (w - (text.len().to_f64() * size * 0.66 + 4.0)).abs() < 0.001
+        assert (h - (size * 1.15 + 2.0)).abs() < 0.001
+        assert size >= 10.999 && size <= 28.001
+
+        let mx = x + w * 0.5
+        let my = y + h * 0.5
+        let d = ((mx - cx) * (mx - cx) + (my - cy) * (my - cy)).sqrt()
+        if d > max_dist { max_dist = d }
+        for j in (i + 1u64)..f.hits.len() {
+            let .Rect { x: bx, y: by, w: bw, h: bh, .. } = f.prims[f.hits[j].prim] else {
+                assert false
+                return
+            }
+            let separated = (x + w <= bx) || (x >= bx + bw) || (y + h <= by) || (y >= by + bh)
+            assert separated
+        }
+    }
+
+    // Heaviest word ("Blood", orig 0) sits exactly at center; the cloud stays dense.
+    let .Rect { x, y, w, h, .. } = f.prims[f.hits[0].prim] else {
+        assert false
+        return
+    }
+    assert f.hits[0].point == 0u64
+    assert (x + w * 0.5 - cx).abs() < 0.001
+    assert (y + h * 0.5 - cy).abs() < 0.001
+    assert max_dist < 155.0
 }
 
 test "wordcloud skips empty and invalid entries" {

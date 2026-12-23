@@ -120,6 +120,36 @@ priv fn adv_readable_color(theme: Theme, candidate: str, min_ratio: f64) -> str 
     adv_contrast_ink(bg)
 }
 
+// RGB chroma (max channel - min channel) of a `#rrggbb` color; -1 if unparseable.
+priv fn adv_chroma(hex: str) -> f64 {
+    if hex.len() == 7u64 && hex.byte(0u64) == 35u8 {
+        let .Some(r) = adv_hex_channel(hex, 1u64) else { return -1.0 }
+        let .Some(g) = adv_hex_channel(hex, 3u64) else { return -1.0 }
+        let .Some(b) = adv_hex_channel(hex, 5u64) else { return -1.0 }
+        return std.num.max(r, std.num.max(g, b)).to_f64() - std.num.min(r, std.num.min(g, b)).to_f64()
+    }
+    -1.0
+}
+
+// Dedicated graph-node ramp: 8 distinct saturated inks, indexed by group so
+// group assignment never wraps into a dark palette slot or repeats after 6
+// entries. Dark canvases get bright high-luma colors; light paper gets deep
+// chromatic inks instead of pure black.
+priv fn adv_node_color(theme: Theme, group: u64) -> str {
+    let bg = if !theme.background.is_empty() { theme.background.clone() } else { "#ffffff" }
+    let dark_bg = adv_luma(bg) < 128.0
+    let ramp: Vec<str> = if dark_bg {
+        ["#ff4057", "#ff8fb1", "#ffe6a3", "#4dabf7", "#69db7c", "#b197fc", "#ffa94d", "#5ce1e6"]
+    } else {
+        ["#b3001b", "#8e0047", "#0a2472", "#4a0072", "#0d2e12", "#4d2200", "#00332b", "#6e1200"]
+    }
+    let pick = ramp[group % ramp.len()].clone()
+    if adv_chroma(pick.clone()) >= 30.0 && adv_contrast_ratio(pick.clone(), bg.clone()) >= 4.0 {
+        return pick
+    }
+    if dark_bg { "#ffe6a3" } else { "#b3001b" }
+}
+
 priv fn adv_format_value(v: f64) -> str {
     if v == 0.0 { return "0" }
     let s = ""
@@ -175,10 +205,9 @@ pub fn calendar_matrix(values: Vec<f64>, start_weekday: u64, opts: Options, them
     let grid_h = 7.0 * cell + 6.0 * gap
     let grid_top = top + (avail_h - grid_h) * 0.5
     let label_size = std.num.min(theme.font_size, std.num.max(7.0, cell * 0.85))
-    let day_names: Vec<str> = ["Mon", "Wed", "Fri"]
-    let day_rows: Vec<u64> = [0u64, 2u64, 4u64]
-    for k in 0..3 {
-        let ry = grid_top + day_rows[k].to_f64() * (cell + gap) + cell * 0.5 + label_size * 0.35
+    let day_names: Vec<str> = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    for k in 0..7u64 {
+        let ry = grid_top + k.to_f64() * (cell + gap) + cell * 0.5 + label_size * 0.35
         f.prims.push(Prim.Text {
             x: left - 5.0, y: ry, text: day_names[k].clone(),
             size: label_size, fill: theme.muted_text.clone(), anchor: .End
@@ -477,8 +506,9 @@ pub fn graph(nodes: Vec<GraphNode>, edges: Vec<GraphEdge>, opts: Options, theme:
     let label_ink = if !theme.text.is_empty() { theme.text.clone() } else { adv_contrast_ink(if !theme.background.is_empty() { theme.background.clone() } else { "#ffffff" }) }
 
     for i in 0..n {
-        // Never draw a node that blends into the canvas background.
-        let fill = adv_readable_color(theme.clone(), adv_palette_color(theme, nodes[i].group), 4.0)
+        // Use the dedicated saturated node ramp so no group ever falls back to
+        // `#090909` or a low-chroma gray on either dark or light themes.
+        let fill = adv_node_color(theme.clone(), nodes[i].group)
         f.hits.push(Hit { series: 0, point: i, prim: f.prims.len() })
         f.prims.push(Prim.Circle { cx: xs[i], cy: ys[i], r: node_r, fill })
 
@@ -536,8 +566,9 @@ priv fn adv_boxes_overlap(a: WordBox, b: WordBox) -> bool {
     !(a.x1 <= b.x0 || a.x0 >= b.x1 || a.y1 <= b.y0 || a.y0 >= b.y1)
 }
 
-/// Spiral-placed wordcloud with axis-aligned bounding-box collision avoidance
-/// and background hit rectangles for interactive selection.
+/// Wordle / d3-cloud style wordcloud: monospace-aware measurement, a fine
+/// center-out rectangular spiral that nests words into internal gaps, and
+/// exact bounding-box collision avoidance with 4 px clearance (0% overlap).
 pub fn wordcloud(words: Vec<WordItem>, opts: Options, theme: Theme) -> Frame {
     let f = adv_init_frame(opts, theme)
     let pad = std.num.max(0.0, opts.pad)
@@ -583,24 +614,31 @@ pub fn wordcloud(words: Vec<WordItem>, opts: Options, theme: Theme) -> Frame {
     let cy = (top + bottom) * 0.5
     let avail_w = right - left
     let avail_h = bottom - top
-    // Elliptical stretch follows the canvas aspect ratio so the cloud fills
-    // wide horizontal canvases instead of bunching into a narrow disc.
-    let aspect = (avail_w / avail_h).clamp(0.25, 4.0)
-    let ex = aspect.pow(0.5)
-    let ey = 1.0 / ex
+    // Soft rectangular stretch sqrt(avail_w / avail_h) keeps the cloud organic
+    // while letting it fill wide canvases instead of bunching into a disc.
+    let aspect = (avail_w / avail_h).clamp(0.25, 4.0).pow(0.5)
+    let ex = aspect
+    let ey = 1.0 / aspect
     let hit_bg = if !theme.background.is_empty() { theme.background.clone() } else { "#ffffff" }
     let placed: Vec<WordBox> = []
-    let gap = 3.0
+    let gap = 4.0
+    // Occupied envelope for hierarchical quick rejection before exact tests.
+    let env_x0 = right
+    let env_y0 = bottom
+    let env_x1 = left
+    let env_y1 = top
 
     for idx in 0..entries.len() {
         let e = entries[idx]
         let size = if max_w > min_w {
-            scale(e.weight, min_w, max_w, 10.0, 34.0)
+            scale(e.weight, min_w, max_w, 11.0, 28.0)
         } else {
-            20.0
+            19.0
         }
-        let word_w = e.text.len().to_f64() * size * 0.56
-        let word_h = size * 1.05
+        // Canvas 2D `ui-monospace` advances ~0.65 em per character; 0.66 plus
+        // a 4 px safety pad keeps rendered glyphs from ever touching.
+        let word_w = e.text.len().to_f64() * size * 0.66 + 4.0
+        let word_h = size * 1.15 + 2.0
         let hw = word_w * 0.5
         let hh = word_h * 0.5
         let box_hw = (word_w + gap) * 0.5
@@ -612,26 +650,46 @@ pub fn wordcloud(words: Vec<WordItem>, opts: Options, theme: Theme) -> Frame {
 
         // The heaviest word anchors the exact center of the canvas.
         if idx == 0u64 && cx - box_hw >= left && cx + box_hw <= right && cy - box_hh >= top && cy + box_hh <= bottom {
+            let cand = WordBox { x0: cx - box_hw, y0: cy - box_hh, x1: cx + box_hw, y1: cy + box_hh }
+            env_x0 = cand.x0
+            env_y0 = cand.y0
+            env_x1 = cand.x1
+            env_y1 = cand.y1
+            placed.push(cand)
             found = true
         } else {
-            // Dense Archimedean spiral: 0.22 rad angular step, 1.2 px per radian.
-            for step in 1..1200 {
-                let theta = step.to_f64() * 0.22
-                let r = 1.2 * theta
+            // Wordle / d3-cloud center-out spiral: dt = 0.10 rad, 0.75 px per
+            // radian, alternating direction per word. Starting at r = 0 finds
+            // the gap closest to the center, packing medium and small words
+            // tightly around the large ones instead of drifting to corners.
+            let dir: f64 = if idx % 2u64 == 0u64 { 1.0 } else { -1.0 }
+            for step in 0..3600u64 {
+                let t = step.to_f64() * 0.10
+                let theta = t * dir
+                let r = 0.75 * t
                 let px = cx + r * ex * theta.cos()
                 let py = cy + r * ey * theta.sin()
                 let cand = WordBox { x0: px - box_hw, y0: py - box_hh, x1: px + box_hw, y1: py + box_hh }
                 if cand.x0 < left || cand.x1 > right || cand.y0 < top || cand.y1 > bottom {
                     continue
                 }
+                // Level 1: reject candidates clear of every placed box at once.
+                let outside = cand.x1 <= env_x0 || cand.x0 >= env_x1 || cand.y1 <= env_y0 || cand.y0 >= env_y1
                 let collides = false
-                for b in placed {
-                    if adv_boxes_overlap(cand, b) {
-                        collides = true
-                        break
+                if !outside {
+                    // Level 2: exact axis-aligned box test with early exit.
+                    for b in placed {
+                        if adv_boxes_overlap(cand, b) {
+                            collides = true
+                            break
+                        }
                     }
                 }
                 if !collides {
+                    if cand.x0 < env_x0 { env_x0 = cand.x0 }
+                    if cand.y0 < env_y0 { env_y0 = cand.y0 }
+                    if cand.x1 > env_x1 { env_x1 = cand.x1 }
+                    if cand.y1 > env_y1 { env_y1 = cand.y1 }
                     placed.push(cand)
                     best_x = px
                     best_y = py
@@ -639,9 +697,6 @@ pub fn wordcloud(words: Vec<WordItem>, opts: Options, theme: Theme) -> Frame {
                     break
                 }
             }
-        }
-        if idx == 0u64 && found {
-            placed.push(WordBox { x0: cx - box_hw, y0: cy - box_hh, x1: cx + box_hw, y1: cy + box_hh })
         }
 
         if found {
