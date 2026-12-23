@@ -73,8 +73,8 @@ test "time range ticks are aligned and within range" {
     let lo = r.lo
     let hi = r.hi
     let step = r.step
-    assert lo <= 1_700_000_000.0
-    assert hi >= 1_700_086_400.0
+    assert lo == 1_700_000_000.0
+    assert hi == 1_700_086_400.0
     assert step > 0.0
     assert r.ticks.len() > 1
     let prev = lo - step

@@ -125,6 +125,31 @@ test "explicit min equal max widens into a clean finite axis" {
     }
 }
 
+test "time range hugs a 24-day series without week-aligned overhang" {
+    let a = Axis { kind: .Time }
+    let start: f64 = 1735689600.0 // 2025-01-01 UTC
+    let end: f64 = start + 23.0 * 86400.0 // 2025-01-24 UTC
+    let r = a.range(.Some((start, end)))
+    assert r.lo <= start && r.lo >= start - 2.0 * 86400.0
+    assert r.hi >= end && r.hi <= end + 2.0 * 86400.0
+    assert r.step == 604800.0
+    assert r.ticks.len() >= 3
+    for t in r.ticks {
+        assert t >= r.lo && t <= r.hi
+        let q = t / r.step
+        assert (q - q.round()).abs() < 1e-9
+    }
+}
+
+test "time range keeps explicit bounds exact" {
+    let a = Axis { kind: .Time, min: .Some(1_700_000_000.0), max: .Some(1_700_003_600.0) }
+    let r = a.range(.Some((1_600_000_000.0, 1_800_000_000.0)))
+    assert r.lo == 1_700_000_000.0
+    assert r.hi == 1_700_003_600.0
+    assert r.ticks.len() > 0
+    for t in r.ticks { assert t >= r.lo && t <= r.hi }
+}
+
 test "log sub-decade ranges keep distinct clean labels" {
     let a = Axis { kind: .Log, pad: 0.0 }
     let narrow = a.range(.Some((1.1, 1.9)))

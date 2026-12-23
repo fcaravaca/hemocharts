@@ -81,6 +81,8 @@ pub fn Axis.domain(a: Axis, data: Option<(f64, f64)>) -> (f64, f64) {
 /// Resolve an axis to its final domain, step and ticks.
 pub fn Axis.range(a: Axis, data: Option<(f64, f64)>) -> AxisRange {
     if a.kind is .Log { return log_range(a, data) }
+    // Time keeps the padded data domain (with explicit min/max respected) and
+    // snaps only the tick positions to the UTC ladder.
     if a.kind is .Time { return time_range(a, data) }
     let (lo, hi) = a.domain(data)
     if a.kind is .Category {

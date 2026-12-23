@@ -148,7 +148,7 @@ priv fn time_domain(a: Axis, data: Option<(f64, f64)>) -> (f64, f64) {
     if hi == lo { hi = lo + 86400.0 }
     let pad = if a.pad > 0.0 { a.pad } else { 0.0 }
     let span = hi - lo
-    if span > 0.0 {
+    if std.f64.is_finite(span) && span > 0.0 {
         if a.min is .None { lo -= span * pad }
         if a.max is .None { hi += span * pad }
     }
@@ -182,10 +182,11 @@ priv fn time_step(rough: f64) -> f64 {
     s
 }
 
-/// Resolve a time axis: a seconds domain and ladder-aligned UTC ticks.
+/// Resolve a time axis: the padded data domain (respecting explicit bounds)
+/// with ladder-aligned UTC ticks kept strictly inside it.
 pub fn time_range(a: Axis, data: Option<(f64, f64)>) -> AxisRange {
-    let (lo0, hi0) = time_domain(a, data)
-    let span = hi0 - lo0
+    let (lo, hi) = time_domain(a, data)
+    let span = hi - lo
     let n = if a.tick_target == 0 {
         1.0
     } else if a.tick_target > 1000 {
@@ -194,10 +195,13 @@ pub fn time_range(a: Axis, data: Option<(f64, f64)>) -> AxisRange {
         a.tick_target.to_f64()
     }
     let step = time_step(span / n)
-    let lo = if a.min is .None { (lo0 / step).floor() * step } else { lo0 }
-    let hi = if a.max is .None { (hi0 / step).ceil() * step } else { hi0 }
     let ts = aligned_ticks(lo, hi, step)
-    AxisRange { lo: lo, hi: hi, step: step, ticks: ts }
+    let eps = step * 1e-9
+    let kept: Vec<f64> = []
+    for t in ts {
+        if t >= lo - eps && t <= hi + eps { kept.push(t) }
+    }
+    AxisRange { lo: lo, hi: hi, step: step, ticks: kept }
 }
 
 // Truncating division toward zero is the language default, but day
