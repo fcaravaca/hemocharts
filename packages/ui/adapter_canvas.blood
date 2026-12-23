@@ -82,6 +82,16 @@ priv fn paint_sector<Msg>(mut v: ui.View<Msg>, cx: f64, cy: f64, inner: f64, out
 }
 
 priv fn paint_rect_solid<Msg>(mut v: ui.View<Msg>, x: f64, y: f64, w: f64, h: f64, ink: ui.Color, radius: f64) {
+    if radius > 0.0 && h > 2.0 && w > 2.0 && w <= 12.0 && h <= 12.0 && (w - h).abs() < 0.5 {
+        // Small square legend swatches round all four corners.
+        let r = std.num.min(radius, std.num.min(h * 0.5, w * 0.5))
+        let _ = v.paint_rect(ui.PaintRect {
+            at: ui.Rect.new(x.to_f32(), y.to_f32(), w.to_f32(), h.to_f32()),
+            fill: ink,
+            radius: r.to_f32()
+        })
+        return
+    }
     if radius > 0.0 && h > 2.0 && w > 2.0 {
         // Rounded top cap first, then the square lower body over its
         // bottom corners: only the top corners stay round and stacked
@@ -128,7 +138,7 @@ priv fn halftone_density(t: f64) -> f64 {
     if t <= 0.70 {
         return 0.85 - (t - 0.25) * (0.60 / 0.45)
     }
-    std.num.max(0.0, 0.25 * (1.0 - (t - 0.70) / 0.30))
+    std.num.max(0.50, 0.25 * (1.0 - (t - 0.70) / 0.30))
 }
 
 // Normalized distance from the bright ridge: 0 at the ridge edge, 1 at the
@@ -204,14 +214,19 @@ priv fn paint_halftone_rect<Msg>(
         return
     }
     let area = std.num.max(0.0, (w - 1.0) * span_y)
-    let step = std.num.max(base_step, (0.55 * area / dot_budget.to_f64()).sqrt())
-    let scale_f = std.num.min(step / 2.2, 1.8)
+    let cell_target = 0.55 * area / dot_budget.to_f64()
+    let raw_step = std.num.max(base_step, cell_target.sqrt())
+    // Keep horizontal dot spacing fine so wide bars stay visually solid;
+    // take the required row thinning from `step_y` instead.
+    let step_x = std.num.min(raw_step, std.num.max(base_step, 2.5))
+    let step_y = std.num.max(base_step, cell_target / step_x)
+    let scale_f = std.num.min(step_x / 2.2, 1.8)
     let r: u64 = 0
     let dy = y0
     while dy + 0.6 <= y1 && count < dot_budget {
         let t = halftone_t(dy, y0, y1, span_y, flipped)
         let density = halftone_density(t)
-        let dot = std.num.min(step * 0.82, (1.2 + (1.0 - t) * 0.6) * scale_f)
+        let dot = std.num.min(step_x * 0.82, std.num.max(step_x * 0.72, (1.2 + (1.0 - t) * 0.6) * scale_f))
         let dh = std.num.min(dot, y1 - dy)
         if dh >= 0.5 {
             let dx = x + 0.8
@@ -227,11 +242,11 @@ priv fn paint_halftone_rect<Msg>(
                         count += 1
                     }
                 }
-                dx += step
+                dx += step_x
                 col += 1
             }
         }
-        dy += step
+        dy += step_y
         r += 1
     }
 }
@@ -423,7 +438,7 @@ pub fn paint_prim<Msg>(mut v: ui.View<Msg>, prim: hemogram.Prim, font_scale: f32
         })
         return
     }
-    paint_shape(mut v, prim, 260u64)
+    paint_shape(mut v, prim, 180u64)
 }
 
 /// Paint a frame with exact per-primitive colors and text, using vector
@@ -439,7 +454,7 @@ pub fn paint_colored<Msg>(mut v: ui.View<Msg>, frame: hemogram.Frame, font_scale
             if pattern is .Halftone { ht_count += 1 }
         }
     }
-    let per_rect = if ht_count <= 12u64 { 260u64 } else { std.num.max(10u64, 2200u64 / ht_count) }
+    let per_rect = if ht_count <= 12u64 { 180u64 } else { std.num.max(8u64, 1200u64 / ht_count) }
     v.stack("shapes", ui.Box.fixed(w, h), |mut v| {
         for i in 0..frame.prims.len() {
             paint_shape(mut v, frame.prims[i], per_rect)

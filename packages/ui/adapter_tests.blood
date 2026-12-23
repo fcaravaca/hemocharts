@@ -164,7 +164,30 @@ test "dense halftone area strips share an adaptive quad budget" {
         paint_colored(mut v, frame, 1.0)
     })
     assert sh.core.fb.quads.len() > 200u64
-    assert sh.core.fb.quads.len() < 3000u64
+    assert sh.core.fb.quads.len() < 1800u64
+}
+
+test "small square legend swatches round all four corners" {
+    let frame = hemogram.Frame {
+        width: 100u64,
+        height: 100u64,
+        prims: [hemogram.Prim.Rect {
+            x: 10.0, y: 20.0, w: 10.0, h: 10.0, fill: "#ff4057", radius: 2.5
+        }]
+    }
+    let w = ui.Scene.open<u64>(71, 100.0, 100.0)
+    w.prefer(.Instant)
+    let sh = ui.Window.headless(.Dark)
+    let text = ui.OutlineText {}
+    let _ = w.step_with(0u64, mut sh, text, |_, mut v| {
+        paint_colored(mut v, frame, 1.0)
+    })
+    assert sh.core.fb.quads.len() == 1u64
+    let q = sh.core.fb.quads[0u64]
+    let radii = std.simd.f16x4.to_array(q.radii)
+    for i in 0..4u64 {
+        assert (radii[i].to_f64() - 2.5).abs() < 0.01
+    }
 }
 
 test "short stacked bar segments keep square bottom corners" {

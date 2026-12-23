@@ -327,6 +327,8 @@ export function hasOverlayQuads(frame) {
 
 // Rounded rectangles, rounded clips, and linear gradients for browsers without WebGPU, sharing
 // the quad-rendering body with the pre-bucketed interleaved Canvas 2D pass.
+// Simple opaque/plain-color quads take a direct fillRect / batched-circle path
+// that avoids save/restore and roundRect on the hot path (halftone dots, bubbles).
 function createQuadPainter(ctx, frame, data, fbClipCount, field, pointerFocus, scale) {
   const half = p => decodeHalf(data.getUint16(p, true))
   // Canvas expects straight sRGB; the GPU records contain premultiplied linear color.
@@ -336,21 +338,101 @@ function createQuadPainter(ctx, frame, data, fbClipCount, field, pointerFocus, s
     const a = Math.min(1, rawA)
     return `rgba(${linToSrgbByte(half(p) / rawA)},${linToSrgbByte(half(p + 2) / rawA)},${linToSrgbByte(half(p + 4) / rawA)},${a})`
   }
-  return function drawOne(p, flags) {
-    if ((field || pointerFocus) && isSuppressedQuad(data, p, field, pointerFocus)) return
+  const fastFlagsMask = ~(QUAD_OVERLAY | QUAD_CLIP_INDEX | QUAD_OVERLAY_BAND_MASK)
+  const fastAllowed = ctx.globalAlpha === 1 &&
+    ctx.globalCompositeOperation === 'source-over' &&
+    ctx.shadowBlur === 0 && ctx.shadowOffsetX === 0 && ctx.shadowOffsetY === 0 &&
+    ctx.filter === 'none'
+  let lastFastFill = null
+  let circleColor = null
+  let circlePathOpen = false
+
+  function flushCircles() {
+    if (circlePathOpen) {
+      ctx.fill()
+      circlePathOpen = false
+    }
+    circleColor = null
+    lastFastFill = null
+  }
+
+  function clipIsNoOp(p, flags) {
+    if (flags & QUAD_CLIP_INDEX) {
+      const slot = flags >>> 16
+      if (slot >= fbClipCount) return false
+      const r = readClipSlot(frame.clips, fbClipCount, slot).rect
+      return r[0] === 0 && r[1] === 0 && r[2] === 0 && r[3] === 0
+    }
+    return data.getFloat32(p + QUAD.clip, true) === 0 &&
+      data.getFloat32(p + QUAD.clip + 4, true) === 0 &&
+      data.getFloat32(p + QUAD.clip + 8, true) === 0 &&
+      data.getFloat32(p + QUAD.clip + 12, true) === 0
+  }
+
+  function drawOne(p, flags) {
+    if ((field || pointerFocus) && isSuppressedQuad(data, p, field, pointerFocus)) {
+      flushCircles()
+      return
+    }
     const x = data.getFloat32(p + QUAD.rect, true)
     const y = data.getFloat32(p + QUAD.rect + 4, true)
     const w = data.getFloat32(p + QUAD.rect + 8, true)
     const h = data.getFloat32(p + QUAD.rect + 12, true)
-    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h) || !(w > 0 && h > 0)) return
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h) || !(w > 0 && h > 0)) {
+      flushCircles()
+      return
+    }
     const kind = data.getUint32(p + QUAD.kind, true)
+    const border = finiteNonNeg(half(p + QUAD.border))
+    const blur = finiteNonNeg(half(p + QUAD.shadow))
+    const sa = Math.min(1, finiteNonNeg(half(p + QUAD.shadow + 6)))
+    const hasShadow = kind === QUAD_KIND.rect && blur > 0.01 && sa > 0.001
+    if (fastAllowed && kind === QUAD_KIND.rect && border === 0 && !hasShadow &&
+        (flags & fastFlagsMask) === 0 && clipIsNoOp(p, flags)) {
+      const r0 = finiteNonNeg(half(p + QUAD.radii))
+      const r1 = finiteNonNeg(half(p + QUAD.radii + 2))
+      const r2 = finiteNonNeg(half(p + QUAD.radii + 4))
+      const r3 = finiteNonNeg(half(p + QUAD.radii + 6))
+      const css = color(p + QUAD.fill)
+      if (r0 === 0 && r1 === 0 && r2 === 0 && r3 === 0 && typeof ctx.fillRect === 'function') {
+        // Halftone dots and plain solid rects: one fillRect, reusing fillStyle.
+        flushCircles()
+        if (css !== lastFastFill) {
+          ctx.fillStyle = css
+          lastFastFill = css
+        }
+        ctx.fillRect(x, y, w, h)
+        return
+      }
+      if (w === h && r0 >= w * 0.49 && r1 >= w * 0.49 && r2 >= w * 0.49 && r3 >= w * 0.49 &&
+          typeof ctx.arc === 'function' && typeof ctx.moveTo === 'function') {
+        // Pure circles (bubbles): batch consecutive same-color arcs in one path.
+        const r = w * 0.5
+        const cx = x + r
+        const cy = y + r
+        if (!circlePathOpen || css !== circleColor) {
+          flushCircles()
+          if (css !== lastFastFill) {
+            ctx.fillStyle = css
+            lastFastFill = css
+          }
+          circleColor = css
+          ctx.beginPath()
+          circlePathOpen = true
+        }
+        ctx.moveTo(cx + r, cy)
+        ctx.arc(cx, cy, r, 0, Math.PI * 2)
+        return
+      }
+    }
+    flushCircles()
+    lastFastFill = null
     const radii = [
       finiteNonNeg(half(p + QUAD.radii)),
       finiteNonNeg(half(p + QUAD.radii + 2)),
       finiteNonNeg(half(p + QUAD.radii + 4)),
       finiteNonNeg(half(p + QUAD.radii + 6)),
     ]
-    const border = finiteNonNeg(half(p + QUAD.border))
     ctx.save()
     try {
       reset2dPaintState(ctx)
@@ -365,8 +447,6 @@ function createQuadPainter(ctx, frame, data, fbClipCount, field, pointerFocus, s
           data.getFloat32(p + QUAD.clip + 12, true),
         ])
       }
-      let hasShadow = false
-      let blur = 0, dy = 0, sa = 0
       let strokeStyle = null
       if (kind === QUAD_KIND.gradient) {
         const vertical = half(p + QUAD.shadow) > 0.5
@@ -380,13 +460,6 @@ function createQuadPainter(ctx, frame, data, fbClipCount, field, pointerFocus, s
         if (border > 0 && rimAlpha > 0.001) strokeStyle = `rgba(255,255,255,${rimAlpha})`
       } else {
         ctx.fillStyle = color(p + QUAD.fill)
-        if (kind === QUAD_KIND.rect) {
-          blur = finiteNonNeg(half(p + QUAD.shadow))
-          const rawDy = half(p + QUAD.shadow + 2)
-          dy = Number.isFinite(rawDy) ? rawDy : 0
-          sa = Math.min(1, finiteNonNeg(half(p + QUAD.shadow + 6)))
-          hasShadow = blur > 0.01 && sa > 0.001
-        }
         if (border > 0 && kind !== QUAD_KIND.glow && kind !== QUAD_KIND.vibrancy) {
           strokeStyle = color(p + QUAD.secondInk)
         }
@@ -394,6 +467,8 @@ function createQuadPainter(ctx, frame, data, fbClipCount, field, pointerFocus, s
       ctx.beginPath()
       ctx.roundRect(x, y, w, h, radii)
       if (hasShadow) {
+        const rawDy = half(p + QUAD.shadow + 2)
+        const dy = Number.isFinite(rawDy) ? rawDy : 0
         ctx.save()
         try {
           ctx.shadowColor = `rgba(0,0,0,${sa})`
@@ -418,6 +493,8 @@ function createQuadPainter(ctx, frame, data, fbClipCount, field, pointerFocus, s
       ctx.restore()
     }
   }
+  drawOne.flush = flushCircles
+  return drawOne
 }
 
 // Rounded rectangles, rounded clips, and linear gradients for browsers without WebGPU.
@@ -447,6 +524,7 @@ export function drawQuads2d(ctx, frame, width, height, scale, layer = 'all', cle
         drawOne(p, flags)
       }
     }
+    drawOne.flush()
     return
   }
   const part = scanQuads(frame.quads, count, fbClipCount, field, pointerFocus)
@@ -470,6 +548,7 @@ export function drawQuads2d(ctx, frame, width, height, scale, layer = 'all', cle
         drawOne(p, flags)
       }
     }
+    drawOne.flush()
   }
 }
 
@@ -933,6 +1012,7 @@ export async function renderer(back, fail, overlay = null) {
         if (hasTris) drawTris2d(inkCtx, frame, w, h, scale, layerName, false, b)
         if (hasStrokes) drawStrokes2d(inkCtx, frame, w, h, scale, layerName, false, b)
         if (hasRunBand(runsInfo, b)) paintRunBand(inkCtx, runBuckets?.[b], scale)
+        if (drawOne) drawOne.flush()
       }
     }
     if (ovCtx) {
