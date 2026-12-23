@@ -119,9 +119,9 @@ let next = hemocharts.interpolate_eased(previous_frame, frame, t, .EaseOut)
 
 ## Rendering
 
-The core has no DOM, GPU or UI dependency. `Frame.prims` uses five primitives
-(`Line`, `Rect`, `Text`, `Circle`, `Sector`) plus a `Hit` index for hover and
-rectangular selection:
+The core has no DOM, GPU or UI dependency. `Frame.prims` uses six primitives
+(`Line`, `Rect`, `Text`, `Circle`, `Sector`, `Polygon`) plus a `Hit` index for
+hover and rectangular selection:
 
 - **Canvas 2D / WebGPU**: `hemocharts.ui.adapter_canvas.paint_colored` paints
   rounded rects, circles, triangulated strokes and annular sectors as vector
@@ -145,6 +145,12 @@ rectangular selection:
 | `examples/playground` | `playground` | Interactive web app over `adapter_canvas`: 28 chart types + 2 stress-test clouds, 4 themes, zoom/pan, `FillPattern` textures, hover, clickable legend, JSON/code views, eased animations, and prims/hits benchmarks. |
 | `examples/gallery` | `gallery` | SVG gallery of all 28 chart types plus 2 separately labeled stress clouds (`html()`; `web.html` is the generated page). |
 | `examples/preview` | `preview` | Showcase page in Blood ink/paper style (`preview.html`) with prims/hits metrics. |
+
+## Benchmarks
+
+Formal native (`packages/core`, up to 100k points) and WebAssembly vs. Chart.js,
+ECharts, and uPlot benchmark results — along with reproducible scripts — live in
+[packages/core/perf/RESULTS.md](packages/core/perf/RESULTS.md).
 
 ## Dependencies
 
