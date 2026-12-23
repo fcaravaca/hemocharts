@@ -1,7 +1,7 @@
 # hemocharts
 
 > [!NOTE]
-> **Experimental pre-alpha** built for Blood `0.0.19` to explore data visualization in a new language. APIs, scales, and charts are unaudited — expect sharp edges and breaking changes.
+> **Just an experiment.** Built out of curiosity to see what data visualization looks like in Blood `0.0.19` — not necessarily the most natural use case for the language, and not intended as a serious production library (APIs, scales, and charts are unaudited). If people find it useful, happy to take it further; otherwise, enjoy exploring it for what it is.
 >
 > **Live docs & WebAssembly playground:** https://fcaravaca.github.io/hemocharts/
 
