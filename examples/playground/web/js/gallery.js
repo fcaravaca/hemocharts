@@ -251,6 +251,7 @@ async function start() {
       if (!state.painted) renderState(state)
       return
     }
+    state.theme = Number(state.article.dataset.theme || 0)
     const start = performance.now()
     if (!firstRevealStart) firstRevealStart = start
     if (reduced) {
@@ -305,10 +306,12 @@ async function start() {
         b.classList.toggle('on', b === btn)
       })
       for (const state of states) {
-        if (!state.revealed) continue
-        state.theme = activeTheme === 'alternate'
-          ? Number(state.article.dataset.theme || 0)
+        const next = activeTheme === 'alternate'
+          ? Number(state.article.dataset.altTheme || state.article.dataset.theme || 0)
           : Number(activeTheme)
+        state.article.dataset.theme = String(next)
+        if (!state.revealed) continue
+        state.theme = next
         renderState(state)
       }
     })

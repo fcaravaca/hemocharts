@@ -1,3 +1,7 @@
+<p align="left">
+  <img src="assets/hemocharts-icon.svg" alt="hemocharts logo" width="44" height="44">
+</p>
+
 # hemocharts
 
 > [!NOTE]

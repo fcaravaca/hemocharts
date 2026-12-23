@@ -1,0 +1,783 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="hemocharts cookbook: 28 copyable Blood code cells paired with live interactive Wasm charts.">
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
+<title>hemocharts · Cookbook</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;border-radius:0}
+html{scroll-behavior:smooth;scroll-padding-top:62px}
+body{margin:0;background:#090909;color:#e3e1dd;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+a{color:inherit}
+::selection{background:#ff4057;color:#090909}
+.topbar{position:sticky;top:0;z-index:30;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;min-height:52px;padding:8px 26px;background:rgba(9,9,9,.96);border-bottom:1px solid #23211e;backdrop-filter:blur(8px)}
+.brand{display:inline-flex;align-items:center;gap:9px;font-weight:700;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#fff;text-decoration:none;white-space:nowrap}
+.brand img{display:block;width:22px;height:22px;flex:none}
+.brand .slash{color:#ff4057}
+.top-meta{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:#8f8c86;white-space:nowrap}
+nav{margin-left:auto;display:flex;flex-wrap:wrap;min-height:36px}
+nav a{display:flex;align-items:center;padding:0 14px;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#8f8c86;text-decoration:none;border-left:1px solid #23211e;transition:color .15s,box-shadow .15s}
+nav a:hover,nav a:focus-visible{color:#fff;box-shadow:inset 0 -2px 0 #ff4057;outline:none}
+.wrap{max-width:1180px;margin:0 auto;padding:0 28px}
+.hero{padding:62px 0 56px;border-bottom:1px solid #23211e}
+.kicker{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#8f8c86}
+.kicker .name{color:#fff;font-weight:700}
+.kicker .slash{color:#ff4057}
+.badge{border:1px solid #ff4057;color:#ff4057;padding:3px 9px;font-size:9px;letter-spacing:.22em}
+.kicker .rule{flex:1;min-width:24px;height:1px;background:#23211e}
+h1.display{margin:28px 0 22px;max-width:19ch;font-family:'Arial Narrow','Helvetica Neue',Impact,sans-serif;font-size:clamp(40px,6.6vw,86px);font-weight:800;line-height:.98;letter-spacing:-.02em;text-transform:uppercase;color:#fff}
+h1.display em{color:#ff4057;font-style:normal}
+.hero-lede{max-width:78ch;margin:0 0 12px;font-size:14px;line-height:1.75;color:#c7c4be}
+.hero-warn{max-width:78ch;margin:0;font-size:11px;color:#8f8c86;border-left:2px solid #ff4057;padding-left:12px}
+.hero-warn strong{color:#e3e1dd;font-weight:700}
+.cta-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:30px 0 0}
+.btn{display:inline-block;padding:11px 20px;font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;text-decoration:none;border:1px solid #ff4057;background:#ff4057;color:#090909}
+.btn:hover{background:#e0344a;border-color:#e0344a}
+.btn.alt{background:transparent;color:#e3e1dd;border-color:#343230}
+.btn.alt:hover{border-color:#ff4057;color:#ff4057}
+.textlink{margin-left:6px;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#8f8c86;text-decoration:none;border-bottom:1px solid #343230;padding-bottom:2px}
+.textlink:hover{color:#ff4057;border-color:#ff4057}
+.hero-figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:48px}
+.hero-fig{margin:0;border:1px solid #23211e;background:#111110}
+.fig-head,.fig-foot{display:flex;align-items:center;gap:12px;padding:9px 13px;font-size:10px;letter-spacing:.12em;text-transform:uppercase}
+.fig-head{border-bottom:1px solid #23211e}
+.fig-num{color:#ff4057}
+.fig-title{color:#e3e1dd}
+.fig-theme{margin-left:auto;color:#8f8c86;font-size:9px}
+.fig-plot{padding:10px;background:#090909}
+.fig-plot svg{display:block;width:100%;height:auto}
+.fig-foot{border-top:1px solid #23211e;color:#8f8c86;font-size:9px;text-transform:none;letter-spacing:.04em}
+.section{padding:70px 0;border-bottom:1px solid #23211e}
+.sec-head{display:grid;grid-template-columns:76px 1fr;gap:20px;padding-bottom:20px;margin-bottom:28px;border-bottom:1px solid #343230}
+.sec-num{color:#ff4057;font-size:11px;letter-spacing:.2em;padding-top:6px}
+h2{margin:0 0 10px;font-family:'Arial Narrow','Helvetica Neue',Impact,sans-serif;font-size:clamp(30px,4vw,50px);font-weight:800;line-height:1;text-transform:uppercase;letter-spacing:-.01em;color:#fff}
+.sec-desc{margin:0;max-width:80ch;font-size:12px;color:#8f8c86}
+.pg-wrap{display:flex;flex-direction:column;align-items:center}
+.pg-bar{display:flex;align-items:center;gap:12px;width:100%;max-width:980px;padding:10px 14px;border:1px solid #23211e;border-bottom:0;background:#111110;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#8f8c86}
+.pg-bar .dot{width:7px;height:7px;background:#ff4057;display:inline-block}
+.pg-bar .ok{color:#e3e1dd}
+.pg-bar .right{margin-left:auto;display:flex;gap:14px;align-items:center}
+.pg-bar a{color:#ff4057;text-decoration:none;border-bottom:1px solid #ff4057;padding-bottom:1px}
+.pg-bar a:hover{color:#fff;border-color:#fff}
+.pg-caption{width:100%;max-width:980px;margin-top:12px;font-size:11px;color:#8f8c86;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.pg-caption code{color:#e3e1dd}
+.fam{margin:0 0 38px}
+.fam-head{display:flex;align-items:baseline;gap:12px;padding:10px 0;margin-bottom:16px;border-bottom:1px solid #23211e}
+.fam-tag{color:#ff4057;font-size:10px;letter-spacing:.16em}
+.fam-head h3{margin:0;font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:#fff}
+.fam-count{font-size:10px;color:#8f8c86;letter-spacing:.1em}
+.fam-note{margin-left:auto;font-size:11px;color:#8f8c86}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px}
+.chart-card{display:flex;flex-direction:column;border:1px solid #23211e;background:#111110}
+.card-head{display:flex;align-items:center;gap:9px;padding:9px 12px;border-bottom:1px solid #23211e}
+.card-num{font-size:9px;color:#ff4057}
+.card-title{font-size:12px;font-weight:700;color:#e3e1dd}
+.card-fam{margin-left:auto;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:#8f8c86}
+.card-plot{padding:8px;background:#090909;flex:1;display:flex;align-items:center}
+.card-plot canvas{display:block;width:100%;aspect-ratio:420/240;height:auto;cursor:crosshair}
+.card-api{display:block;padding:8px 12px;border-top:1px solid #23211e;font-size:10px;color:#8f8c86;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hc-tip{position:fixed;z-index:50;display:none;pointer-events:none;padding:4px 8px;border:1px solid #ff4057;background:#090909;color:#e3e1dd;font:10px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:nowrap}
+.gallery-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px}
+.gallery-label{font-size:9px;letter-spacing:.16em;color:#8f8c86}
+.gallery-theme{padding:5px 10px;border:1px solid #343230;background:transparent;color:#8f8c86;font:10px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
+.gallery-theme:hover{border-color:#ff4057;color:#e3e1dd}
+.gallery-theme.on{border-color:#ff4057;background:#ff4057;color:#090909;font-weight:700}
+.api-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(430px,100%),1fr));gap:16px}
+.doc-card{min-width:0;border:1px solid #23211e;background:#111110;display:flex;flex-direction:column}
+.doc-head{display:flex;justify-content:space-between;gap:12px;padding:10px 14px;border-bottom:1px solid #23211e;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#e3e1dd}
+.doc-head .tag{color:#ff4057}
+pre{margin:0;padding:14px 16px;overflow-x:auto;background:#0c0c0c;font:12px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#e3e1dd}
+pre code{font:inherit;white-space:pre}
+.doc-note{padding:10px 14px;border-top:1px solid #23211e;font-size:11px;color:#8f8c86}
+.wide-note{margin:16px 0 0;padding:12px 16px;border:1px solid #23211e;background:#111110;font-size:11px;color:#8f8c86}
+.wide-note strong{color:#e3e1dd}
+.bench-wrap{overflow-x:auto;border:1px solid #23211e;background:#111110}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{text-align:left;padding:11px 14px;border-bottom:1px solid #343230;color:#8f8c86;font-size:10px;font-weight:400;letter-spacing:.16em;text-transform:uppercase;white-space:nowrap}
+td{padding:12px 14px;border-bottom:1px solid #23211e;vertical-align:top}
+tr:last-child td{border-bottom:0}
+td.num{color:#ff4057;font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
+td.muted{color:#8f8c86;font-size:11px}
+.ok{color:#e3e1dd}
+.status-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.status-card{border:1px solid #23211e;background:#111110;padding:18px}
+.status-card h3{margin:0 0 12px;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#ff4057}
+.status-card ul{margin:0;padding-left:16px;color:#8f8c86;font-size:12px}
+.status-card li{margin:7px 0}
+.status-card li span{color:#e3e1dd}
+.cmd-block{margin-top:16px;border:1px solid #23211e;background:#111110}
+.cmd-block .doc-head{border-bottom:1px solid #23211e}
+.footer{padding:26px 0 48px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#8f8c86}
+.footer a{color:#e3e1dd;text-decoration:none;border-bottom:1px solid #343230;padding-bottom:2px}
+.footer a:hover{color:#ff4057;border-color:#ff4057}
+@media(max-width:820px){.topbar{padding:8px 14px}.top-meta{display:none}nav a{padding:0 9px;font-size:9px}.wrap{padding:0 14px}.hero{padding:42px 0}.hero-figs{grid-template-columns:1fr}.sec-head{grid-template-columns:1fr;gap:8px}.api-grid{grid-template-columns:1fr}}
+@media(max-width:640px){.topbar{padding:8px 12px;gap:6px 10px}nav{margin-left:0;width:100%;min-height:0}nav a{padding:6px 8px;font-size:9px;letter-spacing:.1em;border-left:0}}
+nav a.active{color:#fff;box-shadow:inset 0 -2px 0 #ff4057}
+.cook-topbar-extras{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;width:100%;border-top:1px solid #23211e;padding-top:8px}
+.cook-bar{margin-top:0}
+.cook-jump{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:9px;letter-spacing:.14em;text-transform:uppercase}
+.cook-jump a{color:#8f8c86;text-decoration:none;border-bottom:1px solid #343230;padding-bottom:1px}
+.cook-jump a:hover,.cook-jump a:focus-visible{color:#ff4057;border-color:#ff4057;outline:none}
+.cook-intro{padding:44px 0 30px;border-bottom:1px solid #23211e}
+.cook-lede{max-width:80ch;margin:0;font-size:13px;line-height:1.75;color:#c7c4be}
+.cook-hint{margin:14px 0 0;font-size:11px;color:#8f8c86;border-left:2px solid #ff4057;padding-left:12px}
+.cook-hint code{color:#e3e1dd}
+.cook-section{padding:24px 0 8px}
+.cook-cell{min-width:0;border:1px solid #23211e;background:#111110;margin:0 0 16px}
+.cook-cell .card-head{flex-wrap:wrap;gap:8px 12px;padding:11px 14px}
+.cook-cell .card-num{font-size:10px;letter-spacing:.14em;white-space:nowrap}
+.cook-cell .card-title{font-size:13px}
+.cook-cell .card-api{flex:1 1 220px;border-left:1px solid #23211e;padding-left:12px;color:#8f8c86;font-size:10px;white-space:normal;overflow-wrap:anywhere}
+.cook-body{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);min-width:0}
+.code-cell{min-width:0;display:flex;flex-direction:column;border-right:1px solid #23211e;background:#0c0c0c}
+.code-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-bottom:1px solid #23211e;font-size:9px;letter-spacing:.18em;text-transform:uppercase;color:#8f8c86}
+.copy-btn{flex:none;padding:5px 10px;border:1px solid #343230;background:transparent;color:#e3e1dd;font:9px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.14em;text-transform:uppercase;cursor:pointer}
+.copy-btn:hover,.copy-btn:focus-visible{border-color:#ff4057;color:#ff4057;outline:none}
+.copy-btn.done{border-color:#ff4057;background:#ff4057;color:#090909;font-weight:700}
+.code-cell pre{flex:1;max-height:360px;overflow:auto;padding:12px 14px;font:11px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#e3e1dd;tab-size:4}
+.tok-kw{color:#ff4057;font-weight:700}
+.tok-type{color:#ffe6a3}
+.tok-fn{color:#ff8fb1}
+.tok-str{color:#a6d8b8}
+.tok-num{color:#ffb27a}
+.tok-com{color:#6e6b66;font-style:italic}
+.tok-enum{color:#c4b8ff}
+.cook-cell .card-plot{min-width:0;display:flex;align-items:center;padding:10px;background:#090909}
+.cook-cell .card-plot canvas{display:block;width:100%;aspect-ratio:420/240;height:auto;cursor:crosshair}
+@media(max-width:900px){.cook-body{grid-template-columns:1fr}.code-cell{border-right:0;border-bottom:1px solid #23211e}.code-cell pre{max-height:260px}}
+@media(max-width:640px){.cook-cell .card-api{flex-basis:100%;border-left:0;padding-left:0}.fam-note{display:none}}
+</style>
+</head>
+<body>
+<header class="topbar">
+<a class="brand" href="#top"><img src="./favicon.svg" alt="" width="22" height="22">hemocharts<span class="slash"> / </span>BLOOD 0.0.20</a>
+<nav aria-label="Pages">
+<a href="./index.html">Showcase</a><a class="active" href="./examples.html" aria-current="page">Cookbook</a><a href="./playground/index.html">Playground</a><a href="https://github.com/fcaravaca/hemocharts">GitHub ↗</a>
+</nav>
+<div class="cook-topbar-extras">
+<div class="gallery-bar cook-bar"><span class="gallery-label">THEME</span><button type="button" data-gallery-theme="alternate" class="gallery-theme on">Alternate</button><button type="button" data-gallery-theme="0" class="gallery-theme">Ink</button><button type="button" data-gallery-theme="1" class="gallery-theme">Vault</button><button type="button" data-gallery-theme="2" class="gallery-theme">Paper</button><button type="button" data-gallery-theme="3" class="gallery-theme">Light</button></div>
+<div class="cook-jump"><span class="gallery-label">FAMILY</span><a href="#fam-A">Cartesian</a><a href="#fam-B">Statistical</a><a href="#fam-C">Financial</a><a href="#fam-D">Radial</a><a href="#fam-E">Hierarchical</a><a href="#fam-F">Temporal</a></div>
+</div>
+</header>
+<main id="top" class="wrap">
+<section class="cook-intro">
+<div class="kicker"><span class="name">hemocharts</span><span class="slash">/</span><span>COOKBOOK</span><span class="badge">28 CELLS</span><span class="rule"></span><span>Blood 0.0.20 · 1 shared surface.wasm</span></div>
+<h1 class="display">The <em>cookbook</em>: 28 charts, each one a recipe.</h1>
+<p class="cook-lede">Every cell pairs the exact Blood code from <code>packages/core/gallery.blood</code> with its live interactive Canvas 2D output, rendered by a single shared <code>surface.wasm</code> instance. Hover for exact <code>hemocharts.hit_test</code> tooltips; click a legend entry to toggle a series; press <code>Copy</code> to take the snippet into your own project.</p>
+<p class="cook-hint"><strong>Showcase vs. Cookbook.</strong> For the visual gallery, charts and quickstart recipes, see the <a href="./index.html">Showcase</a>. For fullscreen editing, open the <a href="./playground/index.html">Playground</a>.</p>
+</section>
+<div class="fam cook-section" id="fam-A">
+<div class="fam-head"><span class="fam-tag">A</span><h3>Cartesian</h3><span class="fam-count">12 charts</span><span class="fam-note">bars, lines, areas, scatter, bubbles, stems, log & dual axis</span></div>
+<article class="chart-card card cook-cell" data-card="0" data-theme="0" data-alt-theme="0">
+<div class="card-head"><span class="card-num">FIG. 01</span><span class="card-title">Bars</span><span class="card-fam">Cartesian</span><code class="card-api">categories_with + bar_labels</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Bars</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood</span>()
+
+<span class="tok-kw">let</span> days = [<span class="tok-str">&quot;Mon&quot;</span>, <span class="tok-str">&quot;Tue&quot;</span>, <span class="tok-str">&quot;Wed&quot;</span>, <span class="tok-str">&quot;Thu&quot;</span>, <span class="tok-str">&quot;Fri&quot;</span>, <span class="tok-str">&quot;Sat&quot;</span>, <span class="tok-str">&quot;Sun&quot;</span>]
+<span class="tok-kw">let</span> values = [<span class="tok-num">48.0</span>, <span class="tok-num">36.0</span>, <span class="tok-num">82.0</span>, <span class="tok-num">63.0</span>, <span class="tok-num">95.0</span>, <span class="tok-num">55.0</span>, <span class="tok-num">41.0</span>]
+<span class="tok-kw">let</span> chart = <span class="tok-type">hemocharts</span><span class="tok-enum">.categories_with</span>(days, values, opts)
+chart<span class="tok-enum">.series</span>[<span class="tok-num">0</span>]<span class="tok-enum">.bar_labels</span> = <span class="tok-kw">true</span>
+chart<span class="tok-enum">.series</span>[<span class="tok-num">0</span>]<span class="tok-enum">.color</span> = <span class="tok-str">&quot;#ff4057&quot;</span>
+chart<span class="tok-enum">.legend</span> = <span class="tok-kw">false</span>
+
+<span class="tok-kw">let</span> frame = chart<span class="tok-enum">.render</span>(theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+<article class="chart-card card cook-cell" data-card="1" data-theme="0" data-alt-theme="0">
+<div class="card-head"><span class="card-num">FIG. 02</span><span class="card-title">Grouped bars</span><span class="card-fam">Cartesian</span><code class="card-api">Series.bar + Chart.render(Theme.blood())</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Grouped bars</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood</span>()
+
+<span class="tok-kw">let</span> series = [
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Series</span><span class="tok-enum">.bar</span>(<span class="tok-str">&quot;Local&quot;</span>, [<span class="tok-num">12.0</span>, <span class="tok-num">18.0</span>, <span class="tok-num">15.0</span>, <span class="tok-num">21.0</span>]),
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Series</span><span class="tok-enum">.bar</span>(<span class="tok-str">&quot;Online&quot;</span>, [<span class="tok-num">9.0</span>, <span class="tok-num">14.0</span>, <span class="tok-num">22.0</span>, <span class="tok-num">17.0</span>])
+]
+<span class="tok-kw">let</span> chart = <span class="tok-type">hemocharts</span>.<span class="tok-type">Chart</span> {
+    series,
+    x: <span class="tok-type">hemocharts</span>.<span class="tok-type">Axis</span> { kind: <span class="tok-enum">.Category</span> },
+    options: opts
+}
+<span class="tok-kw">let</span> frame = chart<span class="tok-enum">.render</span>(theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+<article class="chart-card card cook-cell" data-card="2" data-theme="1" data-alt-theme="1">
+<div class="card-head"><span class="card-num">FIG. 03</span><span class="card-title">Stacked bars</span><span class="card-fam">Cartesian</span><code class="card-api">Series.stack + Theme.blood_vault() halftone</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Stacked bars</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood_vault</span>()
+
+<span class="tok-kw">let</span> a = <span class="tok-type">hemocharts</span>.<span class="tok-type">Series</span><span class="tok-enum">.bar</span>(<span class="tok-str">&quot;A&quot;</span>, [<span class="tok-num">8.0</span>, <span class="tok-num">12.0</span>, <span class="tok-num">6.0</span>, <span class="tok-num">10.0</span>])
+a<span class="tok-enum">.stack</span> = <span class="tok-str">&quot;s&quot;</span>
+<span class="tok-kw">let</span> b = <span class="tok-type">hemocharts</span>.<span class="tok-type">Series</span><span class="tok-enum">.bar</span>(<span class="tok-str">&quot;B&quot;</span>, [<span class="tok-num">5.0</span>, <span class="tok-num">7.0</span>, <span class="tok-num">11.0</span>, <span class="tok-num">4.0</span>])
+b<span class="tok-enum">.stack</span> = <span class="tok-str">&quot;s&quot;</span>
+<span class="tok-kw">let</span> c = <span class="tok-type">hemocharts</span>.<span class="tok-type">Series</span><span class="tok-enum">.bar</span>(<span class="tok-str">&quot;C&quot;</span>, [<span class="tok-num">3.0</span>, <span class="tok-num">4.0</span>, <span class="tok-num">5.0</span>, <span class="tok-num">8.0</span>])
+c<span class="tok-enum">.stack</span> = <span class="tok-str">&quot;s&quot;</span>
+
+<span class="tok-kw">let</span> chart = <span class="tok-type">hemocharts</span>.<span class="tok-type">Chart</span> {
+    series: [a, b, c],
+    x: <span class="tok-type">hemocharts</span>.<span class="tok-type">Axis</span> { kind: <span class="tok-enum">.Category</span> },
+    options: opts
+}
+<span class="tok-kw">let</span> frame = chart<span class="tok-enum">.render</span>(theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+<article class="chart-card card cook-cell" data-card="3" data-theme="0" data-alt-theme="0">
+<div class="card-head"><span class="card-num">FIG. 04</span><span class="card-title">Line</span><span class="card-fam">Cartesian</span><code class="card-api">Series.line + Axis.tight</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Line</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood</span>()
+
+<span class="tok-kw">let</span> trend = [<span class="tok-num">6.0</span>, <span class="tok-num">11.0</span>, <span class="tok-num">8.0</span>, <span class="tok-num">17.0</span>, <span class="tok-num">14.0</span>, <span class="tok-num">22.0</span>, <span class="tok-num">19.0</span>]
+<span class="tok-kw">let</span> chart = <span class="tok-type">hemocharts</span>.<span class="tok-type">Chart</span> {
+    series: [<span class="tok-type">hemocharts</span>.<span class="tok-type">Series</span><span class="tok-enum">.line</span>(<span class="tok-str">&quot;trend&quot;</span>, trend)],
+    x: <span class="tok-type">hemocharts</span>.<span class="tok-type">Axis</span> { tight: <span class="tok-kw">true</span> },
+    options: opts
+}
+chart<span class="tok-enum">.legend</span> = <span class="tok-kw">false</span>
+<span class="tok-kw">let</span> frame = chart<span class="tok-enum">.render</span>(theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+<article class="chart-card card cook-cell" data-card="4" data-theme="0" data-alt-theme="0">
+<div class="card-head"><span class="card-num">FIG. 05</span><span class="card-title">Smooth line</span><span class="card-fam">Cartesian</span><code class="card-api">Series.smooth → cubic curves</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Smooth line</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood</span>()
+
+<span class="tok-kw">let</span> trend = [<span class="tok-num">6.0</span>, <span class="tok-num">11.0</span>, <span class="tok-num">8.0</span>, <span class="tok-num">17.0</span>, <span class="tok-num">14.0</span>, <span class="tok-num">22.0</span>, <span class="tok-num">19.0</span>]
+<span class="tok-kw">let</span> chart = <span class="tok-type">hemocharts</span>.<span class="tok-type">Chart</span> {
+    series: [<span class="tok-type">hemocharts</span>.<span class="tok-type">Series</span><span class="tok-enum">.smooth</span>(<span class="tok-str">&quot;smooth&quot;</span>, trend)],
+    x: <span class="tok-type">hemocharts</span>.<span class="tok-type">Axis</span> { tight: <span class="tok-kw">true</span> },
+    options: opts
+}
+<span class="tok-kw">let</span> frame = chart<span class="tok-enum">.render</span>(theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+<article class="chart-card card cook-cell" data-card="5" data-theme="1" data-alt-theme="1">
+<div class="card-head"><span class="card-num">FIG. 06</span><span class="card-title">Step</span><span class="card-fam">Cartesian</span><code class="card-api">Series.step + tight X axis</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Step</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood_vault</span>()
+
+<span class="tok-kw">let</span> trend = [<span class="tok-num">6.0</span>, <span class="tok-num">11.0</span>, <span class="tok-num">8.0</span>, <span class="tok-num">17.0</span>, <span class="tok-num">14.0</span>, <span class="tok-num">22.0</span>, <span class="tok-num">19.0</span>]
+<span class="tok-kw">let</span> chart = <span class="tok-type">hemocharts</span>.<span class="tok-type">Chart</span> {
+    series: [<span class="tok-type">hemocharts</span>.<span class="tok-type">Series</span><span class="tok-enum">.step</span>(<span class="tok-str">&quot;step&quot;</span>, trend)],
+    x: <span class="tok-type">hemocharts</span>.<span class="tok-type">Axis</span> { tight: <span class="tok-kw">true</span> },
+    options: opts
+}
+<span class="tok-kw">let</span> frame = chart<span class="tok-enum">.render</span>(theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+<article class="chart-card card cook-cell" data-card="6" data-theme="1" data-alt-theme="1">
+<div class="card-head"><span class="card-num">FIG. 07</span><span class="card-title">Area</span><span class="card-fam">Cartesian</span><code class="card-api">Series.area + patterned fill</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Area</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood_vault</span>()
+
+<span class="tok-kw">let</span> trend = [<span class="tok-num">6.0</span>, <span class="tok-num">11.0</span>, <span class="tok-num">8.0</span>, <span class="tok-num">17.0</span>, <span class="tok-num">14.0</span>, <span class="tok-num">22.0</span>, <span class="tok-num">19.0</span>]
+<span class="tok-kw">let</span> chart = <span class="tok-type">hemocharts</span>.<span class="tok-type">Chart</span> {
+    series: [<span class="tok-type">hemocharts</span>.<span class="tok-type">Series</span><span class="tok-enum">.area</span>(<span class="tok-str">&quot;area&quot;</span>, trend)],
+    x: <span class="tok-type">hemocharts</span>.<span class="tok-type">Axis</span> { tight: <span class="tok-kw">true</span> },
+    options: opts
+}
+<span class="tok-kw">let</span> frame = chart<span class="tok-enum">.render</span>(theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+<article class="chart-card card cook-cell" data-card="7" data-theme="0" data-alt-theme="0">
+<div class="card-head"><span class="card-num">FIG. 08</span><span class="card-title">Scatter</span><span class="card-fam">Cartesian</span><code class="card-api">Series.scatter + markers</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Scatter</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood</span>()
+
+<span class="tok-kw">let</span> points = [
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">0.0</span>, y: <span class="tok-num">3.0</span> }, <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">1.2</span>, y: <span class="tok-num">8.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">2.4</span>, y: <span class="tok-num">5.0</span> }, <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">3.6</span>, y: <span class="tok-num">12.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">4.8</span>, y: <span class="tok-num">9.0</span> }, <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">6.0</span>, y: <span class="tok-num">15.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">7.2</span>, y: <span class="tok-num">11.0</span> }, <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">8.4</span>, y: <span class="tok-num">18.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">9.6</span>, y: <span class="tok-num">14.0</span> }, <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">10.8</span>, y: <span class="tok-num">21.0</span> }
+]
+<span class="tok-kw">let</span> chart = <span class="tok-type">hemocharts</span>.<span class="tok-type">Chart</span> {
+    series: [<span class="tok-type">hemocharts</span>.<span class="tok-type">Series</span><span class="tok-enum">.scatter</span>(<span class="tok-str">&quot;points&quot;</span>, points)],
+    options: opts
+}
+<span class="tok-kw">let</span> frame = chart<span class="tok-enum">.render</span>(theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+<article class="chart-card card cook-cell" data-card="8" data-theme="0" data-alt-theme="0">
+<div class="card-head"><span class="card-num">FIG. 09</span><span class="card-title">Bubble</span><span class="card-fam">Cartesian</span><code class="card-api">Series.Bubble + Point.radius</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Bubble</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood</span>()
+
+<span class="tok-kw">let</span> points = [
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">0.0</span>, y: <span class="tok-num">3.0</span>, radius: <span class="tok-num">2.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">1.2</span>, y: <span class="tok-num">8.0</span>, radius: <span class="tok-num">4.5</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">2.4</span>, y: <span class="tok-num">5.0</span>, radius: <span class="tok-num">7.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">3.6</span>, y: <span class="tok-num">12.0</span>, radius: <span class="tok-num">9.5</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">4.8</span>, y: <span class="tok-num">9.0</span>, radius: <span class="tok-num">2.0</span> }
+]
+<span class="tok-kw">let</span> s = <span class="tok-type">hemocharts</span>.<span class="tok-type">Series</span> { kind: <span class="tok-enum">.Bubble</span>, color: <span class="tok-str">&quot;#ff4057&quot;</span>, name: <span class="tok-str">&quot;bubbles&quot;</span>, points }
+<span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span>.<span class="tok-type">Chart</span> { series: [s], options: opts }<span class="tok-enum">.render</span>(theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+<article class="chart-card card cook-cell" data-card="9" data-theme="0" data-alt-theme="0">
+<div class="card-head"><span class="card-num">FIG. 10</span><span class="card-title">Stem</span><span class="card-fam">Cartesian</span><code class="card-api">Series.Stem</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Stem</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood</span>()
+
+<span class="tok-kw">let</span> points = [
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">0.0</span>, y: <span class="tok-num">4.0</span> }, <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">1.0</span>, y: <span class="tok-num">9.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">2.0</span>, y: <span class="tok-num">6.0</span> }, <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">3.0</span>, y: <span class="tok-num">13.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">4.0</span>, y: <span class="tok-num">11.0</span> }, <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">5.0</span>, y: <span class="tok-num">16.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">6.0</span>, y: <span class="tok-num">8.0</span> }
+]
+<span class="tok-kw">let</span> s = <span class="tok-type">hemocharts</span>.<span class="tok-type">Series</span> { kind: <span class="tok-enum">.Stem</span>, color: <span class="tok-str">&quot;#ffe6a3&quot;</span>, name: <span class="tok-str">&quot;stems&quot;</span>, points }
+<span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span>.<span class="tok-type">Chart</span> { series: [s], options: opts }<span class="tok-enum">.render</span>(theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+<article class="chart-card card cook-cell" data-card="10" data-theme="1" data-alt-theme="1">
+<div class="card-head"><span class="card-num">FIG. 11</span><span class="card-title">Logarithmic axis</span><span class="card-fam">Cartesian</span><code class="card-api">Axis.kind = .Log + powers of ten</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Logarithmic axis</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood_vault</span>()
+
+<span class="tok-kw">let</span> points = [
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">1.0</span>, y: <span class="tok-num">1.0</span> }, <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">2.0</span>, y: <span class="tok-num">10.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">3.0</span>, y: <span class="tok-num">100.0</span> }, <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">4.0</span>, y: <span class="tok-num">1000.0</span> }
+]
+<span class="tok-kw">let</span> s = <span class="tok-type">hemocharts</span>.<span class="tok-type">Series</span> { kind: <span class="tok-enum">.Scatter</span>, color: <span class="tok-str">&quot;#ff8fb1&quot;</span>, name: <span class="tok-str">&quot;log&quot;</span>, points }
+<span class="tok-kw">let</span> chart = <span class="tok-type">hemocharts</span>.<span class="tok-type">Chart</span> {
+    series: [s],
+    y: <span class="tok-type">hemocharts</span>.<span class="tok-type">Axis</span> { kind: <span class="tok-enum">.Log</span> },
+    options: opts
+}
+<span class="tok-kw">let</span> frame = chart<span class="tok-enum">.render</span>(theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+<article class="chart-card card cook-cell" data-card="11" data-theme="0" data-alt-theme="0">
+<div class="card-head"><span class="card-num">FIG. 12</span><span class="card-title">Dual Y axis</span><span class="card-fam">Cartesian</span><code class="card-api">Series.secondary + Chart.y2</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Dual Y axis</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood</span>()
+
+<span class="tok-kw">let</span> units = <span class="tok-type">hemocharts</span>.<span class="tok-type">Series</span><span class="tok-enum">.bar</span>(<span class="tok-str">&quot;Units&quot;</span>, [<span class="tok-num">10.0</span>, <span class="tok-num">20.0</span>, <span class="tok-num">15.0</span>, <span class="tok-num">25.0</span>, <span class="tok-num">18.0</span>])
+<span class="tok-kw">let</span> revenue = <span class="tok-type">hemocharts</span>.<span class="tok-type">Series</span><span class="tok-enum">.line</span>(<span class="tok-str">&quot;Revenue&quot;</span>, [<span class="tok-num">1000.0</span>, <span class="tok-num">2400.0</span>, <span class="tok-num">1800.0</span>, <span class="tok-num">3600.0</span>, <span class="tok-num">2900.0</span>])
+revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</span>
+
+<span class="tok-kw">let</span> chart = <span class="tok-type">hemocharts</span>.<span class="tok-type">Chart</span> {
+    series: [units, revenue],
+    x: <span class="tok-type">hemocharts</span>.<span class="tok-type">Axis</span> { kind: <span class="tok-enum">.Category</span> },
+    y2: <span class="tok-type">hemocharts</span>.<span class="tok-type">Axis</span> { label: <span class="tok-str">&quot;€&quot;</span> },
+    options: opts
+}
+<span class="tok-kw">let</span> frame = chart<span class="tok-enum">.render</span>(theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+</div>
+<div class="fam cook-section" id="fam-B">
+<div class="fam-head"><span class="fam-tag">B</span><h3>Statistical</h3><span class="fam-count">4 charts</span><span class="fam-note">distributions, quartiles, confidence intervals, density</span></div>
+<article class="chart-card card cook-cell" data-card="12" data-theme="1" data-alt-theme="1">
+<div class="card-head"><span class="card-num">FIG. 13</span><span class="card-title">Histogram</span><span class="card-fam">Statistical</span><code class="card-api">histogram(44 samples, 10 bins)</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Histogram</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood_vault</span>()
+
+<span class="tok-kw">let</span> samples = [<span class="tok-num">11.0</span>, <span class="tok-num">14.0</span>, <span class="tok-num">16.0</span>, <span class="tok-num">17.0</span>, <span class="tok-num">18.0</span>, <span class="tok-num">19.0</span>, <span class="tok-num">20.0</span>, <span class="tok-num">21.0</span>, <span class="tok-num">21.0</span>, <span class="tok-num">22.0</span>,
+    <span class="tok-num">23.0</span>, <span class="tok-num">24.0</span>, <span class="tok-num">24.0</span>, <span class="tok-num">25.0</span>, <span class="tok-num">26.0</span>, <span class="tok-num">26.0</span>, <span class="tok-num">27.0</span>, <span class="tok-num">28.0</span>, <span class="tok-num">28.0</span>, <span class="tok-num">29.0</span>, <span class="tok-num">30.0</span>, <span class="tok-num">31.0</span>,
+    <span class="tok-num">32.0</span>, <span class="tok-num">33.0</span>, <span class="tok-num">34.0</span>, <span class="tok-num">35.0</span>, <span class="tok-num">36.0</span>, <span class="tok-num">38.0</span>, <span class="tok-num">40.0</span>, <span class="tok-num">42.0</span>, <span class="tok-num">44.0</span>, <span class="tok-num">46.0</span>, <span class="tok-num">48.0</span>, <span class="tok-num">51.0</span>,
+    <span class="tok-num">54.0</span>, <span class="tok-num">57.0</span>, <span class="tok-num">61.0</span>, <span class="tok-num">65.0</span>, <span class="tok-num">69.0</span>, <span class="tok-num">74.0</span>, <span class="tok-num">79.0</span>, <span class="tok-num">84.0</span>, <span class="tok-num">88.0</span>, <span class="tok-num">92.0</span>]
+
+<span class="tok-kw">let</span> chart = <span class="tok-type">hemocharts</span><span class="tok-enum">.histogram</span>(samples, <span class="tok-num">10u64</span>, opts)
+<span class="tok-kw">let</span> frame = chart<span class="tok-enum">.render</span>(theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+<article class="chart-card card cook-cell" data-card="13" data-theme="1" data-alt-theme="1">
+<div class="card-head"><span class="card-num">FIG. 14</span><span class="card-title">Boxplot</span><span class="card-fam">Statistical</span><code class="card-api">boxplot(groups + outliers, opts, Theme.blood_vault())</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Boxplot</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood_vault</span>()
+
+<span class="tok-kw">let</span> groups = [
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">BoxGroup</span> { label: <span class="tok-str">&quot;API&quot;</span>, min: <span class="tok-num">12.0</span>, q1: <span class="tok-num">22.0</span>, median: <span class="tok-num">31.0</span>,
+        q3: <span class="tok-num">44.0</span>, max: <span class="tok-num">68.0</span>, outliers: [<span class="tok-num">79.0</span>, <span class="tok-num">86.0</span>] },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">BoxGroup</span> { label: <span class="tok-str">&quot;DB&quot;</span>, min: <span class="tok-num">18.0</span>, q1: <span class="tok-num">34.0</span>, median: <span class="tok-num">48.0</span>,
+        q3: <span class="tok-num">66.0</span>, max: <span class="tok-num">89.0</span>, outliers: [<span class="tok-num">97.0</span>] },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">BoxGroup</span> { label: <span class="tok-str">&quot;Cache&quot;</span>, min: <span class="tok-num">4.0</span>, q1: <span class="tok-num">9.0</span>, median: <span class="tok-num">15.0</span>,
+        q3: <span class="tok-num">24.0</span>, max: <span class="tok-num">42.0</span>, outliers: [<span class="tok-num">53.0</span>] },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">BoxGroup</span> { label: <span class="tok-str">&quot;Render&quot;</span>, min: <span class="tok-num">8.0</span>, q1: <span class="tok-num">16.0</span>, median: <span class="tok-num">27.0</span>,
+        q3: <span class="tok-num">41.0</span>, max: <span class="tok-num">63.0</span>, outliers: [<span class="tok-num">74.0</span>] }
+]
+<span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.boxplot</span>(groups, opts, theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+<article class="chart-card card cook-cell" data-card="14" data-theme="0" data-alt-theme="0">
+<div class="card-head"><span class="card-num">FIG. 15</span><span class="card-title">Error band</span><span class="card-fam">Statistical</span><code class="card-api">error_band(confidence intervals, opts, Theme.blood())</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Error band</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood</span>()
+
+<span class="tok-kw">let</span> points = [
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">BandPoint</span> { x: <span class="tok-num">0.0</span>, y: <span class="tok-num">42.0</span>, lo: <span class="tok-num">34.0</span>, hi: <span class="tok-num">50.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">BandPoint</span> { x: <span class="tok-num">1.0</span>, y: <span class="tok-num">48.0</span>, lo: <span class="tok-num">39.0</span>, hi: <span class="tok-num">57.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">BandPoint</span> { x: <span class="tok-num">2.0</span>, y: <span class="tok-num">45.0</span>, lo: <span class="tok-num">33.0</span>, hi: <span class="tok-num">58.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">BandPoint</span> { x: <span class="tok-num">3.0</span>, y: <span class="tok-num">56.0</span>, lo: <span class="tok-num">46.0</span>, hi: <span class="tok-num">65.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">BandPoint</span> { x: <span class="tok-num">4.0</span>, y: <span class="tok-num">63.0</span>, lo: <span class="tok-num">51.0</span>, hi: <span class="tok-num">74.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">BandPoint</span> { x: <span class="tok-num">5.0</span>, y: <span class="tok-num">59.0</span>, lo: <span class="tok-num">44.0</span>, hi: <span class="tok-num">73.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">BandPoint</span> { x: <span class="tok-num">6.0</span>, y: <span class="tok-num">68.0</span>, lo: <span class="tok-num">58.0</span>, hi: <span class="tok-num">77.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">BandPoint</span> { x: <span class="tok-num">7.0</span>, y: <span class="tok-num">74.0</span>, lo: <span class="tok-num">63.0</span>, hi: <span class="tok-num">85.0</span> }
+]
+<span class="tok-kw">let</span> labels = [<span class="tok-str">&quot;M1&quot;</span>, <span class="tok-str">&quot;M2&quot;</span>, <span class="tok-str">&quot;M3&quot;</span>, <span class="tok-str">&quot;M4&quot;</span>, <span class="tok-str">&quot;M5&quot;</span>, <span class="tok-str">&quot;M6&quot;</span>, <span class="tok-str">&quot;M7&quot;</span>, <span class="tok-str">&quot;M8&quot;</span>]
+<span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.error_band</span>(points, labels, opts, theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+<article class="chart-card card cook-cell" data-card="15" data-theme="1" data-alt-theme="1">
+<div class="card-head"><span class="card-num">FIG. 16</span><span class="card-title">Violin</span><span class="card-fam">Statistical</span><code class="card-api">violin(KDE groups, opts, Theme.blood_vault())</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Violin</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood_vault</span>()
+
+<span class="tok-kw">let</span> groups = [
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">ViolinGroup</span> { label: <span class="tok-str">&quot;API&quot;</span>,
+        samples: [<span class="tok-num">28.0</span>, <span class="tok-num">31.0</span>, <span class="tok-num">34.0</span>, <span class="tok-num">36.0</span>, <span class="tok-num">39.0</span>, <span class="tok-num">42.0</span>, <span class="tok-num">48.0</span>, <span class="tok-num">52.0</span>, <span class="tok-num">68.0</span>, <span class="tok-num">72.0</span>, <span class="tok-num">76.0</span>, <span class="tok-num">81.0</span>] },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">ViolinGroup</span> { label: <span class="tok-str">&quot;DB&quot;</span>,
+        samples: [<span class="tok-num">32.0</span>, <span class="tok-num">38.0</span>, <span class="tok-num">42.0</span>, <span class="tok-num">47.0</span>, <span class="tok-num">53.0</span>, <span class="tok-num">58.0</span>, <span class="tok-num">64.0</span>, <span class="tok-num">71.0</span>, <span class="tok-num">78.0</span>, <span class="tok-num">84.0</span>, <span class="tok-num">89.0</span>, <span class="tok-num">93.0</span>] },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">ViolinGroup</span> { label: <span class="tok-str">&quot;Cache&quot;</span>,
+        samples: [<span class="tok-num">6.0</span>, <span class="tok-num">9.0</span>, <span class="tok-num">11.0</span>, <span class="tok-num">13.0</span>, <span class="tok-num">14.0</span>, <span class="tok-num">16.0</span>, <span class="tok-num">18.0</span>, <span class="tok-num">20.0</span>, <span class="tok-num">22.0</span>, <span class="tok-num">24.0</span>, <span class="tok-num">26.0</span>, <span class="tok-num">29.0</span>] },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">ViolinGroup</span> { label: <span class="tok-str">&quot;Auth&quot;</span>,
+        samples: [<span class="tok-num">42.0</span>, <span class="tok-num">46.0</span>, <span class="tok-num">49.0</span>, <span class="tok-num">51.0</span>, <span class="tok-num">53.0</span>, <span class="tok-num">55.0</span>, <span class="tok-num">57.0</span>, <span class="tok-num">59.0</span>, <span class="tok-num">61.0</span>, <span class="tok-num">64.0</span>, <span class="tok-num">67.0</span>, <span class="tok-num">70.0</span>] },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">ViolinGroup</span> { label: <span class="tok-str">&quot;Wasm&quot;</span>,
+        samples: [<span class="tok-num">14.0</span>, <span class="tok-num">19.0</span>, <span class="tok-num">24.0</span>, <span class="tok-num">30.0</span>, <span class="tok-num">35.0</span>, <span class="tok-num">42.0</span>, <span class="tok-num">55.0</span>, <span class="tok-num">61.0</span>, <span class="tok-num">66.0</span>, <span class="tok-num">72.0</span>, <span class="tok-num">77.0</span>, <span class="tok-num">83.0</span>] }
+]
+<span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.violin</span>(groups, opts, theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+</div>
+<div class="fam cook-section" id="fam-C">
+<div class="fam-head"><span class="fam-tag">C</span><h3>Financial</h3><span class="fam-count">2 charts</span><span class="fam-note">OHLC sessions and cumulative deltas</span></div>
+<article class="chart-card card cook-cell" data-card="16" data-theme="0" data-alt-theme="0">
+<div class="card-head"><span class="card-num">FIG. 17</span><span class="card-title">Candlestick</span><span class="card-fam">Financial</span><code class="card-api">candlestick(OHLC sessions, opts, Theme.blood())</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Candlestick</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood</span>()
+
+<span class="tok-kw">let</span> candles = [
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Candle</span> { label: <span class="tok-str">&quot;S01&quot;</span>, open: <span class="tok-num">42.0</span>, high: <span class="tok-num">54.0</span>, low: <span class="tok-num">38.0</span>, close: <span class="tok-num">51.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Candle</span> { label: <span class="tok-str">&quot;S02&quot;</span>, open: <span class="tok-num">51.0</span>, high: <span class="tok-num">58.0</span>, low: <span class="tok-num">46.0</span>, close: <span class="tok-num">48.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Candle</span> { label: <span class="tok-str">&quot;S03&quot;</span>, open: <span class="tok-num">48.0</span>, high: <span class="tok-num">62.0</span>, low: <span class="tok-num">45.0</span>, close: <span class="tok-num">60.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Candle</span> { label: <span class="tok-str">&quot;S04&quot;</span>, open: <span class="tok-num">60.0</span>, high: <span class="tok-num">66.0</span>, low: <span class="tok-num">54.0</span>, close: <span class="tok-num">60.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Candle</span> { label: <span class="tok-str">&quot;S05&quot;</span>, open: <span class="tok-num">60.0</span>, high: <span class="tok-num">71.0</span>, low: <span class="tok-num">57.0</span>, close: <span class="tok-num">69.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Candle</span> { label: <span class="tok-str">&quot;S06&quot;</span>, open: <span class="tok-num">69.0</span>, high: <span class="tok-num">74.0</span>, low: <span class="tok-num">61.0</span>, close: <span class="tok-num">63.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Candle</span> { label: <span class="tok-str">&quot;S07&quot;</span>, open: <span class="tok-num">63.0</span>, high: <span class="tok-num">67.0</span>, low: <span class="tok-num">55.0</span>, close: <span class="tok-num">56.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Candle</span> { label: <span class="tok-str">&quot;S08&quot;</span>, open: <span class="tok-num">56.0</span>, high: <span class="tok-num">64.0</span>, low: <span class="tok-num">51.0</span>, close: <span class="tok-num">62.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Candle</span> { label: <span class="tok-str">&quot;S09&quot;</span>, open: <span class="tok-num">62.0</span>, high: <span class="tok-num">75.0</span>, low: <span class="tok-num">60.0</span>, close: <span class="tok-num">73.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Candle</span> { label: <span class="tok-str">&quot;S10&quot;</span>, open: <span class="tok-num">73.0</span>, high: <span class="tok-num">81.0</span>, low: <span class="tok-num">68.0</span>, close: <span class="tok-num">78.0</span> }
+]
+<span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.candlestick</span>(candles, opts, theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+<article class="chart-card card cook-cell" data-card="17" data-theme="1" data-alt-theme="1">
+<div class="card-head"><span class="card-num">FIG. 18</span><span class="card-title">Waterfall</span><span class="card-fam">Financial</span><code class="card-api">waterfall(cumulative steps, opts, Theme.blood_vault())</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Waterfall</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood_vault</span>()
+
+<span class="tok-kw">let</span> steps = [
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">WaterfallStep</span> { label: <span class="tok-str">&quot;open&quot;</span>, delta: <span class="tok-num">71.0</span>, total: <span class="tok-kw">false</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">WaterfallStep</span> { label: <span class="tok-str">&quot;dep&quot;</span>, delta: <span class="tok-num">33.0</span>, total: <span class="tok-kw">false</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">WaterfallStep</span> { label: <span class="tok-str">&quot;fee&quot;</span>, delta: -<span class="tok-num">12.0</span>, total: <span class="tok-kw">false</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">WaterfallStep</span> { label: <span class="tok-str">&quot;yield&quot;</span>, delta: <span class="tok-num">19.0</span>, total: <span class="tok-kw">false</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">WaterfallStep</span> { label: <span class="tok-str">&quot;audit&quot;</span>, delta: -<span class="tok-num">14.0</span>, total: <span class="tok-kw">false</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">WaterfallStep</span> { label: <span class="tok-str">&quot;net&quot;</span>, delta: <span class="tok-num">0.0</span>, total: <span class="tok-kw">true</span> }
+]
+<span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.waterfall</span>(steps, opts, theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+</div>
+<div class="fam cook-section" id="fam-D">
+<div class="fam-head"><span class="fam-tag">D</span><h3>Radial</h3><span class="fam-count">3 charts</span><span class="fam-note">sectors, rings and spoke-labeled radar</span></div>
+<article class="chart-card card cook-cell" data-card="18" data-theme="0" data-alt-theme="0">
+<div class="card-head"><span class="card-num">FIG. 19</span><span class="card-title">Pie</span><span class="card-fam">Radial</span><code class="card-api">pie_themed(slices, opts, Theme.blood())</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Pie</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood</span>()
+
+<span class="tok-kw">let</span> slices = [
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Slice</span> { value: <span class="tok-num">32.0</span>, color: <span class="tok-str">&quot;#ff4057&quot;</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Slice</span> { value: <span class="tok-num">24.0</span>, color: <span class="tok-str">&quot;#ff8fb1&quot;</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Slice</span> { value: <span class="tok-num">18.0</span>, color: <span class="tok-str">&quot;#e3e1dd&quot;</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Slice</span> { value: <span class="tok-num">14.0</span>, color: <span class="tok-str">&quot;#ffe6a3&quot;</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Slice</span> { value: <span class="tok-num">12.0</span>, color: <span class="tok-str">&quot;#706d68&quot;</span> }
+]
+<span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.pie_themed</span>(slices, opts, theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+<article class="chart-card card cook-cell" data-card="19" data-theme="0" data-alt-theme="0">
+<div class="card-head"><span class="card-num">FIG. 20</span><span class="card-title">Doughnut</span><span class="card-fam">Radial</span><code class="card-api">doughnut_themed(slices, 0.55, opts, Theme.blood())</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Doughnut</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood</span>()
+
+<span class="tok-kw">let</span> slices = [
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Slice</span> { value: <span class="tok-num">32.0</span>, color: <span class="tok-str">&quot;#ff4057&quot;</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Slice</span> { value: <span class="tok-num">24.0</span>, color: <span class="tok-str">&quot;#ff8fb1&quot;</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Slice</span> { value: <span class="tok-num">18.0</span>, color: <span class="tok-str">&quot;#e3e1dd&quot;</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Slice</span> { value: <span class="tok-num">14.0</span>, color: <span class="tok-str">&quot;#ffe6a3&quot;</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Slice</span> { value: <span class="tok-num">12.0</span>, color: <span class="tok-str">&quot;#706d68&quot;</span> }
+]
+<span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.doughnut_themed</span>(slices, <span class="tok-num">0.55</span>, opts, theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+<article class="chart-card card cook-cell" data-card="20" data-theme="1" data-alt-theme="1">
+<div class="card-head"><span class="card-num">FIG. 21</span><span class="card-title">Radar</span><span class="card-fam">Radial</span><code class="card-api">radar_labeled(series, labels, 10.0, opts, Theme.blood_vault())</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Radar</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood_vault</span>()
+
+<span class="tok-kw">let</span> series = [
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Series</span> { name: <span class="tok-str">&quot;A&quot;</span>, color: <span class="tok-str">&quot;#ff4057&quot;</span>, points: <span class="tok-fn">ys</span>([<span class="tok-num">4.0</span>, <span class="tok-num">8.0</span>, <span class="tok-num">6.0</span>, <span class="tok-num">9.0</span>, <span class="tok-num">5.0</span>, <span class="tok-num">7.0</span>]) },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Series</span> { name: <span class="tok-str">&quot;B&quot;</span>, color: <span class="tok-str">&quot;#ffe6a3&quot;</span>, points: <span class="tok-fn">ys</span>([<span class="tok-num">7.0</span>, <span class="tok-num">5.0</span>, <span class="tok-num">9.0</span>, <span class="tok-num">4.0</span>, <span class="tok-num">8.0</span>, <span class="tok-num">6.0</span>]) }
+]
+<span class="tok-kw">let</span> labels = [<span class="tok-str">&quot;Speed&quot;</span>, <span class="tok-str">&quot;Ink&quot;</span>, <span class="tok-str">&quot;Size&quot;</span>, <span class="tok-str">&quot;Wasm&quot;</span>, <span class="tok-str">&quot;SVG&quot;</span>, <span class="tok-str">&quot;API&quot;</span>]
+<span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.radar_labeled</span>(series, labels, <span class="tok-num">10.0</span>, opts, theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+</div>
+<div class="fam cook-section" id="fam-E">
+<div class="fam-head"><span class="fam-tag">E</span><h3>Hierarchical</h3><span class="fam-count">5 charts</span><span class="fam-note">matrices, nested areas, networks, terms, flows</span></div>
+<article class="chart-card card cook-cell" data-card="21" data-theme="1" data-alt-theme="1">
+<div class="card-head"><span class="card-num">FIG. 22</span><span class="card-title">Heatmap</span><span class="card-fam">Relational</span><code class="card-api">heatmap_themed(rows, opts, Theme.blood_vault())</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Heatmap</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood_vault</span>()
+
+<span class="tok-kw">let</span> rows = [
+    [<span class="tok-num">1.0</span>, <span class="tok-num">3.0</span>, <span class="tok-num">5.0</span>, <span class="tok-num">2.0</span>, <span class="tok-num">7.0</span>],
+    [<span class="tok-num">4.0</span>, <span class="tok-num">6.0</span>, <span class="tok-num">2.0</span>, <span class="tok-num">8.0</span>, <span class="tok-num">3.0</span>],
+    [<span class="tok-num">7.0</span>, <span class="tok-num">2.0</span>, <span class="tok-num">9.0</span>, <span class="tok-num">4.0</span>, <span class="tok-num">6.0</span>],
+    [<span class="tok-num">2.0</span>, <span class="tok-num">8.0</span>, <span class="tok-num">4.0</span>, <span class="tok-num">6.0</span>, <span class="tok-num">1.0</span>]
+]
+<span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.heatmap_themed</span>(rows, opts, theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+<article class="chart-card card cook-cell" data-card="22" data-theme="1" data-alt-theme="1">
+<div class="card-head"><span class="card-num">FIG. 23</span><span class="card-title">Treemap</span><span class="card-fam">Relational</span><code class="card-api">treemap(weighted items, opts, Theme.blood_vault())</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Treemap</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood_vault</span>()
+
+<span class="tok-kw">let</span> items = [
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">TreeItem</span> { label: <span class="tok-str">&quot;Core&quot;</span>, value: <span class="tok-num">42.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">TreeItem</span> { label: <span class="tok-str">&quot;Layout&quot;</span>, value: <span class="tok-num">31.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">TreeItem</span> { label: <span class="tok-str">&quot;Canvas&quot;</span>, value: <span class="tok-num">27.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">TreeItem</span> { label: <span class="tok-str">&quot;Tests&quot;</span>, value: <span class="tok-num">25.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">TreeItem</span> { label: <span class="tok-str">&quot;Wasm&quot;</span>, value: <span class="tok-num">23.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">TreeItem</span> { label: <span class="tok-str">&quot;HitIndex&quot;</span>, value: <span class="tok-num">19.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">TreeItem</span> { label: <span class="tok-str">&quot;SVG&quot;</span>, value: <span class="tok-num">18.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">TreeItem</span> { label: <span class="tok-str">&quot;Anim&quot;</span>, value: <span class="tok-num">14.0</span> }
+]
+<span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.treemap</span>(items, opts, theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+<article class="chart-card card cook-cell" data-card="23" data-theme="0" data-alt-theme="0">
+<div class="card-head"><span class="card-num">FIG. 24</span><span class="card-title">Node-link graph</span><span class="card-fam">Relational</span><code class="card-api">graph(nodes, weighted edges, opts, Theme.blood())</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Node-link graph</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood</span>()
+
+<span class="tok-kw">let</span> nodes = [
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">GraphNode</span> { label: <span class="tok-str">&quot;Data&quot;</span>, group: <span class="tok-num">0u64</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">GraphNode</span> { label: <span class="tok-str">&quot;Model&quot;</span>, group: <span class="tok-num">0u64</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">GraphNode</span> { label: <span class="tok-str">&quot;Scales&quot;</span>, group: <span class="tok-num">1u64</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">GraphNode</span> { label: <span class="tok-str">&quot;Layout&quot;</span>, group: <span class="tok-num">1u64</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">GraphNode</span> { label: <span class="tok-str">&quot;Frame&quot;</span>, group: <span class="tok-num">2u64</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">GraphNode</span> { label: <span class="tok-str">&quot;HitIndex&quot;</span>, group: <span class="tok-num">2u64</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">GraphNode</span> { label: <span class="tok-str">&quot;SVG&quot;</span>, group: <span class="tok-num">3u64</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">GraphNode</span> { label: <span class="tok-str">&quot;Canvas&quot;</span>, group: <span class="tok-num">3u64</span> }
+]
+<span class="tok-kw">let</span> edges = [
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">GraphEdge</span> { from: <span class="tok-num">0u64</span>, to: <span class="tok-num">1u64</span>, weight: <span class="tok-num">2.5</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">GraphEdge</span> { from: <span class="tok-num">0u64</span>, to: <span class="tok-num">2u64</span>, weight: <span class="tok-num">1.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">GraphEdge</span> { from: <span class="tok-num">1u64</span>, to: <span class="tok-num">2u64</span>, weight: <span class="tok-num">1.5</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">GraphEdge</span> { from: <span class="tok-num">1u64</span>, to: <span class="tok-num">3u64</span>, weight: <span class="tok-num">3.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">GraphEdge</span> { from: <span class="tok-num">2u64</span>, to: <span class="tok-num">3u64</span>, weight: <span class="tok-num">2.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">GraphEdge</span> { from: <span class="tok-num">3u64</span>, to: <span class="tok-num">4u64</span>, weight: <span class="tok-num">3.5</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">GraphEdge</span> { from: <span class="tok-num">3u64</span>, to: <span class="tok-num">5u64</span>, weight: <span class="tok-num">1.8</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">GraphEdge</span> { from: <span class="tok-num">4u64</span>, to: <span class="tok-num">5u64</span>, weight: <span class="tok-num">2.8</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">GraphEdge</span> { from: <span class="tok-num">4u64</span>, to: <span class="tok-num">6u64</span>, weight: <span class="tok-num">2.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">GraphEdge</span> { from: <span class="tok-num">4u64</span>, to: <span class="tok-num">7u64</span>, weight: <span class="tok-num">3.2</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">GraphEdge</span> { from: <span class="tok-num">5u64</span>, to: <span class="tok-num">7u64</span>, weight: <span class="tok-num">1.2</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">GraphEdge</span> { from: <span class="tok-num">6u64</span>, to: <span class="tok-num">7u64</span>, weight: <span class="tok-num">1.0</span> }
+]
+<span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.graph</span>(nodes, edges, opts, theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+<article class="chart-card card cook-cell" data-card="24" data-theme="0" data-alt-theme="0">
+<div class="card-head"><span class="card-num">FIG. 25</span><span class="card-title">Wordcloud</span><span class="card-fam">Relational</span><code class="card-api">wordcloud(weighted terms, opts, Theme.blood())</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Wordcloud</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood</span>()
+
+<span class="tok-kw">let</span> words = [
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">WordItem</span> { text: <span class="tok-str">&quot;Blood&quot;</span>, weight: <span class="tok-num">100.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">WordItem</span> { text: <span class="tok-str">&quot;Wasm&quot;</span>, weight: <span class="tok-num">88.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">WordItem</span> { text: <span class="tok-str">&quot;Halftone&quot;</span>, weight: <span class="tok-num">76.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">WordItem</span> { text: <span class="tok-str">&quot;Canvas&quot;</span>, weight: <span class="tok-num">74.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">WordItem</span> { text: <span class="tok-str">&quot;Vector&quot;</span>, weight: <span class="tok-num">66.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">WordItem</span> { text: <span class="tok-str">&quot;Layer&quot;</span>, weight: <span class="tok-num">60.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">WordItem</span> { text: <span class="tok-str">&quot;Frame&quot;</span>, weight: <span class="tok-num">58.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">WordItem</span> { text: <span class="tok-str">&quot;Theme&quot;</span>, weight: <span class="tok-num">52.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">WordItem</span> { text: <span class="tok-str">&quot;SVG&quot;</span>, weight: <span class="tok-num">48.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">WordItem</span> { text: <span class="tok-str">&quot;Spline&quot;</span>, weight: <span class="tok-num">44.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">WordItem</span> { text: <span class="tok-str">&quot;Sankey&quot;</span>, weight: <span class="tok-num">42.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">WordItem</span> { text: <span class="tok-str">&quot;Violin&quot;</span>, weight: <span class="tok-num">40.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">WordItem</span> { text: <span class="tok-str">&quot;Treemap&quot;</span>, weight: <span class="tok-num">38.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">WordItem</span> { text: <span class="tok-str">&quot;Easing&quot;</span>, weight: <span class="tok-num">30.0</span> }
+]
+<span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.wordcloud</span>(words, opts, theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+<article class="chart-card card cook-cell" data-card="25" data-theme="0" data-alt-theme="0">
+<div class="card-head"><span class="card-num">FIG. 26</span><span class="card-title">Sankey</span><span class="card-fam">Relational</span><code class="card-api">sankey(layered nodes, flows, opts, Theme.blood())</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Sankey</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood</span>()
+
+<span class="tok-kw">let</span> nodes = <span class="tok-type">hemocharts</span><span class="tok-enum">.gallery</span><span class="tok-enum">.sankey_nodes</span>()
+<span class="tok-kw">let</span> links = <span class="tok-type">hemocharts</span><span class="tok-enum">.gallery</span><span class="tok-enum">.sankey_links</span>()
+<span class="tok-com">// Web, API, CLI -&gt; Core, Cache -&gt; Canvas 2D, SVG, Wasm</span>
+<span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.sankey</span>(nodes, links, opts, theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+</div>
+<div class="fam cook-section" id="fam-F">
+<div class="fam-head"><span class="fam-tag">F</span><h3>Temporal</h3><span class="fam-count">2 charts</span><span class="fam-note">UTC axes and day-of-week contribution grids</span></div>
+<article class="chart-card card cook-cell" data-card="26" data-theme="0" data-alt-theme="0">
+<div class="card-head"><span class="card-num">FIG. 27</span><span class="card-title">UTC time series</span><span class="card-fam">Temporal</span><code class="card-api">Axis.kind = .Time</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · UTC time series</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood</span>()
+
+<span class="tok-kw">let</span> points = [
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">0.0</span>, y: <span class="tok-num">2.0</span> }, <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">1800.0</span>, y: <span class="tok-num">8.0</span> },
+    <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">3600.0</span>, y: <span class="tok-num">5.0</span> }, <span class="tok-type">hemocharts</span>.<span class="tok-type">Point</span> { x: <span class="tok-num">5400.0</span>, y: <span class="tok-num">12.0</span> }
+]
+<span class="tok-kw">let</span> chart = <span class="tok-type">hemocharts</span>.<span class="tok-type">Chart</span> {
+    series: [<span class="tok-type">hemocharts</span>.<span class="tok-type">Series</span> { color: <span class="tok-str">&quot;#ff4057&quot;</span>, name: <span class="tok-str">&quot;UTC&quot;</span>, points }],
+    x: <span class="tok-type">hemocharts</span>.<span class="tok-type">Axis</span> { kind: <span class="tok-enum">.Time</span>, pad: <span class="tok-num">0.0</span>, tick_target: <span class="tok-num">4</span> },
+    options: opts
+}
+<span class="tok-kw">let</span> frame = chart<span class="tok-enum">.render</span>(theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+<article class="chart-card card cook-cell" data-card="27" data-theme="0" data-alt-theme="0">
+<div class="card-head"><span class="card-num">FIG. 28</span><span class="card-title">Contribution calendar</span><span class="card-fam">Temporal</span><code class="card-api">calendar_matrix(140 days, 3u64, opts, Theme.blood())</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Contribution calendar</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood</span>()
+
+<span class="tok-com">// Park-Miller LCG: 140 deterministic days, weekend x 0.35, burst x 1.8</span>
+<span class="tok-kw">let</span> vals: <span class="tok-type">Vec</span>&lt;<span class="tok-type">f64</span>&gt; = <span class="tok-type">Vec</span><span class="tok-enum">.with_capacity</span>&lt;<span class="tok-type">f64</span>&gt;(<span class="tok-num">140u64</span>)
+<span class="tok-kw">let</span> seed: <span class="tok-type">u64</span> = <span class="tok-num">424242u64</span>
+<span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">0..140u64</span> {
+    <span class="tok-kw">let</span> u1 = <span class="tok-fn">lcg_step</span>(<span class="tok-kw">mut</span> seed)
+    <span class="tok-kw">let</span> u2 = <span class="tok-fn">lcg_step</span>(<span class="tok-kw">mut</span> seed)
+    <span class="tok-kw">let</span> weekend = <span class="tok-kw">if</span> (i + <span class="tok-num">3u64</span>) % <span class="tok-num">7u64</span> &gt;= <span class="tok-num">5u64</span> { <span class="tok-num">0.35</span> } <span class="tok-kw">else</span> { <span class="tok-num">1.0</span> }
+    <span class="tok-kw">let</span> burst = <span class="tok-kw">if</span> i % <span class="tok-num">23u64</span> &lt; <span class="tok-num">3u64</span> { <span class="tok-num">1.8</span> } <span class="tok-kw">else</span> { <span class="tok-num">1.0</span> }
+    vals<span class="tok-enum">.push</span>((u1 * u2 * <span class="tok-num">26.0</span> * weekend * burst)<span class="tok-enum">.round</span>())
+}
+<span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.calendar_matrix</span>(vals, <span class="tok-num">3u64</span>, opts, theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
+</div>
+<footer class="footer">
+<span>hemocharts · MIT License · Blood 0.0.20 experimental pre-alpha</span>
+<span><a href="https://github.com/fcaravaca/hemocharts">GitHub ↗</a> · <a href="./index.html">Showcase ↗</a> · <a href="#top">Back to top ↑</a></span>
+</footer>
+</main>
+<script type="module" src="./playground/js/gallery.js"></script>
+<script>
+document.querySelectorAll('[data-copy]').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    const code = btn.closest('.code-cell').querySelector('code');
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      btn.textContent = 'Copied';
+    } catch {
+      btn.textContent = 'Copy failed';
+    }
+    btn.classList.add('done');
+    setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('done'); }, 1200);
+  });
+});
+document.querySelectorAll('[data-gallery-theme]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const v = btn.dataset.galleryTheme;
+    document.querySelectorAll('.chart-card.card[data-alt-theme]').forEach(card => {
+      card.dataset.theme = v === 'alternate' ? card.dataset.altTheme : v;
+    });
+  });
+});
+</script>
+</body>
+</html>

@@ -1071,6 +1071,7 @@ export function canvas2dRenderer(back, overlay = null) {
     }
     if (!baseInk) {
       drawAll2d()
+      if (showLabels) labels(ctx, frame.runs, w, h, scale, 'all', false)
       baseDirty = (baseShapeCount + ovShapeCount) > 0
       return false
     }

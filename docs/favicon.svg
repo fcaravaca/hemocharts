@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1600" width="1600" height="1600" role="img" aria-label="hemocharts: blood drop with ECG waveform">
+  <defs>
+    <clipPath id="drop">
+      <path d="M 800 350 L 530 703.6 A 340 340 0 1 0 1070 703.6 Z"/>
+    </clipPath>
+    <clipPath id="below-ecg">
+      <path d="M 400 949 L 580 949 L 607 990 L 658 820 L 688 1029 C 681 945 931 846 1004 748 L 1200 748 L 1200 1300 L 400 1300 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Squircle container (transparent exterior) -->
+  <path fill="#1a1a1a" d="M 800.0 177.0
+    C 1211.9 177.0 1277.2 183.3 1348.2 251.8
+    C 1419.2 320.3 1423.0 410.7 1423.0 800.0
+    C 1423.0 1211.9 1416.7 1277.2 1348.2 1348.2
+    C 1279.7 1419.2 1189.3 1423.0 800.0 1423.0
+    C 388.1 1423.0 322.8 1416.7 251.8 1348.2
+    C 180.8 1279.7 177.0 1189.3 177.0 800.0
+    C 177.0 388.1 183.3 322.8 251.8 251.8
+    C 320.3 180.8 410.7 177.0 800.0 177.0 Z"/>
+
+  <!-- Blood drop -->
+  <path fill="#f33c34" d="M 800 350 L 530 703.6 A 340 340 0 1 0 1070 703.6 Z"/>
+
+  <!-- Inner shadow clipped below ECG trace -->
+  <circle cx="800" cy="910" r="275" fill="#b0231e" clip-path="url(#below-ecg)"/>
+
+  <!-- ECG waveform clipped to the drop -->
+  <path fill="none" stroke="#f8ebd8" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"
+        clip-path="url(#drop)"
+        d="M 440 949 L 580 949 L 607 990 L 658 820 L 688 1029 C 681 945 931 846 1004 748"/>
+  <circle cx="1004" cy="748" r="46" fill="#f8ebd8"/>
+</svg>

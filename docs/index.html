@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="hemocharts: a zero-dependency charting IR and renderer suite written in Blood, with 28 interactive Wasm charts, hover tooltips, and a WebAssembly playground.">
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
 <title>hemocharts · charts for Blood 0.0.20</title>
 <style>
 :root{color-scheme:dark}
@@ -13,7 +14,8 @@ body{margin:0;background:#090909;color:#e3e1dd;font:13px/1.6 ui-monospace,SFMono
 a{color:inherit}
 ::selection{background:#ff4057;color:#090909}
 .topbar{position:sticky;top:0;z-index:30;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;min-height:52px;padding:8px 26px;background:rgba(9,9,9,.96);border-bottom:1px solid #23211e;backdrop-filter:blur(8px)}
-.brand{font-weight:700;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#fff;text-decoration:none;white-space:nowrap}
+.brand{display:inline-flex;align-items:center;gap:9px;font-weight:700;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#fff;text-decoration:none;white-space:nowrap}
+.brand img{display:block;width:22px;height:22px;flex:none}
 .brand .slash{color:#ff4057}
 .top-meta{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:#8f8c86;white-space:nowrap}
 nav{margin-left:auto;display:flex;flex-wrap:wrap;min-height:36px}
@@ -117,10 +119,10 @@ td.muted{color:#8f8c86;font-size:11px}
 </head>
 <body>
 <header class="topbar">
-<a class="brand" href="#top">hemocharts<span class="slash"> / </span>BLOOD 0.0.20</a>
+<a class="brand" href="#top"><img src="./favicon.svg" alt="" width="22" height="22">hemocharts<span class="slash"> / </span>BLOOD 0.0.20</a>
 <span class="top-meta">Experimental pre-alpha</span>
 <nav aria-label="Sections">
-<a href="#playground">Playground</a><a href="#gallery">Gallery</a><a href="#api">API</a><a href="#status">Status</a>
+<a href="#playground">Playground</a><a href="#gallery">Gallery</a><a href="./examples.html">Cookbook</a><a href="#api">API</a><a href="#status">Status</a>
 </nav>
 </header>
 <main id="top" class="wrap">
