@@ -538,11 +538,11 @@ test "reveal sweeps line segments continuously across the X axis" {
         _ => assert false,
     }
     match (r2.prims[3], r2.prims[4]) {
-        (.Line { x1, y1, x2, y2, .. }, .Line { x1: x1b, y1: y1b, x2: x2b, y2: y2b, .. }) => {
-            assert anim_near(x1, 30.0) && anim_near(y1, 60.0)
-            assert anim_near(x2, 30.0) && anim_near(y2, 60.0)
-            assert anim_near(x1b, 30.0) && anim_near(y1b, 20.0)
-            assert anim_near(x2b, 30.0) && anim_near(y2b, 20.0)
+        (.Line { x1, y1, x2, y2, width }, .Line { x1: x1b, y1: y1b, x2: x2b, y2: y2b, width: wb }) => {
+            assert anim_near(x1, 50.0) && anim_near(y1, 60.0)
+            assert anim_near(x2, 50.0) && anim_near(y2, 60.0) && anim_near(width, 0.0)
+            assert anim_near(x1b, 90.0) && anim_near(y1b, 20.0)
+            assert anim_near(x2b, 90.0) && anim_near(y2b, 20.0) && anim_near(wb, 0.0)
         }
         _ => assert false,
     }
@@ -571,11 +571,21 @@ test "reveal sweeps line segments continuously across the X axis" {
         _ => assert false,
     }
     match r5.prims[4] {
-        .Line { x1, y1, x2, y2, .. } => {
-            assert anim_near(x1, 60.0) && anim_near(y1, 20.0)
-            assert anim_near(x2, 60.0) && anim_near(y2, 20.0)
+        .Line { x1, y1, x2, y2, width } => {
+            assert anim_near(x1, 90.0) && anim_near(y1, 20.0)
+            assert anim_near(x2, 90.0) && anim_near(y2, 20.0) && anim_near(width, 0.0)
         }
         _ => assert false,
+    }
+    // No future segment collapses into a vertical wall at the cut x = 60.
+    for i in 2..5u64 {
+        match r5.prims[i] {
+            .Line { x1, x2, y1, y2, width } => {
+                if width == 0.0 { assert anim_near(x1, x2) && anim_near(y1, y2) }
+                else { assert anim_near(std.num.min(x1, x2), 50.0) || anim_near(std.num.min(x1, x2), 10.0) }
+            }
+            _ => assert false,
+        }
     }
     match (r5.prims[5], r5.prims[6], r5.prims[7], r5.prims[8]) {
         (.Circle { r: r0, .. }, .Circle { r: r1, .. }, .Circle { r: r2m, .. }, .Circle { r: r3, .. }) => {
@@ -820,6 +830,79 @@ test "reveal drops negative patterned bars from a fixed top edge" {
             assert anim_near(h, 80.0 * e1)
             assert anim_near(pattern_scale, 2.2)
         }
+        _ => assert false,
+    }
+}
+
+test "reveal hides bar value labels until the bars settle" {
+    let s = Series.bar("A", [23.0, 41.0, 33.0])
+    s.bar_labels = true
+    let f = layout(Chart { series: [s] })
+    let label_idx: u64 = 0
+    let found = false
+    for i in 0..f.prims.len() {
+        if f.prims[i] is .Text { text, .. } && text == "23" {
+            label_idx = i
+            found = true
+        }
+    }
+    assert found
+    match reveal(f, 0.5, .Linear).prims[label_idx] {
+        .Text { text, .. } => assert text == "",
+        _ => assert false,
+    }
+    match reveal(f, 0.9, .Linear).prims[label_idx] {
+        .Text { text, .. } => assert text == "23",
+        _ => assert false,
+    }
+    // Axis and legend text remains visible throughout the reveal.
+    let visible: u64 = 0
+    for p in reveal(f, 0.5, .Linear).prims {
+        if p is .Text { text, .. } && !text.is_empty() { visible += 1 }
+    }
+    assert visible >= 4
+}
+
+test "reveal hides hbar and waterfall value labels until late" {
+    let hb = hbar(["A", "B"], [37.0, 61.0], Options {}, Theme {})
+    let hb_idx: u64 = 0
+    let hb_found = false
+    for i in 0..hb.prims.len() {
+        if hb.prims[i] is .Text { text, .. } && text == "37" {
+            hb_idx = i
+            hb_found = true
+        }
+    }
+    assert hb_found
+    match reveal(hb, 0.5, .Linear).prims[hb_idx] {
+        .Text { text, .. } => assert text == "",
+        _ => assert false,
+    }
+    match reveal(hb, 0.9, .Linear).prims[hb_idx] {
+        .Text { text, .. } => assert text == "37",
+        _ => assert false,
+    }
+
+    let steps: Vec<WaterfallStep> = [
+        WaterfallStep { label: "Deposit", delta: 120.0 },
+        WaterfallStep { label: "Withdraw", delta: -45.0 },
+    ]
+    let wf = waterfall(steps, Options {}, Theme.blood_vault())
+    let wf_idx: u64 = 0
+    let wf_found = false
+    for i in 0..wf.prims.len() {
+        if wf.prims[i] is .Text { text, .. } && text == "-45" {
+            wf_idx = i
+            wf_found = true
+        }
+    }
+    assert wf_found
+    match reveal(wf, 0.5, .Linear).prims[wf_idx] {
+        .Text { text, .. } => assert text == "",
+        _ => assert false,
+    }
+    match reveal(wf, 0.9, .Linear).prims[wf_idx] {
+        .Text { text, .. } => assert text == "-45",
         _ => assert false,
     }
 }

@@ -145,7 +145,7 @@ priv fn halftone_t(ry: f64, y0: f64, y1: f64, span_y: f64, flipped: bool) -> f64
 /// density upward, for downward-growing negative waterfall bars.
 priv fn paint_halftone_rect<Msg>(
     mut v: ui.View<Msg>, x: f64, y: f64, w: f64, h: f64,
-    fill: str, radius: f64, pattern_ink: str, pattern_scale: f64
+    fill: str, radius: f64, pattern_ink: str, pattern_scale: f64, budget: u64
 ) {
     let base_ink = resolve_pattern_ink(pattern_ink)
     let fill_ink = parse_color(fill)
@@ -161,17 +161,18 @@ priv fn paint_halftone_rect<Msg>(
     let span_y = y1 - y0
     if span_y <= 0.5 { return }
     let base_step = if abs_scale > 0.0 { std.num.max(2.0, abs_scale) } else { 2.2 }
-    let budget: u64 = 320
+    let dot_budget = std.num.max(1u64, budget)
     let count: u64 = 0
     if w < 6.0 {
         let step_x = base_step
-        let step_y = std.num.max(base_step, span_y / 140.0)
+        let rows = std.num.max(1.0, 140.0 * dot_budget.to_f64() / 320.0)
+        let step_y = std.num.max(base_step, span_y / rows)
         let gx0 = (x / step_x).floor().to_i64()
         let gx1 = ((x + w) / step_x).ceil().to_i64()
         let gy0 = (y0 / step_y).floor().to_i64()
         let gy1 = (y1 / step_y).ceil().to_i64()
         let gy = gy0
-        while gy < gy1 && count < budget {
+        while gy < gy1 && count < dot_budget {
             let dy = gy.to_f64() * step_y
             let ry0 = std.num.max(y0, dy)
             let t = halftone_t(ry0, y0, y1, span_y, flipped)
@@ -203,11 +204,11 @@ priv fn paint_halftone_rect<Msg>(
         return
     }
     let area = std.num.max(0.0, (w - 1.0) * span_y)
-    let step = std.num.max(base_step, (0.55 * area / 320.0).sqrt())
+    let step = std.num.max(base_step, (0.55 * area / dot_budget.to_f64()).sqrt())
     let scale_f = std.num.min(step / 2.2, 1.8)
     let r: u64 = 0
     let dy = y0
-    while dy + 0.6 <= y1 && count < budget {
+    while dy + 0.6 <= y1 && count < dot_budget {
         let t = halftone_t(dy, y0, y1, span_y, flipped)
         let density = halftone_density(t)
         let dot = std.num.min(step * 0.82, (1.2 + (1.0 - t) * 0.6) * scale_f)
@@ -215,7 +216,7 @@ priv fn paint_halftone_rect<Msg>(
         if dh >= 0.5 {
             let dx = x + 0.8
             let col: u64 = 0
-            while dx + 0.6 <= x + w - 0.6 && count < budget {
+            while dx + 0.6 <= x + w - 0.6 && count < dot_budget {
                 if density > bayer4(col, r) {
                     let dw = std.num.min(dot, (x + w - 0.6) - dx)
                     if dw >= 0.5 {
@@ -332,13 +333,13 @@ priv fn paint_hatch_rect<Msg>(
     }
 }
 
-priv fn paint_shape<Msg>(mut v: ui.View<Msg>, p: hemogram.Prim) {
+priv fn paint_shape<Msg>(mut v: ui.View<Msg>, p: hemogram.Prim, halftone_budget: u64) {
     match p {
         .Rect { x, y, w, h, fill, radius, pattern, pattern_ink, pattern_scale, .. } => {
             if w <= 0.0 || h <= 0.0 { return }
             match pattern {
                 .Solid => paint_rect_solid(mut v, x, y, w, h, parse_color(fill), radius)
-                .Halftone => paint_halftone_rect(mut v, x, y, w, h, fill, radius, pattern_ink, pattern_scale)
+                .Halftone => paint_halftone_rect(mut v, x, y, w, h, fill, radius, pattern_ink, pattern_scale, halftone_budget)
                 .Scanlines => paint_scanlines_rect(mut v, x, y, w, h, fill, radius, pattern_ink, pattern_scale)
                 .Stipple => paint_stipple_rect(mut v, x, y, w, h, fill, radius, pattern_ink, pattern_scale)
                 .Hatch => paint_hatch_rect(mut v, x, y, w, h, fill, radius, pattern_ink, pattern_scale)
@@ -422,7 +423,7 @@ pub fn paint_prim<Msg>(mut v: ui.View<Msg>, prim: hemogram.Prim, font_scale: f32
         })
         return
     }
-    paint_shape(mut v, prim)
+    paint_shape(mut v, prim, 260u64)
 }
 
 /// Paint a frame with exact per-primitive colors and text, using vector
@@ -430,9 +431,18 @@ pub fn paint_prim<Msg>(mut v: ui.View<Msg>, prim: hemogram.Prim, font_scale: f32
 pub fn paint_colored<Msg>(mut v: ui.View<Msg>, frame: hemogram.Frame, font_scale: f32) {
     let w = frame.width.to_f32()
     let h = frame.height.to_f32()
+    // Split one shared halftone quad budget across all patterned rects so
+    // dense Area fills stay fast while a handful of bars keep full detail.
+    let ht_count: u64 = 0
+    for prim in frame.prims {
+        if prim is .Rect { pattern, .. } {
+            if pattern is .Halftone { ht_count += 1 }
+        }
+    }
+    let per_rect = if ht_count <= 12u64 { 260u64 } else { std.num.max(10u64, 2200u64 / ht_count) }
     v.stack("shapes", ui.Box.fixed(w, h), |mut v| {
         for i in 0..frame.prims.len() {
-            paint_shape(mut v, frame.prims[i])
+            paint_shape(mut v, frame.prims[i], per_rect)
         }
     })
     for i in 0..frame.prims.len() {

@@ -169,6 +169,8 @@ test "reveal sweeps laid out line-family charts up to one X cut" {
                     assert std.f64.is_finite(x2) && std.f64.is_finite(y2)
                     assert std.num.max(x1, x2) <= cut + 1e-9
                     data_lines += 1
+                } else if width == 0.0 {
+                    assert (x1 - x2).abs() < 1e-9 && (y1 - y2).abs() < 1e-9
                 }
             }
         }

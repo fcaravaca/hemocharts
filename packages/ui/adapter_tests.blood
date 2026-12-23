@@ -139,6 +139,34 @@ test "negative pattern_scale flips halftone ridge to the bottom and fades upward
     assert down.lower > down.upper
 }
 
+test "dense halftone area strips share an adaptive quad budget" {
+    let vals: Vec<f64> = []
+    for i in 0..40u64 {
+        vals.push(12.0 + (i.to_f64() * 7.0 % 60.0))
+    }
+    let chart = hemogram.Chart {
+        series: [hemogram.Series.area("A", vals)],
+        options: hemogram.Options { width: 320u64, height: 200u64 }
+    }
+    let frame = hemogram.themed(chart, hemogram.Theme.blood_vault())
+    let ht_count: u64 = 0
+    for p in frame.prims {
+        if p is .Rect { pattern, .. } {
+            if pattern is .Halftone { ht_count += 1 }
+        }
+    }
+    assert ht_count > 12u64
+    let w = ui.Scene.open<u64>(70, 320.0, 200.0)
+    w.prefer(.Instant)
+    let sh = ui.Window.headless(.Dark)
+    let text = ui.OutlineText {}
+    let _ = w.step_with(0u64, mut sh, text, |_, mut v| {
+        paint_colored(mut v, frame, 1.0)
+    })
+    assert sh.core.fb.quads.len() > 200u64
+    assert sh.core.fb.quads.len() < 3000u64
+}
+
 test "short stacked bar segments keep square bottom corners" {
     let frame = hemogram.Frame {
         width: 100u64,

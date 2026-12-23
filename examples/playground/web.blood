@@ -241,7 +241,52 @@ priv fn bench2k_chart(s: Model, width: u64, height: u64) -> hemogram.Chart {
     chart
 }
 
-priv fn kind_count() -> u64 { 22 }
+// 24 UTC days starting at 2025-01-01 00:00 (Unix seconds, step 86400).
+priv fn time_points(values: Vec<f64>) -> Vec<hemogram.Point> {
+    let pts: Vec<hemogram.Point> = Vec.with_capacity<hemogram.Point>(values.len())
+    for i in 0..values.len() {
+        pts.push(hemogram.Point {
+            x: 1735689600.0 + i.to_f64() * 86400.0,
+            y: values[i]
+        })
+    }
+    pts
+}
+
+priv fn time_chart(s: Model, width: u64, height: u64) -> hemogram.Chart {
+    let th = core_theme(s.theme)
+    let pal = th.palette
+    let c0 = if pal.len() > 0u64 { pal[0].clone() } else { "#ff4057" }
+    let c1 = if pal.len() > 1u64 { pal[1].clone() } else { "#4dabf7" }
+    let chart = hemogram.Chart {
+        series: [
+            hemogram.Series {
+                kind: .Line, name: "Requests", color: c0,
+                points: time_points([
+                    62.0, 68.0, 74.0, 81.0, 88.0, 96.0, 91.0, 84.0,
+                    90.0, 97.0, 103.0, 110.0, 118.0, 112.0, 105.0, 99.0,
+                    108.0, 116.0, 124.0, 131.0, 126.0, 119.0, 112.0, 121.0
+                ])
+            }
+            hemogram.Series {
+                kind: .Line, name: "Errors", color: c1,
+                points: time_points([
+                    14.0, 16.0, 19.0, 17.0, 23.0, 28.0, 21.0, 18.0,
+                    15.0, 20.0, 24.0, 31.0, 22.0, 19.0, 16.0, 21.0,
+                    25.0, 33.0, 27.0, 20.0, 18.0, 23.0, 29.0, 24.0
+                ])
+            }
+        ],
+        x: hemogram.Axis { kind: .Time, label: "UTC" },
+        options: hemogram.Options { width, height }
+    }
+    for i in 0..chart.series.len() {
+        chart.series[i].hidden = (s.hidden & (1u64 << i)) != 0u64
+    }
+    chart
+}
+
+priv fn kind_count() -> u64 { 23 }
 
 /// Slice values and inks: the same data drives the frame, the strip and JSON.
 priv fn slices(t: u64) -> Vec<hemogram.Slice> {
@@ -299,7 +344,8 @@ priv fn picker_label(k: u64) -> str {
         18 => "Heatmap"
         19 => "Waterfall"
         20 => "Band"
-        _ => "Bench 2k"
+        21 => "Bench 2k"
+        _ => "Time"
     }
 }
 
@@ -326,7 +372,8 @@ priv fn kind_name(k: u64) -> str {
         18 => "Heatmap"
         19 => "Waterfall"
         20 => "Error Band"
-        _ => "Stress 2k"
+        21 => "Stress 2k"
+        _ => "Time Series"
     }
 }
 
@@ -353,7 +400,8 @@ priv fn kind_api(k: u64) -> str {
         18 => "heatmap(8x6 matrix, opts)"
         19 => "waterfall(8 vault steps, opts)"
         20 => "error_band(12pt CI, opts, theme)"
-        _ => "2,000 bubbles · spatial HitIndex + zoom/pan"
+        21 => "2,000 bubbles · spatial HitIndex + zoom/pan"
+        _ => "AxisType.Time (UTC dates) + zoom/pan"
     }
 }
 
@@ -455,6 +503,7 @@ priv fn base_chart(s: Model, width: u64, height: u64) -> hemogram.Chart {
             options: opts
         }
         21 => bench2k_chart(s, width, height)
+        22 => time_chart(s, width, height)
         _ => {
             let conv = hemogram.Series.smooth("Conv %", [2.4, 2.9, 3.3, 3.1, 3.8, 4.2, 4.0, 4.6, 4.9, 5.3, 5.1, 5.8])
             conv.secondary = true
@@ -719,6 +768,15 @@ priv fn strip_values(s: Model) -> Vec<u64> {
         }
         return out
     }
+    if s.kind == 22u64 {
+        let pts = time_chart(s, 320u64, 230u64).series[0].points
+        let i: u64 = 0
+        while i < pts.len() {
+            out.push(pts[i].y.to_u64())
+            i += 2u64
+        }
+        return out
+    }
     week(s.previous)
 }
 
@@ -732,6 +790,7 @@ priv fn strip_label(s: Model) -> str {
     if s.kind == 19u64 { return "balance" }
     if s.kind == 20u64 { return "band" }
     if s.kind == 21u64 { return "clouds" }
+    if s.kind == 22u64 { return "requests" }
     "week"
 }
 
@@ -783,8 +842,10 @@ priv fn json_lines(s: Model, width: u64, f: hemogram.Frame) -> Vec<str> {
     out.push("  \"kind\": \"${kind_name(s.kind)}\",")
     out.push("  \"api\": \"${kind_api(s.kind)}\",")
     out.push("  \"series\": [")
-    if s.kind == 21u64 || (s.kind < 13u64 && s.kind != 3u64) {
-        let chart = if s.kind == 21u64 { bench2k_chart(s, width, f.height) } else { base_chart(s, width, f.height) }
+    if s.kind == 21u64 || s.kind == 22u64 || (s.kind < 13u64 && s.kind != 3u64) {
+        let chart = if s.kind == 21u64 { bench2k_chart(s, width, f.height) }
+            else if s.kind == 22u64 { time_chart(s, width, f.height) }
+            else { base_chart(s, width, f.height) }
         for j in 0..chart.series.len() {
             let ser = chart.series[j]
             let n = ser.points.len()
@@ -946,6 +1007,18 @@ priv fn hover_label(s: Model, hit: hemogram.Hit) -> str {
         }
         return "Bench 2k · point #${hit.point + 1u64}"
     }
+    if s.kind == 22u64 {
+        let cs = time_chart(s, 320u64, 230u64)
+        if hit.series < cs.series.len() {
+            let ser = cs.series[hit.series]
+            if hit.point < ser.points.len() {
+                let p = ser.points[hit.point]
+                let day = hemogram.time_label(p.x, 86400.0)
+                return "${ser.name} · ${day} · ${fmt_value(p.y)}"
+            }
+        }
+        return "Time · point #${hit.point + 1u64}"
+    }
     let chart = base_chart(s, 320u64, 230u64)
     if hit.series < chart.series.len() {
         let ser = chart.series[hit.series]
@@ -1086,9 +1159,13 @@ priv fn code_lines(s: Model) -> Vec<str> {
         18 => out.push("let frame = hemogram.heatmap(matrix_8x6, theme.palette, opts)")
         19 => out.push("let frame = hemogram.waterfall(vault_steps_8, opts, theme)")
         20 => out.push("let frame = hemogram.error_band(band_12, [\"M1\"..\"M12\"], opts, theme)")
-        _ => {
+        21 => {
             out.push("// 2,000 deterministic bubbles via Park-Miller LCG: 700 + 700 + 600")
             out.push("let frame = Chart { series: [core_700, edge_700, cloud_600], options: opts }.render(theme)")
+        }
+        _ => {
+            out.push("// 24 UTC days from 2025-01-01 (1735689600 + i * 86400)")
+            out.push("let frame = Chart { series: [requests_24, errors_24], x: Axis { kind: .Time }, options: opts }.render(theme)")
         }
     }
     if s.zoom_level > 0u64 || s.pan_step != 0i64 {
@@ -1328,7 +1405,7 @@ impl ui.App<Msg> for Model {
                         }
                     })
                     v.row("pick_r1", ui.Box { gap: 3.0, align: .Center }, |mut v| {
-                        for k in 11u64..22u64 {
+                        for k in 11u64..23u64 {
                             let st = if s.kind == k { pill_on } else { pill_off }
                             v.button_styled("pick_${k}", picker_label(k), st, Msg.Select { kind: k })
                         }
@@ -1347,7 +1424,7 @@ impl ui.App<Msg> for Model {
                         }
                     })
                     v.row("pick_r2", ui.Box { gap: 2.0, align: .Center }, |mut v| {
-                        for k in 14u64..22u64 {
+                        for k in 14u64..23u64 {
                             let st = if s.kind == k { pill_on } else { pill_off }
                             v.button_styled("pick_${k}", picker_label(k), st, Msg.Select { kind: k })
                         }
@@ -1372,7 +1449,7 @@ impl ui.App<Msg> for Model {
                         }
                     })
                     v.row("pick_r3", ui.Box { gap: 2.0, align: .Center }, |mut v| {
-                        for k in 17u64..22u64 {
+                        for k in 17u64..23u64 {
                             let st = if s.kind == k { pill_on } else { pill_off }
                             v.button_styled("pick_${k}", picker_label(k), st, Msg.Select { kind: k })
                         }
@@ -1591,7 +1668,10 @@ impl ui.App<Msg> for Model {
         let prev_zoom = s.zoom_level
         let prev_pan = s.pan_step
         match msg {
-            Msg.Legend { series } => if series < 12u64 { s.hidden = s.hidden ^ (1u64 << series) }
+            Msg.Legend { series } => if series < 12u64 {
+                s.hidden = s.hidden ^ (1u64 << series)
+                next_mode = 2u64
+            }
             Msg.Prev => { s.kind = (s.kind + kind_count() - 1u64) % kind_count(); next_mode = 2u64 }
             Msg.Next => { s.kind = (s.kind + 1u64) % kind_count(); next_mode = 2u64 }
             Msg.Select { kind } => {
@@ -1756,7 +1836,7 @@ test "strip mirrors the current chart data" {
 }
 
 test "workbench has 21 chart kinds and 3 curated patterns" {
-    assert kind_count() == 22u64
+    assert kind_count() == 23u64
     assert pattern_enum(0u64) is .Halftone
     assert pattern_enum(1u64) is .Hatch
     assert pattern_enum(2u64) is .Solid
@@ -1802,6 +1882,35 @@ test "Bench 2k lays out 2,000 interactive bubbles with fast spatial hits" {
     let r = hemogram.reveal(f, 0.5, .EaseOut)
     assert r.prims.len() == f.prims.len()
     assert r.hits.len() == f.hits.len()
+}
+
+test "Time axis renders UTC dates and refines ticks under zoom" {
+    let m = Model { kind: 22u64 }
+    let f = frame_for(m, 900)
+    assert f.hits.len() == 48
+    let .Some(xm) = f.x_map else { assert false; return }
+    assert xm.kind is .Time
+    assert xm.lo <= 1735689600.0 && xm.hi >= 1735689600.0 + 23.0 * 86400.0
+    let dates: u64 = 0
+    for p in f.prims {
+        if p is .Text { text, .. } && text.contains("2025-") { dates += 1 }
+    }
+    assert dates >= 3
+    let hit = f.hits[0]
+    let label = hover_label(m, hit)
+    assert label.contains("2025-01-01") && label.contains("Requests")
+    assert strip_label(m) == "requests" && strip_values(m).len() == 12
+    assert code_lines(m).len() >= 4
+    assert std.text.join(json_lines(m, 900, f), "\n").contains("\"time\"")
+    // Deep zoom moves the automatic ladder from dates to hours.
+    let deep = frame_for(Model { kind: 22u64, zoom_level: 12 }, 900)
+    let .Some(zm) = deep.x_map else { assert false; return }
+    assert zm.hi - zm.lo < (xm.hi - xm.lo) / 5.0
+    let hours: u64 = 0
+    for p in deep.prims {
+        if p is .Text { text, .. } && text.contains(":") { hours += 1 }
+    }
+    assert hours > 0
 }
 
 test "json view mirrors the current chart" {

@@ -226,8 +226,9 @@ priv fn reveal_sweep_line(x1: f64, y1: f64, x2: f64, y2: f64, cut_x: f64,
     let left_y = if x1 <= x2 { y1 } else { y2 }
     let right_y = if x1 <= x2 { y2 } else { y1 }
     if left_x >= cut_x || right_x <= left_x {
-        let y = if left_x >= cut_x { left_y } else { y1 }
-        return .Line { x1: cut_x, y1: y, x2: cut_x, y2: y, stroke: move stroke, width }
+        // Future segments collapse to a single point with zero stroke width;
+        // keeping `cut_x` with the segment's height would draw a phantom wall.
+        return .Line { x1, y1, x2: x1, y2: y1, stroke: move stroke, width: 0.0 }
     }
     let frac = ((cut_x - left_x) / (right_x - left_x)).clamp(0.0, 1.0)
     .Line { x1: left_x, y1: left_y, x2: cut_x, y2: mix(left_y, right_y, frac), stroke: move stroke, width }
@@ -255,6 +256,35 @@ priv fn reveal_area_strip(x: f64, y: f64, w: f64, h: f64, xm: AxisMap, ym: AxisM
     w > 0.0 && h > 0.0 && w <= h * 1.5 &&
     x >= xm.start - 0.01 && x + w <= xm.end + 0.01 &&
     y >= ym.end - 0.01 && y + h <= ym.start + 0.01
+}
+
+// Bar value labels sit on or next to an interactive bar rect, inside the plot;
+// axis ticks and legend text are outside these bounds.
+priv fn reveal_is_bar_label(f: Frame, hit_prims: Set<u64>, x: f64, y: f64, size: f64) -> bool {
+    let x_lo = match f.x_map {
+        .Some(xm) => xm.start - 2.0,
+        .None => 0.0,
+    }
+    let x_hi = match f.x_map {
+        .Some(xm) => xm.end + 12.0,
+        .None => f.width.to_f64(),
+    }
+    if x < x_lo || x > x_hi { return false }
+    if f.y_map is .Some(ym) {
+        if y < ym.end - 2.0 || y > ym.start + 2.0 { return false }
+    }
+    let margin_x = std.num.max(12.0, size * 2.0)
+    let margin_y = std.num.max(12.0, size * 1.5)
+    for i in 0..f.prims.len() {
+        if !hit_prims.contains(i) { continue }
+        if f.prims[i] is .Rect { x: rx, y: ry, w: rw, h: rh, .. } {
+            if x >= rx - margin_x && x <= rx + rw + margin_x &&
+                y >= ry - margin_y && y <= ry + rh + margin_y {
+                return true
+            }
+        }
+    }
+    false
 }
 
 /// Reveal a frame from zero geometry up to its final state along an easing curve.
@@ -395,7 +425,13 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
                     }
                 }
             }
-            .Text { .. } => f.prims[i].clone(),
+            .Text { x, y, text, size, fill, anchor } => {
+                if tc < 0.82 && reveal_is_bar_label(f, hit_prims, x, y, size) {
+                    .Text { x, y, text: "", size, fill: fill.clone(), anchor }
+                } else {
+                    f.prims[i].clone()
+                }
+            }
         }
     }
     out
