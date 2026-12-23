@@ -43,7 +43,7 @@ priv fn prim_hit(p: Prim, x: f64, y: f64, tolerance: f64) -> bool {
 }
 
 /// The topmost hit primitive under (x, y), or none.
-pub fn hit_test(f: Frame, x: f64, y: f64, tolerance: f64) -> Option<Hit> {
+priv fn linear_hit(f: Frame, x: f64, y: f64, tolerance: f64) -> Option<Hit> {
     let n = f.hits.len()
     // Last drawn is topmost, so walk the hit list backwards.
     for i in 0..n {
@@ -56,4 +56,139 @@ pub fn hit_test(f: Frame, x: f64, y: f64, tolerance: f64) -> Option<Hit> {
         }
     }
     .None
+}
+
+/// Pyramid of grids. A shape occupies at most four cells on a single level.
+/// Bucket entries are hit ordinals in paint order, not primitive indices.
+pub struct HitIndex {
+    buckets: Vec<Vec<u64>> = []
+    side: u64 = 0
+    count: u64 = 0
+    prims: u64 = 0
+    width: u64 = 0
+    height: u64 = 0
+}
+
+@derive(Copy)
+priv struct Bounds {
+    left: f64
+    top: f64
+    right: f64
+    bottom: f64
+}
+
+priv fn bounds(p: Prim) -> Bounds {
+    match p {
+        .Rect { x, y, w, h, .. } => Bounds { left: x, top: y, right: x+w, bottom: y+h }
+        .Circle { cx, cy, r, .. } => Bounds { left: cx-r, top: cy-r, right: cx+r, bottom: cy+r }
+        .Line { x1, y1, x2, y2, width, .. } => {
+            let r = width.abs() / 2.0
+            Bounds {
+                left: std.num.min(x1,x2)-r, top: std.num.min(y1,y2)-r,
+                right: std.num.max(x1,x2)+r, bottom: std.num.max(y1,y2)+r
+            }
+        }
+        .Text { .. } => Bounds { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 }
+    }
+}
+
+priv fn cell(x: f64, size: u64, side: u64) -> u64 {
+    if !std.f64.is_finite(x) || x <= 0.0 { return 0 }
+    if x >= size.to_f64() { return side - 1 }
+    std.num.min((x / size.to_f64() * side.to_f64()).floor().to_u64(), side - 1)
+}
+
+priv fn offset(side: u64) -> u64 { (side * side - 1) / 3 }
+
+/// Build once per frame. Small frames use the allocation-free reverse scan.
+pub fn reindex(mut f: Frame) {
+    let n = f.hits.len()
+    if n < 64 || f.width == 0 || f.height == 0 {
+        f.index = HitIndex {}
+        return
+    }
+    let side: u64 = 4
+    while side < 128 && side * side * 8 < n { side *= 2 }
+    let grid = HitIndex { side, count: n, prims: f.prims.len(), width: f.width, height: f.height }
+    let strips = offset(side * 2)
+    for _ in 0..(strips + side * 2) { grid.buckets.push([]) }
+    for k in 0..n {
+        let id = f.hits[k].prim
+        if id >= f.prims.len() { continue }
+        let b = bounds(f.prims[id])
+        let l = cell(b.left, f.width, side)
+        let r = cell(b.right, f.width, side)
+        let t = cell(b.top, f.height, side)
+        let d = cell(b.bottom, f.height, side)
+        // Long, narrow bars and fill strips retain fine resolution along
+        // their narrow axis instead of falling into one coarse bucket.
+        if r <= l+1 && d > t+3 {
+            for col in l..=r { grid.buckets[strips+col].push(k) }
+            continue
+        }
+        if d <= t+1 && r > l+3 {
+            for row in t..=d { grid.buckets[strips+side+row].push(k) }
+            continue
+        }
+        let level = side
+        while r > l + 1 || d > t + 1 {
+            level /= 2
+            l /= 2
+            r /= 2
+            t /= 2
+            d /= 2
+        }
+        for y in t..=d {
+            for x in l..=r {
+                grid.buckets[offset(level) + y * level + x].push(k)
+            }
+        }
+    }
+    f.index = move grid
+}
+
+// One past the largest matched ordinal. Zero means no match.
+priv fn probe(f: Frame, slot: u64, best: u64, x: f64, y: f64, tolerance: f64) -> u64 {
+    let bucket = f.index.buckets[slot]
+    for i in 0..bucket.len() {
+        let k = bucket[bucket.len()-1-i]
+        if k < best { break }
+        let id = f.hits[k].prim
+        if id < f.prims.len() && prim_hit(f.prims[id], x, y, tolerance) { return k+1 }
+    }
+    best
+}
+
+/// Exact narrow phase after spatial lookup. Across buckets the largest
+/// matching ordinal wins, including for overlapping objects on different levels.
+pub fn hit_test(f: Frame, x: f64, y: f64, tolerance: f64) -> Option<Hit> {
+    let g = f.index
+    if g.side == 0 || g.count != f.hits.len() || g.prims != f.prims.len() ||
+        g.width != f.width || g.height != f.height || tolerance < 0.0 ||
+        !std.f64.is_finite(x) || !std.f64.is_finite(y) || !std.f64.is_finite(tolerance) {
+        return linear_hit(f, x, y, tolerance)
+    }
+    let side = g.side
+    let l = cell(x-tolerance, f.width, side)
+    let r = cell(x+tolerance, f.width, side)
+    let t = cell(y-tolerance, f.height, side)
+    let d = cell(y+tolerance, f.height, side)
+    if r < l || d < t || (r-l+1)*(d-t+1) > 64 { return linear_hit(f, x, y, tolerance) }
+    let best: u64 = 0
+    let strips = offset(side * 2)
+    for col in l..=r { best = probe(f, strips+col, best, x, y, tolerance) }
+    for row in t..=d { best = probe(f, strips+side+row, best, x, y, tolerance) }
+    while side > 0 {
+        for row in t..=d {
+            for col in l..=r {
+                best = probe(f, offset(side) + row * side + col, best, x, y, tolerance)
+            }
+        }
+        side /= 2
+        l /= 2
+        r /= 2
+        t /= 2
+        d /= 2
+    }
+    if best > 0 { .Some(f.hits[best-1]) } else { .None }
 }

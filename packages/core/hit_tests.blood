@@ -110,3 +110,67 @@ test "no hits returns none" {
     }
     assert hit_test(f, 5.0, 5.0, 2.0).is_none()
 }
+
+test "indexed hits agree with reverse scan at edges, across levels and with tolerance" {
+    let f = Frame { width: 256, height: 128, prims: [] }
+    for i in 0..768 {
+        let x = (i * 197 % 271).to_f64() - 7.0
+        let y = (i * 71 % 137).to_f64() - 4.0
+        if i % 3 == 0 {
+            f.prims.push(.Rect { x, y, w: 10.0, h: 24.0, fill: "red" })
+        } else if i % 3 == 1 {
+            f.prims.push(.Circle { cx: x, cy: y, r: 3.0, fill: "blue" })
+        } else {
+            f.prims.push(.Line { x1: x, y1: y, x2: x+40.0, y2: y-18.0, width: 4.0, stroke: "black" })
+        }
+        f.hits.push(Hit { series: i % 3, point: i, prim: i })
+    }
+    f.prims.push(.Line { x1: 0.0, y1: 64.0, x2: 256.0, y2: 64.0, stroke: "red" })
+    f.hits.push(Hit { series: 3, point: 1, prim: 768 })
+    f.hits.push(Hit { series: 4, point: 2, prim: 9999 })
+    reindex(mut f)
+    assert f.index.side > 0
+    for i in 0..600 {
+        let x = (i * 41 % 300).to_f64() - 22.0
+        let y = (i * 97 % 170).to_f64() - 21.0
+        for tol in [0.0f64, 0.5, 3.0, 80.0] {
+            assert hit_test(f,x,y,tol) == linear_hit(f,x,y,tol)
+        }
+    }
+    let .Some(top) = hit_test(f, 128.0, 64.0, 0.0) else { assert false; return }
+    assert top.series == 3
+    f.hits.clear()
+    assert hit_test(f, 128.0, 64.0, 0.0).is_none()
+    reindex(mut f)
+    assert f.index.side == 0
+}
+
+test "long vertical and horizontal strips retain paint order" {
+    let f = Frame { width: 512, height: 512, prims: [] }
+    for i in 0..512 {
+        f.prims.push(.Rect { x: i.to_f64(), y: 0.0, w: 1.0, h: 512.0, fill: "green" })
+        f.hits.push(Hit { series: 0, point: i, prim: i })
+    }
+    f.prims.push(.Rect { x: 0.0, y: 32.0, w: 512.0, h: 2.0, fill: "red" })
+    f.hits.push(Hit { series: 1, point: 0, prim: 512 })
+    reindex(mut f)
+    for i in 0..512 {
+        let x = i.to_f64() + 0.5
+        assert hit_test(f,x,30.0,2.0) == linear_hit(f,x,30.0,2.0)
+        let .Some(h) = hit_test(f,x,100.0,0.0) else { assert false; return }
+        assert h.point == i
+    }
+}
+
+test "static chart skips index but can be indexed later" {
+    let points: Vec<Point> = []
+    for i in 0..100 { points.push(Point { x: i.to_f64(), y: i.to_f64() }) }
+    let f = layout(Chart { index_hits: false, series: [Series { kind: .Scatter, points }] })
+    assert f.index.side == 0
+    let .Circle { cx, cy, .. } = f.prims[f.hits[12].prim] else { assert false; return }
+    let before = hit_test(f,cx,cy,0.0)
+    assert before.is_some()
+    reindex(mut f)
+    assert f.index.side > 0
+    assert hit_test(f,cx,cy,0.0) == before
+}

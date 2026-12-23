@@ -22,6 +22,8 @@ pub struct Frame {
     pub height: u64
     pub prims: Vec<Prim>
     pub hits: Vec<Hit> = []
+    /// Rebuild with reindex after editing geometry or hit order in place.
+    pub index: HitIndex = HitIndex {}
 }
 
 priv fn collect_x(c: Chart) -> Vec<f64> {
@@ -243,6 +245,7 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
             }
         }
     }
+    if c.index_hits { reindex(mut frame) }
     frame
 }
 
@@ -254,6 +257,31 @@ priv fn smooth_segment(mut f: Frame, px: f64, py: f64, x: f64, y: f64, color: st
 }
 
 priv fn area_segment(mut f: Frame, px: f64, py: f64, x: f64, y: f64, base: f64, color: str) {
+    if px == x { return }
+    // Split at zero: a single midpoint sample would erase a narrow
+    // segment crossing the baseline. Each half gets its own coverage.
+    if (py < base && y > base) || (py > base && y < base) {
+        let cross = px + (x-px) * ((base-py)/(y-py))
+        area_band(mut f, px, py, cross, base, base, color)
+        area_band(mut f, cross, base, x, y, base, color)
+    } else {
+        area_band(mut f, px, py, x, y, base, color)
+    }
+}
+
+priv fn area_band(mut f: Frame, px: f64, py: f64, x: f64, y: f64, base: f64, color: str) {
+    let width = (x-px).abs()
+    if width == 0.0 { return }
+    if width <= 1.0 || py == y {
+        let mid = (py+y)/2.0
+        if mid != base {
+            f.prims.push(.Rect {
+                x: std.num.min(px, x), y: std.num.min(mid, base),
+                w: width, h: (mid-base).abs(), fill: color.clone()
+            })
+        }
+        return
+    }
     fill_polygon(mut f.prims, [
         Point { x: px, y: base }, Point { x: px, y: py },
         Point { x, y }, Point { x, y: base }

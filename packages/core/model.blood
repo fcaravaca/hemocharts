@@ -63,6 +63,8 @@ pub struct Chart {
     pub annotations: Vec<Annotation> = []
     pub options: Options = Options {}
     pub legend: bool = true
+    /// Disable for static output or one-off queries to avoid building the spatial index.
+    pub index_hits: bool = true
     /// Empty selects a transparent frame for embedding.
     pub background: str = "#ffffff"
 }

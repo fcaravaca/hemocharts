@@ -94,37 +94,64 @@ priv fn push_polyline(mut out: Vec<Prim>, pts: Vec<Point>, closed: bool, stroke:
     }
 }
 
-/// Scanline-fill a closed polygon as thin horizontal `Rect` strips.
+/// Orthogonal contours change only at vertices. For sloped contours,
+/// scan across the shorter extent, keeping each sample at pixel scale.
 priv fn fill_polygon(mut out: Vec<Prim>, poly: Vec<Point>, fill: str) {
     if poly.len() < 3 || fill.is_empty() { return }
+    let xmin = poly[0].x
+    let xmax = xmin
     let ymin = poly[0].y
-    let ymax = poly[0].y
+    let ymax = ymin
+    let orthogonal = true
+    let prev = poly[poly.len()-1]
     for p in poly {
-        if p.y < ymin { ymin = p.y }
-        if p.y > ymax { ymax = p.y }
+        xmin = std.num.min(xmin, p.x)
+        xmax = std.num.max(xmax, p.x)
+        ymin = std.num.min(ymin, p.y)
+        ymax = std.num.max(ymax, p.y)
+        if p.x != prev.x && p.y != prev.y { orthogonal = false }
+        prev = p
     }
-    let span = ymax - ymin
-    if span <= 0.0 { return }
-    let n = (span / FILL_STRIP_H).ceil().clamp(1.0, MAX_FILL_ROWS.to_f64()).to_u64()
-    let strip = span / n.to_f64()
-    for row in 0..n {
-        let y = ymin + (row.to_f64() + 0.5) * strip
-        let xs: Vec<f64> = []
+    if xmax <= xmin || ymax <= ymin { return }
+    let vertical = xmax - xmin < ymax - ymin
+    let lo = if vertical { xmin } else { ymin }
+    let hi = if vertical { xmax } else { ymax }
+    let cuts: Vec<f64> = []
+    if orthogonal {
+        for p in poly { cuts.push(if vertical { p.x } else { p.y }) }
+        cuts.sort()
+    } else {
+        let n = ((hi-lo) / FILL_STRIP_H).ceil().clamp(1.0, MAX_FILL_ROWS.to_f64()).to_u64()
+        for i in 0..=n { cuts.push(lo + (hi-lo) * (i.to_f64() / n.to_f64())) }
+    }
+    let xs: Vec<f64> = []
+    for row in 1..cuts.len() {
+        let start = cuts[row-1]
+        let end = cuts[row]
+        if start == end { continue }
+        let mid = (start + end) / 2.0
+        xs.clear()
         for i in 0..poly.len() {
             let a = poly[i]
             let b = poly[(i + 1) % poly.len()]
-            // Half-open crossing test: horizontal edges are skipped and a shared vertex counts once.
-            if (a.y <= y && b.y > y) || (b.y <= y && a.y > y) {
-                xs.push(a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y))
+            let u = if vertical { a.x } else { a.y }
+            let v = if vertical { b.x } else { b.y }
+            if (u <= mid && v > mid) || (v <= mid && u > mid) {
+                let t = (mid-u) / (v-u)
+                xs.push(if vertical { a.y + t*(b.y-a.y) } else { a.x + t*(b.x-a.x) })
             }
         }
         xs.sort()
         let k: u64 = 0
         while k + 1 < xs.len() {
-            let x0 = xs[k]
-            let x1 = xs[k + 1]
-            if x1 > x0 {
-                out.push(Prim.Rect { x: x0, y: ymin + row.to_f64() * strip, w: x1 - x0, h: strip, fill: fill.clone() })
+            let a = xs[k]
+            let b = xs[k+1]
+            if b > a {
+                if vertical {
+                    out.push(.Rect { x: start, y: a, w: end-start, h: b-a, fill: fill.clone() })
+                } else {
+                    out.push(.Rect { x: a, y: start, w: b-a, h: end-start, fill: fill.clone() })
+                }
             }
             k += 2
         }
