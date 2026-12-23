@@ -4,6 +4,28 @@ El paquete `hemogram` convierte datos en un `Frame` independiente del entorno.
 Las coordenadas se expresan en unidades del lienzo con origen arriba a la izquierda.
 El eje Y de pantalla crece hacia abajo. El paquete no necesita DOM, GPU, SVG ni Blood UI.
 
+## Construcción rápida y validación
+
+```blood
+let line = hemogram.values([5.0, 7.0, 3.0])
+let bars = hemogram.categories(["Ene", "Feb"], [12.0, 17.0])
+let scatter = hemogram.xy([hemogram.Point { x: 1.5, y: 2.5 }])
+let gaps = hemogram.gapped_values([.Some(3.0), .Some(1.0), .None, .Some(7.0), .Some(6.0)])
+let issues = hemogram.validate(gaps)
+```
+
+Las variantes `values_with`, `categories_with` y `xy_with` admiten `Options` como último
+argumento. Las categorías sin nombre muestran su índice. `validate` es opcional y
+devuelve una lista de problemas con `field` y `message`. Su perfil de visualización
+avisa de dimensiones mayores de 16.384 unidades y más de 1.000 marcas solicitadas.
+No se ejecuta en cada llamada a `layout`.
+
+Para muestras opcionales, `validate_values` comprueba los números presentes y
+`segments` devuelve rangos contiguos semiabiertos. `gapped_values` produce una sola
+serie de línea con cortes en `Series.breaks`. El índice de selección se refiere al
+vector compacto de puntos. El campo X conserva el índice original. Un tramo de
+un solo punto no dibuja segmentos.
+
 ## Barras y selección
 
 ```blood
@@ -61,9 +83,25 @@ propios colores. Los ejes y temas de `Chart` corresponden a los gráficos cartes
   dominio y marcas. `Axis.tick_text` formatea cada etiqueta.
 - `flatten(path)` convierte `.Curve`, `.Polygon` y `.Arc` en líneas y rectángulos
   compatibles con `Prim`. Los ángulos están en radianes desde el eje X positivo.
-  La aproximación usa 16 segmentos por curva y hasta 256 franjas por relleno.
-  El número de primitivas crece con el número de áreas y la resolución del relleno.
-  La búsqueda de selección recorre las primitivas interactivas en orden inverso.
+  La aproximación usa 16 segmentos por curva. Para polígonos ortogonales se
+  calculan los intervalos exactos entre vértices. Para lados oblicuos se muestrea
+  el eje más corto en hasta 256 franjas. Una franja puede contener varios rectángulos
+  en figuras cóncavas. Los tramos de área de anchura inferior a un píxel se aproximan
+  por su altura media, separando las partes a cada lado de la base.
+
+## Índice espacial
+
+Con 64 o más elementos interactivos se construye un índice de rejillas de varias
+resoluciones y bandas para formas alargadas. Cada elemento ocupa como máximo
+cuatro celdas. La consulta prueba la geometría exacta de las primitivas candidatas.
+En solapamientos densos el coste aún puede ser lineal. Con pocos elementos,
+tolerancias grandes o sin índice se utiliza el recorrido inverso.
+
+Para una salida estática usa `Chart { index_hits: false, .. }`. Si construyes
+un frame manualmente o cambias sus primitivas o el orden de selección, llama a
+`hemogram.reindex(mut frame)` antes de consultar. Cambios de longitud invalidan
+automáticamente la búsqueda indexada. Una edición en el mismo sitio con la misma
+longitud requiere reconstruir el índice.
 
 Desde la raíz del repositorio ejecuta `blood check hemogram`, `blood test packages/core`
 y `blood lint hemogram`. Si un consumidor enumera exhaustivamente los casos de

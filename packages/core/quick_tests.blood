@@ -1,0 +1,79 @@
+namespace hemogram
+
+test "values arma una serie de línea por índice" {
+    let c = values([3.0, 4.0, 5.0])
+    assert c.series.len() == 1
+    assert c.series[0].kind is .Line
+    assert c.series[0].points.len() == 3
+    assert c.series[0].points[0].x == 0.0
+    assert c.series[0].points[1].x == 1.0
+    assert c.series[0].points[1].y == 4.0
+    assert c.series[0].points[2].y == 5.0
+}
+
+test "categories usa barras y eje de categorías" {
+    let c = categories(["a", "b", "c"], [1.0, 2.0, 3.0])
+    assert c.series[0].kind is .Bar
+    assert c.x.kind is .Category
+    assert c.x.categories.len() == 3
+    assert c.x.categories[1] == "b"
+    assert c.series[0].points.len() == 3
+    assert c.series[0].points[2].x == 2.0
+    assert c.series[0].points[2].y == 3.0
+}
+
+test "xy arma una dispersión" {
+    let pts: Vec<Point> = [Point { x: 1.0, y: 2.0 }, Point { x: 3.0, y: 4.0 }]
+    let c = xy(pts)
+    assert c.series[0].kind is .Scatter
+    assert c.series[0].points.len() == 2
+    assert c.series[0].points[0].x == 1.0
+    assert c.series[0].points[1].y == 4.0
+}
+
+test "entradas vacías dan un gráfico válido" {
+    let a = values([])
+    assert a.series.len() == 1
+    assert a.series[0].points.is_empty()
+    let b = categories([], [])
+    assert b.series[0].points.is_empty()
+    assert b.x.kind is .Category
+    assert b.x.categories.is_empty()
+    let c = xy([])
+    assert c.series[0].points.is_empty()
+    assert layout(a).hits.is_empty()
+    assert layout(b).hits.is_empty()
+    assert layout(c).hits.is_empty()
+}
+
+test "opciones personalizadas" {
+    let c = values_with([1.0, 2.0], Options { width: 640, height: 480, pad: 8.0 })
+    assert c.options.width == 640
+    assert c.options.height == 480
+    assert c.options.pad == 8.0
+    assert c.series[0].kind is .Line
+    let d = categories_with(["x"], [1.0], Options { width: 100 })
+    assert d.options.width == 100
+    assert d.x.categories[0] == "x"
+    let e = xy_with([], Options { height: 50 })
+    assert e.options.height == 50
+    assert e.series[0].kind is .Scatter
+}
+
+test "missing category names never drop values" {
+    let c = categories(["A"], [5.0, 7.0])
+    assert c.series[0].points.len() == 2
+    assert c.x.tick_text(1.0, 1.0) == "1"
+    assert layout(c).hits.len() == 2
+}
+
+test "missing values break the line without shifting x or inserting zeros" {
+    let c = gapped_values([.None, .Some(1.0), .Some(2.0), .None, .Some(7.0), .Some(9.0)])
+    assert validate(c).is_empty()
+    assert c.series[0].points.len() == 4
+    assert c.series[0].points[2].x == 4.0
+    let f = layout(c)
+    assert f.hits.len() == 2
+    assert f.hits[1].point == 3
+    assert layout(gapped_values([.None, .None])).hits.is_empty()
+}

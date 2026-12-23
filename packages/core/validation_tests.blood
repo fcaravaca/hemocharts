@@ -1,0 +1,232 @@
+namespace hemogram
+
+// Field paths reported by `validate`, so tests can assert membership without
+// depending on issue order.
+priv fn fields(issues: Vec<Issue>) -> Vec<str> {
+    let out: Vec<str> = []
+    for issue in issues {
+        out.push(issue.field.clone())
+    }
+    out
+}
+
+// A chart with one valid two-point series.
+priv fn valid_chart() -> Chart {
+    Chart {
+        series: [Series { points: [Point { x: 0.0, y: 1.0 }, Point { x: 1.0, y: 2.0 }] }]
+    }
+}
+
+test "valid chart yields no issues" {
+    assert validate(valid_chart()).is_empty()
+}
+
+test "NaN point is flagged" {
+    let c = Chart { series: [Series { points: [Point { x: 0.0, y: std.f64.NAN }] }] }
+    let issues = validate(c)
+    assert issues.len() == 1
+    assert issues[0].field == "series[0].points[0].y"
+    assert issues[0].message.contains("NaN")
+}
+
+test "infinite point is flagged" {
+    let c = Chart { series: [Series { points: [Point { x: std.f64.INFINITY, y: 1.0 }] }] }
+    let issues = validate(c)
+    assert issues.len() == 1
+    assert issues[0].field == "series[0].points[0].x"
+}
+
+test "negative infinity point is flagged" {
+    let c = Chart { series: [Series { points: [Point { x: 0.0, y: 1.0, radius: std.f64.NEG_INFINITY }] }] }
+    let issues = validate(c)
+    assert issues.len() == 1
+    assert issues[0].field == "series[0].points[0].radius"
+    assert issues[0].message.contains("-infinity")
+}
+
+test "zero width is flagged" {
+    let c = Chart {
+        series: [Series { points: [Point { x: 0.0, y: 1.0 }] }]
+        options: Options { width: 0 }
+    }
+    assert fields(validate(c)).contains("options.width")
+}
+
+test "zero height is flagged" {
+    let c = Chart {
+        series: [Series { points: [Point { x: 0.0, y: 1.0 }] }]
+        options: Options { height: 0 }
+    }
+    assert fields(validate(c)).contains("options.height")
+}
+
+test "absurd width is flagged" {
+    let c = Chart {
+        series: [Series { points: [Point { x: 0.0, y: 1.0 }] }]
+        options: Options { width: MAX_DIMENSION + 1 }
+    }
+    assert fields(validate(c)).contains("options.width")
+}
+
+test "min greater than max is flagged" {
+    let c = Chart {
+        series: [Series { points: [Point { x: 0.0, y: 1.0 }] }]
+        x: Axis { min: .Some(10.0), max: .Some(0.0) }
+    }
+    let issues = validate(c)
+    assert fields(issues).contains("x.min")
+    assert issues[0].message == "min is greater than max"
+}
+
+test "equal min and max is accepted" {
+    let c = Chart {
+        series: [Series { points: [Point { x: 0.0, y: 1.0 }] }]
+        x: Axis { min: .Some(2.0), max: .Some(2.0) }
+    }
+    assert validate(c).is_empty()
+}
+
+test "non-finite explicit bound is flagged" {
+    let c = Chart {
+        series: [Series { points: [Point { x: 0.0, y: 1.0 }] }]
+        y: Axis { max: .Some(std.f64.NAN) }
+    }
+    assert fields(validate(c)).contains("y.max")
+}
+
+test "negative axis pad is flagged" {
+    let c = Chart {
+        series: [Series { points: [Point { x: 0.0, y: 1.0 }] }]
+        x: Axis { pad: -0.5 }
+    }
+    assert fields(validate(c)).contains("x.pad")
+}
+
+test "zero tick target is flagged" {
+    let c = Chart {
+        series: [Series { points: [Point { x: 0.0, y: 1.0 }] }]
+        y: Axis { tick_target: 0 }
+    }
+    assert fields(validate(c)).contains("y.tick_target")
+}
+
+test "huge tick target is flagged" {
+    let c = Chart {
+        series: [Series { points: [Point { x: 0.0, y: 1.0 }] }]
+        y: Axis { tick_target: MAX_TICK_TARGET + 1 }
+    }
+    assert fields(validate(c)).contains("y.tick_target")
+}
+
+test "category axis without categories is accepted" {
+    let c = Chart {
+        series: [Series { points: [Point { x: 0.0, y: 1.0 }] }]
+        x: Axis { kind: .Category }
+    }
+    assert validate(c).is_empty()
+}
+
+test "chart without series is flagged" {
+    assert fields(validate(Chart {})).contains("series")
+}
+
+test "series without points is flagged" {
+    let c = Chart { series: [Series { points: [] }] }
+    assert fields(validate(c)).contains("series[0].points")
+}
+
+test "None splits segments instead of imputing zero" {
+    let values: Vec<Option<f64>> = [.Some(1.0), .Some(2.0), .None, .Some(3.0)]
+    let segs = segments(values)
+    assert segs.len() == 2
+    assert segs[0] == (0, 2)
+    assert segs[1] == (3, 4)
+}
+
+test "a gap is never merged across" {
+    let values: Vec<Option<f64>> = [.Some(1.0), .None, .Some(3.0)]
+    let segs = segments(values)
+    assert segs.len() == 2
+    assert segs[0] == (0, 1)
+    assert segs[1] == (2, 3)
+}
+
+test "leading and trailing gaps are ignored" {
+    let values: Vec<Option<f64>> = [.None, .Some(1.0), .Some(2.0), .None]
+    let segs = segments(values)
+    assert segs.len() == 1
+    assert segs[0] == (1, 3)
+}
+
+test "consecutive gaps make no empty segment" {
+    let values: Vec<Option<f64>> = [.Some(1.0), .None, .None, .Some(2.0)]
+    let segs = segments(values)
+    assert segs.len() == 2
+    assert segs[0] == (0, 1)
+    assert segs[1] == (3, 4)
+}
+
+test "all gaps yield no segments" {
+    let values: Vec<Option<f64>> = [.None, .None]
+    assert segments(values).is_empty()
+}
+
+test "empty values yield no segments" {
+    let values: Vec<Option<f64>> = []
+    assert segments(values).is_empty()
+}
+
+test "Some NaN is flagged by validate_values" {
+    let values: Vec<Option<f64>> = [.Some(std.f64.NAN)]
+    let issues = validate_values(values)
+    assert issues.len() == 1
+    assert issues[0].field == "values[0]"
+}
+
+test "Some infinity is flagged by validate_values" {
+    let values: Vec<Option<f64>> = [.Some(std.f64.NEG_INFINITY)]
+    assert validate_values(values).len() == 1
+}
+
+test "None is a gap, not a bad value" {
+    let values: Vec<Option<f64>> = [.None, .Some(1.0), .None]
+    assert validate_values(values).is_empty()
+}
+
+test "zero is a value, not a gap" {
+    let values: Vec<Option<f64>> = [.Some(0.0), .None, .Some(0.0)]
+    let segs = segments(values)
+    assert segs.len() == 2
+    assert segs[0] == (0, 1)
+    assert segs[1] == (2, 3)
+    assert validate_values(values).is_empty()
+}
+
+test "issue fields carry series and point indices" {
+    let c = Chart { series: [
+        Series { points: [Point { x: 0.0, y: 1.0 }] }
+        Series { points: [Point { x: 0.0, y: 1.0 }, Point { x: std.f64.NAN, y: 1.0 }] }
+    ] }
+    let issues = validate(c)
+    assert issues.len() == 1
+    assert issues[0].field == "series[1].points[1].x"
+}
+
+test "non-finite canvas pad is flagged" {
+    let c = Chart {
+        series: [Series { points: [Point { x: 0.0, y: 1.0 }] }]
+        options: Options { pad: std.f64.INFINITY }
+    }
+    assert fields(validate(c)).contains("options.pad")
+}
+
+test "validate checks bubble radii, log bounds and run ordering" {
+    let c = Chart {
+        x: Axis { kind: .Log, min: .Some(0.0) },
+        series: [Series { kind: .Bubble, breaks: [1, 1], points: [
+            Point { x: 1.0, y: 1.0, radius: -1.0 },
+            Point { x: 2.0, y: 2.0 }
+        ] }]
+    }
+    assert validate(c).len() == 3
+}

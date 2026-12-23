@@ -108,9 +108,14 @@ priv fn draw_bars(mut f: Frame, font_size: f64, c: Chart, j: u64, s: Series, b: 
 
 priv fn draw_series(mut f: Frame, j: u64, s: Series, b: Plot) {
     let prev: Option<(f64, f64)> = .None
+    let next_break: u64 = 0
     let base = b.py(0.0).clamp(b.top, b.bottom)
     for i in 0..s.points.len() {
         let p = s.points[i]
+        while next_break < s.breaks.len() && s.breaks[next_break] <= i {
+            if s.breaks[next_break] == i { prev = .None }
+            next_break += 1
+        }
         if (b.x is .Log && p.x <= 0.0) || (b.y is .Log && p.y <= 0.0) {
             prev = .None
             continue

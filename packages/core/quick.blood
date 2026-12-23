@@ -1,0 +1,60 @@
+namespace hemogram
+
+// Atajos para armar gráficos comunes sin escribir Series y Axis a mano.
+
+/// Serie de línea sobre los índices 0..n-1 de `values`.
+pub fn values(values: Vec<f64>) -> Chart {
+    values_with(values, Options {})
+}
+
+/// Como `values`, con ajustes de lienzo.
+pub fn values_with(values: Vec<f64>, opts: Options) -> Chart {
+    let pts = Vec.with_capacity<Point>(values.len())
+    for i in 0..values.len() {
+        pts.push(Point { x: i.to_f64(), y: values[i] })
+    }
+    Chart { series: [Series { kind: .Line, points: pts }], options: opts }
+}
+
+/// Barras por índice. Si faltan nombres, las categorías restantes muestran el índice.
+pub fn categories(names: Vec<str>, values: Vec<f64>) -> Chart {
+    categories_with(names, values, Options {})
+}
+
+/// Como `categories`, con ajustes de lienzo.
+pub fn categories_with(names: Vec<str>, values: Vec<f64>, opts: Options) -> Chart {
+    let pts = Vec.with_capacity<Point>(values.len())
+    let n = values.len()
+    for i in 0..n {
+        pts.push(Point { x: i.to_f64(), y: values[i] })
+    }
+    Chart {
+        series: [Series { kind: .Bar, points: pts }]
+        x: Axis { kind: .Category, categories: names.clone() }
+        options: opts
+    }
+}
+
+/// Dispersión con los puntos dados.
+pub fn xy(points: Vec<Point>) -> Chart {
+    xy_with(points, Options {})
+}
+
+/// Como `xy`, con ajustes de lienzo.
+pub fn xy_with(points: Vec<Point>, opts: Options) -> Chart {
+    Chart { series: [Series { kind: .Scatter, points: points.clone() }], options: opts }
+}
+
+/// Keep original sample positions on X without storing invented Y values.
+/// Hit.point refers to the compact series and Point.x to the source sample.
+pub fn gapped_values(samples: Vec<Option<f64>>) -> Chart {
+    let points: Vec<Point> = []
+    let breaks: Vec<u64> = []
+    for (begin, end) in segments(samples) {
+        if !points.is_empty() { breaks.push(points.len()) }
+        for i in begin..end {
+            if samples[i] is .Some(y) { points.push(Point { x: i.to_f64(), y }) }
+        }
+    }
+    Chart { series: [Series { points: move points, breaks: move breaks }] }
+}

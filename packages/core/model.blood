@@ -23,6 +23,8 @@ pub struct Series {
     pub bar_labels: bool = false
     /// Nonempty keys stack bars in the same slot.
     pub stack: str = ""
+    /// Sorted point indices that begin a new run for connected series.
+    pub breaks: Vec<u64> = []
 }
 
 /// What an axis measures.

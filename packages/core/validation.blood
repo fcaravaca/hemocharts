@@ -1,0 +1,183 @@
+namespace hemogram
+
+// Chart validation: structural and numeric checks that callers can run
+// before layout or drawing, so bad input becomes readable issues instead of
+// NaNs, empty plots or huge allocations.
+//
+// Missing data is a first-class idea: a `Vec<Option<f64>>` treats `.None` as
+// a GAP. Gaps are never imputed as 0.0 and lines are never joined across
+// them; `segments` exposes the runs and `validate_values` checks the present
+// values only.
+
+/// Largest accepted canvas width or height, in output units. Charts are
+/// display elements, so 16K (the common GPU texture limit) is generous.
+pub const MAX_DIMENSION: u64 = 16_384
+
+/// Largest accepted axis tick target. `ticks` already refuses more than
+/// 1000 candidates, and a huge target can drive `nice_step` into a zero or
+/// non-finite step, so values above this are suspicious.
+pub const MAX_TICK_TARGET: u64 = 1_000
+
+/// One problem found while validating a chart.
+pub struct Issue {
+    /// Dotted path of the offending field, such as `options.width`,
+    /// `x.min` or `series[0].points[2].y`.
+    pub field: str
+    /// Human-readable explanation of the problem.
+    pub message: str
+}
+
+// Record a non-finite number under `field`.
+priv fn flag_non_finite(mut issues: Vec<Issue>, field: str, v: f64) {
+    if std.f64.is_finite(v) { return }
+    let what = if std.f64.is_nan(v) {
+        "NaN"
+    } else if v < 0.0 {
+        "-infinity"
+    } else {
+        "infinity"
+    }
+    issues.push(Issue { field: field.clone(), message: "non-finite value ($what)" })
+}
+
+// Canvas dimensions and padding. Width and height are u64, so they cannot
+// be NaN or infinite; they are checked for zero and absurd size instead.
+// Only `pad` is an f64 and can be non-finite.
+priv fn validate_options(mut issues: Vec<Issue>, o: Options) {
+    if o.width == 0 {
+        issues.push(Issue { field: "options.width", message: "must be greater than 0" })
+    } else if o.width > MAX_DIMENSION {
+        issues.push(Issue { field: "options.width", message: "must be at most $MAX_DIMENSION" })
+    }
+    if o.height == 0 {
+        issues.push(Issue { field: "options.height", message: "must be greater than 0" })
+    } else if o.height > MAX_DIMENSION {
+        issues.push(Issue { field: "options.height", message: "must be at most $MAX_DIMENSION" })
+    }
+    flag_non_finite(mut issues, "options.pad", o.pad)
+    if std.f64.is_finite(o.pad) && o.pad < 0.0 {
+        issues.push(Issue { field: "options.pad", message: "must not be negative" })
+    }
+}
+
+// One axis: finite explicit bounds, min <= max, a finite non-negative pad
+// and a useful tick target. `tick_target` is u64, so a negative value cannot
+// be represented; zero and huge values are the real hazards. A Category axis
+// with no categories is NOT an error: `Axis.tick_text` falls back to numeric
+// labels for unnamed slots, so it is accepted.
+priv fn validate_axis(mut issues: Vec<Issue>, name: str, a: Axis) {
+    if a.min is .Some(v) {
+        flag_non_finite(mut issues, "$name.min", v)
+        if a.kind is .Log && v <= 0.0 {
+            issues.push(Issue { field: "$name.min", message: "log bounds must be positive" })
+        }
+    }
+    if a.max is .Some(v) {
+        flag_non_finite(mut issues, "$name.max", v)
+        if a.kind is .Log && v <= 0.0 {
+            issues.push(Issue { field: "$name.max", message: "log bounds must be positive" })
+        }
+    }
+    if a.min is .Some(lo) && a.max is .Some(hi) && lo > hi {
+        issues.push(Issue { field: "$name.min", message: "min is greater than max" })
+    }
+    flag_non_finite(mut issues, "$name.pad", a.pad)
+    if std.f64.is_finite(a.pad) && a.pad < 0.0 {
+        issues.push(Issue { field: "$name.pad", message: "must not be negative" })
+    }
+    if a.tick_target == 0 {
+        issues.push(Issue { field: "$name.tick_target", message: "must be greater than 0" })
+    } else if a.tick_target > MAX_TICK_TARGET {
+        issues.push(Issue { field: "$name.tick_target", message: "must be at most $MAX_TICK_TARGET" })
+    }
+}
+
+/// Check a chart for non-finite numbers, bad dimensions, contradictory axes
+/// and missing data. Returns one `Issue` per problem: series points first,
+/// then canvas options, then the x axis, then the y axis.
+///
+/// Missing data:
+/// - a chart with no series, or a series with no points, is flagged;
+/// - `Point` has no gap marker, so `Vec<Option<f64>>` gaps are checked by
+///   `validate_values` (which accepts `.None`) and runs are split by
+///   `segments`.
+///
+/// A Category axis with no categories is accepted, not flagged:
+/// `Axis.tick_text` falls back to numeric labels for unnamed slots.
+pub fn validate(c: Chart) -> Vec<Issue> {
+    let issues: Vec<Issue> = []
+    if c.series.is_empty() {
+        issues.push(Issue { field: "series", message: "chart has no series" })
+    }
+    for si in 0..c.series.len() {
+        let s = c.series[si]
+        if s.points.is_empty() {
+            issues.push(Issue { field: "series[$si].points", message: "series has no points" })
+        }
+        for i in 0..s.breaks.len() {
+            let at = s.breaks[i]
+            if at == 0 || at >= s.points.len() || (i > 0 && at <= s.breaks[i-1]) {
+                issues.push(Issue { field: "series[$si].breaks[$i]", message: "expected increasing interior indices" })
+            }
+        }
+        for pi in 0..s.points.len() {
+            let p = s.points[pi]
+            // Format paths only for rejected data, not for every valid sample.
+            if !std.f64.is_finite(p.x) {
+                flag_non_finite(mut issues, "series[$si].points[$pi].x", p.x)
+            }
+            if !std.f64.is_finite(p.y) {
+                flag_non_finite(mut issues, "series[$si].points[$pi].y", p.y)
+            }
+            if !std.f64.is_finite(p.radius) {
+                flag_non_finite(mut issues, "series[$si].points[$pi].radius", p.radius)
+            } else if s.kind is .Bubble && p.radius <= 0.0 {
+                issues.push(Issue { field: "series[$si].points[$pi].radius", message: "must be positive" })
+            }
+        }
+    }
+    validate_options(mut issues, c.options)
+    validate_axis(mut issues, "x", c.x)
+    validate_axis(mut issues, "y", c.y)
+    issues
+}
+
+/// Runs of consecutive present values as half-open index ranges `[start, end)`.
+///
+/// `.None` is a GAP, not a zero: it ends the current run, values on either
+/// side never join, and no segment covers a gap index. Empty input or all
+/// gaps yields no segments. This is the only correct shape for line drawing
+/// over missing data: split first, then draw each segment separately.
+pub fn segments(values: Vec<Option<f64>>) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    let start: u64 = 0
+    let open = false
+    for i in 0..values.len() {
+        if values[i] is .Some(_) {
+            if !open {
+                start = i
+                open = true
+            }
+        } else if open {
+            out.push((start, i))
+            open = false
+        }
+    }
+    if open {
+        out.push((start, values.len()))
+    }
+    out
+}
+
+/// Check a gap-aware value list: `.None` is a gap and is accepted, while a
+/// `.Some(v)` that is NaN or infinite is flagged. No value is imputed, so a
+/// gap stays missing instead of turning into 0.0.
+pub fn validate_values(values: Vec<Option<f64>>) -> Vec<Issue> {
+    let issues: Vec<Issue> = []
+    for i in 0..values.len() {
+        if values[i] is .Some(v) && !std.f64.is_finite(v) {
+            flag_non_finite(mut issues, "values[$i]", v)
+        }
+    }
+    issues
+}
