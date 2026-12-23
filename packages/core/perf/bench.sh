@@ -128,6 +128,14 @@ pub fn prim_key(p: hemocharts.Prim) -> u64 {
         .Rect { x, y, w, h, .. } => coord_key(x) + coord_key(y) * 3 + coord_key(w) * 5 + coord_key(h) * 7
         .Text { x, y, .. } => coord_key(x) + coord_key(y) * 3
         .Circle { cx, cy, r, .. } => coord_key(cx) + coord_key(cy) * 3 + coord_key(r) * 5
+        .Sector { cx, cy, inner, outer, start, end, .. } => coord_key(cx) + coord_key(cy) * 3 + coord_key(inner) * 5 + coord_key(outer) * 7 + coord_key(start) * 11 + coord_key(end) * 13
+        .Polygon { points, .. } => {
+            let acc: u64 = 0
+            for k in 0..points.len() {
+                acc += coord_key(points[k].x) + coord_key(points[k].y) * 3
+            }
+            acc
+        }
     }
 }
 
