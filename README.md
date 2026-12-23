@@ -4,12 +4,30 @@ A charting library written in Blood: a pure core turns data into a `Frame` of
 renderer-independent drawing primitives, pluggable renderers draw that frame as
 SVG or through Blood UI, and an interactive playground compiles to WebAssembly.
 
-The library ships **30 chart types** across Cartesian, statistical, financial,
-radial, hierarchical/relational, temporal and stress-benchmark families, with a
-themed palette system, customizable `FillPattern` textures, eased animations,
-and native vector rendering on Canvas 2D.
+The library ships **28 chart types** across six families — Cartesian (12),
+statistical (4), financial (2), radial (3), hierarchical/relational (5) and
+temporal (2) — plus **2 interactive stress-test clouds** (`Bench 2k`,
+`Bench 20k`) in the playground and gallery, with a themed palette system,
+customizable `FillPattern` textures, eased animations, and native vector
+rendering on Canvas 2D.
 
-## 30 chart types
+## Install
+
+```sh
+# Core package (zero external dependencies)
+blood pkg add https://github.com/fcaravaca/hemocharts.git --branch=main --path=packages/core --name=hemocharts
+
+# Optional: standalone SVG renderer
+blood pkg add https://github.com/fcaravaca/hemocharts.git --branch=main --path=packages/svg --name=hemocharts.svg
+
+# Resolve and lock dependencies
+blood pkg lock
+```
+
+`blood pkg add` requires `--branch=main`, `--tag` or `--rev` (verified with
+`blood pkg add --dry-run` on Blood 0.0.19).
+
+## 28 chart types
 
 | Family | Chart types | Core entry points |
 | --- | --- | --- |
@@ -19,7 +37,18 @@ and native vector rendering on Canvas 2D.
 | Radial (3) | Pie, doughnut, radar | `pie`, `doughnut`, `radar`, `radar_labeled` |
 | Hierarchical, relational & matrix (5) | Heatmap, treemap, node-link graph, wordcloud, Sankey | `heatmap`, `treemap`, `graph`, `wordcloud`, `sankey` |
 | Temporal (2) | UTC time series, contribution calendar | `Axis.kind = .Time`, `calendar_matrix` |
-| Stress benchmarks (2) | 2,000-bubble and 20,000-bubble clouds | Bubble series with spatial `HitIndex` and batched Canvas 2D |
+
+### Interactive stress-test clouds (2)
+
+`Bench 2k` and `Bench 20k` are interactive bubble-cloud stress tests built on
+the `Bubble` series, not distinct chart types. SVG previews are sampled; the
+full clouds run live in the Wasm playground and are labeled separately in the
+gallery.
+
+| Benchmark | Data and behavior |
+| --- | --- |
+| Bench 2k | 2,000 bubbles over a spatial `HitIndex` with zoom/pan. |
+| Bench 20k | 20,000 bubbles rendered with batched Canvas 2D circles. |
 
 ## Ergonomic API
 
@@ -104,12 +133,12 @@ rectangular selection:
 
 | Path | Package | Contents |
 | --- | --- | --- |
-| `packages/core` | `hemocharts` | Model (`Chart`, `Series`, `Axis`, `Annotation`, `Theme`, `FillPattern`), scales, ticks, layout to `Frame`/`Prim`, all 30 chart builders, `hit_test`, `select_rect`, zoom/pan, patterns and interpolation. Zero dependencies or rendering. |
+| `packages/core` | `hemocharts` | Model (`Chart`, `Series`, `Axis`, `Annotation`, `Theme`, `FillPattern`), scales, ticks, layout to `Frame`/`Prim`, all 28 chart builders, `hit_test`, `select_rect`, zoom/pan, patterns and interpolation. Zero dependencies or rendering. |
 | `packages/svg` | `hemocharts.svg` | SVG renderer (`svg(Frame) -> str`) and helpers (`render`, `bar_chart`, `line_chart`). |
 | `packages/ui` | `hemocharts.ui` | `Frame` -> `ui.View` adapters: `adapter_canvas` (`parse_color`, `paint_prim`, `paint_colored`) paints using the frame's colors and vector triangles, and `adapter` (`paint`) uses the app's own styles. |
 | `packages/web` | `hemocharts.web` | Reusable bridge over `ui.web`: state in `std.hot` boxes and `open`/`close`/`step`/`edit`/`read_*` helpers for wasm `@export` entry points. |
-| `examples/playground` | `playground` | Interactive web app over `adapter_canvas`: 30 chart types, 4 themes, zoom/pan, `FillPattern` textures, hover, clickable legend, JSON/code views, eased animations, and prims/hits benchmarks. |
-| `examples/gallery` | `gallery` | SVG gallery of all 30 chart types (`html()`; `web.html` is the generated page). |
+| `examples/playground` | `playground` | Interactive web app over `adapter_canvas`: 28 chart types + 2 stress-test clouds, 4 themes, zoom/pan, `FillPattern` textures, hover, clickable legend, JSON/code views, eased animations, and prims/hits benchmarks. |
+| `examples/gallery` | `gallery` | SVG gallery of all 28 chart types plus 2 separately labeled stress clouds (`html()`; `web.html` is the generated page). |
 | `examples/preview` | `preview` | Showcase page in Blood ink/paper style (`preview.html`) with prims/hits metrics. |
 
 ## Dependencies
@@ -144,7 +173,7 @@ python3 examples/playground/serve.py 8124
 SVG examples (no UI or Wasm required):
 
 ```sh
-blood run gallery.main    # writes the 30-chart HTML gallery to stdout (examples/gallery/web.html)
+blood run gallery.main    # writes the 28-chart HTML gallery (+ 2 stress clouds) to stdout (examples/gallery/web.html)
 blood run preview.main    # writes preview.html
 ```
 
@@ -152,7 +181,7 @@ Playground:
 
 - `ink` / `vault` / `paper` / `light` themes and `JSON` view; `theme` button
   cycles through all four themes, `pattern` cycles halftone / hatch / solid.
-- `<` / `>` step through the 30 chart types; `prev week` / `this week`,
+- `<` / `>` step through the 28 chart types and 2 stress-test clouds; `prev week` / `this week`,
   `labels off` / `labels on`, `zoom +/-`, `pan </>`, `reset`, and `View code`
   control the view; `Replay` animates the chart with `reveal` / `interpolate_eased`.
 - Hover over geometry and click legend items to toggle series; the bar strip
@@ -184,3 +213,7 @@ or `hemocharts.svg.svg(frame)` for an already computed frame. The Blood UI adapt
 style; `hemocharts.ui.adapter.paint` lets you supply your own styles. See
 `packages/core/README.md` for the API covering all chart builders, themes,
 patterns, scales, animation, rectangular selection, and index ordering.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

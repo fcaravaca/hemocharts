@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="hemocharts: a zero-dependency charting IR and renderer suite written in Blood, with 30 chart types, SVG output and a WebAssembly playground.">
+<meta name="description" content="hemocharts: a zero-dependency charting IR and renderer suite written in Blood, with 28 chart types, 2 interactive stress clouds, SVG output and a WebAssembly playground.">
 <title>hemocharts · charts for Blood 0.0.19</title>
 <style>
 :root{color-scheme:dark}
@@ -120,11 +120,11 @@ td.muted{color:#8f8c86;font-size:11px}
 <section class="hero">
 <div class="kicker"><span class="name">hemocharts</span><span class="slash">/</span><span>BLOOD 0.0.19</span><span class="badge">Experimental pre-alpha</span><span class="rule"></span><span>Zero JS dependencies · SVG + Wasm</span></div>
 <h1 class="display">A zero-dependency charting <em>IR</em> and renderer suite written in Blood.</h1>
-<p class="hero-lede">hemocharts turns data into a renderer-independent <code>Frame</code> of drawing primitives in pure Blood, then paints it as standalone SVG or native vector geometry on Canvas 2D. Thirty chart types, four themes, customizable fill patterns, eased animations and a live WebAssembly playground — with no JavaScript charting library, framework or runtime dependency.</p>
+<p class="hero-lede">hemocharts turns data into a renderer-independent <code>Frame</code> of drawing primitives in pure Blood, then paints it as standalone SVG or native vector geometry on Canvas 2D. 28 chart types in six families plus 2 interactive stress-test clouds, four themes, customizable fill patterns, eased animations and a live WebAssembly playground — with no JavaScript charting library, framework or runtime dependency.</p>
 <p class="hero-warn"><strong>An honest experiment.</strong> This is an early pre-alpha built in Blood 0.0.19 to explore what data visualization looks like in a new language. The API, scales and charts are unaudited: expect sharp edges and breaking changes. Please do not use it to make decisions that matter.</p>
 <div class="cta-row">
 <a class="btn" href="#playground">Try Live Playground</a>
-<a class="btn alt" href="#gallery">Explore 30 Charts</a>
+<a class="btn alt" href="#gallery">Explore 28 charts</a>
 <a class="textlink" href="./playground/index.html">Open Fullscreen ↗</a>
 </div>
 <div class="hero-figs">
@@ -1085,18 +1085,18 @@ td.muted{color:#8f8c86;font-size:11px}
 <section class="section" id="playground">
 <div class="sec-head"><div class="sec-num">01</div><div>
 <h2>Live WebAssembly playground</h2>
-<p class="sec-desc">Blood compiled to <code>wasm32</code> driving Canvas 2D directly in your browser. Step through 30 chart types, cycle themes and fill patterns, toggle series in the legend, zoom and pan, replay eased animations and inspect prims / hits counters — no server required after the page loads.</p>
+<p class="sec-desc">Blood compiled to <code>wasm32</code> driving Canvas 2D directly in your browser. Step through 28 chart types and 2 interactive stress-test clouds, cycle themes and fill patterns, toggle series in the legend, zoom and pan, replay eased animations and inspect prims / hits counters — no server required after the page loads.</p>
 </div></div>
 <div class="pg-wrap">
-<div class="pg-bar"><span class="dot"></span><span class="ok">hemocharts / surface.wasm</span><span>30 charts · 4 themes · Canvas 2D</span><span class="right"><a href="#playground">Embed</a><a href="./playground/index.html">Open Fullscreen ↗</a></span></div>
+<div class="pg-bar"><span class="dot"></span><span class="ok">hemocharts / surface.wasm</span><span>28 chart types + 2 stress clouds · 4 themes · Canvas 2D</span><span class="right"><a href="#playground">Embed</a><a href="./playground/index.html">Open Fullscreen ↗</a></span></div>
 <iframe src="./playground/index.html" title="hemocharts WebAssembly playground" style="width:100%;max-width:980px;height:760px;border:1px solid #23211e;background:#090909;display:block;"></iframe>
 <div class="pg-caption"><span>Rendered by <code>hemocharts.ui.adapter_canvas.paint_colored</code> · vector triangles, <code>fillRect</code> fast path, batched circles</span><span><code>&lt; / &gt;</code> step charts · <code>theme</code> · <code>pattern</code> · <code>Replay</code></span></div>
 </div>
 </section>
 <section class="section" id="gallery">
 <div class="sec-head"><div class="sec-num">02</div><div>
-<h2>30 chart types</h2>
-<p class="sec-desc">Rendered to inline SVG at build time by <code>hemocharts.svg</code>. Themes alternate between <code>Theme.blood()</code> and the halftone <code>Theme.blood_vault()</code>; each card shows the core entry point that built it.</p>
+<h2>28 chart types</h2>
+<p class="sec-desc">Six families (Cartesian 12, statistical 4, financial 2, radial 3, relational/hierarchical 5, temporal 2), rendered to inline SVG at build time by <code>hemocharts.svg</code>. Themes alternate between <code>Theme.blood()</code> and the halftone <code>Theme.blood_vault()</code>; each card shows the core entry point that built it. Two interactive <code>Bubble</code> stress-test clouds follow in a separately labeled section.</p>
 </div></div>
 <div class="fam" id="fam-A">
 <div class="fam-head"><span class="fam-tag">A</span><h3>Cartesian</h3><span class="fam-count">12 charts</span><span class="fam-note">bars, lines, areas, scatter, bubbles, stems, log & dual axis</span></div>
@@ -3481,10 +3481,10 @@ td.muted{color:#8f8c86;font-size:11px}
 </div>
 </div>
 <div class="fam" id="fam-G">
-<div class="fam-head"><span class="fam-tag">G</span><h3>Stress benchmarks</h3><span class="fam-count">2 charts</span><span class="fam-note">SVG previews; full clouds run live in the Wasm playground</span></div>
+<div class="fam-head"><span class="fam-tag">G</span><h3>Stress clouds</h3><span class="fam-count">2 benchmarks</span><span class="fam-note">Bubble-series stress tests, separate from the 28 chart types; SVG previews are sampled, full clouds run live in the Wasm playground</span></div>
 <div class="grid">
 <article class="chart-card">
-<div class="card-head"><span class="card-num">29</span><span class="card-title">Bench 2k</span><span class="card-fam">Stress</span></div>
+<div class="card-head"><span class="card-num">S1</span><span class="card-title">Bench 2k</span><span class="card-fam">Stress cloud</span></div>
 <div class="card-plot"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
 <rect x="0" y="0" width="420" height="240" fill="#090909"/>
 <line x1="64" y1="38" x2="64" y2="198" stroke="#23211e" stroke-width="1"/>
@@ -5541,7 +5541,7 @@ td.muted{color:#8f8c86;font-size:11px}
 <code class="card-api">2,000 interactive bubbles · spatial HitIndex</code>
 </article>
 <article class="chart-card">
-<div class="card-head"><span class="card-num">30</span><span class="card-title">Bench 20k</span><span class="card-fam">Stress</span></div>
+<div class="card-head"><span class="card-num">S2</span><span class="card-title">Bench 20k</span><span class="card-fam">Stress cloud</span></div>
 <div class="card-plot"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240" width="420" height="240">
 <rect x="0" y="0" width="420" height="240" fill="#090909"/>
 <line x1="64" y1="38" x2="64" y2="198" stroke="#1b1917" stroke-width="1"/>
@@ -6603,9 +6603,21 @@ td.muted{color:#8f8c86;font-size:11px}
 <section class="section" id="api">
 <div class="sec-head"><div class="sec-num">03</div><div>
 <h2>API &amp; quickstart</h2>
-<p class="sec-desc">Five copyable recipes covering the whole pipeline: build a <code>Chart</code>, render a <code>Frame</code>, choose a theme and pattern, call a specialized plot, animate with eased interpolation, hit-test, and swap renderers.</p>
+<p class="sec-desc">Six copyable recipes covering the whole pipeline: install with <code>blood pkg</code>, build a <code>Chart</code>, render a <code>Frame</code>, choose a theme and pattern, call a specialized plot, animate with eased interpolation, hit-test, and swap renderers.</p>
 </div></div>
 <div class="api-grid">
+<article class="doc-card">
+<div class="doc-head"><span>Install with blood pkg</span><span class="tag">00 / INSTALL</span></div>
+<pre><code># Core package (zero external dependencies)
+blood pkg add https://github.com/fcaravaca/hemocharts.git --branch=main --path=packages/core --name=hemocharts
+
+# Optional: standalone SVG renderer
+blood pkg add https://github.com/fcaravaca/hemocharts.git --branch=main --path=packages/svg --name=hemocharts.svg
+
+# Resolve and lock dependencies
+blood pkg lock</code></pre>
+<div class="doc-note">Requires Blood 0.0.19; blood pkg add needs --branch=main, --tag or --rev (verified with --dry-run).</div>
+</article>
 <article class="doc-card">
 <div class="doc-head"><span>Quick Cartesian</span><span class="tag">01 / START HERE</span></div>
 <pre><code>let theme = hemocharts.Theme.blood()
@@ -6641,7 +6653,7 @@ let textured = chart.render(ink_theme)</code></pre>
 <div class="doc-note">hemocharts.svg collects non-solid patterns into &lt;defs&gt;&lt;pattern&gt; overlays; Canvas 2D paints halftone dots with a fillRect fast path.</div>
 </article>
 <article class="doc-card">
-<div class="doc-head"><span>Specialized plots</span><span class="tag">03 / 30 TYPES</span></div>
+<div class="doc-head"><span>Specialized plots</span><span class="tag">03 / 28 TYPES</span></div>
 <pre><code>let opts = hemocharts.Options { width: 420, height: 240 }
 let ink  = hemocharts.Theme.blood()
 let vault = hemocharts.Theme.blood_vault()
@@ -6692,7 +6704,7 @@ let chosen = hemocharts.select_rect(frame, x0, y0, x1, y1)</code></pre>
 </div></div>
 <div class="status-grid">
 <div class="status-card"><h3>Works today</h3><ul>
-<li><span>30 chart types</span> across 7 families</li>
+<li><span>28 chart types</span> across 6 families, plus 2 interactive stress clouds</li>
 <li><span>Theme.blood()</span>, <span>blood_vault()</span>, <span>blood_paper()</span>, light &amp; dark</li>
 <li><span>FillPattern</span>: Solid, Halftone, Scanlines, Stipple, Hatch</li>
 <li><span>Reveal</span> &amp; <span>interpolate_eased</span> animations</li>

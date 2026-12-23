@@ -455,6 +455,17 @@ priv fn styles() -> str {
 priv fn docs() -> str {
     let s = "<div class=\"api-grid\">\n"
 
+    let install = r#"# Core package (zero external dependencies)
+blood pkg add https://github.com/fcaravaca/hemocharts.git --branch=main --path=packages/core --name=hemocharts
+
+# Optional: standalone SVG renderer
+blood pkg add https://github.com/fcaravaca/hemocharts.git --branch=main --path=packages/svg --name=hemocharts.svg
+
+# Resolve and lock dependencies
+blood pkg lock"#
+    s.push(doc_card("Install with blood pkg", "00 / INSTALL", install,
+        "Requires Blood 0.0.19; blood pkg add needs --branch=main, --tag or --rev (verified with --dry-run)."))
+
     let quick = r#"let theme = hemocharts.Theme.blood()
 
 let chart = hemocharts.Chart {
@@ -500,7 +511,7 @@ hemocharts.violin(groups, opts, vault)
 hemocharts.calendar_matrix(days, 3u64, opts, ink)
 hemocharts.pie_themed(slices, opts, ink)
 hemocharts.heatmap_themed(rows, opts, vault)"#
-    s.push(doc_card("Specialized plots", "03 / 30 TYPES", specialized,
+    s.push(doc_card("Specialized plots", "03 / 28 TYPES", specialized,
         "Density, financial, radial, flow, matrix and calendar builders all return the same Frame of prims and hits."))
 
     let motion = r#"let frame = chart.render(hemocharts.Theme.blood())
@@ -541,7 +552,7 @@ pub fn site_html() -> str {
 
     let s = "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
     s.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
-    s.push("<meta name=\"description\" content=\"${PROJECT_NAME}: a zero-dependency charting IR and renderer suite written in Blood, with 30 chart types, SVG output and a WebAssembly playground.\">\n")
+    s.push("<meta name=\"description\" content=\"${PROJECT_NAME}: a zero-dependency charting IR and renderer suite written in Blood, with 28 chart types, 2 interactive stress clouds, SVG output and a WebAssembly playground.\">\n")
     s.push("<title>${title}</title>\n<style>\n${styles()}</style>\n</head>\n<body>\n")
 
     // Sticky navigation
@@ -558,11 +569,11 @@ pub fn site_html() -> str {
     s.push("<section class=\"hero\">\n")
     s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>BLOOD 0.0.19</span><span class=\"badge\">Experimental pre-alpha</span><span class=\"rule\"></span><span>Zero JS dependencies · SVG + Wasm</span></div>\n")
     s.push("<h1 class=\"display\">A zero-dependency charting <em>IR</em> and renderer suite written in Blood.</h1>\n")
-    s.push("<p class=\"hero-lede\">${PROJECT_NAME} turns data into a renderer-independent <code>Frame</code> of drawing primitives in pure Blood, then paints it as standalone SVG or native vector geometry on Canvas 2D. Thirty chart types, four themes, customizable fill patterns, eased animations and a live WebAssembly playground — with no JavaScript charting library, framework or runtime dependency.</p>\n")
+    s.push("<p class=\"hero-lede\">${PROJECT_NAME} turns data into a renderer-independent <code>Frame</code> of drawing primitives in pure Blood, then paints it as standalone SVG or native vector geometry on Canvas 2D. 28 chart types in six families plus 2 interactive stress-test clouds, four themes, customizable fill patterns, eased animations and a live WebAssembly playground — with no JavaScript charting library, framework or runtime dependency.</p>\n")
     s.push("<p class=\"hero-warn\"><strong>An honest experiment.</strong> This is an early pre-alpha built in Blood 0.0.19 to explore what data visualization looks like in a new language. The API, scales and charts are unaudited: expect sharp edges and breaking changes. Please do not use it to make decisions that matter.</p>\n")
     s.push("<div class=\"cta-row\">\n")
     s.push("<a class=\"btn\" href=\"#playground\">Try Live Playground</a>\n")
-    s.push("<a class=\"btn alt\" href=\"#gallery\">Explore 30 Charts</a>\n")
+    s.push("<a class=\"btn alt\" href=\"#gallery\">Explore 28 charts</a>\n")
     s.push("<a class=\"textlink\" href=\"./playground/index.html\">Open Fullscreen ↗</a>\n")
     s.push("</div>\n")
     s.push("<div class=\"hero-figs\">\n")
@@ -576,19 +587,19 @@ pub fn site_html() -> str {
     s.push("<section class=\"section\" id=\"playground\">\n")
     s.push("<div class=\"sec-head\"><div class=\"sec-num\">01</div><div>\n")
     s.push("<h2>Live WebAssembly playground</h2>\n")
-    s.push("<p class=\"sec-desc\">Blood compiled to <code>wasm32</code> driving Canvas 2D directly in your browser. Step through 30 chart types, cycle themes and fill patterns, toggle series in the legend, zoom and pan, replay eased animations and inspect prims / hits counters — no server required after the page loads.</p>\n")
+    s.push("<p class=\"sec-desc\">Blood compiled to <code>wasm32</code> driving Canvas 2D directly in your browser. Step through 28 chart types and 2 interactive stress-test clouds, cycle themes and fill patterns, toggle series in the legend, zoom and pan, replay eased animations and inspect prims / hits counters — no server required after the page loads.</p>\n")
     s.push("</div></div>\n")
     s.push("<div class=\"pg-wrap\">\n")
-    s.push("<div class=\"pg-bar\"><span class=\"dot\"></span><span class=\"ok\">${PROJECT_NAME} / surface.wasm</span><span>30 charts · 4 themes · Canvas 2D</span><span class=\"right\"><a href=\"#playground\">Embed</a><a href=\"./playground/index.html\">Open Fullscreen ↗</a></span></div>\n")
+    s.push("<div class=\"pg-bar\"><span class=\"dot\"></span><span class=\"ok\">${PROJECT_NAME} / surface.wasm</span><span>28 chart types + 2 stress clouds · 4 themes · Canvas 2D</span><span class=\"right\"><a href=\"#playground\">Embed</a><a href=\"./playground/index.html\">Open Fullscreen ↗</a></span></div>\n")
     s.push("<iframe src=\"./playground/index.html\" title=\"${PROJECT_NAME} WebAssembly playground\" style=\"width:100%;max-width:980px;height:760px;border:1px solid #23211e;background:#090909;display:block;\"></iframe>\n")
     s.push("<div class=\"pg-caption\"><span>Rendered by <code>hemocharts.ui.adapter_canvas.paint_colored</code> · vector triangles, <code>fillRect</code> fast path, batched circles</span><span><code>&lt; / &gt;</code> step charts · <code>theme</code> · <code>pattern</code> · <code>Replay</code></span></div>\n")
     s.push("</div>\n</section>\n")
 
-    // Gallery of 30 charts
+    // Gallery of 28 chart types + 2 stress clouds
     s.push("<section class=\"section\" id=\"gallery\">\n")
     s.push("<div class=\"sec-head\"><div class=\"sec-num\">02</div><div>\n")
-    s.push("<h2>30 chart types</h2>\n")
-    s.push("<p class=\"sec-desc\">Rendered to inline SVG at build time by <code>hemocharts.svg</code>. Themes alternate between <code>Theme.blood()</code> and the halftone <code>Theme.blood_vault()</code>; each card shows the core entry point that built it.</p>\n")
+    s.push("<h2>28 chart types</h2>\n")
+    s.push("<p class=\"sec-desc\">Six families (Cartesian 12, statistical 4, financial 2, radial 3, relational/hierarchical 5, temporal 2), rendered to inline SVG at build time by <code>hemocharts.svg</code>. Themes alternate between <code>Theme.blood()</code> and the halftone <code>Theme.blood_vault()</code>; each card shows the core entry point that built it. Two interactive <code>Bubble</code> stress-test clouds follow in a separately labeled section.</p>\n")
     s.push("</div></div>\n")
 
     // Cartesian (12)
@@ -736,21 +747,21 @@ pub fn site_html() -> str {
         hemocharts.svg.svg(hemocharts.calendar_matrix(calendar_values(), 3u64, OPTS, ink))))
     s.push(family_block("F", "Temporal", "2 charts", "UTC axes and day-of-week contribution grids", temporal))
 
-    // Stress benchmarks (2)
+    // Interactive stress-test clouds (2) — Bubble-based benchmarks, not chart types
     let stress: Vec<str> = []
     let b2k = hemocharts.Chart {
         series: [hemocharts.Series { kind: .Bubble, color: "#ff4057", name: "bench 2k", points: cloud_points(2000u64, 7717u64) }],
         options: OPTS
     }
-    stress.push(card("29", "Bench 2k", "Stress", "2,000 interactive bubbles · spatial HitIndex",
+    stress.push(card("S1", "Bench 2k", "Stress cloud", "2,000 interactive bubbles · spatial HitIndex",
         hemocharts.svg.svg(hemocharts.themed(b2k, ink))))
     let b20k = hemocharts.Chart {
         series: [hemocharts.Series { kind: .Bubble, color: "#ff8fb1", name: "bench 20k", points: cloud_points(1000u64, 31337u64) }],
         options: OPTS
     }
-    stress.push(card("30", "Bench 20k", "Stress", "20,000 interactive bubbles · batched Canvas 2D circles",
+    stress.push(card("S2", "Bench 20k", "Stress cloud", "20,000 interactive bubbles · batched Canvas 2D circles",
         hemocharts.svg.svg(hemocharts.themed(b20k, vault))))
-    s.push(family_block("G", "Stress benchmarks", "2 charts", "SVG previews; full clouds run live in the Wasm playground", stress))
+    s.push(family_block("G", "Stress clouds", "2 benchmarks", "Bubble-series stress tests, separate from the 28 chart types; SVG previews are sampled, full clouds run live in the Wasm playground", stress))
 
     s.push("</section>\n")
 
@@ -758,7 +769,7 @@ pub fn site_html() -> str {
     s.push("<section class=\"section\" id=\"api\">\n")
     s.push("<div class=\"sec-head\"><div class=\"sec-num\">03</div><div>\n")
     s.push("<h2>API &amp; quickstart</h2>\n")
-    s.push("<p class=\"sec-desc\">Five copyable recipes covering the whole pipeline: build a <code>Chart</code>, render a <code>Frame</code>, choose a theme and pattern, call a specialized plot, animate with eased interpolation, hit-test, and swap renderers.</p>\n")
+    s.push("<p class=\"sec-desc\">Six copyable recipes covering the whole pipeline: install with <code>blood pkg</code>, build a <code>Chart</code>, render a <code>Frame</code>, choose a theme and pattern, call a specialized plot, animate with eased interpolation, hit-test, and swap renderers.</p>\n")
     s.push("</div></div>\n")
     s.push(docs())
     s.push("<p class=\"wide-note\"><strong>Zero JavaScript dependencies.</strong> The core depends only on the Blood standard library. <code>hemocharts.svg</code> emits standalone SVG documents; <code>hemocharts.ui.adapter_canvas</code> maps the same <code>Frame</code> onto Blood UI primitives; <code>hemocharts.web</code> bridges state to the <code>wasm32</code> playground.</p>\n")
@@ -772,7 +783,7 @@ pub fn site_html() -> str {
     s.push("</div></div>\n")
     s.push("<div class=\"status-grid\">\n")
     s.push("<div class=\"status-card\"><h3>Works today</h3><ul>\n")
-    s.push("<li><span>30 chart types</span> across 7 families</li>\n")
+    s.push("<li><span>28 chart types</span> across 6 families, plus 2 interactive stress clouds</li>\n")
     s.push("<li><span>Theme.blood()</span>, <span>blood_vault()</span>, <span>blood_paper()</span>, light &amp; dark</li>\n")
     s.push("<li><span>FillPattern</span>: Solid, Halftone, Scanlines, Stipple, Hatch</li>\n")
     s.push("<li><span>Reveal</span> &amp; <span>interpolate_eased</span> animations</li>\n")
@@ -808,6 +819,9 @@ pub fn site_html() -> str {
 test "site_html renders the editorial page" {
     let page = site_html()
     assert page.contains("A zero-dependency charting")
+    assert page.contains("28 chart types")
+    assert page.contains("blood pkg add")
+    assert page.contains("Stress clouds")
     assert page.contains("Experimental pre-alpha")
     assert page.contains("<iframe src=\"./playground/index.html\"")
     assert page.contains("id=\"playground\"")

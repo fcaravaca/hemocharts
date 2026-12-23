@@ -3,8 +3,10 @@
 The `hemocharts` package converts data into an environment-independent `Frame`.
 Coordinates are expressed in canvas units with the origin at the top-left; the
 screen Y axis grows downward. The package has no DOM, GPU, SVG or Blood UI
-dependency and provides all 30 chart builders, themes and `FillPattern`
-textures, hit testing, viewport math and frame animation.
+dependency and provides all 28 chart builders, themes and `FillPattern`
+textures, hit testing, viewport math and frame animation. The 2k/20k
+stress-test clouds in the playground and gallery are `Bubble` series, not
+distinct chart types.
 
 ## Quick construction and validation
 
@@ -130,7 +132,7 @@ theme.pattern_scale = 2.0
 let frame = chart.render(theme)
 ```
 
-## Chart types (30)
+## Chart types (28)
 
 ### Cartesian (12)
 
@@ -183,12 +185,15 @@ let frame = chart.render(theme)
 | `Axis { kind: .Time }` | Unix seconds in UTC; ticks align to fixed intervals and support anchored zoom/pan. |
 | `calendar_matrix(values, start_weekday, opts, theme)` | GitHub-style 7-row contribution calendar with a 5-level intensity ramp and 1 hit per day. |
 
-### Stress benchmarks (2)
+### Interactive stress-test clouds (2, not chart types)
+
+These are `Bubble`-based stress benchmarks used in the playground and gallery,
+labeled separately from the 28 chart types above.
 
 | API | Data and behavior |
 | --- | --- |
-| 2,000-bubble cloud | Three `.Bubble` series over a spatial `HitIndex` with zoom/pan. |
-| 20,000-bubble cloud | Four `.Bubble` series over a spatial `HitIndex`, rendered with batched Canvas 2D circles. |
+| `Bench 2k` | 2,000-bubble cloud: three `.Bubble` series over a spatial `HitIndex` with zoom/pan. |
+| `Bench 20k` | 20,000-bubble cloud: four `.Bubble` series over a spatial `HitIndex`, rendered with batched Canvas 2D circles. |
 
 Radial, matrix and advanced chart functions return a `Frame` with their own
 colors; `Chart` axes and themes apply to Cartesian charts.
