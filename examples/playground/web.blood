@@ -303,7 +303,170 @@ priv fn time_chart(s: Model, width: u64, height: u64) -> hemogram.Chart {
     chart
 }
 
-priv fn kind_count() -> u64 { 24 }
+// ============================================================================
+// Advanced chart datasets (kinds 24..29)
+// ============================================================================
+
+// 140 days (20 weeks) of deterministic GitHub-style contributions.
+priv fn calendar_values() -> Vec<f64> {
+    let vals: Vec<f64> = Vec.with_capacity<f64>(140u64)
+    let seed: u64 = 424242u64
+    for i in 0..140u64 {
+        let u1 = lcg_step(mut seed)
+        let u2 = lcg_step(mut seed)
+        let weekend = if (i + 3u64) % 7u64 >= 5u64 { 0.35 } else { 1.0 }
+        let burst = if i % 23u64 < 3u64 { 1.8 } else { 1.0 }
+        vals.push((u1 * u2 * 26.0 * weekend * burst).round())
+    }
+    vals
+}
+
+priv fn treemap_items() -> Vec<hemogram.TreeItem> {
+    [
+        hemogram.TreeItem { label: "Core", value: 42.0 },
+        hemogram.TreeItem { label: "Layout", value: 31.0 },
+        hemogram.TreeItem { label: "Canvas", value: 27.0 },
+        hemogram.TreeItem { label: "Tests", value: 25.0 },
+        hemogram.TreeItem { label: "Wasm", value: 23.0 },
+        hemogram.TreeItem { label: "HitIndex", value: 19.0 },
+        hemogram.TreeItem { label: "SVG", value: 18.0 },
+        hemogram.TreeItem { label: "Scales", value: 16.0 },
+        hemogram.TreeItem { label: "Anim", value: 14.0 },
+        hemogram.TreeItem { label: "Theme", value: 11.0 }
+    ]
+}
+
+priv fn graph_nodes() -> Vec<hemogram.GraphNode> {
+    [
+        hemogram.GraphNode { label: "Data", group: 0u64 },
+        hemogram.GraphNode { label: "Model", group: 0u64 },
+        hemogram.GraphNode { label: "Scales", group: 1u64 },
+        hemogram.GraphNode { label: "Layout", group: 1u64 },
+        hemogram.GraphNode { label: "Frame", group: 2u64 },
+        hemogram.GraphNode { label: "HitIndex", group: 2u64 },
+        hemogram.GraphNode { label: "SVG", group: 3u64 },
+        hemogram.GraphNode { label: "Canvas", group: 3u64 }
+    ]
+}
+
+priv fn graph_edges() -> Vec<hemogram.GraphEdge> {
+    [
+        hemogram.GraphEdge { from: 0u64, to: 1u64, weight: 2.5 },
+        hemogram.GraphEdge { from: 0u64, to: 2u64, weight: 1.0 },
+        hemogram.GraphEdge { from: 1u64, to: 2u64, weight: 1.5 },
+        hemogram.GraphEdge { from: 1u64, to: 3u64, weight: 3.0 },
+        hemogram.GraphEdge { from: 2u64, to: 3u64, weight: 2.0 },
+        hemogram.GraphEdge { from: 3u64, to: 4u64, weight: 3.5 },
+        hemogram.GraphEdge { from: 3u64, to: 5u64, weight: 1.8 },
+        hemogram.GraphEdge { from: 4u64, to: 5u64, weight: 2.8 },
+        hemogram.GraphEdge { from: 4u64, to: 6u64, weight: 2.0 },
+        hemogram.GraphEdge { from: 4u64, to: 7u64, weight: 3.2 },
+        hemogram.GraphEdge { from: 5u64, to: 7u64, weight: 1.2 },
+        hemogram.GraphEdge { from: 6u64, to: 7u64, weight: 1.0 }
+    ]
+}
+
+priv fn word_items() -> Vec<hemogram.WordItem> {
+    [
+        hemogram.WordItem { text: "Blood", weight: 100.0 },
+        hemogram.WordItem { text: "Wasm", weight: 88.0 },
+        hemogram.WordItem { text: "Halftone", weight: 76.0 },
+        hemogram.WordItem { text: "Canvas", weight: 74.0 },
+        hemogram.WordItem { text: "Vector", weight: 66.0 },
+        hemogram.WordItem { text: "Spatial", weight: 62.0 },
+        hemogram.WordItem { text: "Layout", weight: 60.0 },
+        hemogram.WordItem { text: "Frame", weight: 58.0 },
+        hemogram.WordItem { text: "Theme", weight: 52.0 },
+        hemogram.WordItem { text: "SVG", weight: 48.0 },
+        hemogram.WordItem { text: "Spline", weight: 44.0 },
+        hemogram.WordItem { text: "Sankey", weight: 42.0 },
+        hemogram.WordItem { text: "Violin", weight: 40.0 },
+        hemogram.WordItem { text: "Treemap", weight: 38.0 },
+        hemogram.WordItem { text: "Ticks", weight: 34.0 },
+        hemogram.WordItem { text: "Legend", weight: 32.0 },
+        hemogram.WordItem { text: "Easing", weight: 30.0 },
+        hemogram.WordItem { text: "HitIndex", weight: 28.0 }
+    ]
+}
+
+priv fn violin_samples(mut seed: u64, count: u64, a: f64, b: f64, spread: f64, mix: f64) -> Vec<f64> {
+    let out: Vec<f64> = Vec.with_capacity<f64>(count)
+    for _ in 0..count {
+        let u1 = lcg_step(mut seed)
+        let u2 = lcg_step(mut seed)
+        let mode = if u1 < mix { a } else { b }
+        out.push(mode + (u2 - 0.5) * 2.0 * spread)
+    }
+    out
+}
+
+priv fn violin_groups() -> Vec<hemogram.ViolinGroup> {
+    [
+        hemogram.ViolinGroup { label: "API", samples: violin_samples(mut 101u64, 28u64, 32.0, 78.0, 8.0, 0.65) },
+        hemogram.ViolinGroup { label: "DB", samples: violin_samples(mut 202u64, 26u64, 45.0, 88.0, 10.0, 0.40) },
+        hemogram.ViolinGroup { label: "Cache", samples: violin_samples(mut 303u64, 30u64, 12.0, 26.0, 5.0, 0.80) },
+        hemogram.ViolinGroup { label: "Auth", samples: violin_samples(mut 404u64, 24u64, 50.0, 62.0, 7.0, 0.55) },
+        hemogram.ViolinGroup { label: "Wasm", samples: violin_samples(mut 505u64, 27u64, 20.0, 70.0, 9.0, 0.35) }
+    ]
+}
+
+priv fn sankey_nodes() -> Vec<hemogram.SankeyNode> {
+    [
+        hemogram.SankeyNode { label: "Web", layer: 0u64 },
+        hemogram.SankeyNode { label: "API", layer: 0u64 },
+        hemogram.SankeyNode { label: "CLI", layer: 0u64 },
+        hemogram.SankeyNode { label: "Core", layer: 1u64 },
+        hemogram.SankeyNode { label: "Cache", layer: 1u64 },
+        hemogram.SankeyNode { label: "Canvas 2D", layer: 2u64 },
+        hemogram.SankeyNode { label: "SVG", layer: 2u64 },
+        hemogram.SankeyNode { label: "Wasm", layer: 2u64 }
+    ]
+}
+
+priv fn sankey_links() -> Vec<hemogram.SankeyLink> {
+    [
+        hemogram.SankeyLink { from: 0u64, to: 3u64, value: 42.0 },
+        hemogram.SankeyLink { from: 0u64, to: 4u64, value: 18.0 },
+        hemogram.SankeyLink { from: 1u64, to: 3u64, value: 35.0 },
+        hemogram.SankeyLink { from: 1u64, to: 4u64, value: 26.0 },
+        hemogram.SankeyLink { from: 2u64, to: 3u64, value: 14.0 },
+        hemogram.SankeyLink { from: 3u64, to: 5u64, value: 48.0 },
+        hemogram.SankeyLink { from: 3u64, to: 6u64, value: 22.0 },
+        hemogram.SankeyLink { from: 3u64, to: 7u64, value: 16.0 },
+        hemogram.SankeyLink { from: 4u64, to: 5u64, value: 20.0 },
+        hemogram.SankeyLink { from: 4u64, to: 7u64, value: 19.0 }
+    ]
+}
+
+// Underlying numeric values of the advanced charts, shared by strip and JSON.
+priv fn advanced_values(s: Model) -> Vec<f64> {
+    let out: Vec<f64> = []
+    if s.kind == 24u64 {
+        return calendar_values()
+    }
+    if s.kind == 25u64 {
+        for it in treemap_items() { out.push(it.value) }
+        return out
+    }
+    if s.kind == 26u64 {
+        for e in graph_edges() { out.push(e.weight) }
+        return out
+    }
+    if s.kind == 27u64 {
+        for w in word_items() { out.push(w.weight) }
+        return out
+    }
+    if s.kind == 28u64 {
+        for g in violin_groups() {
+            for v in g.samples { out.push(v) }
+        }
+        return out
+    }
+    for l in sankey_links() { out.push(l.value) }
+    out
+}
+
+priv fn kind_count() -> u64 { 30 }
 
 /// Slice values and inks: the same data drives the frame, the strip and JSON.
 priv fn slices(t: u64) -> Vec<hemogram.Slice> {
@@ -363,7 +526,13 @@ priv fn picker_label(k: u64) -> str {
         20 => "Band"
         21 => "Bench 2k"
         22 => "Time"
-        _ => "Bench 20k"
+        23 => "Bench 20k"
+        24 => "Calendar"
+        25 => "Treemap"
+        26 => "Graph"
+        27 => "Words"
+        28 => "Violin"
+        _ => "Sankey"
     }
 }
 
@@ -392,7 +561,13 @@ priv fn kind_name(k: u64) -> str {
         20 => "Error Band"
         21 => "Stress 2k"
         22 => "Time Series"
-        _ => "Stress 20k"
+        23 => "Stress 20k"
+        24 => "Calendar"
+        25 => "Treemap"
+        26 => "Graph"
+        27 => "Wordcloud"
+        28 => "Violin"
+        _ => "Sankey"
     }
 }
 
@@ -421,7 +596,13 @@ priv fn kind_api(k: u64) -> str {
         20 => "error_band(12pt CI, opts, theme)"
         21 => "2,000 bubbles · spatial HitIndex + zoom/pan"
         22 => "AxisType.Time (UTC dates) + zoom/pan"
-        _ => "20,000 bubbles · spatial HitIndex + batched Canvas 2D"
+        23 => "20,000 bubbles · spatial HitIndex + batched Canvas 2D"
+        24 => "calendar_matrix(140 days, 20 weeks)"
+        25 => "treemap(10 modules + FillPattern)"
+        26 => "graph(8 nodes, 12 weighted edges)"
+        27 => "wordcloud(18 weighted terms)"
+        28 => "violin(5 KDE groups + FillPattern)"
+        _ => "sankey(3 layers, 10 flows)"
     }
 }
 
@@ -618,6 +799,24 @@ priv fn frame_for_sized(s: Model, width: u64, height: u64) -> hemogram.Frame {
     if s.kind == 20u64 {
         return hemogram.error_band(band_points(), band_labels(), opts, theme)
     }
+    if s.kind == 24u64 {
+        return hemogram.calendar_matrix(calendar_values(), 0u64, opts, theme)
+    }
+    if s.kind == 25u64 {
+        return hemogram.treemap(treemap_items(), opts, theme)
+    }
+    if s.kind == 26u64 {
+        return hemogram.graph(graph_nodes(), graph_edges(), opts, theme)
+    }
+    if s.kind == 27u64 {
+        return hemogram.wordcloud(word_items(), opts, theme)
+    }
+    if s.kind == 28u64 {
+        return hemogram.violin(violin_groups(), opts, theme)
+    }
+    if s.kind == 29u64 {
+        return hemogram.sankey(sankey_nodes(), sankey_links(), opts, theme)
+    }
     let chart = base_chart(s, width, height)
     if s.zoom_level == 0 && s.pan_step == 0 {
         return chart.render(theme)
@@ -809,6 +1008,18 @@ priv fn strip_values(s: Model) -> Vec<u64> {
         }
         return out
     }
+    if s.kind >= 24u64 {
+        let vals = advanced_values(s)
+        let n = vals.len()
+        let bars = std.num.min(n, 12u64)
+        let i: u64 = 0
+        while i < bars {
+            let idx = std.num.min(i * n / bars, n - 1u64)
+            out.push(vals[idx].round().to_u64())
+            i += 1
+        }
+        return out
+    }
     week(s.previous)
 }
 
@@ -824,6 +1035,12 @@ priv fn strip_label(s: Model) -> str {
     if s.kind == 21u64 { return "clouds" }
     if s.kind == 22u64 { return "requests" }
     if s.kind == 23u64 { return "clouds20k" }
+    if s.kind == 24u64 { return "commits" }
+    if s.kind == 25u64 { return "modules" }
+    if s.kind == 26u64 { return "edges" }
+    if s.kind == 27u64 { return "weights" }
+    if s.kind == 28u64 { return "samples" }
+    if s.kind == 29u64 { return "flows" }
     "week"
 }
 
@@ -875,7 +1092,20 @@ priv fn json_lines(s: Model, width: u64, f: hemogram.Frame) -> Vec<str> {
     out.push("  \"kind\": \"${kind_name(s.kind)}\",")
     out.push("  \"api\": \"${kind_api(s.kind)}\",")
     out.push("  \"series\": [")
-    if s.kind == 21u64 || s.kind == 22u64 || s.kind == 23u64 || (s.kind < 13u64 && s.kind != 3u64) {
+    if s.kind >= 24u64 {
+        let vals = advanced_values(s)
+        let n = vals.len()
+        let mn = if n > 0u64 { vals[0] } else { 0.0 }
+        let mx = mn
+        let sum: f64 = 0.0
+        for v in vals {
+            mn = std.num.min(mn, v)
+            mx = std.num.max(mx, v)
+            sum += v
+        }
+        out.push("    { \"name\": \"${strip_label(s)}\", \"n\": ${n}, \"min\": ${num_text(mn)}, \"max\": ${num_text(mx)}, \"sum\": ${num_text(sum)} },")
+    }
+    else if s.kind == 21u64 || s.kind == 22u64 || s.kind == 23u64 || (s.kind < 13u64 && s.kind != 3u64) {
         let chart = if s.kind == 21u64 { bench2k_chart(s, width, f.height) }
             else if s.kind == 22u64 { time_chart(s, width, f.height) }
             else if s.kind == 23u64 { bench20k_chart(s, width, f.height) }
@@ -1053,6 +1283,52 @@ priv fn hover_label(s: Model, hit: hemogram.Hit) -> str {
         }
         return "Time · point #${hit.point + 1u64}"
     }
+    if s.kind == 24u64 {
+        let vals = calendar_values()
+        if hit.point < vals.len() {
+            return "Calendar · day #${hit.point + 1u64} · ${fmt_value(vals[hit.point])} commits"
+        }
+        return "Calendar · day #${hit.point + 1u64}"
+    }
+    if s.kind == 25u64 {
+        let items = treemap_items()
+        if hit.point < items.len() {
+            return "${items[hit.point].label} · ${fmt_value(items[hit.point].value)}"
+        }
+        return "Module #${hit.point + 1u64}"
+    }
+    if s.kind == 26u64 {
+        let nodes = graph_nodes()
+        if hit.point < nodes.len() {
+            return "${nodes[hit.point].label} · node #${hit.point + 1u64}"
+        }
+        return "Node #${hit.point + 1u64}"
+    }
+    if s.kind == 27u64 {
+        let words = word_items()
+        if hit.point < words.len() {
+            return "${words[hit.point].text} · ${fmt_value(words[hit.point].weight)}"
+        }
+        return "Word #${hit.point + 1u64}"
+    }
+    if s.kind == 28u64 {
+        let gs = violin_groups()
+        if hit.point < gs.len() {
+            let g = gs[hit.point]
+            let sum: f64 = 0.0
+            for v in g.samples { sum += v }
+            let mean = if g.samples.len() > 0u64 { sum / g.samples.len().to_f64() } else { 0.0 }
+            return "${g.label} · ${g.samples.len()} samples · mean ${fmt_value(mean)}"
+        }
+        return "Group #${hit.point + 1u64}"
+    }
+    if s.kind == 29u64 {
+        let nodes = sankey_nodes()
+        if hit.point < nodes.len() {
+            return "${nodes[hit.point].label} · layer ${nodes[hit.point].layer}"
+        }
+        return "Node #${hit.point + 1u64}"
+    }
     let chart = base_chart(s, 320u64, 230u64)
     if hit.series < chart.series.len() {
         let ser = chart.series[hit.series]
@@ -1201,10 +1477,16 @@ priv fn code_lines(s: Model) -> Vec<str> {
             out.push("// 24 UTC days from 2025-01-01 (1735689600 + i * 86400)")
             out.push("let frame = Chart { series: [requests_24, errors_24], x: Axis { kind: .Time }, options: opts }.render(theme)")
         }
-        _ => {
+        23 => {
             out.push("// 20,000 deterministic bubbles via Park-Miller LCG: 4 x 5,000")
             out.push("let frame = Chart { series: [core_5k, edge_5k, cloud_5k, flux_5k], options: opts }.render(theme)")
         }
+        24 => out.push("let frame = hemogram.calendar_matrix(commits_140, 0, opts, theme)")
+        25 => out.push("let frame = hemogram.treemap(modules_10, opts, theme)")
+        26 => out.push("let frame = hemogram.graph(nodes_8, edges_12, opts, theme)")
+        27 => out.push("let frame = hemogram.wordcloud(terms_18, opts, theme)")
+        28 => out.push("let frame = hemogram.violin(groups_5_with_samples, opts, theme)")
+        _ => out.push("let frame = hemogram.sankey(nodes_8, flows_10, opts, theme)")
     }
     if s.zoom_level > 0u64 || s.pan_step != 0i64 {
         out.push("// + zoom_window / pan_window / view_chart")
@@ -1439,63 +1721,22 @@ impl ui.App<Msg> for Model {
                 v.rect("tab_rule", ui.Box { style: rule_style, ..ui.Box.fixed(v.width(), 1.0) })
             })
             v.col("chart_picker", ui.Box { gap: 2.0 }, |mut v| {
-                if wide {
-                    v.row("pick_r0", ui.Box { gap: 3.0, align: .Center }, |mut v| {
-                        for k in 0u64..11u64 {
-                            let st = if s.kind == k { pill_on } else { pill_off }
-                            v.button_styled("pick_${k}", picker_label(k), st, Msg.Select { kind: k })
-                        }
-                    })
-                    v.row("pick_r1", ui.Box { gap: 3.0, align: .Center }, |mut v| {
-                        for k in 11u64..24u64 {
-                            let st = if s.kind == k { pill_on } else { pill_off }
-                            v.button_styled("pick_${k}", picker_label(k), st, Msg.Select { kind: k })
-                        }
-                    })
+                let rows: Vec<(u64, u64)> = if wide {
+                    [(0u64, 10u64), (10u64, 20u64), (20u64, 30u64)]
                 } else if !compact {
-                    v.row("pick_r0", ui.Box { gap: 2.0, align: .Center }, |mut v| {
-                        for k in 0u64..7u64 {
-                            let st = if s.kind == k { pill_on } else { pill_off }
-                            v.button_styled("pick_${k}", picker_label(k), st, Msg.Select { kind: k })
-                        }
-                    })
-                    v.row("pick_r1", ui.Box { gap: 2.0, align: .Center }, |mut v| {
-                        for k in 7u64..14u64 {
-                            let st = if s.kind == k { pill_on } else { pill_off }
-                            v.button_styled("pick_${k}", picker_label(k), st, Msg.Select { kind: k })
-                        }
-                    })
-                    v.row("pick_r2", ui.Box { gap: 2.0, align: .Center }, |mut v| {
-                        for k in 14u64..24u64 {
-                            let st = if s.kind == k { pill_on } else { pill_off }
-                            v.button_styled("pick_${k}", picker_label(k), st, Msg.Select { kind: k })
-                        }
-                    })
+                    [(0u64, 8u64), (8u64, 16u64), (16u64, 23u64), (23u64, 30u64)]
                 } else {
-                    v.row("pick_r0", ui.Box { gap: 2.0, align: .Center }, |mut v| {
-                        for k in 0u64..6u64 {
+                    [(0u64, 6u64), (6u64, 12u64), (12u64, 18u64), (18u64, 24u64), (24u64, 30u64)]
+                }
+                let r: u64 = 0
+                for (lo, hi) in rows {
+                    v.row("pick_r${r}", ui.Box { gap: 2.0, align: .Center }, |mut v| {
+                        for k in lo..hi {
                             let st = if s.kind == k { pill_on } else { pill_off }
                             v.button_styled("pick_${k}", picker_label(k), st, Msg.Select { kind: k })
                         }
                     })
-                    v.row("pick_r1", ui.Box { gap: 2.0, align: .Center }, |mut v| {
-                        for k in 6u64..12u64 {
-                            let st = if s.kind == k { pill_on } else { pill_off }
-                            v.button_styled("pick_${k}", picker_label(k), st, Msg.Select { kind: k })
-                        }
-                    })
-                    v.row("pick_r2", ui.Box { gap: 2.0, align: .Center }, |mut v| {
-                        for k in 12u64..17u64 {
-                            let st = if s.kind == k { pill_on } else { pill_off }
-                            v.button_styled("pick_${k}", picker_label(k), st, Msg.Select { kind: k })
-                        }
-                    })
-                    v.row("pick_r3", ui.Box { gap: 2.0, align: .Center }, |mut v| {
-                        for k in 17u64..24u64 {
-                            let st = if s.kind == k { pill_on } else { pill_off }
-                            v.button_styled("pick_${k}", picker_label(k), st, Msg.Select { kind: k })
-                        }
-                    })
+                    r += 1
                 }
             })
             v.row("series_strip", ui.Box { gap: 6.0, align: .Center }, |mut v| {
@@ -1878,7 +2119,7 @@ test "strip mirrors the current chart data" {
 }
 
 test "workbench has 21 chart kinds and 3 curated patterns" {
-    assert kind_count() == 24u64
+    assert kind_count() == 30u64
     assert pattern_enum(0u64) is .Halftone
     assert pattern_enum(1u64) is .Hatch
     assert pattern_enum(2u64) is .Solid
@@ -1975,6 +2216,30 @@ test "Bench 20k lays out 20,000 bubbles with batched spatial hits" {
     // Reveal is disabled for this chart in draw, but remains O(n) and safe.
     let r = hemogram.reveal(f, 0.5, .EaseOut)
     assert r.prims.len() == f.prims.len() && r.hits.len() == f.hits.len()
+}
+
+test "advanced kinds 24..29 lay out interactive geometry with rich labels" {
+    let expected_hits: Vec<u64> = [140u64, 10u64, 8u64, 18u64, 5u64, 8u64]
+    let i: u64 = 0
+    for k in 24u64..30u64 {
+        let m = Model { kind: k }
+        let f = frame_for(m, 900)
+        assert f.prims.len() > 10
+        assert f.hits.len() == expected_hits[i]
+        let label = hover_label(m, f.hits[0])
+        assert label.len() > 0u64
+        assert strip_values(m).len() > 0
+        assert code_lines(m).len() >= 3
+        let lines = json_lines(m, 900, f)
+        assert std.text.join(lines, "\n").contains(kind_name(k))
+        let r = hemogram.reveal(f, 0.5, .EaseOut)
+        assert r.prims.len() == f.prims.len()
+        if k == 24u64 {
+            assert label.starts_with("Calendar · day #1 · ")
+            assert label.ends_with(" commits")
+        }
+        i += 1
+    }
 }
 
 test "json view mirrors the current chart" {
