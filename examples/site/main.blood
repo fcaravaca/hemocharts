@@ -3,8 +3,6 @@ namespace site
 // Single rename point if the project is ever rebranded.
 priv const PROJECT_NAME: str = "hemocharts"
 
-priv const HERO_OPTS: hemocharts.Options = hemocharts.Options { width: 560, height: 260 }
-
 // ---------------------------------------------------------------------------
 // Small HTML builders
 // ---------------------------------------------------------------------------
@@ -18,17 +16,13 @@ priv fn brand() -> str {
     "<a class=\"brand\" href=\"#top\"><img src=\"./favicon.svg\" alt=\"\" width=\"22\" height=\"22\">${PROJECT_NAME}<span class=\"slash\"> / </span>BLOOD 0.0.20</a>"
 }
 
-// Give each embedded SVG's pattern defs a document-unique id so multiple figures on one page
-// never collide (the SVG renderer emits `id="pat_..."`, referenced via `url(#pat_...)`).
-priv fn scoped_svg(svg: str, tag: str) -> str {
-    svg.replace("id=\"pat_", "id=\"pat_${tag}_").replace("url(#pat_", "url(#pat_${tag}_")
-}
-
-priv fn hero_figure(num: str, title: str, theme: str, note: str, drawing: str) -> str {
-    let tag = "hero_${num}"
-    let s = "<figure class=\"hero-fig\">\n"
+// Hero figures are canvas hosts driven by gallery.js, the same shared surface.wasm
+// instance that paints all 28 gallery cards. Each picks a gallery chart index.
+priv fn hero_figure(num: str, title: str, theme: str, card: u64, note: str) -> str {
+    let t = "${hemocharts.gallery.default_theme(card)}"
+    let s = "<figure class=\"hero-fig card\" data-card=\"${card}\" data-theme=\"${t}\" data-alt-theme=\"${t}\">\n"
     s.push("<div class=\"fig-head\"><span class=\"fig-num\">FIG ${num}</span><span class=\"fig-title\">${title}</span><span class=\"fig-theme\">${theme}</span></div>\n")
-    s.push("<div class=\"fig-plot\">${scoped_svg(drawing, tag)}</div>\n")
+    s.push("<div class=\"fig-plot\"></div>\n")
     s.push("<figcaption class=\"fig-foot\">${note}</figcaption>\n")
     s.push("</figure>\n")
     s
@@ -71,23 +65,6 @@ priv fn doc_card(title: str, tag: str, code: str, note: str) -> str {
 priv fn bench_row(name: str, value: str, detail: str, note: str) -> str {
     let s = "<tr><td><span class=\"ok\">${name}</span></td><td class=\"num\">${value}</td><td>${detail}</td><td class=\"muted\">${note}</td></tr>\n"
     s
-}
-
-// ---------------------------------------------------------------------------
-// Hero figures (real SVG, rendered at build time by hemocharts.svg)
-// ---------------------------------------------------------------------------
-
-priv fn hero_area(theme: hemocharts.Theme) -> str {
-    let c = hemocharts.Chart {
-        series: [hemocharts.Series.area("throughput", [22.0, 34.0, 29.0, 47.0, 41.0, 58.0, 52.0, 67.0, 61.0, 78.0])],
-        x: hemocharts.Axis { tight: true },
-        options: HERO_OPTS
-    }
-    hemocharts.svg.svg(c.render(theme))
-}
-
-priv fn hero_sankey(theme: hemocharts.Theme) -> str {
-    hemocharts.svg.svg(hemocharts.sankey(hemocharts.gallery.sankey_nodes(), hemocharts.gallery.sankey_links(), HERO_OPTS, theme))
 }
 
 // ---------------------------------------------------------------------------
@@ -137,7 +114,7 @@ priv fn styles() -> str {
     s.push(".fig-title{color:#e3e1dd}\n")
     s.push(".fig-theme{margin-left:auto;color:#8f8c86;font-size:9px}\n")
     s.push(".fig-plot{padding:10px;background:#090909}\n")
-    s.push(".fig-plot svg{display:block;width:100%;height:auto}\n")
+    s.push(".fig-plot canvas{display:block;width:100%;aspect-ratio:420/240;height:auto;cursor:crosshair}\n")
     s.push(".fig-foot{border-top:1px solid #23211e;color:#8f8c86;font-size:9px;text-transform:none;letter-spacing:.04em}\n")
     s.push(".section{padding:70px 0;border-bottom:1px solid #23211e}\n")
     s.push(".sec-head{display:grid;grid-template-columns:76px 1fr;gap:20px;padding-bottom:20px;margin-bottom:28px;border-bottom:1px solid #343230}\n")
@@ -966,13 +943,11 @@ pub fn examples_html() -> str {
 // ---------------------------------------------------------------------------
 
 pub fn site_html() -> str {
-    let ink = hemocharts.Theme.blood()
-    let vault = hemocharts.Theme.blood_vault()
     let title = "${PROJECT_NAME} · charts for Blood 0.0.20"
 
     let s = "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
     s.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
-    s.push("<meta name=\"description\" content=\"${PROJECT_NAME}: a zero-dependency charting IR and renderer suite written in Blood, with 28 interactive Wasm charts, hover tooltips, and a WebAssembly playground.\">\n")
+    s.push("<meta name=\"description\" content=\"${PROJECT_NAME}: a zero-dependency charting IR and renderer suite written in Blood, with 30 live interactive Wasm charts (2 hero + 28 gallery), hover tooltips, and a WebAssembly playground.\">\n")
     s.push("<link rel=\"icon\" type=\"image/svg+xml\" href=\"./favicon.svg\">\n")
     s.push("<title>${title}</title>\n<style>\n${styles()}</style>\n</head>\n<body>\n")
 
@@ -988,9 +963,9 @@ pub fn site_html() -> str {
 
     // Hero
     s.push("<section class=\"hero\">\n")
-    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>BLOOD 0.0.20</span><span class=\"badge\">Experimental pre-alpha</span><span class=\"rule\"></span><span>Zero JS dependencies · SVG + Wasm</span></div>\n")
+    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>BLOOD 0.0.20</span><span class=\"badge\">Experimental pre-alpha</span><span class=\"rule\"></span><span>Zero JS dependencies · 1 shared Wasm instance</span></div>\n")
     s.push("<h1 class=\"display\">A zero-dependency charting <em>IR</em> and renderer suite written in Blood.</h1>\n")
-    s.push("<p class=\"hero-lede\">${PROJECT_NAME} turns data into a renderer-independent <code>Frame</code> of drawing primitives in pure Blood, then paints it as standalone SVG or native vector geometry on Canvas 2D. 28 interactive Wasm charts in six families, four themes, customizable fill patterns, eased animations and a live WebAssembly playground — with no JavaScript charting library, framework or runtime dependency.</p>\n")
+    s.push("<p class=\"hero-lede\">${PROJECT_NAME} turns data into a renderer-independent <code>Frame</code> of drawing primitives in pure Blood, then paints it as standalone SVG or native vector geometry on Canvas 2D. 30 live interactive Wasm charts (2 hero + 28 gallery) in six families, four themes, customizable fill patterns, eased animations and a live WebAssembly playground — with no JavaScript charting library, framework or runtime dependency.</p>\n")
     s.push("<p class=\"hero-warn\"><strong>An honest experiment.</strong> This is an early pre-alpha built in Blood 0.0.20 to explore what data visualization looks like in a new language. The API, scales and charts are unaudited: expect sharp edges and breaking changes. Please do not use it to make decisions that matter.</p>\n")
     s.push("<div class=\"cta-row\">\n")
     s.push("<a class=\"btn\" href=\"#playground\">Try Live Playground</a>\n")
@@ -998,10 +973,10 @@ pub fn site_html() -> str {
     s.push("<a class=\"textlink\" href=\"./playground/index.html\">Open Fullscreen ↗</a>\n")
     s.push("</div>\n")
     s.push("<div class=\"hero-figs\">\n")
-    s.push(hero_figure("01", "Area · halftone ink", "Theme.blood_vault()",
-        "Series.area laid out by hemocharts.core, rendered to SVG by hemocharts.svg with a halftone pattern overlay.", hero_area(vault)))
-    s.push(hero_figure("02", "Sankey · layered flows", "Theme.blood()",
-        "Weighted node-link flows in black ink with #ff4057 accents — the same Frame API, a different chart builder.", hero_sankey(ink)))
+    s.push(hero_figure("01", "Area · halftone ink", "Theme.blood_vault()", 6u64,
+        "Series.area laid out by hemocharts.core and painted live by the shared surface.wasm instance with a halftone pattern; hover for exact hit_test values."))
+    s.push(hero_figure("02", "Sankey · layered flows", "Theme.blood()", 25u64,
+        "Weighted node-link flows in black ink with #ff4057 accents — the same Frame API, rendered live on Canvas 2D by the same shared Wasm surface; hover any flow."))
     s.push("</div>\n</section>\n")
 
     // Playground
@@ -1054,7 +1029,7 @@ pub fn site_html() -> str {
     s.push("</div></div>\n")
     s.push("<div class=\"status-grid\">\n")
     s.push("<div class=\"status-card\"><h3>Works today</h3><ul>\n")
-    s.push("<li><span>28 interactive Wasm charts</span> across 6 families, sharing 1 Wasm instance, with hit-test tooltips &amp; clickable legends</li>\n")
+    s.push("<li><span>30 live Wasm canvases</span> — 2 hero figures + 28 gallery charts across 6 families, sharing 1 Wasm instance, with hit-test tooltips &amp; clickable legends</li>\n")
     s.push("<li><span>Theme.blood()</span>, <span>blood_vault()</span>, <span>blood_paper()</span>, light &amp; dark</li>\n")
     s.push("<li><span>FillPattern</span>: Solid, Halftone, Scanlines, Stipple, Hatch</li>\n")
     s.push("<li><span>Reveal</span> &amp; <span>interpolate_eased</span> animations</li>\n")
@@ -1090,7 +1065,7 @@ pub fn site_html() -> str {
 test "site_html renders the editorial page" {
     let page = site_html()
     assert page.contains("A zero-dependency charting")
-    assert page.contains("28 interactive Wasm charts")
+    assert page.contains("30 live interactive Wasm charts")
     assert page.contains("blood pkg add")
     assert !page.contains("Bench 2k")
     assert !page.contains("Bench 20k")
@@ -1109,15 +1084,21 @@ test "site_html renders the editorial page" {
     assert page.contains("id=\"status\"")
     assert page.contains("Theme.blood_vault()")
     assert page.contains("Theme.blood()")
-    assert page.contains("<pattern")
+    assert page.contains("data-card=\"6\"")
+    assert page.contains("data-card=\"25\"")
     assert page.contains("<link rel=\"icon\" type=\"image/svg+xml\" href=\"./favicon.svg\">")
     assert page.contains("<img src=\"./favicon.svg\" alt=\"\" width=\"22\" height=\"22\">")
     assert page.contains("href=\"./examples.html\">Cookbook")
-    // Only the two hero figures remain inline SVG; all 28 gallery cards are Canvas 2D.
+    // Zero inline chart SVGs: 2 hero figures + 28 gallery cards are all Canvas 2D hosts.
     let svg_count = page.split("<svg").len() - 1u64
-    assert svg_count == 2u64
+    assert svg_count == 0u64
+    let hero_count = page.split("class=\"hero-fig card\"").len() - 1u64
+    assert hero_count == 2u64
     let card_count = page.split("class=\"chart-card card\"").len() - 1u64
     assert card_count == 28u64
+    let hero_plots = page.split("<div class=\"fig-plot\">").len() - 1u64
+    let card_plots = page.split("<div class=\"card-plot\">").len() - 1u64
+    assert hero_plots + card_plots == 30u64
 }
 
 test "examples_html renders 28 cookbook cells with highlighted Blood code" {

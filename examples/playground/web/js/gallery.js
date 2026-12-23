@@ -1,5 +1,5 @@
 // Shared Wasm gallery bridge: one `surface.wasm` instance and one `ui.web.Surface`
-// drive all 28 gallery cards. Zero external JS dependencies, zero idle CPU.
+// drive the 2 hero figures and all 28 gallery cards. Zero external JS dependencies, zero idle CPU.
 
 import {
   ABI_VERSION, HEADER_WORDS, HEADER_BYTES, HEADER, STRIDE, EV, decodeWakeup,
@@ -28,7 +28,7 @@ function alloc(e, len, align = 16) {
 
 async function start() {
   const t0 = performance.now()
-  const cards = Array.from(document.querySelectorAll('.chart-card.card'))
+  const cards = Array.from(document.querySelectorAll('[data-card].card'))
   if (!cards.length) return
 
   const wasmUrl = new URL('../surface.wasm', import.meta.url)
@@ -186,8 +186,8 @@ async function start() {
     return result
   }
 
-  cards.forEach((article, index) => {
-    const plot = article.querySelector('.card-plot')
+  cards.forEach((article, domIndex) => {
+    const plot = article.querySelector('.card-plot, .fig-plot')
     if (!plot) return
     plot.textContent = ''
     const canvas = document.createElement('canvas')
@@ -196,7 +196,7 @@ async function start() {
     plot.appendChild(canvas)
     const [, draw] = canvas2dRenderer(canvas)
     const state = {
-      index,
+      index: Number(article.dataset.card ?? domIndex),
       article,
       plot,
       canvas,
@@ -299,6 +299,7 @@ async function start() {
     }, 120)
   })
 
+  const themeNames = ['Theme.blood()', 'Theme.blood_vault()', 'Theme.blood_paper()', 'Theme.light()']
   document.querySelectorAll('[data-gallery-theme]').forEach(btn => {
     btn.addEventListener('click', () => {
       const activeTheme = btn.dataset.galleryTheme
@@ -310,6 +311,8 @@ async function start() {
           ? Number(state.article.dataset.altTheme || state.article.dataset.theme || 0)
           : Number(activeTheme)
         state.article.dataset.theme = String(next)
+        const figTheme = state.article.querySelector('.fig-theme')
+        if (figTheme) figTheme.textContent = themeNames[next] || ''
         if (!state.revealed) continue
         state.theme = next
         renderState(state)
