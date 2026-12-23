@@ -85,7 +85,8 @@ priv fn paint_shape<Msg>(mut v: ui.View<Msg>, p: hemogram.Prim) {
             })
         }
         .Sector { cx, cy, inner, outer, start, end, fill } => {
-            paint_sector(mut v, cx, cy, inner, outer, start, end, fill)
+            let one: Vec<SectorFill> = [sector_fill(cx, cy, inner, outer, start, end, fill)]
+            paint_sector_run(mut v, one)
         }
         .Line { x1, y1, x2, y2, stroke, width } => {
             if !std.f64.is_finite(x1) || !std.f64.is_finite(y1) || !std.f64.is_finite(x2) || !std.f64.is_finite(y2) { return }
@@ -148,107 +149,272 @@ pub fn paint_prim<Msg>(mut v: ui.View<Msg>, prim: hemogram.Prim, font_scale: f32
     paint_shape(mut v, prim)
 }
 
-// One round mark: a square with radius == half its side is an exact circle
-// on both the Canvas 2D roundRect fallback and WebGPU.
-priv fn paint_dot<Msg>(mut v: ui.View<Msg>, px: f32, py: f32, r: f32, ink: ui.Color) {
-    if r <= 0.0 { return }
-    let _ = v.paint_rect(ui.PaintRect {
-        at: ui.Rect.new(px - r, py - r, r * 2.0, r * 2.0),
-        fill: ink,
-        radius: r
-    })
+// ---- sector rasterization ---------------------------------------------------
+
+/// Sector cell pitch in points. Whole pixels keep every cell edge on the
+/// device grid; 8x8 samples resolve a boundary cell to a 64th of its area.
+const SECTOR_CELL: f64 = 2.0
+const SECTOR_GRID: u64 = 8
+const SECTOR_NONE: u64 = 18446744073709551615
+
+/// One annular sector ready to rasterize: min/max angles, cached edge
+/// directions and the fill parsed to linear ink.
+struct SectorFill {
+    cx: f64
+    cy: f64
+    inner: f64
+    outer: f64
+    lo: f64
+    hi: f64
+    ax: f64
+    ay: f64
+    bx: f64
+    by: f64
+    full: bool
+    ink: ui.Color
 }
 
-// Wedge between angles a0..a1 and radii ri..ro, filled with exact polygon
-// strips; the polygon outline also draws the radial slice edge.
-priv fn paint_sector_wedge<Msg>(mut v: ui.View<Msg>, cx: f64, cy: f64, ri: f64, ro: f64, a0: f64, a1: f64, fill: str) {
-    let span = a1 - a0
-    if span <= 1e-9 || ro <= ri { return }
-    let n = std.num.max(2.0, (span / 0.08).ceil()).to_u64()
-    let pts: Vec<hemogram.Point> = []
-    for i in 0..=n {
-        let a = a0 + span * (i.to_f64() / n.to_f64())
-        pts.push(hemogram.Point { x: cx + ro * a.cos(), y: cy + ro * a.sin() })
-    }
-    if ri > 0.0 {
-        for i in 0..=n {
-            let a = a1 - span * (i.to_f64() / n.to_f64())
-            pts.push(hemogram.Point { x: cx + ri * a.cos(), y: cy + ri * a.sin() })
-        }
-    } else {
-        pts.push(hemogram.Point { x: cx, y: cy })
-    }
-    let parts = hemogram.flatten(hemogram.Path.Polygon { points: pts, fill: fill.clone() })
-    for p in parts {
-        match p {
-            // Strips are separate AA quads: where two partial coverages meet,
-            // the seam darkens. Overlap each strip by 1 px along its narrow
-            // axis so one strip fully covers the seam.
-            .Rect { x, y, w, h, fill, radius, .. } => {
-                if w <= 0.0 || h <= 0.0 { continue }
-                if w < h {
-                    let _ = v.paint_rect(ui.PaintRect {
-                        at: ui.Rect.new((x - 0.5).to_f32(), y.to_f32(), (w + 1.0).to_f32(), h.to_f32()),
-                        fill: parse_color(fill),
-                        radius: radius.to_f32()
-                    })
-                } else {
-                    let _ = v.paint_rect(ui.PaintRect {
-                        at: ui.Rect.new(x.to_f32(), (y - 0.5).to_f32(), w.to_f32(), (h + 1.0).to_f32()),
-                        fill: parse_color(fill),
-                        radius: radius.to_f32()
-                    })
-                }
-            }
-            _ => paint_shape(mut v, p)
-        }
-    }
+/// One painted grid cell: a rect and the color that exactly covers it.
+@derive(Copy)
+struct CellMark {
+    x: f64
+    y: f64
+    w: f64
+    h: f64
+    ink: ui.Color
 }
 
-// Annular sector as overlapping round marks: a chain of exact circles on the
-// mid radius gives smooth inner and outer arcs (scallop under 0.2 px); the
-// wedges beside the radial edges are filled with exact polygon strips.
-priv fn paint_sector<Msg>(mut v: ui.View<Msg>, cx: f64, cy: f64, inner: f64, outer: f64, start: f64, end: f64, fill: str) {
-    if !std.f64.is_finite(cx) || !std.f64.is_finite(cy) || !std.f64.is_finite(inner) ||
-        !std.f64.is_finite(outer) || !std.f64.is_finite(start) || !std.f64.is_finite(end) { return }
-    let ri = std.num.max(inner, 0.0)
-    let ro = outer
-    if ro <= 0.0 || ri >= ro { return }
+fn sector_fill(cx: f64, cy: f64, inner: f64, outer: f64, start: f64, end: f64, fill: str) -> SectorFill {
     let lo = std.num.min(start, end)
     let hi = std.num.max(start, end)
-    let span = hi - lo
-    if span <= 0.0 { return }
-    let ink = parse_color(fill.clone())
-    let mid = (ri + ro) / 2.0
-    let band = ro - ri
-    let a = band / 2.0
-    // Neighboring circle centers keep the arc scallop under 0.2 px:
-    // dip ~ spacing^2 / (4 * band).
-    let spacing = std.num.max((0.8 * band).sqrt(), 1.0)
-    if span >= 6.283185307179586 - 1e-9 {
-        let count = std.num.min(std.num.max(8.0, (6.283185307179586 * mid / spacing).ceil()), 400.0).to_u64()
-        for k in 0..count {
-            let ang = lo + 6.283185307179586 * (k.to_f64() + 0.5) / count.to_f64()
-            paint_dot(mut v, (cx + mid * ang.cos()).to_f32(), (cy + mid * ang.sin()).to_f32(), a.to_f32(), ink)
-        }
-        return
+    SectorFill {
+        cx,
+        cy,
+        inner: std.num.max(inner, 0.0),
+        outer,
+        lo,
+        hi,
+        ax: lo.cos(),
+        ay: lo.sin(),
+        bx: hi.cos(),
+        by: hi.sin(),
+        full: hi - lo >= 6.283185307179586 - 1e-9,
+        ink: parse_color(fill)
     }
-    // Angular half-extent of a full-band circle at the mid radius.
-    let margin = std.num.min(std.f64.PI / 2.0, std.num.min(a / mid, 1.0).asin())
-    let from = lo + margin
-    let to = hi - margin
-    if to > from {
-        let count = std.num.min(std.num.max(1.0, ((to - from) * mid / spacing).ceil()), 400.0).to_u64()
-        for k in 0..count {
-            let ang = from + (to - from) * (k.to_f64() + 0.5) / count.to_f64()
-            paint_dot(mut v, (cx + mid * ang.cos()).to_f32(), (cy + mid * ang.sin()).to_f32(), a.to_f32(), ink)
+}
+
+/// Point membership: annulus range plus the angular wedge via cross products,
+/// so no atan2 is needed per sample. A span wider than PI is the complement.
+fn sector_holds(s: SectorFill, px: f64, py: f64) -> bool {
+    let dx = px - s.cx
+    let dy = py - s.cy
+    let d2 = dx * dx + dy * dy
+    if d2 > s.outer * s.outer { return false }
+    if d2 < s.inner * s.inner { return false }
+    if s.full { return true }
+    let ca = s.ax * dy - s.ay * dx
+    let cb = dx * s.by - dy * s.bx
+    if s.hi - s.lo > std.f64.PI { return ca >= 0.0 || cb >= 0.0 }
+    ca >= 0.0 && cb >= 0.0
+}
+
+fn cell_min_d2(s: SectorFill, x0: f64, y0: f64, x1: f64, y1: f64) -> f64 {
+    let dx = s.cx - std.num.clamp(s.cx, x0, x1)
+    let dy = s.cy - std.num.clamp(s.cy, y0, y1)
+    dx * dx + dy * dy
+}
+
+fn cell_max_d2(s: SectorFill, x0: f64, y0: f64, x1: f64, y1: f64) -> f64 {
+    let dx = std.num.max((s.cx - x0).abs(), (s.cx - x1).abs())
+    let dy = std.num.max((s.cy - y0).abs(), (s.cy - y1).abs())
+    dx * dx + dy * dy
+}
+
+/// Conservative overlap: false only when the cell is provably outside, by
+/// exact radial range or by a corner half-plane of the wedge.
+fn sector_may_touch(s: SectorFill, x0: f64, y0: f64, x1: f64, y1: f64) -> bool {
+    if cell_min_d2(s, x0, y0, x1, y1) > s.outer * s.outer { return false }
+    if cell_max_d2(s, x0, y0, x1, y1) < s.inner * s.inner { return false }
+    if s.full { return true }
+    let xs = [x0, x1, x1, x0]
+    let ys = [y0, y0, y1, y1]
+    let any_a = false
+    let any_b = false
+    let all_out = true
+    for i in 0..4u64 {
+        let dx = xs[i] - s.cx
+        let dy = ys[i] - s.cy
+        let ca = s.ax * dy - s.ay * dx
+        let cb = dx * s.by - dy * s.bx
+        if ca >= 0.0 { any_a = true }
+        if cb >= 0.0 { any_b = true }
+        if ca >= 0.0 || cb >= 0.0 { all_out = false }
+    }
+    if s.hi - s.lo > std.f64.PI { return !all_out }
+    any_a && any_b
+}
+
+/// Exact full containment. The radial range uses the nearest and farthest
+/// cell points; for a convex wedge (span at most PI) the four corners bound
+/// the whole cell.
+fn sector_holds_cell(s: SectorFill, x0: f64, y0: f64, x1: f64, y1: f64) -> bool {
+    if s.hi - s.lo > std.f64.PI { return false }
+    if cell_min_d2(s, x0, y0, x1, y1) < s.inner * s.inner { return false }
+    if cell_max_d2(s, x0, y0, x1, y1) > s.outer * s.outer { return false }
+    sector_holds(s, x0, y0) && sector_holds(s, x1, y0)
+        && sector_holds(s, x0, y1) && sector_holds(s, x1, y1)
+}
+
+/// Fraction of the cell inside the sector, from an 8x8 grid of point samples.
+fn sector_cover(s: SectorFill, x0: f64, y0: f64, x1: f64, y1: f64) -> f64 {
+    let n = SECTOR_GRID
+    let sx = (x1 - x0) / n.to_f64()
+    let sy = (y1 - y0) / n.to_f64()
+    let inside: u64 = 0
+    for j in 0..n {
+        let py = y0 + (j.to_f64() + 0.5) * sy
+        for i in 0..n {
+            let px = x0 + (i.to_f64() + 0.5) * sx
+            if sector_holds(s, px, py) { inside += 1 }
         }
-        // Overlap the wedge under the first and last circles so the
-        // junction shows no notch where their outer edges meet.
-        paint_sector_wedge(mut v, cx, cy, ri, ro, lo, from + 0.02, fill.clone())
-        paint_sector_wedge(mut v, cx, cy, ri, ro, to - 0.02, hi, fill)
+    }
+    inside.to_f64() / (n * n).to_f64()
+}
+
+fn push_cell(mut marks: Vec<CellMark>, x: f64, y: f64, w: f64, h: f64, ink: ui.Color) {
+    if w <= 0.0 || h <= 0.0 { return }
+    marks.push(CellMark { x, y, w, h, ink })
+}
+
+/// True when `[from, to)` lies inside one interval of the row above.
+fn row_covered(iv: Vec<(u64, u64)>, from: u64, to: u64) -> bool {
+    for span in iv {
+        if span.0 <= from && to <= span.1 { return true }
+    }
+    false
+}
+
+/// Merge in-order intervals, so adjacent runs and cells read as one span.
+fn merge_spans(spans: Vec<(u64, u64)>) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    for span in spans {
+        let n = out.len()
+        if n > 0 && span.0 <= out[n - 1].1 {
+            out[n - 1] = (out[n - 1].0, std.num.max(out[n - 1].1, span.1))
+        } else {
+            out.push(span)
+        }
+    }
+    out
+}
+
+/// Paint one full run, reaching one pixel up when the row above covers it:
+/// the shared pixel is then fully inside this rect, so tiled rows never
+/// leave a hairline seam, and rows over empty space stay exact.
+fn paint_sector_run_at(mut marks: Vec<CellMark>, prev: Vec<(u64, u64)>, gx: f64, y0: f64, pitch: f64, from: u64, to: u64, ink: ui.Color) {
+    if to <= from { return }
+    let x = gx + from.to_f64() * pitch
+    let w = (to - from).to_f64() * pitch
+    if row_covered(prev, from, to) {
+        push_cell(mut marks, x, y0 - 1.0, w, pitch + 1.0, ink)
     } else {
-        paint_sector_wedge(mut v, cx, cy, ri, ro, lo, hi, fill)
+        push_cell(mut marks, x, y0, w, pitch, ink)
+    }
+}
+
+/// Rasterize a run of sectors on one shared pixel-aligned grid. Cells fully
+/// covered by a single sector merge into horizontal runs; boundary cells keep
+/// their exact sampled coverage and a coverage-weighted color, so adjacent
+/// slices blend once instead of double-painting a seam.
+fn sector_marks(sectors: Vec<SectorFill>) -> Vec<CellMark> {
+    let marks: Vec<CellMark> = []
+    if sectors.is_empty() { return marks }
+    let minx = sectors[0].cx - sectors[0].outer
+    let maxx = sectors[0].cx + sectors[0].outer
+    let miny = sectors[0].cy - sectors[0].outer
+    let maxy = sectors[0].cy + sectors[0].outer
+    for k in 1..sectors.len() {
+        let s = sectors[k]
+        minx = std.num.min(minx, s.cx - s.outer)
+        maxx = std.num.max(maxx, s.cx + s.outer)
+        miny = std.num.min(miny, s.cy - s.outer)
+        maxy = std.num.max(maxy, s.cy + s.outer)
+    }
+    let pitch = SECTOR_CELL
+    let gx = (minx / pitch).floor() * pitch
+    let gy = (miny / pitch).floor() * pitch
+    let cols = std.num.max(1.0, ((maxx - gx) / pitch).ceil()).to_u64()
+    let rows = std.num.max(1.0, ((maxy - gy) / pitch).ceil()).to_u64()
+    // Guard against absurd geometry: 2048 cells per axis is far past any chart.
+    if cols > 2048u64 || rows > 2048u64 { return marks }
+    let prev: Vec<(u64, u64)> = []
+    for j in 0..rows {
+        let y0 = gy + j.to_f64() * pitch
+        let y1 = y0 + pitch
+        let cur_spans: Vec<(u64, u64)> = []
+        let parts: Vec<CellMark> = []
+        let run_at: u64 = 0
+        let run_owner = SECTOR_NONE
+        for i in 0..cols {
+            let x0 = gx + i.to_f64() * pitch
+            let x1 = x0 + pitch
+            let cover: f64 = 0.0
+            let red: f64 = 0.0
+            let green: f64 = 0.0
+            let blue: f64 = 0.0
+            let owner = SECTOR_NONE
+            let owners: u64 = 0
+            for k in 0..sectors.len() {
+                let s = sectors[k]
+                if !sector_may_touch(s, x0, y0, x1, y1) { continue }
+                let c = if sector_holds_cell(s, x0, y0, x1, y1) { 1.0 } else { sector_cover(s, x0, y0, x1, y1) }
+                if c <= 0.0 { continue }
+                cover += c
+                red += c * s.ink.r.to_f64()
+                green += c * s.ink.g.to_f64()
+                blue += c * s.ink.b.to_f64()
+                owner = k
+                owners += 1
+            }
+            let full = owners == 1u64 && cover >= 1.0 - 1e-9
+            if full && owner == run_owner { continue }
+            if run_owner != SECTOR_NONE {
+                paint_sector_run_at(mut marks, prev, gx, y0, pitch, run_at, i, sectors[run_owner].ink)
+                cur_spans.push((run_at, i))
+                run_at = 0
+                run_owner = SECTOR_NONE
+            }
+            if cover <= 0.0 { continue }
+            if full {
+                run_at = i
+                run_owner = owner
+            } else {
+                cur_spans.push((i, i + 1))
+                let inv = 1.0 / cover
+                push_cell(mut parts, x0, y0, pitch, pitch, ui.Color {
+                    r: (red * inv).to_f32(),
+                    g: (green * inv).to_f32(),
+                    b: (blue * inv).to_f32(),
+                    a: std.num.min(cover, 1.0).to_f32()
+                })
+            }
+        }
+        if run_owner != SECTOR_NONE {
+            paint_sector_run_at(mut marks, prev, gx, y0, pitch, run_at, cols, sectors[run_owner].ink)
+            cur_spans.push((run_at, cols))
+        }
+        for m in parts { marks.push(m) }
+        prev = merge_spans(cur_spans)
+    }
+    marks
+}
+
+fn paint_sector_run<Msg>(mut v: ui.View<Msg>, sectors: Vec<SectorFill>) {
+    for m in sector_marks(sectors) {
+        let _ = v.paint_rect(ui.PaintRect {
+            at: ui.Rect.new(m.x.to_f32(), m.y.to_f32(), m.w.to_f32(), m.h.to_f32()),
+            fill: m.ink
+        })
     }
 }
 
@@ -259,7 +425,32 @@ pub fn paint_colored<Msg>(mut v: ui.View<Msg>, frame: hemogram.Frame, font_scale
     let w = frame.width.to_f32()
     let h = frame.height.to_f32()
     v.stack("shapes", ui.Box.fixed(w, h), |mut v| {
-        for i in 0..frame.prims.len() { paint_shape(mut v, frame.prims[i]) }
+        // Consecutive sectors share one coverage grid: slice boundaries blend
+        // once instead of each side double-painting a seam.
+        let i: u64 = 0
+        while i < frame.prims.len() {
+            match frame.prims[i] {
+                .Sector { .. } => {
+                    let run: Vec<SectorFill> = []
+                    let j = i
+                    while j < frame.prims.len() {
+                        match frame.prims[j] {
+                            .Sector { cx, cy, inner, outer, start, end, fill } => {
+                                run.push(sector_fill(cx, cy, inner, outer, start, end, fill))
+                                j += 1
+                            }
+                            _ => { break }
+                        }
+                    }
+                    paint_sector_run(mut v, run)
+                    i = j
+                }
+                _ => {
+                    paint_shape(mut v, frame.prims[i])
+                    i += 1
+                }
+            }
+        }
     })
     for i in 0..frame.prims.len() {
         match frame.prims[i] {
