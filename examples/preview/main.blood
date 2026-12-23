@@ -207,7 +207,7 @@ priv fn figure(f: Figure) -> str {
     s.push("<figure class='figure'>\n")
     s.push("<div class='figure-head'><span class='fig'>FIG. ${f.num}</span><span class='title'>${f.title}</span><span class='api'>${f.api}</span></div>\n")
     s.push("<div class='figure-plot'>\n${f.svg}</div>\n")
-    s.push("<div class='figure-foot'><span>${f.note}</span><span>hemocharts 0.0.19</span></div>\n")
+    s.push("<div class='figure-foot'><span>${f.note}</span><span>hemocharts 0.0.20</span></div>\n")
     s.push("</figure>\n")
     s
 }
@@ -337,7 +337,7 @@ pub fn main() needs { std.sys.Fs } fails { std.sys.IoError } {
     let page = ""
     page.push(html_head())
     page.push("<header class='hero'>\n")
-    page.push("<div class='corner'><span class='brand'>HEMOCHARTS / CORE</span><span class='corner-rule'></span><span>charts <span class='count'>12</span></span><span>svg</span><span class='groove'>v0.0.19</span></div>\n")
+    page.push("<div class='corner'><span class='brand'>HEMOCHARTS / CORE</span><span class='corner-rule'></span><span>charts <span class='count'>12</span></span><span>svg</span><span class='groove'>v0.0.20</span></div>\n")
     page.push("<div class='lockup'><span class='word'>HEMOCHARTS</span>")
     page.push("<svg class='drop' viewBox='0 0 64 70' fill='currentColor' aria-hidden='true'><path d='M 32 2 C 32 2 8 30 8 44 A 24 24 0 0 0 56 44 C 56 30 32 2 32 2 Z'/></svg></div>\n")
     page.push("<p class='lead'>charts for a <a class='stamp' href='#bench'>stupidly fast</a> language.<br>")
@@ -389,7 +389,7 @@ pub fn main() needs { std.sys.Fs } fails { std.sys.IoError } {
     page.push("<span class='cm'>// ink #090909 · paper #eae8e2 · <mark>#ff4057</mark></span></pre>\n</div>\n")
     page.push("</div>\n</section>\n")
 
-    page.push("<footer class='footer'><span>©2026 hemocharts</span><span>blood 0.0.19 · svg probe · wsl</span></footer>\n")
+    page.push("<footer class='footer'><span>©2026 hemocharts</span><span>blood 0.0.20 · svg probe · wsl</span></footer>\n")
     page.push("</main>\n</body>\n</html>\n")
     std.sys.write_text("preview.html", page)?
 }

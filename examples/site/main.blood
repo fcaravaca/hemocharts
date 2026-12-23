@@ -464,7 +464,7 @@ blood pkg add https://github.com/fcaravaca/hemocharts.git --branch=main --path=p
 # Resolve and lock dependencies
 blood pkg lock"#
     s.push(doc_card("Install with blood pkg", "00 / INSTALL", install,
-        "Requires Blood 0.0.19; blood pkg add needs --branch=main, --tag or --rev (verified with --dry-run)."))
+        "Requires Blood 0.0.20; blood pkg add needs --branch=main, --tag or --rev (verified with --dry-run)."))
 
     let quick = r#"let theme = hemocharts.Theme.blood()
 
@@ -548,7 +548,7 @@ let chosen = hemocharts.select_rect(frame, x0, y0, x1, y1)"#
 pub fn site_html() -> str {
     let ink = hemocharts.Theme.blood()
     let vault = hemocharts.Theme.blood_vault()
-    let title = "${PROJECT_NAME} · charts for Blood 0.0.19"
+    let title = "${PROJECT_NAME} · charts for Blood 0.0.20"
 
     let s = "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
     s.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
@@ -557,7 +557,7 @@ pub fn site_html() -> str {
 
     // Sticky navigation
     s.push("<header class=\"topbar\">\n")
-    s.push("<a class=\"brand\" href=\"#top\">${PROJECT_NAME}<span class=\"slash\"> / </span>BLOOD 0.0.19</a>\n")
+    s.push("<a class=\"brand\" href=\"#top\">${PROJECT_NAME}<span class=\"slash\"> / </span>BLOOD 0.0.20</a>\n")
     s.push("<span class=\"top-meta\">Experimental pre-alpha</span>\n")
     s.push("<nav aria-label=\"Sections\">\n")
     s.push("<a href=\"#playground\">Playground</a><a href=\"#gallery\">Gallery</a><a href=\"#api\">API</a><a href=\"#status\">Status</a>\n")
@@ -567,10 +567,10 @@ pub fn site_html() -> str {
 
     // Hero
     s.push("<section class=\"hero\">\n")
-    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>BLOOD 0.0.19</span><span class=\"badge\">Experimental pre-alpha</span><span class=\"rule\"></span><span>Zero JS dependencies · SVG + Wasm</span></div>\n")
+    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>BLOOD 0.0.20</span><span class=\"badge\">Experimental pre-alpha</span><span class=\"rule\"></span><span>Zero JS dependencies · SVG + Wasm</span></div>\n")
     s.push("<h1 class=\"display\">A zero-dependency charting <em>IR</em> and renderer suite written in Blood.</h1>\n")
     s.push("<p class=\"hero-lede\">${PROJECT_NAME} turns data into a renderer-independent <code>Frame</code> of drawing primitives in pure Blood, then paints it as standalone SVG or native vector geometry on Canvas 2D. 28 chart types in six families plus 2 interactive stress-test clouds, four themes, customizable fill patterns, eased animations and a live WebAssembly playground — with no JavaScript charting library, framework or runtime dependency.</p>\n")
-    s.push("<p class=\"hero-warn\"><strong>An honest experiment.</strong> This is an early pre-alpha built in Blood 0.0.19 to explore what data visualization looks like in a new language. The API, scales and charts are unaudited: expect sharp edges and breaking changes. Please do not use it to make decisions that matter.</p>\n")
+    s.push("<p class=\"hero-warn\"><strong>An honest experiment.</strong> This is an early pre-alpha built in Blood 0.0.20 to explore what data visualization looks like in a new language. The API, scales and charts are unaudited: expect sharp edges and breaking changes. Please do not use it to make decisions that matter.</p>\n")
     s.push("<div class=\"cta-row\">\n")
     s.push("<a class=\"btn\" href=\"#playground\">Try Live Playground</a>\n")
     s.push("<a class=\"btn alt\" href=\"#gallery\">Explore 28 charts</a>\n")
