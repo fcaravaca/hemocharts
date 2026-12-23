@@ -1,184 +1,223 @@
 namespace hemogram
 
 fn vp_close(a: f64, b: f64) -> bool {
-    let scale = std.num.max(1.0, std.num.max(a.abs(), b.abs()))
-    (a - b).abs() <= 1e-9 * scale
+    (a - b).abs() < 1e-9
 }
 
-fn vp_win_close(a: Window, b: Window) -> bool {
-    vp_close(a.lo, b.lo) && vp_close(a.hi, b.hi)
+fn vp_ok(v: f64) -> bool {
+    std.f64.is_finite(v)
 }
 
-test "zoom in keeps the anchor's relative position (linear)" {
-    let w = Window { lo: 0.0, hi: 10.0 }
-    let z = zoom_window(.Linear, w, 2.0, 2.0)
-    assert vp_win_close(z, Window { lo: 1.0, hi: 6.0 })
-    assert vp_close((2.0 - z.lo) / (z.hi - z.lo), 0.2)
+fn vp_span(w: Window) -> f64 {
+    w.hi - w.lo
 }
 
-test "zoom out widens around the anchor (linear)" {
-    let w = Window { lo: 0.0, hi: 10.0 }
-    let z = zoom_window(.Linear, w, 5.0, 0.5)
-    assert vp_win_close(z, Window { lo: -5.0, hi: 15.0 })
-}
-
-test "zoom clamps the anchor into the window" {
-    let w = Window { lo: 0.0, hi: 10.0 }
-    assert vp_win_close(zoom_window(.Linear, w, 100.0, 2.0), Window { lo: 5.0, hi: 10.0 })
-    assert vp_win_close(zoom_window(.Linear, w, -50.0, 2.0), Window { lo: 0.0, hi: 5.0 })
-}
-
-test "zoom is linear for Linear, Category and Time" {
-    let w = Window { lo: -10.0, hi: 30.0 }
-    let expected = Window { lo: 0.0, hi: 20.0 }
-    assert vp_win_close(zoom_window(.Linear, w, 10.0, 2.0), expected)
-    assert vp_win_close(zoom_window(.Category, w, 10.0, 2.0), expected)
-    assert vp_win_close(zoom_window(.Time, w, 10.0, 2.0), expected)
-}
-
-test "zoom in works in log10 space" {
-    let w = Window { lo: 1.0, hi: 1000.0 }
-    let z = zoom_window(.Log, w, 10.0, 2.0)
-    let ten: f64 = 10.0
-    assert vp_win_close(z, Window { lo: ten.pow(0.5), hi: 100.0 })
-    let ten2: f64 = 10.0
-    let t = (ten2.log10() - z.lo.log10()) / (z.hi.log10() - z.lo.log10())
-    assert vp_close(t, 1.0 / 3.0)
-}
-
-test "zoom out works in log10 space" {
-    let w = Window { lo: 1.0, hi: 100.0 }
-    let z = zoom_window(.Log, w, 10.0, 0.5)
-    assert vp_win_close(z, Window { lo: 0.1, hi: 1000.0 })
-}
-
-test "zoom clamps anchor in log space" {
-    let w = Window { lo: 1.0, hi: 100.0 }
-    let z = zoom_window(.Log, w, 10000.0, 2.0)
-    assert vp_win_close(z, Window { lo: 10.0, hi: 100.0 })
-}
-
-test "zoom rejects degenerate input" {
-    let w = Window { lo: 0.0, hi: 10.0 }
-    assert zoom_window(.Linear, w, 5.0, 0.0) == w
-    assert zoom_window(.Linear, w, 5.0, -2.0) == w
-    assert zoom_window(.Linear, w, 5.0, std.f64.NAN) == w
-    assert zoom_window(.Linear, w, 5.0, std.f64.INFINITY) == w
-    assert zoom_window(.Linear, w, std.f64.NAN, 2.0) == w
-    let inv = Window { lo: 10.0, hi: 0.0 }
-    assert zoom_window(.Linear, inv, 5.0, 2.0) == inv
-    let flat = Window { lo: 5.0, hi: 5.0 }
-    assert zoom_window(.Linear, flat, 5.0, 2.0) == flat
-    let nanw = Window { lo: std.f64.NAN, hi: 10.0 }
-    assert std.f64.is_nan(zoom_window(.Linear, nanw, 5.0, 2.0).lo)
-    assert zoom_window(.Linear, Window { lo: 0.0, hi: std.f64.INFINITY }, 1.0, 2.0) == Window { lo: 0.0, hi: std.f64.INFINITY }
-}
-
-test "zoom rejects invalid log input" {
-    let bad = Window { lo: 0.0, hi: 100.0 }
-    assert zoom_window(.Log, bad, 10.0, 2.0) == bad
-    let neg = Window { lo: -1.0, hi: 100.0 }
-    assert zoom_window(.Log, neg, 10.0, 2.0) == neg
-    let w = Window { lo: 1.0, hi: 100.0 }
-    assert zoom_window(.Log, w, 0.0, 2.0) == w
-    assert zoom_window(.Log, w, -5.0, 2.0) == w
-}
-
-test "zoom avoids overflow" {
-    let w = Window { lo: 0.0, hi: 1e308 }
-    assert zoom_window(.Linear, w, 0.0, 1e-300) == w
-    let lw = Window { lo: 1.0, hi: 1e300 }
-    assert zoom_window(.Log, lw, 1.0, 1e-300) == lw
-}
-
-test "pan positive and negative (linear kinds)" {
-    let w = Window { lo: 0.0, hi: 10.0 }
-    let right = Window { lo: 2.5, hi: 12.5 }
-    let left = Window { lo: -5.0, hi: 5.0 }
-    assert vp_win_close(pan_window(.Linear, w, 0.25), right)
-    assert vp_win_close(pan_window(.Linear, w, -0.5), left)
-    assert vp_win_close(pan_window(.Category, w, 0.25), right)
-    assert vp_win_close(pan_window(.Category, w, -0.5), left)
-    assert vp_win_close(pan_window(.Time, w, 0.25), right)
-    assert vp_win_close(pan_window(.Time, w, -0.5), left)
-}
-
-test "pan is multiplicative in log10 space" {
-    let w = Window { lo: 1.0, hi: 100.0 }
-    assert vp_win_close(pan_window(.Log, w, 0.5), Window { lo: 10.0, hi: 1000.0 })
-    assert vp_win_close(pan_window(.Log, w, -0.5), Window { lo: 0.1, hi: 10.0 })
-    assert vp_win_close(pan_window(.Log, w, 0.0), w)
-}
-
-test "pan rejects degenerate input" {
-    let w = Window { lo: 0.0, hi: 10.0 }
-    assert pan_window(.Linear, w, std.f64.NAN) == w
-    assert pan_window(.Linear, w, std.f64.INFINITY) == w
-    let inv = Window { lo: 10.0, hi: 0.0 }
-    assert pan_window(.Linear, inv, 0.5) == inv
-    let bad = Window { lo: 0.0, hi: 100.0 }
-    assert pan_window(.Log, bad, 0.5) == bad
-    let huge = Window { lo: 0.0, hi: 1e308 }
-    assert pan_window(.Linear, huge, 1e300) == huge
-    let lhuge = Window { lo: 1.0, hi: 1e300 }
-    assert pan_window(.Log, lhuge, 1e300) == lhuge
-}
-
-test "unproject maps pixels linearly and clamps extrapolation" {
-    assert vp_close(unproject(.Linear, 50.0, 0.0, 10.0, 0.0, 100.0), 5.0)
-    assert vp_close(unproject(.Linear, -10.0, 0.0, 10.0, 0.0, 100.0), 0.0)
-    assert vp_close(unproject(.Linear, 200.0, 0.0, 10.0, 0.0, 100.0), 10.0)
-    assert vp_close(unproject(.Linear, 25.0, 0.0, 10.0, 100.0, 0.0), 7.5)
-    assert vp_close(unproject(.Category, 75.0, -0.5, 2.5, 0.0, 100.0), 1.75)
-    assert vp_close(unproject(.Time, 100.0, 1000.0, 2000.0, 0.0, 200.0), 1500.0)
-}
-
-test "unproject interpolates in log10 space" {
-    assert vp_close(unproject(.Log, 1.0, 1.0, 1000.0, 0.0, 3.0), 10.0)
-    assert vp_close(unproject(.Log, 0.0, 1.0, 1000.0, 0.0, 3.0), 1.0)
-    assert vp_close(unproject(.Log, 3.0, 1.0, 1000.0, 0.0, 3.0), 1000.0)
-    assert vp_close(unproject(.Log, 200.0, 1.0, 100.0, 0.0, 100.0), 100.0)
-}
-
-test "project and unproject round trip for every axis type" {
-    let linear_values: Vec<f64> = [0.0, 7.0, 12.5]
-    for v in linear_values {
-        let px = project(.Linear, v, -5.0, 15.0, 0.0, 200.0)
-        assert vp_close(unproject(.Linear, px, -5.0, 15.0, 0.0, 200.0), v)
-        let pc = project(.Category, v, -5.0, 15.0, 10.0, 210.0)
-        assert vp_close(unproject(.Category, pc, -5.0, 15.0, 10.0, 210.0), v)
-        let pt = project(.Time, v, -5.0, 15.0, 0.0, 200.0)
-        assert vp_close(unproject(.Time, pt, -5.0, 15.0, 0.0, 200.0), v)
-    }
-    let log_values: Vec<f64> = [2.0, 10.0, 500.0]
-    for v in log_values {
-        let pl = project(.Log, v, 1.0, 1000.0, 0.0, 200.0)
-        assert vp_close(unproject(.Log, pl, 1.0, 1000.0, 0.0, 200.0), v)
-    }
-}
-
-test "unproject rejects degenerate input" {
-    assert unproject(.Linear, 50.0, 3.0, 1.0, 0.0, 100.0) == 3.0
-    assert unproject(.Linear, 50.0, 3.0, 3.0, 0.0, 100.0) == 3.0
-    assert unproject(.Linear, 50.0, 3.0, 10.0, 50.0, 50.0) == 3.0
-    assert unproject(.Linear, std.f64.NAN, 3.0, 10.0, 0.0, 100.0) == 3.0
-    assert unproject(.Linear, 50.0, 3.0, std.f64.INFINITY, 0.0, 100.0) == 3.0
-    assert unproject(.Linear, 50.0, 3.0, 10.0, 0.0, std.f64.NAN) == 3.0
-    assert unproject(.Linear, 50.0, std.f64.NAN, 10.0, 0.0, 100.0) == 0.0
-    assert unproject(.Log, 50.0, 0.0, 100.0, 0.0, 100.0) == 0.0
-    assert unproject(.Log, 50.0, -2.0, 100.0, 0.0, 100.0) == -2.0
-    assert unproject(.Log, 50.0, 1.0, 1.0, 0.0, 100.0) == 1.0
-    assert unproject(.Log, 50.0, 1.0, 100.0, 10.0, 10.0) == 1.0
-}
-
-test "zoom and pan invert each other" {
+test "viewport linear zoom keeps the anchor and scales the span" {
     let w = Window { lo: 0.0, hi: 100.0 }
-    let z = zoom_window(.Linear, w, 30.0, 2.0)
-    let p = pan_window(.Linear, z, 0.25)
-    let back = pan_window(.Linear, p, -0.25)
-    assert vp_win_close(zoom_window(.Linear, back, 30.0, 0.5), w)
-    let lz = zoom_window(.Log, Window { lo: 1.0, hi: 100.0 }, 10.0, 2.0)
-    let lp = pan_window(.Log, lz, 0.3)
-    let lback = pan_window(.Log, lp, -0.3)
-    assert vp_win_close(zoom_window(.Log, lback, 10.0, 0.5), Window { lo: 1.0, hi: 100.0 })
+    let z = zoom_window(.Linear, w, 25.0, 2.0)
+    assert vp_close(z.lo, 12.5)
+    assert vp_close(z.hi, 62.5)
+    assert vp_close(vp_span(z), vp_span(w) / 2.0)
+    // The anchor keeps its relative position, so it is the zoom fixpoint.
+    let t0 = (25.0 - w.lo) / vp_span(w)
+    let t1 = (25.0 - z.lo) / vp_span(z)
+    assert vp_close(t0, t1)
+}
+
+test "viewport linear zoom out widens the span" {
+    let w = Window { lo: 10.0, hi: 20.0 }
+    let z = zoom_window(.Linear, w, 10.0, 0.5)
+    assert vp_close(z.lo, 10.0)
+    assert vp_close(z.hi, 30.0)
+    assert vp_close(vp_span(z), 20.0)
+}
+
+test "viewport linear pan moves by a fraction of the span" {
+    let w = Window { lo: 0.0, hi: 10.0 }
+    let p = pan_window(.Linear, w, 0.5)
+    assert vp_close(p.lo, 5.0)
+    assert vp_close(p.hi, 15.0)
+    assert vp_close(vp_span(p), vp_span(w))
+    let q = pan_window(.Linear, w, -0.25)
+    assert vp_close(q.lo, -2.5)
+    assert vp_close(q.hi, 7.5)
+}
+
+test "viewport log zoom works in log space" {
+    let ten: f64 = 10.0
+    let w = Window { lo: 1.0, hi: 100.0 }
+    let z = zoom_window(.Log, w, 10.0, 2.0)
+    assert vp_close(z.lo, ten.pow(0.5))
+    assert vp_close(z.hi, ten.pow(1.5))
+    // One decade on each side of the anchor.
+    assert vp_close(z.lo * z.hi, 100.0)
+    let t0 = (ten.log10() - w.lo.log10()) / (w.hi.log10() - w.lo.log10())
+    let t1 = (ten.log10() - z.lo.log10()) / (z.hi.log10() - z.lo.log10())
+    assert vp_close(t0, t1)
+}
+
+test "viewport log pan shifts in log space" {
+    let w = Window { lo: 1.0, hi: 100.0 }
+    let p = pan_window(.Log, w, 0.5)
+    assert vp_close(p.lo, 10.0)
+    assert vp_close(p.hi, 1000.0)
+    assert vp_close(p.hi / p.lo, 100.0)
+    let q = pan_window(.Log, Window { lo: 2.0, hi: 8.0 }, 0.25)
+    assert vp_close(q.hi / q.lo, 4.0)
+}
+
+test "viewport time zoom and pan use epoch seconds" {
+    let day = 86400.0
+    let w = Window { lo: 0.0, hi: day }
+    let z = zoom_window(.Time, w, day / 2.0, 2.0)
+    assert vp_close(z.lo, day / 4.0)
+    assert vp_close(z.hi, day * 3.0 / 4.0)
+    let p = pan_window(.Time, w, 0.5)
+    assert vp_close(p.lo, day / 2.0)
+    assert vp_close(p.hi, day * 1.5)
+}
+
+test "viewport category zoom and pan work on slot indices" {
+    let w = Window { lo: -0.5, hi: 2.5 }
+    let z = zoom_window(.Category, w, 1.0, 2.0)
+    assert vp_close(z.lo, 0.25)
+    assert vp_close(z.hi, 1.75)
+    let p = pan_window(.Category, w, 0.5)
+    assert vp_close(p.lo, 1.0)
+    assert vp_close(p.hi, 4.0)
+}
+
+test "viewport collapsed window expands before zooming" {
+    let z = zoom_window(.Linear, Window { lo: 5.0, hi: 5.0 }, 5.0, 2.0)
+    assert vp_close(z.lo, 3.75)
+    assert vp_close(z.hi, 6.25)
+    let l = zoom_window(.Log, Window { lo: 100.0, hi: 100.0 }, 100.0, 2.0)
+    assert l.lo > 0.0
+    assert l.hi > l.lo
+    assert vp_close(l.lo * l.hi, 10000.0)
+}
+
+test "viewport inverted window is normalized" {
+    let z = zoom_window(.Linear, Window { lo: 10.0, hi: 0.0 }, 5.0, 1.0)
+    assert z.lo == 0.0
+    assert z.hi == 10.0
+    let p = pan_window(.Linear, Window { lo: 10.0, hi: 0.0 }, 0.5)
+    assert vp_close(p.lo, 5.0)
+    assert vp_close(p.hi, 15.0)
+}
+
+test "viewport rejects non-positive factors" {
+    let w = Window { lo: 0.0, hi: 10.0 }
+    let factors: Vec<f64> = [0.0, -1.0, -0.5]
+    for f in factors {
+        let z = zoom_window(.Linear, w, 5.0, f)
+        assert z.lo == w.lo
+        assert z.hi == w.hi
+    }
+}
+
+test "viewport log window repairs non-positive bounds" {
+    let z = zoom_window(.Log, Window { lo: -10.0, hi: 100.0 }, 10.0, 2.0)
+    assert z.lo > 0.0
+    assert z.hi > z.lo
+    assert vp_ok(z.lo) && vp_ok(z.hi)
+    let q = pan_window(.Log, Window { lo: -100.0, hi: -1.0 }, 0.25)
+    assert q.lo > 0.0
+    assert q.hi > q.lo
+    assert vp_ok(q.lo) && vp_ok(q.hi)
+    let r = zoom_window(.Log, Window { lo: 0.0, hi: 10.0 }, 0.0, 3.0)
+    assert r.lo > 0.0
+    assert r.hi > r.lo
+}
+
+test "viewport extreme zoom keeps a usable span" {
+    let z = zoom_window(.Linear, Window { lo: 0.0, hi: 10.0 }, 5.0, 1e300)
+    assert z.hi > z.lo
+    assert vp_ok(z.lo) && vp_ok(z.hi)
+    let l = zoom_window(.Log, Window { lo: 1.0, hi: 100.0 }, 10.0, 1e300)
+    assert l.hi > l.lo
+    assert l.lo > 0.0
+    assert vp_ok(l.lo) && vp_ok(l.hi)
+}
+
+test "viewport pan is reversible" {
+    let w = Window { lo: 2.0, hi: 18.0 }
+    let p = pan_window(.Linear, w, 0.3)
+    let back = pan_window(.Linear, p, -0.3)
+    assert vp_close(back.lo, w.lo)
+    assert vp_close(back.hi, w.hi)
+    let lp = pan_window(.Log, w, 0.3)
+    let lb = pan_window(.Log, lp, -0.3)
+    assert vp_close(lb.lo, w.lo)
+    assert vp_close(lb.hi, w.hi)
+}
+
+test "viewport unproject maps pixels onto the data range" {
+    assert vp_close(unproject(.Linear, 10.0, 0.0, 100.0, 10.0, 210.0), 0.0)
+    assert vp_close(unproject(.Linear, 210.0, 0.0, 100.0, 10.0, 210.0), 100.0)
+    assert vp_close(unproject(.Linear, 110.0, 0.0, 100.0, 10.0, 210.0), 50.0)
+    assert vp_close(unproject(.Linear, 310.0, 0.0, 100.0, 10.0, 210.0), 150.0)
+}
+
+test "viewport unproject handles an inverted screen axis" {
+    // Screen y grows downward: start is the bottom edge.
+    assert vp_close(unproject(.Linear, 100.0, 0.0, 10.0, 100.0, 0.0), 0.0)
+    assert vp_close(unproject(.Linear, 0.0, 0.0, 10.0, 100.0, 0.0), 10.0)
+    assert vp_close(unproject(.Linear, 50.0, 0.0, 10.0, 100.0, 0.0), 5.0)
+}
+
+test "viewport unproject is logarithmic on log axes" {
+    assert vp_close(unproject(.Log, 0.0, 1.0, 100.0, 0.0, 100.0), 1.0)
+    assert vp_close(unproject(.Log, 100.0, 1.0, 100.0, 0.0, 100.0), 100.0)
+    assert vp_close(unproject(.Log, 50.0, 1.0, 100.0, 0.0, 100.0), 10.0)
+    // Non-positive bounds fall back to a linear map.
+    assert vp_close(unproject(.Log, 50.0, 0.0, 100.0, 0.0, 100.0), 50.0)
+    assert vp_close(unproject(.Log, 50.0, -10.0, 10.0, 0.0, 100.0), 0.0)
+}
+
+test "viewport unproject works for time and category axes" {
+    assert vp_close(unproject(.Time, 43200.0, 0.0, 86400.0, 0.0, 86400.0), 43200.0)
+    assert vp_close(unproject(.Time, 25.0, 0.0, 100.0, 0.0, 100.0), 25.0)
+    assert vp_close(unproject(.Category, 50.0, 0.0, 4.0, 0.0, 100.0), 2.0)
+}
+
+test "viewport unproject handles degenerate ranges" {
+    assert unproject(.Linear, 50.0, 3.0, 7.0, 10.0, 10.0) == 3.0
+    assert unproject(.Linear, 50.0, 5.0, 5.0, 0.0, 100.0) == 5.0
+    assert vp_close(unproject(.Linear, 50.0, 10.0, 0.0, 0.0, 100.0), 5.0)
+    assert vp_close(unproject(.Log, 50.0, 0.0, 0.0, 0.0, 100.0), 0.0)
+    assert unproject(.Linear, 50.0, 3.0, std.f64.INFINITY, 0.0, 100.0) == 3.0
+    assert unproject(.Linear, std.f64.NAN, 3.0, 10.0, 0.0, 100.0) == 3.0
+}
+
+test "viewport non-finite window falls back to a unit window" {
+    let z = zoom_window(.Linear, Window { lo: std.f64.NAN, hi: 10.0 }, 5.0, 2.0)
+    assert vp_ok(z.lo) && vp_ok(z.hi)
+    assert z.hi > z.lo
+    let l = zoom_window(.Log, Window { lo: std.f64.NAN, hi: std.f64.NAN }, 1.0, 2.0)
+    assert l.lo > 0.0
+    assert l.hi > l.lo
+}
+
+test "viewport view_chart pins both axes to the windows" {
+    let v = view_chart(Chart {}, Window { lo: 1.0, hi: 9.0 }, Window { lo: -2.0, hi: 2.0 })
+    assert vp_close(v.x.min ?? -1.0, 1.0)
+    assert vp_close(v.x.max ?? -1.0, 9.0)
+    assert vp_close(v.y.min ?? -1.0, -2.0)
+    assert vp_close(v.y.max ?? -1.0, 2.0)
+}
+
+test "viewport unproject inverts project" {
+    let values: Vec<f64> = [-40.0, 0.0, 12.5, 100.0]
+    for v in values {
+        let p = project(.Linear, v, -50.0, 150.0, 20.0, 320.0)
+        assert vp_close(unproject(.Linear, p, -50.0, 150.0, 20.0, 320.0), v)
+    }
+    let logs: Vec<f64> = [0.1, 1.0, 7.5, 1000.0]
+    for v in logs {
+        let p = project(.Log, v, 0.1, 1000.0, 10.0, 210.0)
+        assert vp_close(unproject(.Log, p, 0.1, 1000.0, 10.0, 210.0), v)
+    }
+    let inv = project(.Linear, 42.0, 0.0, 100.0, 200.0, 0.0)
+    assert vp_close(unproject(.Linear, inv, 0.0, 100.0, 200.0, 0.0), 42.0)
 }

@@ -1,0 +1,207 @@
+namespace gallery
+
+const OPTS: hemogram.Options = hemogram.Options { width: 420, height: 240 }
+
+priv fn card(title: str, note: str, drawing: str) -> str {
+    let s = "<article class=\"card\"><h2>${title}</h2><p>${note}</p><div class=\"plot\">"
+    s.push(drawing)
+    s.push("</div></article>\n")
+    s
+}
+
+priv fn ys(values: Vec<f64>) -> Vec<hemogram.Point> {
+    let out: Vec<hemogram.Point> = []
+    let i: u64 = 0
+    for v in values {
+        out.push(hemogram.Point { x: i.to_f64(), y: v })
+        i += 1
+    }
+    out
+}
+
+priv fn line_points() -> Vec<hemogram.Point> {
+    ys([6.0, 11.0, 8.0, 17.0, 14.0, 22.0, 19.0])
+}
+
+priv fn scatter_points() -> Vec<hemogram.Point> {
+    let out: Vec<hemogram.Point> = []
+    let i: u64 = 0
+    let vs: Vec<f64> = [3.0, 8.0, 5.0, 12.0, 9.0, 15.0, 11.0, 18.0, 14.0, 21.0]
+    for v in vs {
+        out.push(hemogram.Point { x: i.to_f64() * 1.2, y: v })
+        i += 1
+    }
+    out
+}
+
+priv fn slices() -> Vec<hemogram.Slice> {
+    [
+        hemogram.Slice { value: 32.0, color: "#e64980" },
+        hemogram.Slice { value: 24.0, color: "#4dabf7" },
+        hemogram.Slice { value: 18.0, color: "#69db7c" },
+        hemogram.Slice { value: 14.0, color: "#ffd43b" },
+        hemogram.Slice { value: 12.0, color: "#9775fa" }
+    ]
+}
+
+priv fn palette() -> Vec<str> {
+    ["#e64980", "#4dabf7", "#69db7c", "#ffd43b", "#9775fa", "#ffa94d"]
+}
+
+pub fn html() -> str {
+    let out = "<!doctype html><html lang=\"es\"><head><meta charset=\"utf-8\">"
+    out.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
+    out.push("<title>Hemogram · Galería del core</title><style>")
+    out.push("*{box-sizing:border-box}body{margin:0;background:#0f172a;color:#e2e8f0;font:15px system-ui,sans-serif}")
+    out.push("header{padding:28px 32px 12px}header h1{margin:0;font-size:28px;letter-spacing:-.02em}")
+    out.push("header p{margin:8px 0 0;color:#94a3b8}")
+    out.push(".grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:18px;padding:18px 32px 40px}")
+    out.push(".card{background:#f8fafc;color:#0f172a;border-radius:14px;padding:16px 18px;box-shadow:0 8px 24px #0003}")
+    out.push(".card h2{margin:0 0 4px;font-size:16px}.card p{margin:0 0 10px;font-size:12px;color:#64748b}")
+    out.push(".plot{display:flex;justify-content:center;align-items:center}svg{max-width:100%;height:auto}")
+    out.push("</style></head><body><header><h1>Hemogram · galería del core</h1>")
+    out.push("<p>Geometría generada por <code>hemogram</code> y dibujada por <code>hemogram.svg</code>. Sin DOM, GPU ni UI.</p></header><main class=\"grid\">")
+
+    // 1. Barras categoricas
+    let c1 = hemogram.categories_with(["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"], [48.0, 36.0, 82.0, 63.0, 95.0, 55.0, 41.0], OPTS)
+    c1.series[0].bar_labels = true
+    c1.series[0].color = "#e64980"
+    c1.legend = false
+    out.push(card("Barras", "categories_with + bar_labels + Axis.Category", hemogram.svg.render(c1)))
+
+    // 2. Barras agrupadas
+    let c2 = hemogram.Chart {
+        series: [
+            hemogram.Series { kind: .Bar, name: "Local", color: "#4dabf7", points: ys([12.0, 18.0, 15.0, 21.0]) },
+            hemogram.Series { kind: .Bar, name: "Online", color: "#e64980", points: ys([9.0, 14.0, 22.0, 17.0]) }
+        ],
+        x: hemogram.Axis { kind: .Category },
+        options: OPTS
+    }
+    out.push(card("Barras agrupadas", "Series.Bar sin stack + leyenda", hemogram.svg.render(c2)))
+
+    // 3. Barras apiladas
+    let c3 = hemogram.Chart {
+        series: [
+            hemogram.Series { kind: .Bar, stack: "s", name: "A", color: "#69db7c", points: ys([8.0, 12.0, 6.0, 10.0]) },
+            hemogram.Series { kind: .Bar, stack: "s", name: "B", color: "#ffd43b", points: ys([5.0, 7.0, 11.0, 4.0]) },
+            hemogram.Series { kind: .Bar, stack: "s", name: "C", color: "#9775fa", points: ys([3.0, 4.0, 5.0, 8.0]) }
+        ],
+        x: hemogram.Axis { kind: .Category },
+        options: OPTS
+    }
+    out.push(card("Barras apiladas", "Series.stack + logo positivo/negativo", hemogram.svg.render(c3)))
+
+    // 4. Linea
+    let c4 = hemogram.values_with([6.0, 11.0, 8.0, 17.0, 14.0, 22.0, 19.0], OPTS)
+    c4.series[0].color = "#4dabf7"
+    c4.legend = false
+    out.push(card("Línea", "values_with + Series.Line", hemogram.svg.render(c4)))
+
+    // 5. Linea suave
+    let c5 = hemogram.Chart { series: [hemogram.Series { kind: .Smooth, color: "#e64980", name: "suave", points: line_points() }], options: OPTS }
+    out.push(card("Línea suave", "Series.Smooth → curvas cúbicas", hemogram.svg.render(c5)))
+
+    // 6. Escalones
+    let c6 = hemogram.Chart { series: [hemogram.Series { kind: .Step, color: "#69db7c", name: "escalones", points: line_points() }], options: OPTS }
+    out.push(card("Escalones", "Series.Step", hemogram.svg.render(c6)))
+
+    // 7. Area
+    let c7 = hemogram.Chart { series: [hemogram.Series { kind: .Area, color: "#9775fa", name: "área", points: line_points() }], options: OPTS }
+    out.push(card("Área", "Series.Area + relleno adaptativo", hemogram.svg.render(c7)))
+
+    // 8. Dispersión
+    let c8 = hemogram.Chart { series: [hemogram.Series { kind: .Scatter, color: "#e64980", name: "puntos", points: scatter_points() }], options: OPTS }
+    out.push(card("Dispersión", "Series.Scatter + marcadores", hemogram.svg.render(c8)))
+
+    // 9. Burbujas
+    let bubbles: Vec<hemogram.Point> = []
+    let i: u64 = 0
+    for p in scatter_points() {
+        bubbles.push(hemogram.Point { x: p.x, y: p.y, radius: 2.0 + (i % 5).to_f64() * 2.5 })
+        i += 1
+    }
+    let c9 = hemogram.Chart { series: [hemogram.Series { kind: .Bubble, color: "#4dabf7", name: "burbujas", points: bubbles }], options: OPTS }
+    out.push(card("Burbujas", "Series.Bubble + Point.radius", hemogram.svg.render(c9)))
+
+    // 10. Tallos
+    let c10 = hemogram.Chart { series: [hemogram.Series { kind: .Stem, color: "#ffa94d", name: "tallos", points: ys([4.0, 9.0, 6.0, 13.0, 11.0, 16.0]) }], options: OPTS }
+    out.push(card("Tallos", "Series.Stem", hemogram.svg.render(c10)))
+
+    // 11. Eje logarítmico
+    let c11 = hemogram.Chart { series: [hemogram.Series { kind: .Scatter, color: "#69db7c", name: "log", points: [
+        hemogram.Point { x: 1.0, y: 1.0 }, hemogram.Point { x: 2.0, y: 10.0 },
+        hemogram.Point { x: 3.0, y: 100.0 }, hemogram.Point { x: 4.0, y: 1000.0 }
+    ] }], y: hemogram.Axis { kind: .Log }, options: OPTS }
+    out.push(card("Eje logarítmico", "Axis.kind = .Log + potencias de diez", hemogram.svg.render(c11)))
+
+    // 12. Eje temporal UTC
+    let c12 = hemogram.Chart { series: [hemogram.Series { color: "#4dabf7", name: "UTC", points: [
+        hemogram.Point { x: 0.0, y: 2.0 }, hemogram.Point { x: 1800.0, y: 8.0 },
+        hemogram.Point { x: 3600.0, y: 5.0 }, hemogram.Point { x: 5400.0, y: 12.0 }
+    ] }], x: hemogram.Axis { kind: .Time, pad: 0.0, tick_target: 4 }, options: OPTS }
+    out.push(card("Tiempo UTC", "Axis.kind = .Time", hemogram.svg.render(c12)))
+
+    // 13. Doble eje Y + tema oscuro
+    let c13 = hemogram.Chart {
+        series: [
+            hemogram.Series { kind: .Bar, name: "Unidades", color: "#ff6b6b", points: ys([10.0, 20.0, 15.0, 25.0, 18.0]) },
+            hemogram.Series { kind: .Line, name: "Ingresos", color: "#4dabf7", secondary: true, points: ys([1000.0, 2400.0, 1800.0, 3600.0, 2900.0]) }
+        ],
+        x: hemogram.Axis { kind: .Category },
+        y2: hemogram.Axis { label: "€" },
+        options: OPTS
+    }
+    out.push(card("Eje Y derecho + tema oscuro", "Series.secondary + themed(Theme.dark())", hemogram.svg.svg(hemogram.themed(c13, hemogram.Theme.dark()))))
+
+    // 14. Tema claro con cuadrícula
+    let c14 = hemogram.Chart { series: [hemogram.Series { kind: .Bar, points: ys([12.0, 18.0, 9.0, 21.0, 15.0]) }], options: OPTS }
+    out.push(card("Tema claro", "themed(Theme.light()) + cuadrícula", hemogram.svg.svg(hemogram.themed(c14, hemogram.Theme.light()))))
+
+    // 15. Pie
+    out.push(card("Sectores", "pie(slices, opts)", hemogram.svg.svg(hemogram.pie(slices(), OPTS))))
+
+    // 16. Doughnut
+    out.push(card("Anillo", "doughnut(slices, opts, 0.55)", hemogram.svg.svg(hemogram.doughnut(slices(), OPTS, 0.55))))
+
+    // 17. Radar
+    let radar_series: Vec<hemogram.Series> = [
+        hemogram.Series { name: "A", color: "#e64980", points: ys([4.0, 8.0, 6.0, 9.0, 5.0, 7.0]) },
+        hemogram.Series { name: "B", color: "#4dabf7", points: ys([7.0, 5.0, 9.0, 4.0, 8.0, 6.0]) }
+    ]
+    out.push(card("Radar", "radar(series, maximum, opts)", hemogram.svg.svg(hemogram.radar(radar_series, 10.0, OPTS))))
+
+    // 18. Mapa de calor
+    let rows: Vec<Vec<f64>> = [
+        [1.0, 3.0, 5.0, 2.0, 7.0],
+        [4.0, 6.0, 2.0, 8.0, 3.0],
+        [7.0, 2.0, 9.0, 4.0, 6.0],
+        [2.0, 8.0, 4.0, 6.0, 1.0]
+    ]
+    out.push(card("Mapa de calor", "heatmap(rows, palette, opts)", hemogram.svg.svg(hemogram.heatmap(rows, palette(), OPTS))))
+
+    out.push("</main></body></html>\n")
+    out
+}
+
+test "gallery renders every chart type" {
+    let page = html()
+    assert page.contains("Barras agrupadas")
+    assert page.contains("Eje Y derecho")
+    assert page.contains("Mapa de calor")
+    let n: u64 = 0
+    for ch in page.chars() {
+        if ch == '<' { n += 1 }
+    }
+    assert n > 100
+}
+
+priv fn utf8_bytes(s: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for i in 0..s.len() { out.push(std.text.byte(s, i)) }
+    out
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out(utf8_bytes(html()))?
+}

@@ -8,4 +8,5 @@
 *.obj
 
 /examples/playground/web/surface.wasm
+/examples/gallery/web.html
 __pycache__/
