@@ -2,7 +2,7 @@ namespace playground
 
 @derive(Copy)
 pub enum Msg {
-    Prev, Next, Week, Labels, Theme, ZoomIn, ZoomOut, PanLeft, PanRight, Reset,
+    Prev, Next, Select { kind: u64 }, Week, Labels, Theme, ZoomIn, ZoomOut, PanLeft, PanRight, Reset,
     Hover { series: u64, point: u64, prim: u64 },
     HoverOut,
     Legend { series: u64 },
@@ -18,7 +18,7 @@ pub struct Model {
     /// 0 = ink (Blood), 1 = vault (Blood vault), 2 = paper (Blood paper), 3 = light.
     theme: u64 = 0
     json: bool = false
-    /// 0 = halftone, 1 = scanlines, 2 = stipple, 3 = hatch, 4 = solid.
+    /// 0 = halftone, 1 = hatch, 2 = solid.
     pattern: u64 = 0
     zoom_level: u64 = 0
     pan_step: i64 = 0
@@ -65,39 +65,90 @@ priv fn ys(values: Vec<f64>) -> Vec<hemogram.Point> {
     out
 }
 
-priv fn cloud() -> Vec<hemogram.Point> {
+priv fn bench_values(previous: bool) -> Vec<f64> {
+    if previous { [91.0, 94.0, 88.0, 75.0, 92.0, 69.0, 64.0] }
+    else { [96.0, 94.0, 91.0, 78.0, 93.0, 72.0, 68.0] }
+}
+
+priv fn bench_cats() -> Vec<str> {
+    ["Blood", "Rust", "Zig", "Go", "C++", "OCaml", "Swift"]
+}
+
+priv fn scatter_cluster_a() -> Vec<hemogram.Point> {
+    let xs: Vec<f64> = [0.8, 1.1, 1.4, 1.6, 1.9, 2.1, 2.3, 2.5, 2.8, 3.0, 3.2, 3.5, 1.3, 1.8, 2.2, 2.7, 3.1, 2.0]
+    let vs: Vec<f64> = [4.2, 5.8, 4.9, 6.4, 7.1, 5.5, 6.8, 7.9, 6.2, 8.4, 7.3, 8.9, 3.8, 5.1, 4.6, 5.9, 6.7, 7.5]
     let out: Vec<hemogram.Point> = []
-    let i: u64 = 0
-    let xs: Vec<f64> = [0.4, 1.2, 1.9, 2.7, 3.4, 4.2, 4.9, 5.7, 6.4, 7.2, 7.9, 8.7]
-    let vs: Vec<f64> = [2.0, 5.0, 3.5, 8.0, 6.5, 11.0, 9.0, 14.0, 12.0, 17.0, 15.0, 20.0]
-    for x in xs {
-        out.push(hemogram.Point { x, y: vs[i], radius: 3.0 + (i % 4).to_f64() * 2.0 })
-        i += 1
+    for i in 0..xs.len() {
+        out.push(hemogram.Point { x: xs[i], y: vs[i] })
+    }
+    out
+}
+
+priv fn scatter_cluster_b() -> Vec<hemogram.Point> {
+    let xs: Vec<f64> = [5.2, 5.6, 5.9, 6.1, 6.4, 6.7, 7.0, 7.3, 7.5, 7.8, 8.1, 8.4, 5.8, 6.3, 6.9, 7.4, 7.9, 8.6]
+    let vs: Vec<f64> = [11.4, 12.8, 10.9, 13.5, 14.2, 12.1, 15.0, 13.8, 16.2, 14.6, 17.1, 15.9, 14.8, 11.7, 13.2, 16.8, 15.4, 17.8]
+    let out: Vec<hemogram.Point> = []
+    for i in 0..xs.len() {
+        out.push(hemogram.Point { x: xs[i], y: vs[i] })
+    }
+    out
+}
+
+priv fn bubble_points() -> Vec<hemogram.Point> {
+    let xs: Vec<f64> = [0.6, 1.1, 1.6, 2.1, 2.6, 3.1, 3.6, 4.1, 4.6, 5.1, 5.6, 6.1, 6.6, 7.1, 7.6, 8.1, 8.6, 9.1]
+    let vs: Vec<f64> = [3.5, 6.2, 4.8, 9.1, 7.4, 12.0, 8.5, 14.2, 11.0, 16.4, 13.2, 18.0, 15.1, 19.6, 16.8, 21.2, 18.4, 22.5]
+    let rs: Vec<f64> = [3.0, 5.5, 4.0, 8.0, 6.0, 10.5, 4.5, 9.0, 7.0, 11.0, 5.0, 8.5, 6.5, 10.0, 4.0, 7.5, 9.5, 6.0]
+    let out: Vec<hemogram.Point> = []
+    for i in 0..xs.len() {
+        out.push(hemogram.Point { x: xs[i], y: vs[i], radius: rs[i] })
     }
     out
 }
 
 priv fn hist_samples() -> Vec<f64> {
-    [12.0, 18.0, 22.0, 25.0, 27.0, 31.0, 34.0, 36.0, 38.0, 42.0, 45.0, 48.0, 51.0, 55.0, 62.0, 68.0, 74.0]
+    [
+        11.0, 14.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 21.0, 22.0,
+        23.0, 24.0, 24.0, 25.0, 26.0, 26.0, 27.0, 28.0, 28.0, 29.0,
+        30.0, 31.0, 32.0, 33.0, 34.0, 35.0, 36.0, 38.0, 40.0, 42.0,
+        44.0, 46.0, 48.0, 51.0, 54.0, 57.0, 61.0, 65.0, 69.0, 74.0,
+        79.0, 84.0, 88.0, 92.0
+    ]
 }
 
 priv fn box_groups() -> Vec<hemogram.BoxGroup> {
     [
-        hemogram.BoxGroup { label: "Alpha", min: 14.0, q1: 26.0, median: 38.0, q3: 54.0, max: 72.0 },
-        hemogram.BoxGroup { label: "Beta", min: 22.0, q1: 35.0, median: 49.0, q3: 66.0, max: 88.0 },
-        hemogram.BoxGroup { label: "Gamma", min: 10.0, q1: 20.0, median: 31.0, q3: 44.0, max: 60.0 },
-        hemogram.BoxGroup { label: "Delta", min: 28.0, q1: 42.0, median: 58.0, q3: 74.0, max: 94.0 }
+        hemogram.BoxGroup { label: "API", min: 12.0, q1: 22.0, median: 31.0, q3: 44.0, max: 68.0, outliers: [79.0, 86.0] },
+        hemogram.BoxGroup { label: "DB", min: 18.0, q1: 34.0, median: 48.0, q3: 66.0, max: 89.0, outliers: [97.0] },
+        hemogram.BoxGroup { label: "Cache", min: 4.0, q1: 9.0, median: 15.0, q3: 24.0, max: 42.0, outliers: [53.0, 61.0] },
+        hemogram.BoxGroup { label: "Auth", min: 15.0, q1: 26.0, median: 36.0, q3: 50.0, max: 76.0, outliers: [88.0] },
+        hemogram.BoxGroup { label: "Search", min: 24.0, q1: 38.0, median: 54.0, q3: 72.0, max: 94.0, outliers: [104.0, 112.0] },
+        hemogram.BoxGroup { label: "Render", min: 8.0, q1: 16.0, median: 27.0, q3: 41.0, max: 63.0, outliers: [74.0] }
     ]
 }
 
 priv fn candle_data() -> Vec<hemogram.Candle> {
     [
-        hemogram.Candle { label: "Mon", open: 42.0, high: 58.0, low: 36.0, close: 54.0 },
-        hemogram.Candle { label: "Tue", open: 54.0, high: 61.0, low: 44.0, close: 47.0 },
-        hemogram.Candle { label: "Wed", open: 47.0, high: 68.0, low: 45.0, close: 65.0 },
-        hemogram.Candle { label: "Thu", open: 65.0, high: 76.0, low: 59.0, close: 62.0 },
-        hemogram.Candle { label: "Fri", open: 62.0, high: 84.0, low: 60.0, close: 81.0 }
+        hemogram.Candle { label: "S01", open: 42.0, high: 54.0, low: 38.0, close: 51.0 },
+        hemogram.Candle { label: "S02", open: 51.0, high: 58.0, low: 46.0, close: 48.0 },
+        hemogram.Candle { label: "S03", open: 48.0, high: 62.0, low: 45.0, close: 60.0 },
+        hemogram.Candle { label: "S04", open: 60.0, high: 66.0, low: 54.0, close: 60.0 },
+        hemogram.Candle { label: "S05", open: 60.0, high: 71.0, low: 57.0, close: 69.0 },
+        hemogram.Candle { label: "S06", open: 69.0, high: 74.0, low: 61.0, close: 63.0 },
+        hemogram.Candle { label: "S07", open: 63.0, high: 67.0, low: 55.0, close: 56.0 },
+        hemogram.Candle { label: "S08", open: 56.0, high: 64.0, low: 51.0, close: 62.0 },
+        hemogram.Candle { label: "S09", open: 62.0, high: 75.0, low: 60.0, close: 73.0 },
+        hemogram.Candle { label: "S10", open: 73.0, high: 79.0, low: 68.0, close: 73.0 },
+        hemogram.Candle { label: "S11", open: 73.0, high: 83.0, low: 70.0, close: 81.0 },
+        hemogram.Candle { label: "S12", open: 81.0, high: 85.0, low: 72.0, close: 75.0 },
+        hemogram.Candle { label: "S13", open: 75.0, high: 80.0, low: 69.0, close: 71.0 },
+        hemogram.Candle { label: "S14", open: 71.0, high: 82.0, low: 70.0, close: 80.0 },
+        hemogram.Candle { label: "S15", open: 80.0, high: 89.0, low: 77.0, close: 87.0 },
+        hemogram.Candle { label: "S16", open: 87.0, high: 93.0, low: 82.0, close: 91.0 }
     ]
+}
+
+priv fn radar_labels() -> Vec<str> {
+    ["Latency", "Memory", "Throughput", "Compile", "Safety", "Binary"]
 }
 
 priv fn radar_series(t: u64) -> Vec<hemogram.Series> {
@@ -105,28 +156,62 @@ priv fn radar_series(t: u64) -> Vec<hemogram.Series> {
     let c0 = th.palette[0].clone()
     let c1 = th.palette[1 % th.palette.len()].clone()
     [
-        hemogram.Series { kind: .Line, name: "Core", color: c0, points: ys([84.0, 68.0, 92.0, 75.0, 88.0]) },
-        hemogram.Series { kind: .Line, name: "Edge", color: c1, points: ys([56.0, 82.0, 64.0, 90.0, 62.0]) }
+        hemogram.Series { kind: .Line, name: "Core", color: c0, points: ys([88.0, 74.0, 94.0, 78.0, 92.0, 84.0]) },
+        hemogram.Series { kind: .Line, name: "Edge", color: c1, points: ys([62.0, 88.0, 68.0, 91.0, 66.0, 79.0]) }
     ]
 }
 
-priv fn kind_count() -> u64 { 19 }
+priv fn waterfall_steps() -> Vec<hemogram.WaterfallStep> {
+    [
+        hemogram.WaterfallStep { label: "open", delta: 71.0, total: false },
+        hemogram.WaterfallStep { label: "dep", delta: 33.0, total: false },
+        hemogram.WaterfallStep { label: "fee", delta: -12.0, total: false },
+        hemogram.WaterfallStep { label: "dep", delta: 48.0, total: false },
+        hemogram.WaterfallStep { label: "wdr", delta: -23.0, total: false },
+        hemogram.WaterfallStep { label: "yield", delta: 19.0, total: false },
+        hemogram.WaterfallStep { label: "audit", delta: -14.0, total: false },
+        hemogram.WaterfallStep { label: "net", delta: 0.0, total: true }
+    ]
+}
+
+priv fn band_labels() -> Vec<str> {
+    ["M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8", "M9", "M10", "M11", "M12"]
+}
+
+priv fn band_points() -> Vec<hemogram.BandPoint> {
+    [
+        hemogram.BandPoint { x: 0.0, y: 42.0, lo: 34.0, hi: 50.0 },
+        hemogram.BandPoint { x: 1.0, y: 48.0, lo: 39.0, hi: 57.0 },
+        hemogram.BandPoint { x: 2.0, y: 45.0, lo: 33.0, hi: 58.0 },
+        hemogram.BandPoint { x: 3.0, y: 56.0, lo: 46.0, hi: 65.0 },
+        hemogram.BandPoint { x: 4.0, y: 63.0, lo: 51.0, hi: 74.0 },
+        hemogram.BandPoint { x: 5.0, y: 59.0, lo: 44.0, hi: 73.0 },
+        hemogram.BandPoint { x: 6.0, y: 68.0, lo: 58.0, hi: 77.0 },
+        hemogram.BandPoint { x: 7.0, y: 74.0, lo: 63.0, hi: 85.0 },
+        hemogram.BandPoint { x: 8.0, y: 71.0, lo: 56.0, hi: 86.0 },
+        hemogram.BandPoint { x: 9.0, y: 79.0, lo: 69.0, hi: 88.0 },
+        hemogram.BandPoint { x: 10.0, y: 84.0, lo: 75.0, hi: 93.0 },
+        hemogram.BandPoint { x: 11.0, y: 89.0, lo: 81.0, hi: 96.0 }
+    ]
+}
+
+priv fn kind_count() -> u64 { 21 }
 
 /// Slice values and inks: the same data drives the frame, the strip and JSON.
 priv fn slices(t: u64) -> Vec<hemogram.Slice> {
     let inks = if t == 0u64 {
-        ["#ff4057", "#ff8fb1", "#e3e1dd", "#ffe6a3", "#a2a2a2"]
+        ["#ff4057", "#ff8fb1", "#e3e1dd", "#ffe6a3", "#a2a2a2", "#595753"]
     }
     else if t == 1u64 {
-        ["#e3e1dd", "#ff4057", "#a2a2a2", "#ffe6a3", "#706d68"]
+        ["#e3e1dd", "#ff4057", "#a2a2a2", "#ffe6a3", "#706d68", "#3a3835"]
     }
     else if t == 2u64 {
-        ["#ff4057", "#e84c61", "#090909", "#3a3835", "#8f8c86"]
+        ["#ff4057", "#e84c61", "#090909", "#3a3835", "#8f8c86", "#cbc7bf"]
     }
     else {
-        ["#b3001b", "#1f77b4", "#2ca02c", "#d62728", "#9467bd"]
+        ["#b3001b", "#1f77b4", "#2ca02c", "#d62728", "#9467bd", "#8c564b"]
     }
-    let values: Vec<f64> = [32.0, 24.0, 18.0, 14.0, 12.0]
+    let values: Vec<f64> = [34.0, 24.0, 17.0, 12.0, 9.0, 4.0]
     let out: Vec<hemogram.Slice> = []
     for i in 0..values.len() {
         out.push(hemogram.Slice { value: values[i], color: inks[i].clone() })
@@ -136,11 +221,39 @@ priv fn slices(t: u64) -> Vec<hemogram.Slice> {
 
 priv fn heat_rows() -> Vec<Vec<f64>> {
     [
-        [1.0, 3.0, 5.0, 2.0, 7.0],
-        [4.0, 6.0, 2.0, 8.0, 3.0],
-        [7.0, 2.0, 9.0, 4.0, 6.0],
-        [2.0, 8.0, 4.0, 6.0, 1.0]
+        [1.0, 3.0, 5.0, 2.0, 7.0, 4.0, 6.0, 2.0],
+        [4.0, 6.0, 2.0, 8.0, 3.0, 9.0, 5.0, 7.0],
+        [7.0, 2.0, 9.0, 4.0, 6.0, 3.0, 8.0, 5.0],
+        [2.0, 8.0, 4.0, 6.0, 1.0, 7.0, 3.0, 9.0],
+        [5.0, 4.0, 7.0, 3.0, 8.0, 2.0, 9.0, 6.0],
+        [8.0, 5.0, 3.0, 9.0, 4.0, 6.0, 2.0, 1.0]
     ]
+}
+
+priv fn picker_label(k: u64) -> str {
+    match k {
+        0 => "Bars"
+        1 => "Grouped"
+        2 => "Stacked"
+        3 => "HBar"
+        4 => "Hist"
+        5 => "Line"
+        6 => "Smooth"
+        7 => "Step"
+        8 => "Area"
+        9 => "Stem"
+        10 => "Scatter"
+        11 => "Bubble"
+        12 => "Dual Y"
+        13 => "Boxplot"
+        14 => "Candle"
+        15 => "Pie"
+        16 => "Doughnut"
+        17 => "Radar"
+        18 => "Heatmap"
+        19 => "Waterfall"
+        _ => "Band"
+    }
 }
 
 priv fn kind_name(k: u64) -> str {
@@ -163,38 +276,41 @@ priv fn kind_name(k: u64) -> str {
         15 => "Pie"
         16 => "Doughnut"
         17 => "Radar"
-        _ => "Heatmap"
+        18 => "Heatmap"
+        19 => "Waterfall"
+        _ => "Error Band"
     }
 }
 
 priv fn kind_api(k: u64) -> str {
     match k {
         0 => "categories_with + bar_labels"
-        1 => "Series.bar grouped + legend"
-        2 => "Series.stack (top-rounded)"
-        3 => "hbar(categories, values, opts, theme)"
-        4 => "histogram(values, bins, opts)"
-        5 => "Series.line + zoom/pan"
-        6 => "Series.smooth (cubic curves)"
-        7 => "Series.step"
-        8 => "Series.area (native FillPattern)"
-        9 => "SeriesKind.Stem"
-        10 => "Series.scatter + hit_test"
+        1 => "Series.bar grouped (3x6)"
+        2 => "Series.stack (4x6 flush)"
+        3 => "hbar(benchmarks, values, opts, theme)"
+        4 => "histogram(44 samples, 10 bins, opts)"
+        5 => "Series.line + breaks + zoom/pan"
+        6 => "Series.smooth (2x16 cubic)"
+        7 => "Series.step (2x14)"
+        8 => "Series.area (20pt Bayer halftone)"
+        9 => "SeriesKind.Stem (+/- impulse)"
+        10 => "Series.scatter (2x18 clusters)"
         11 => "SeriesKind.Bubble + Point.radius"
-        12 => "Series.secondary + Chart.y2"
-        13 => "boxplot(groups, opts, theme)"
-        14 => "candlestick(candles, opts, theme)"
-        15 => "pie(slices, opts)"
-        16 => "doughnut(slices, opts, 0.55)"
-        17 => "radar(series, max, opts)"
-        _ => "heatmap(rows, palette, opts)"
+        12 => "Series.secondary + Chart.y2 (12m)"
+        13 => "boxplot(6 groups + outliers)"
+        14 => "candlestick(16 sessions + OHLC)"
+        15 => "pie(6 slices, opts)"
+        16 => "doughnut(6 slices, opts, 0.55)"
+        17 => "radar_labeled(2x6, 4 rings)"
+        18 => "heatmap(8x6 matrix, opts)"
+        19 => "waterfall(8 vault steps, opts)"
+        _ => "error_band(12pt CI, opts, theme)"
     }
 }
 
-priv fn base_chart(s: Model, width: u64) -> hemogram.Chart {
-    let opts = hemogram.Options { width, height: 224 }
+priv fn base_chart(s: Model, width: u64, height: u64) -> hemogram.Chart {
+    let opts = hemogram.Options { width, height }
     let vals_f = week_f(s.previous)
-    let pts = ys(vals_f)
     let chart = match s.kind {
         0 => {
             let c = hemogram.categories_with(
@@ -209,43 +325,97 @@ priv fn base_chart(s: Model, width: u64) -> hemogram.Chart {
         }
         1 => hemogram.Chart {
             series: [
-                hemogram.Series.bar("Local", vals_f),
-                hemogram.Series.bar("Web", [34.0, 47.0, 39.0, 55.0, 42.0, 61.0, 48.0])
+                hemogram.Series.bar("Core", [42.0, 58.0, 51.0, 69.0, 64.0, 81.0]),
+                hemogram.Series.bar("Edge", [31.0, 44.0, 48.0, 53.0, 72.0, 67.0]),
+                hemogram.Series.bar("Cloud", [24.0, 36.0, 41.0, 59.0, 55.0, 74.0])
             ],
-            x: hemogram.Axis { kind: .Category, categories: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] },
+            x: hemogram.Axis { kind: .Category, categories: ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6"] },
             options: opts
         }
         2 => {
-            let s0 = hemogram.Series.bar("A", vals_f)
+            let s0 = hemogram.Series.bar("Compute", [28.0, 34.0, 26.0, 39.0, 31.0, 42.0])
             s0.stack = "s"
-            let s1 = hemogram.Series.bar("B", [20.0, 28.0, 24.0, 31.0, 26.0, 35.0, 29.0])
+            let s1 = hemogram.Series.bar("Storage", [18.0, 22.0, 25.0, 19.0, 27.0, 21.0])
             s1.stack = "s"
-            let s2 = hemogram.Series.bar("C", [12.0, 16.0, 14.0, 19.0, 15.0, 22.0, 17.0])
+            let s2 = hemogram.Series.bar("Network", [14.0, 16.0, 19.0, 15.0, 18.0, 20.0])
             s2.stack = "s"
+            let s3 = hemogram.Series.bar("Overhead", [5.0, 4.0, 7.0, 3.0, 6.0, 4.0])
+            s3.stack = "s"
             hemogram.Chart {
-                series: [s0, s1, s2],
-                x: hemogram.Axis { kind: .Category, categories: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] },
+                series: [s0, s1, s2, s3],
+                x: hemogram.Axis { kind: .Category, categories: ["A", "B", "C", "D", "E", "F"] },
                 options: opts
             }
         }
-        4 => hemogram.histogram(hist_samples(), 6u64, opts)
-        5 => hemogram.Chart { series: [hemogram.Series.line("line", vals_f)], options: opts }
-        6 => hemogram.Chart { series: [hemogram.Series.smooth("smooth", vals_f)], options: opts }
-        7 => hemogram.Chart { series: [hemogram.Series.step("step", vals_f)], options: opts }
-        8 => hemogram.Chart { series: [hemogram.Series.area("area", vals_f)], options: opts }
-        9 => hemogram.Chart { series: [hemogram.Series { kind: .Stem, name: "stem", points: pts }], options: opts }
-        10 => hemogram.Chart { series: [hemogram.Series.scatter("cloud", cloud())], options: opts }
-        11 => hemogram.Chart { series: [hemogram.Series { kind: .Bubble, name: "bubbles", points: cloud() }], options: opts }
+        4 => hemogram.histogram(hist_samples(), 10u64, opts)
+        5 => {
+            let p_line = hemogram.Series.line("Primary", [
+                24.0, 31.0, 29.0, 42.0, 48.0, 44.0, 57.0, 63.0, 59.0, 68.0,
+                52.0, 49.0, 58.0, 66.0, 74.0, 71.0, 82.0, 88.0, 84.0, 93.0
+            ])
+            p_line.breaks = [10u64]
+            let b_line = hemogram.Series.line("Baseline", [
+                58.0, 54.0, 61.0, 52.0, 47.0, 53.0, 45.0, 41.0, 49.0, 44.0,
+                51.0, 56.0, 48.0, 42.0, 39.0, 46.0, 41.0, 37.0, 44.0, 40.0
+            ])
+            hemogram.Chart { series: [p_line, b_line], options: opts }
+        }
+        6 => hemogram.Chart {
+            series: [
+                hemogram.Series.smooth("Signal A", [22.0, 34.0, 48.0, 61.0, 55.0, 42.0, 38.0, 52.0, 68.0, 79.0, 72.0, 58.0, 49.0, 62.0, 76.0, 84.0]),
+                hemogram.Series.smooth("Signal B", [74.0, 66.0, 54.0, 41.0, 36.0, 49.0, 64.0, 71.0, 58.0, 44.0, 39.0, 51.0, 67.0, 73.0, 61.0, 48.0])
+            ],
+            options: opts
+        }
+        7 => hemogram.Chart {
+            series: [
+                hemogram.Series.step("Target", [25.0, 25.0, 40.0, 40.0, 55.0, 55.0, 70.0, 70.0, 60.0, 60.0, 75.0, 75.0, 90.0, 90.0]),
+                hemogram.Series.step("Actual", [20.0, 28.0, 36.0, 44.0, 50.0, 58.0, 64.0, 67.0, 56.0, 63.0, 71.0, 79.0, 84.0, 88.0])
+            ],
+            options: opts
+        }
+        8 => hemogram.Chart {
+            series: [
+                hemogram.Series.area("Throughput", [
+                    18.0, 26.0, 31.0, 28.0, 42.0, 54.0, 49.0, 63.0, 71.0, 66.0,
+                    58.0, 72.0, 81.0, 76.0, 84.0, 91.0, 86.0, 78.0, 89.0, 95.0
+                ])
+            ],
+            options: opts
+        }
+        9 => hemogram.Chart {
+            series: [
+                hemogram.Series {
+                    kind: .Stem,
+                    name: "Impulse",
+                    points: ys([48.0, -32.0, 64.0, -18.0, 38.0, -44.0, 72.0, -26.0, 54.0, -36.0, 29.0, -14.0, 61.0, -22.0, 42.0, -10.0])
+                }
+            ],
+            options: opts
+        }
+        10 => hemogram.Chart {
+            series: [
+                hemogram.Series.scatter("Cluster A", scatter_cluster_a()),
+                hemogram.Series.scatter("Cluster B", scatter_cluster_b())
+            ],
+            options: opts
+        }
+        11 => hemogram.Chart {
+            series: [
+                hemogram.Series { kind: .Bubble, name: "Nodes", points: bubble_points() }
+            ],
+            options: opts
+        }
         _ => {
-            let rev = hemogram.Series.line("Revenue", [1000.0, 2400.0, 1800.0, 3600.0, 2900.0, 3300.0, 2100.0])
-            rev.secondary = true
+            let conv = hemogram.Series.smooth("Conv %", [2.4, 2.9, 3.3, 3.1, 3.8, 4.2, 4.0, 4.6, 4.9, 5.3, 5.1, 5.8])
+            conv.secondary = true
             hemogram.Chart {
                 series: [
-                    hemogram.Series.bar("Units", [10.0, 20.0, 15.0, 25.0, 18.0, 22.0, 14.0]),
-                    rev
+                    hemogram.Series.bar("Volume", [120.0, 145.0, 168.0, 152.0, 194.0, 218.0, 205.0, 236.0, 248.0, 272.0, 260.0, 295.0]),
+                    conv
                 ],
-                x: hemogram.Axis { kind: .Category, categories: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] },
-                y2: hemogram.Axis { label: "EUR" },
+                x: hemogram.Axis { kind: .Category, categories: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] },
+                y2: hemogram.Axis { label: "%" },
                 options: opts
             }
         }
@@ -259,9 +429,7 @@ priv fn base_chart(s: Model, width: u64) -> hemogram.Chart {
 priv fn pattern_enum(mode: u64) -> hemogram.FillPattern {
     match mode {
         0 => .Halftone
-        1 => .Scanlines
-        2 => .Stipple
-        3 => .Hatch
+        1 => .Hatch
         _ => .Solid
     }
 }
@@ -269,9 +437,7 @@ priv fn pattern_enum(mode: u64) -> hemogram.FillPattern {
 priv fn pattern_name(mode: u64) -> str {
     match mode {
         0 => "halftone"
-        1 => "scanlines"
-        2 => "stipple"
-        3 => "hatch"
+        1 => "hatch"
         _ => "solid"
     }
 }
@@ -303,11 +469,11 @@ priv fn theme_fn(t: u64) -> str {
     "hemogram.Theme.blood()"
 }
 
-priv fn frame_for(s: Model, width: u64) -> hemogram.Frame {
+priv fn frame_for_sized(s: Model, width: u64, height: u64) -> hemogram.Frame {
     let theme = theme_with_pattern(s)
-    let opts = hemogram.Options { width, height: 224 }
+    let opts = hemogram.Options { width, height }
     if s.kind == 3u64 {
-        return hemogram.hbar(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], week_f(s.previous), opts, theme)
+        return hemogram.hbar(bench_cats(), bench_values(s.previous), opts, theme)
     }
     if s.kind == 13u64 {
         return hemogram.boxplot(box_groups(), opts, theme)
@@ -322,12 +488,18 @@ priv fn frame_for(s: Model, width: u64) -> hemogram.Frame {
         return hemogram.doughnut(slices(s.theme), opts, 0.55)
     }
     if s.kind == 17u64 {
-        return hemogram.radar(radar_series(s.theme), 100.0, opts)
+        return hemogram.radar_labeled(radar_series(s.theme), radar_labels(), 100.0, opts, theme)
     }
     if s.kind == 18u64 {
         return hemogram.heatmap(heat_rows(), theme.palette, opts)
     }
-    let chart = base_chart(s, width)
+    if s.kind == 19u64 {
+        return hemogram.waterfall(waterfall_steps(), opts, theme)
+    }
+    if s.kind == 20u64 {
+        return hemogram.error_band(band_points(), band_labels(), opts, theme)
+    }
+    let chart = base_chart(s, width, height)
     if s.zoom_level == 0 && s.pan_step == 0 {
         return chart.render(theme)
     }
@@ -355,6 +527,11 @@ priv fn frame_for(s: Model, width: u64) -> hemogram.Frame {
         view.y2.max = .Some(y2w.hi)
     }
     view.render(theme)
+}
+
+priv fn frame_for(s: Model, width: u64) -> hemogram.Frame {
+    let h: u64 = if width >= 656u64 { 310u64 } else { 230u64 }
+    frame_for_sized(s, width, h)
 }
 
 priv struct Palette {
@@ -442,6 +619,10 @@ priv fn palette(t: u64) -> Palette {
 /// Data behind the strip under the tabs: the current chart, not decoration.
 priv fn strip_values(s: Model) -> Vec<u64> {
     let out: Vec<u64> = []
+    if s.kind == 3u64 {
+        for v in bench_values(s.previous) { out.push(v.to_u64()) }
+        return out
+    }
     if s.kind == 13u64 {
         for g in box_groups() { out.push(g.median.to_u64()) }
         return out
@@ -466,15 +647,30 @@ priv fn strip_values(s: Model) -> Vec<u64> {
         }
         return out
     }
+    if s.kind == 19u64 {
+        let cur: f64 = 0.0
+        for st in waterfall_steps() {
+            if !st.total { cur += st.delta }
+            out.push(std.num.max(0.0f64, cur).to_u64())
+        }
+        return out
+    }
+    if s.kind == 20u64 {
+        for bp in band_points() { out.push(bp.y.to_u64()) }
+        return out
+    }
     week(s.previous)
 }
 
 priv fn strip_label(s: Model) -> str {
+    if s.kind == 3u64 { return "bench" }
     if s.kind == 13u64 { return "medians" }
     if s.kind == 14u64 { return "closes" }
     if s.kind == 15u64 || s.kind == 16u64 { return "slices" }
     if s.kind == 17u64 { return "spokes" }
     if s.kind == 18u64 { return "rows" }
+    if s.kind == 19u64 { return "balance" }
+    if s.kind == 20u64 { return "band" }
     "week"
 }
 
@@ -526,8 +722,8 @@ priv fn json_lines(s: Model, width: u64, f: hemogram.Frame) -> Vec<str> {
     out.push("  \"kind\": \"${kind_name(s.kind)}\",")
     out.push("  \"api\": \"${kind_api(s.kind)}\",")
     out.push("  \"series\": [")
-    if s.kind < 10u64 {
-        let chart = base_chart(s, width)
+    if s.kind < 13u64 && s.kind != 3u64 {
+        let chart = base_chart(s, width, f.height)
         for j in 0..chart.series.len() {
             let ser = chart.series[j]
             let n = ser.points.len()
@@ -589,16 +785,19 @@ priv fn hover_hit(s: Model) -> Option<hemogram.Hit> {
 }
 
 priv fn fmt_value(v: f64) -> str {
-    let scaled = (v * 10.0).round().to_u64()
+    let neg = v < 0.0
+    let mag = if neg { -v } else { v }
+    let scaled = (mag * 10.0).round().to_u64()
     let whole = scaled / 10u64
     let frac = scaled % 10u64
-    if frac == 0u64 { "${whole}" } else { "${whole}.${frac}" }
+    let body = if frac == 0u64 { "${whole}" } else { "${whole}.${frac}" }
+    if neg { "-${body}" } else { body }
 }
 
 priv fn hover_label(s: Model, hit: hemogram.Hit) -> str {
     if s.kind == 3u64 {
-        let cats = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-        let vals = week_f(s.previous)
+        let cats = bench_cats()
+        let vals = bench_values(s.previous)
         if hit.point < vals.len() {
             return "${cats[hit.point]} · ${fmt_value(vals[hit.point])}"
         }
@@ -608,7 +807,8 @@ priv fn hover_label(s: Model, hit: hemogram.Hit) -> str {
         let gs = box_groups()
         if hit.point < gs.len() {
             let g = gs[hit.point]
-            return "${g.label} · med ${fmt_value(g.median)}"
+            let iqr = g.q3 - g.q1
+            return "${g.label} · min ${fmt_value(g.min)} · Q1 ${fmt_value(g.q1)} · med ${fmt_value(g.median)} · Q3 ${fmt_value(g.q3)} · max ${fmt_value(g.max)} · IQR ${fmt_value(iqr)}"
         }
         return "Group #${hit.point + 1u64}"
     }
@@ -616,7 +816,7 @@ priv fn hover_label(s: Model, hit: hemogram.Hit) -> str {
         let cs = candle_data()
         if hit.point < cs.len() {
             let c = cs[hit.point]
-            return "${c.label} · close ${fmt_value(c.close)}"
+            return "${c.label} · O ${fmt_value(c.open)} / H ${fmt_value(c.high)} / L ${fmt_value(c.low)} / C ${fmt_value(c.close)}"
         }
         return "Candle #${hit.point + 1u64}"
     }
@@ -629,9 +829,11 @@ priv fn hover_label(s: Model, hit: hemogram.Hit) -> str {
     }
     if s.kind == 17u64 {
         let rs = radar_series(s.theme)
+        let rls = radar_labels()
         if hit.series < rs.len() && hit.point < rs[hit.series].points.len() {
             let ser = rs[hit.series]
-            return "${ser.name} · spoke #${hit.point + 1u64} · ${fmt_value(ser.points[hit.point].y)}"
+            let axis_lbl = if hit.point < rls.len() { rls[hit.point] } else { "spoke #${hit.point + 1u64}" }
+            return "${ser.name} · ${axis_lbl} · ${fmt_value(ser.points[hit.point].y)}"
         }
         return "Spoke #${hit.point + 1u64}"
     }
@@ -645,7 +847,34 @@ priv fn hover_label(s: Model, hit: hemogram.Hit) -> str {
         }
         return "Cell"
     }
-    let chart = base_chart(s, 320u64)
+    if s.kind == 19u64 {
+        let ws = waterfall_steps()
+        if hit.point < ws.len() {
+            let w = ws[hit.point]
+            if w.total {
+                let lbl = w.label.clone()
+                let net: f64 = 0.0
+                for step in ws {
+                    if !step.total { net += step.delta }
+                }
+                return "${lbl} · total ${fmt_value(net)}"
+            }
+            let sign = if w.delta >= 0.0 { "+" } else { "" }
+            return "${w.label} · ${sign}${fmt_value(w.delta)}"
+        }
+        return "Step #${hit.point + 1u64}"
+    }
+    if s.kind == 20u64 {
+        let bps = band_points()
+        let bls = band_labels()
+        if hit.point < bps.len() {
+            let bp = bps[hit.point]
+            let lbl = if hit.point < bls.len() { bls[hit.point] } else { "M${hit.point + 1u64}" }
+            return "${lbl} · ${fmt_value(bp.y)} [${fmt_value(bp.lo)}..${fmt_value(bp.hi)}]"
+        }
+        return "Point #${hit.point + 1u64}"
+    }
+    let chart = base_chart(s, 320u64, 230u64)
     if hit.series < chart.series.len() {
         let ser = chart.series[hit.series]
         if hit.point < ser.points.len() {
@@ -741,7 +970,7 @@ priv fn paint_hover<Msg>(mut v: ui.View<Msg>, frame: hemogram.Frame, hit: hemogr
 priv fn code_lines(s: Model) -> Vec<str> {
     let out: Vec<str> = []
     let th = theme_fn(s.theme)
-    out.push("let opts = hemogram.Options { width: 520, height: 224 }")
+    out.push("let opts = hemogram.Options { width: 900, height: 310 }")
     out.push("let theme = ${th}")
     match s.kind {
         0 => {
@@ -751,38 +980,43 @@ priv fn code_lines(s: Model) -> Vec<str> {
         }
         1 => {
             out.push("let chart = hemogram.Chart {")
-            out.push("    series: [Series.bar(\"Local\", a), Series.bar(\"Web\", b)],")
-            out.push("    x: Axis { kind: .Category }, options: opts")
+            out.push("    series: [Series.bar(\"Core\", a), Series.bar(\"Edge\", b), Series.bar(\"Cloud\", c)],")
+            out.push("    x: Axis { kind: .Category, categories: [\"Q1\"..\"Q6\"] }, options: opts")
             out.push("}")
             out.push("let frame = chart.render(theme)")
         }
         2 => {
-            out.push("let s0 = Series.bar(\"A\", a); s0.stack = \"s\"")
-            out.push("let s1 = Series.bar(\"B\", b); s1.stack = \"s\"")
-            out.push("let frame = Chart { series: [s0, s1], options: opts }.render(theme)")
+            out.push("let s0 = Series.bar(\"Compute\", a); s0.stack = \"s\"")
+            out.push("let s3 = Series.bar(\"Overhead\", d); s3.stack = \"s\"")
+            out.push("let frame = Chart { series: [s0, s1, s2, s3], options: opts }.render(theme)")
         }
-        3 => out.push("let frame = hemogram.hbar(days, values, opts, theme)")
+        3 => out.push("let frame = hemogram.hbar([\"Blood\", \"Rust\", \"Zig\", ..], scores, opts, theme)")
         4 => {
-            out.push("let chart = hemogram.histogram(samples, 6, opts)")
+            out.push("let chart = hemogram.histogram(latency_samples, 10, opts)")
             out.push("let frame = chart.render(theme)")
         }
-        5 => out.push("let frame = Chart { series: [Series.line(\"line\", ys)], options: opts }.render(theme)")
-        6 => out.push("let frame = Chart { series: [Series.smooth(\"smooth\", ys)], options: opts }.render(theme)")
-        7 => out.push("let frame = Chart { series: [Series.step(\"step\", ys)], options: opts }.render(theme)")
-        8 => out.push("let frame = Chart { series: [Series.area(\"area\", ys)], options: opts }.render(theme)")
-        9 => out.push("let frame = Chart { series: [Series { kind: .Stem, points }], options: opts }.render(theme)")
-        10 => out.push("let frame = Chart { series: [Series.scatter(\"cloud\", pts)], options: opts }.render(theme)")
-        11 => out.push("let frame = Chart { series: [Series { kind: .Bubble, points }], options: opts }.render(theme)")
-        12 => {
-            out.push("let rev = Series.line(\"Revenue\", r); rev.secondary = true")
-            out.push("let frame = Chart { series: [Series.bar(\"Units\", u), rev], y2: Axis { label: \"EUR\" }, options: opts }.render(theme)")
+        5 => {
+            out.push("let primary = Series.line(\"Primary\", ys); primary.breaks = [10]")
+            out.push("let frame = Chart { series: [primary, Series.line(\"Baseline\", bs)], options: opts }.render(theme)")
         }
-        13 => out.push("let frame = hemogram.boxplot(groups, opts, theme)")
-        14 => out.push("let frame = hemogram.candlestick(candles, opts, theme)")
-        15 => out.push("let frame = hemogram.pie(slices, opts)")
-        16 => out.push("let frame = hemogram.doughnut(slices, opts, 0.55)")
-        17 => out.push("let frame = hemogram.radar(series, 100.0, opts)")
-        _ => out.push("let frame = hemogram.heatmap(rows, theme.palette, opts)")
+        6 => out.push("let frame = Chart { series: [Series.smooth(\"Signal A\", a), Series.smooth(\"Signal B\", b)], options: opts }.render(theme)")
+        7 => out.push("let frame = Chart { series: [Series.step(\"Target\", a), Series.step(\"Actual\", b)], options: opts }.render(theme)")
+        8 => out.push("let frame = Chart { series: [Series.area(\"Throughput\", ys)], options: opts }.render(theme)")
+        9 => out.push("let frame = Chart { series: [Series { kind: .Stem, name: \"Impulse\", points }], options: opts }.render(theme)")
+        10 => out.push("let frame = Chart { series: [Series.scatter(\"Cluster A\", a), Series.scatter(\"Cluster B\", b)], options: opts }.render(theme)")
+        11 => out.push("let frame = Chart { series: [Series { kind: .Bubble, name: \"Nodes\", points }], options: opts }.render(theme)")
+        12 => {
+            out.push("let conv = Series.smooth(\"Conv %\", r); conv.secondary = true")
+            out.push("let frame = Chart { series: [Series.bar(\"Volume\", v), conv], y2: Axis { label: \"%\" }, options: opts }.render(theme)")
+        }
+        13 => out.push("let frame = hemogram.boxplot(groups_with_outliers, opts, theme)")
+        14 => out.push("let frame = hemogram.candlestick(sessions_16, opts, theme)")
+        15 => out.push("let frame = hemogram.pie(slices_6, opts)")
+        16 => out.push("let frame = hemogram.doughnut(slices_6, opts, 0.55)")
+        17 => out.push("let frame = hemogram.radar_labeled(series_2x6, axes_6, 100.0, opts, theme)")
+        18 => out.push("let frame = hemogram.heatmap(matrix_8x6, theme.palette, opts)")
+        19 => out.push("let frame = hemogram.waterfall(vault_steps_8, opts, theme)")
+        _ => out.push("let frame = hemogram.error_band(band_12, [\"M1\"..\"M12\"], opts, theme)")
     }
     if s.zoom_level > 0u64 || s.pan_step != 0i64 {
         out.push("// + zoom_window / pan_window / view_chart")
@@ -799,8 +1033,10 @@ impl ui.App<Msg> for Model {
     fn draw(s: Model, mut v: ui.View<Msg>) {
         let p = palette(s.theme)
         let compact = v.width() < 440.0
-        let width = std.num.max(200.0, v.width() - 44.0).to_u64()
-        let next_frame = frame_for(s, width)
+        let wide = v.width() >= 700.0
+        let width = std.num.min(900.0, std.num.max(200.0, v.width() - 44.0)).to_u64()
+        let height: u64 = if wide { 310u64 } else { 230u64 }
+        let next_frame = frame_for_sized(s, width, height)
         let frame = if s.animating {
             let prev_s = Model {
                 previous: s.anim_prev_previous,
@@ -809,7 +1045,7 @@ impl ui.App<Msg> for Model {
                 animating: false,
                 ..s
             }
-            let prev_frame = frame_for(prev_s, width)
+            let prev_frame = frame_for_sized(prev_s, width, height)
             let t = s.anim_step.to_f64() / 14.0
             hemogram.interpolate_eased(prev_frame, next_frame, t, .EaseOut)
         } else {
@@ -924,6 +1160,28 @@ impl ui.App<Msg> for Model {
             border: .Some(p.soft_border),
             radius: 0.0
         })
+        let pill_font: f32 = if compact { 8.5 } else { 9.0 }
+        let pill_pad = if compact { ui.Insets.xy(4.0, 2.0) } else { ui.Insets.xy(6.0, 2.0) }
+        let pill_off = v.style(ui.Style {
+            font: ui.Font.sized(pill_font, ui.FACE_MONO),
+            pad: pill_pad,
+            bg: .Some(p.soft),
+            color: .Some(p.muted),
+            hover_bg: .Some(p.frame),
+            border_w: 1.0,
+            border: .Some(p.soft_border),
+            radius: 0.0
+        })
+        let pill_on = v.style(ui.Style {
+            font: ui.Font.sized(pill_font, ui.FACE_MONO),
+            pad: pill_pad,
+            bg: .Some(p.accent),
+            color: .Some(p.primary_ink),
+            hover_bg: .Some(p.primary_hover),
+            border_w: 1.0,
+            border: .Some(p.accent),
+            radius: 0.0
+        })
         let week_label = if s.previous { "this week" } else { "prev week" }
         let labels_label = if s.labels { "labels off" } else { "labels on" }
         let pattern_label = if compact { "pattern" } else { "pattern · ${pattern_name(s.pattern)}" }
@@ -951,7 +1209,7 @@ impl ui.App<Msg> for Model {
                 v.text("version", "v0.0.19", brand_style)
             })
             v.text("title", "playground", title_style)
-            v.text("subtitle", "nineteen series. ink, vault, paper and blood red.", sub_style)
+            v.text("subtitle", "twenty-one charts. ink, vault, paper and blood red.", sub_style)
             v.row("warn_row", ui.Box { gap: 4.0, align: .Center }, |mut v| {
                 v.text("warn", "early pre-alpha ·", micro_style)
                 v.text("warn_bad", "unaudited charts", warn_bad_style)
@@ -985,6 +1243,66 @@ impl ui.App<Msg> for Model {
                 })
                 v.rect("tab_rule", ui.Box { style: rule_style, ..ui.Box.fixed(v.width(), 1.0) })
             })
+            v.col("chart_picker", ui.Box { gap: 2.0 }, |mut v| {
+                if wide {
+                    v.row("pick_r0", ui.Box { gap: 3.0, align: .Center }, |mut v| {
+                        for k in 0u64..11u64 {
+                            let st = if s.kind == k { pill_on } else { pill_off }
+                            v.button_styled("pick_${k}", picker_label(k), st, Msg.Select { kind: k })
+                        }
+                    })
+                    v.row("pick_r1", ui.Box { gap: 3.0, align: .Center }, |mut v| {
+                        for k in 11u64..21u64 {
+                            let st = if s.kind == k { pill_on } else { pill_off }
+                            v.button_styled("pick_${k}", picker_label(k), st, Msg.Select { kind: k })
+                        }
+                    })
+                } else if !compact {
+                    v.row("pick_r0", ui.Box { gap: 2.0, align: .Center }, |mut v| {
+                        for k in 0u64..7u64 {
+                            let st = if s.kind == k { pill_on } else { pill_off }
+                            v.button_styled("pick_${k}", picker_label(k), st, Msg.Select { kind: k })
+                        }
+                    })
+                    v.row("pick_r1", ui.Box { gap: 2.0, align: .Center }, |mut v| {
+                        for k in 7u64..14u64 {
+                            let st = if s.kind == k { pill_on } else { pill_off }
+                            v.button_styled("pick_${k}", picker_label(k), st, Msg.Select { kind: k })
+                        }
+                    })
+                    v.row("pick_r2", ui.Box { gap: 2.0, align: .Center }, |mut v| {
+                        for k in 14u64..21u64 {
+                            let st = if s.kind == k { pill_on } else { pill_off }
+                            v.button_styled("pick_${k}", picker_label(k), st, Msg.Select { kind: k })
+                        }
+                    })
+                } else {
+                    v.row("pick_r0", ui.Box { gap: 2.0, align: .Center }, |mut v| {
+                        for k in 0u64..6u64 {
+                            let st = if s.kind == k { pill_on } else { pill_off }
+                            v.button_styled("pick_${k}", picker_label(k), st, Msg.Select { kind: k })
+                        }
+                    })
+                    v.row("pick_r1", ui.Box { gap: 2.0, align: .Center }, |mut v| {
+                        for k in 6u64..12u64 {
+                            let st = if s.kind == k { pill_on } else { pill_off }
+                            v.button_styled("pick_${k}", picker_label(k), st, Msg.Select { kind: k })
+                        }
+                    })
+                    v.row("pick_r2", ui.Box { gap: 2.0, align: .Center }, |mut v| {
+                        for k in 12u64..17u64 {
+                            let st = if s.kind == k { pill_on } else { pill_off }
+                            v.button_styled("pick_${k}", picker_label(k), st, Msg.Select { kind: k })
+                        }
+                    })
+                    v.row("pick_r3", ui.Box { gap: 2.0, align: .Center }, |mut v| {
+                        for k in 17u64..21u64 {
+                            let st = if s.kind == k { pill_on } else { pill_off }
+                            v.button_styled("pick_${k}", picker_label(k), st, Msg.Select { kind: k })
+                        }
+                    })
+                }
+            })
             v.row("series_strip", ui.Box { gap: 6.0, align: .Center }, |mut v| {
                 let vals = strip_values(s)
                 let vmax = values_max(vals)
@@ -1010,7 +1328,7 @@ impl ui.App<Msg> for Model {
             v.rect("rule_band", ui.Box { style: rule_style, ..ui.Box.fixed(v.width(), 1.0) })
             v.row("fig_row", ui.Box { justify: ui.Justify.SpaceBetween, align: .Center }, |mut v| {
                 v.row("fig_left", ui.Box { gap: 8.0, align: .Center }, |mut v| {
-                    v.text("fig", "FIG. ${n} / 19", fig_style)
+                    v.text("fig", "FIG. ${n} / ${kind_count()}", fig_style)
                     v.text("kind", kind_name(s.kind), name_style)
                 })
                 if !compact {
@@ -1197,6 +1515,13 @@ impl ui.App<Msg> for Model {
             Msg.Legend { series } => if series < 12u64 { s.hidden = s.hidden ^ (1u64 << series) }
             Msg.Prev => { s.kind = (s.kind + kind_count() - 1u64) % kind_count(); s.animating = false; s.anim_gen += 1u64 }
             Msg.Next => { s.kind = (s.kind + 1u64) % kind_count(); s.animating = false; s.anim_gen += 1u64 }
+            Msg.Select { kind } => {
+                if kind < kind_count() {
+                    s.kind = kind
+                    s.animating = false
+                    s.anim_gen += 1u64
+                }
+            }
             Msg.Week => { s.previous = !s.previous; animate = true }
             Msg.Labels => s.labels = !s.labels
             Msg.Theme => s.theme = (s.theme + 1u64) % 4u64
@@ -1205,7 +1530,7 @@ impl ui.App<Msg> for Model {
             Msg.Paper => s.theme = 2u64
             Msg.Light => s.theme = 3u64
             Msg.Json => { s.json = !s.json; s.code = false }
-            Msg.Pattern => s.pattern = (s.pattern + 1u64) % 5u64
+            Msg.Pattern => s.pattern = (s.pattern + 1u64) % 3u64
             Msg.Code => { s.code = !s.code; s.json = false }
             Msg.ZoomIn => { s.zoom_level += 1; animate = true }
             Msg.ZoomOut => if s.zoom_level > 0 { s.zoom_level -= 1; animate = true }
@@ -1257,7 +1582,7 @@ test "hidden bitmask removes series geometry" {
 
 test "legend entries are hit-testable" {
     let f = frame_for(Model { kind: 2 }, 320)
-    assert f.legend_items.len() == 3u64
+    assert f.legend_items.len() == 4u64
     let item = f.legend_items[0]
     let .Some(idx) = hemogram.legend_hit(f, item.x + 2.0, item.y + 2.0) else { assert false; return }
     assert idx == 0u64
@@ -1299,8 +1624,24 @@ test "native FillPattern applies to bars and area while keeping legend swatches 
 test "strip mirrors the current chart data" {
     assert total(strip_values(Model {})) == 420
     assert total(strip_values(Model { kind: 15 })) == 100
-    assert total(strip_values(Model { kind: 18 })) == 90
+    assert total(strip_values(Model { kind: 18 })) == 240
     assert values_max(strip_values(Model {})) == 95
+}
+
+test "workbench has 21 chart kinds and 3 curated patterns" {
+    assert kind_count() == 21u64
+    assert pattern_enum(0u64) is .Halftone
+    assert pattern_enum(1u64) is .Hatch
+    assert pattern_enum(2u64) is .Solid
+    let m = Model { kind: 13u64 }
+    let f_box = frame_for(m, 900)
+    assert f_box.hits.len() == 6u64
+    let tip = hover_label(m, f_box.hits[0])
+    assert tip == "API · min 12 · Q1 22 · med 31 · Q3 44 · max 68 · IQR 22"
+    let f_wf = frame_for(Model { kind: 19u64 }, 900)
+    assert f_wf.hits.len() == 8u64
+    let f_eb = frame_for(Model { kind: 20u64 }, 900)
+    assert f_eb.hits.len() == 12u64
 }
 
 test "json view mirrors the current chart" {

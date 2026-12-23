@@ -93,6 +93,9 @@ function reset2dPaintState(ctx) {
   ctx.shadowOffsetX = 0
   ctx.shadowOffsetY = 0
   ctx.filter = 'none'
+  ctx.strokeStyle = '#000000'
+  ctx.lineWidth = 1
+  ctx.lineJoin = 'miter'
   if (typeof ctx.setLineDash === 'function') ctx.setLineDash([])
 }
 
@@ -518,13 +521,21 @@ export function drawTris2d(ctx, frame, width, height, scale, layer = 'all', clea
     let batchClipIx = -1
     let batchStyle = null
     let batchOpen = false
+    let batchCount = 0
     const flush = () => {
       if (!batchOpen) return
       try {
+        if (batchCount >= 2) {
+          ctx.lineWidth = 0.6
+          ctx.lineJoin = 'round'
+          ctx.strokeStyle = batchStyle
+          ctx.stroke()
+        }
         ctx.fill()
       } finally {
         ctx.restore()
         batchOpen = false
+        batchCount = 0
       }
     }
     try {
@@ -564,6 +575,7 @@ export function drawTris2d(ctx, frame, width, height, scale, layer = 'all', clea
         ctx.lineTo(bx, by)
         ctx.lineTo(cx, cy)
         ctx.closePath()
+        batchCount++
       }
     } finally {
       flush()

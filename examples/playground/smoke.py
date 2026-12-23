@@ -11,11 +11,11 @@ def bars(page):
     # The Blood bars are red with a halftone weave whose phase differs per bar,
     # so every column is tested over a small vertical band, not a single row.
     best = 0
-    for y0 in range(250, 360, 3):
+    for y0 in range(250, 480, 3):
         mask = []
         for x in range(image.width):
             active = False
-            for y in range(y0, min(y0 + 6, 363)):
+            for y in range(y0, min(y0 + 6, 483)):
                 r, g, b = image.getpixel((x, y))
                 if r > 120 and r > g + 30 and r > b + 20:
                     active = True
