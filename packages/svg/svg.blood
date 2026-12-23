@@ -1,0 +1,53 @@
+namespace hemogram.svg
+
+/// Escape XML text content and attribute values.
+pub fn escape_xml(s: str) -> str {
+    s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+}
+
+priv fn num(v: f64) -> str {
+    if v == 0.0 { return "0" }
+    let s = ""
+    std.text.push_f64_trimmed(mut s, v, 2)
+    s
+}
+
+priv fn anchor_name(a: hemogram.Anchor) -> str {
+    match a {
+        .Start => "start"
+        .Middle => "middle"
+        .End => "end"
+    }
+}
+
+priv fn push_prim(mut s: str, p: hemogram.Prim) {
+    match p {
+        .Line { x1, y1, x2, y2, stroke, width } => {
+            s.push("<line x1=\"${num(x1)}\" y1=\"${num(y1)}\" x2=\"${num(x2)}\" y2=\"${num(y2)}\" stroke=\"${escape_xml(stroke)}\" stroke-width=\"${num(width)}\"/>\n")
+        }
+        .Rect { x, y, w, h, fill, stroke, width } => {
+            s.push("<rect x=\"${num(x)}\" y=\"${num(y)}\" width=\"${num(w)}\" height=\"${num(h)}\" fill=\"${escape_xml(fill)}\"")
+            if stroke.len() > 0 {
+                s.push(" stroke=\"${escape_xml(stroke)}\" stroke-width=\"${num(width)}\"")
+            }
+            s.push("/>\n")
+        }
+        .Text { x, y, text, size, fill, anchor } => {
+            s.push("<text x=\"${num(x)}\" y=\"${num(y)}\" font-size=\"${num(size)}\" fill=\"${escape_xml(fill)}\" text-anchor=\"${anchor_name(anchor)}\">${escape_xml(text)}</text>\n")
+        }
+        .Circle { cx, cy, r, fill } => {
+            s.push("<circle cx=\"${num(cx)}\" cy=\"${num(cy)}\" r=\"${num(r)}\" fill=\"${escape_xml(fill)}\"/>\n")
+        }
+    }
+}
+
+/// Render a frame as an SVG document.
+pub fn svg(f: hemogram.Frame) -> str {
+    let s = ""
+    s.push("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ${f.width} ${f.height}\" width=\"${f.width}\" height=\"${f.height}\">\n")
+    for p in f.prims {
+        push_prim(mut s, p)
+    }
+    s.push("</svg>\n")
+    s
+}

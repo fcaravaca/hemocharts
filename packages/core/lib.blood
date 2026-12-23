@@ -1,0 +1,9 @@
+namespace hemogram
+
+pub fn greet() -> str {
+    "hello from hemogram\n"
+}
+
+test "greets" {
+    assert greet() == "hello from hemogram\n"
+}

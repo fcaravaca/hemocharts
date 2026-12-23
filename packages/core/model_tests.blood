@@ -1,0 +1,28 @@
+namespace hemogram
+
+test "series defaults" {
+    let s = Series { points: [Point { x: 1.0, y: 2.0 }] }
+    assert s.name == ""
+    assert s.kind is .Line
+    assert s.points.len() == 1
+}
+
+test "chart defaults" {
+    let c = Chart {}
+    assert c.series.is_empty()
+    assert c.x.kind is .Linear
+    assert c.y.tick_target == 5
+    assert c.legend
+    assert c.options.width == 320
+}
+
+test "annotation variants" {
+    let a = Annotation.HLine { y: 3.0 }
+    match a {
+        .HLine { y, label, .. } => {
+            assert y == 3.0
+            assert label == ""
+        }
+        .VLine { .. } => assert false
+    }
+}

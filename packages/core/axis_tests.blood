@@ -1,0 +1,69 @@
+namespace hemogram
+
+fn axis_close(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-9
+}
+
+test "linear domain pads both sides" {
+    let a = Axis { pad: 0.5 }
+    let (lo, hi) = a.domain(.Some((1.0, 5.0)))
+    assert axis_close(lo, -1.0)
+    assert axis_close(hi, 7.0)
+}
+
+test "zero stays pinned" {
+    let a = Axis {}
+    let (lo, hi) = a.domain(.Some((0.0, 10.0)))
+    assert lo == 0.0
+    assert axis_close(hi, 10.5)
+}
+
+test "explicit bounds win" {
+    let a = Axis { min: .Some(0.0), max: .Some(100.0), pad: 0.0 }
+    let (lo, hi) = a.domain(.Some((10.0, 20.0)))
+    assert lo == 0.0
+    assert hi == 100.0
+}
+
+test "degenerate extents expand" {
+    let a = Axis { pad: 0.0 }
+    let (lo, hi) = a.domain(.Some((3.0, 3.0)))
+    assert lo < 3.0
+    assert hi > 3.0
+}
+
+test "empty data gets a unit domain" {
+    let a = Axis { pad: 0.0 }
+    let (lo, hi) = a.domain(.None)
+    assert lo == 0.0
+    assert hi == 1.0
+}
+
+test "category domain covers slots" {
+    let a = Axis { kind: .Category }
+    let (lo, hi) = a.domain(.Some((0.0, 2.0)))
+    assert lo == -0.5
+    assert hi == 2.5
+}
+
+test "linear range has nice ticks" {
+    let a = Axis {}
+    let r = a.range(.Some((0.0, 9.0)))
+    assert r.lo == 0.0
+    assert r.hi == 10.0
+    assert r.ticks.len() == 6
+}
+
+test "category range has one tick per slot" {
+    let a = Axis { kind: .Category }
+    let r = a.range(.Some((0.0, 2.0)))
+    assert r.ticks.len() == 3
+    assert a.tick_text(r.ticks[0], r.step) == "0"
+    assert a.tick_text(r.ticks[2], r.step) == "2"
+}
+
+test "category labels come from names" {
+    let a = Axis { kind: .Category, categories: ["ene", "feb", "mar"] }
+    let r = a.range(.Some((0.0, 2.0)))
+    assert a.tick_text(r.ticks[1], r.step) == "feb"
+}

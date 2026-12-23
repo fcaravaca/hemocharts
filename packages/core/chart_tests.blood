@@ -1,0 +1,41 @@
+namespace hemogram
+
+test "escala lineal" {
+    assert scale(5.0, 0.0, 10.0, 0.0, 100.0) == 50.0
+    assert scale(0.0, 0.0, 10.0, 100.0, 0.0) == 100.0
+}
+
+test "extensión de una lista" {
+    let vals: Vec<f64> = [1.0, 5.0, 3.0]
+    match extent(vals) {
+        .Some((lo, hi)) => {
+            assert lo == 1.0
+            assert hi == 5.0
+        }
+        .None => assert false
+    }
+    let empty: Vec<f64> = []
+    assert extent(empty).is_none()
+}
+
+test "extensión con negativos" {
+    let vals: Vec<f64> = [-3.0, 0.0, 2.5]
+    match extent(vals) {
+        .Some((lo, hi)) => {
+            assert lo == -3.0
+            assert hi == 2.5
+        }
+        .None => assert false
+    }
+}
+
+test "extensión de un solo valor" {
+    let vals: Vec<f64> = [7.0]
+    match extent(vals) {
+        .Some((lo, hi)) => {
+            assert lo == 7.0
+            assert hi == 7.0
+        }
+        .None => assert false
+    }
+}

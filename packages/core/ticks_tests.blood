@@ -1,0 +1,59 @@
+namespace hemogram
+
+fn ticks_close(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-9
+}
+
+test "nice steps snap to 1-2-5" {
+    assert nice_step(0.9) == 1.0
+    assert nice_step(1.6) == 2.0
+    assert nice_step(4.0) == 5.0
+    assert nice_step(8.0) == 10.0
+    assert ticks_close(nice_step(0.3), 0.2)
+    assert ticks_close(nice_step(25.0), 20.0)
+    assert ticks_close(nice_step(0.04), 0.05)
+    assert nice_step(0.0) == 1.0
+}
+
+test "step decimals" {
+    assert step_decimals(1.0) == 0
+    assert step_decimals(20.0) == 0
+    assert step_decimals(0.1) == 1
+    assert step_decimals(0.05) == 2
+}
+
+test "nice domain rounds out to ticks" {
+    let (lo, hi, step) = nice_domain(0.0, 10.0, 5)
+    assert lo == 0.0
+    assert hi == 10.0
+    assert step == 2.0
+    let (lo2, hi2, step2) = nice_domain(0.3, 2.7, 5)
+    assert lo2 == 0.0
+    assert hi2 == 3.0
+    assert step2 == 0.5
+}
+
+test "ticks cover the domain" {
+    let ts = ticks(0.0, 10.0, 2.0)
+    assert ts.len() == 6
+    assert ts[0] == 0.0
+    assert ts[3] == 6.0
+    assert ts[5] == 10.0
+}
+
+test "ticks avoid floating point noise" {
+    let ts = ticks(0.0, 1.0, 0.1)
+    assert ts.len() == 11
+    assert ts[3] == 0.3
+    assert ts[7] == 0.7
+}
+
+test "labels are clean" {
+    assert tick_label(0.30000000000000004, 0.1) == "0.3"
+    assert tick_label(0.0, 0.1) == "0"
+    assert tick_label(-0.0, 1.0) == "0"
+    assert tick_label(120.0, 10.0) == "120"
+    assert tick_label(-2.5, 0.5) == "-2.5"
+    assert tick_label(0.05, 0.05) == "0.05"
+    assert tick_label(1_000.0, 100.0) == "1000"
+}

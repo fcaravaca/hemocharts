@@ -1,0 +1,5 @@
+Package {
+    name: "hemogram.svg"
+    version: "0.1.0"
+    deps: [Dep { name: "hemogram", source: .Path { path: "../core" } }]
+}

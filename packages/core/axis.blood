@@ -1,0 +1,83 @@
+namespace hemogram
+
+/// A resolved axis: visible domain, tick step and tick values.
+pub struct AxisRange {
+    pub lo: f64
+    pub hi: f64
+    pub step: f64
+    pub ticks: Vec<f64>
+}
+
+/// The padded data domain of an axis, before rounding to ticks.
+pub fn Axis.domain(a: Axis, data: Option<(f64, f64)>) -> (f64, f64) {
+    if a.kind is .Category {
+        let (lo, hi) = data ?? (0.0, 0.0)
+        let flo = lo.floor() - 0.5
+        let fhi = hi.ceil() + 0.5
+        if fhi <= flo { return (flo, flo + 1.0) }
+        return (flo, fhi)
+    }
+    let (first, second) = data ?? (0.0, 1.0)
+    let lo = first
+    let hi = second
+    if hi < lo {
+        let t = lo
+        lo = hi
+        hi = t
+    }
+    if hi == lo {
+        if lo == 0.0 {
+            hi = 1.0
+        } else {
+            let d = lo.abs() * 0.5
+            lo -= d
+            hi += d
+        }
+    }
+    if a.min is .Some(v) { lo = v }
+    if a.max is .Some(v) { hi = v }
+    if hi < lo {
+        let t = lo
+        lo = hi
+        hi = t
+    }
+    let span = hi - lo
+    if span > 0.0 {
+        if lo == 0.0 && hi > 0.0 {
+            hi += span * a.pad
+        } else if hi == 0.0 && lo < 0.0 {
+            lo -= span * a.pad
+        } else {
+            lo -= span * a.pad
+            hi += span * a.pad
+        }
+    }
+    (lo, hi)
+}
+
+/// Resolve an axis to its final domain, step and ticks.
+pub fn Axis.range(a: Axis, data: Option<(f64, f64)>) -> AxisRange {
+    let (lo, hi) = a.domain(data)
+    if a.kind is .Category {
+        let out: Vec<f64> = []
+        let n = (hi - lo).round().to_u64()
+        for i in 0..n {
+            out.push(i.to_f64())
+        }
+        return AxisRange { lo: lo, hi: hi, step: 1.0, ticks: out }
+    }
+    let (nlo, nhi, step) = nice_domain(lo, hi, a.tick_target)
+    AxisRange { lo: nlo, hi: nhi, step: step, ticks: ticks(nlo, nhi, step) }
+}
+
+/// A tick's label: category name when available, otherwise a clean number.
+pub fn Axis.tick_text(a: Axis, v: f64, step: f64) -> str {
+    if a.kind is .Category {
+        let i = v.round().to_u64()
+        if i < a.categories.len() {
+            return a.categories[i].clone()
+        }
+        return tick_label(v, 1.0)
+    }
+    tick_label(v, step)
+}

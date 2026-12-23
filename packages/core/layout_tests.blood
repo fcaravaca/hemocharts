@@ -1,0 +1,186 @@
+namespace hemogram
+
+fn layout_rect_count(f: Frame, fill: str) -> u64 {
+    let n: u64 = 0
+    for p in f.prims {
+        match p {
+            .Rect { fill: got, .. } => {
+                if got == fill { n += 1 }
+            }
+            _ => ()
+        }
+    }
+    n
+}
+
+fn layout_rect_heights(f: Frame, fill: str) -> Vec<f64> {
+    let out: Vec<f64> = []
+    for p in f.prims {
+        match p {
+            .Rect { fill: got, h, .. } => {
+                if got == fill { out.push(h) }
+            }
+            _ => ()
+        }
+    }
+    out
+}
+
+fn layout_stroke_count(f: Frame, stroke: str) -> u64 {
+    let n: u64 = 0
+    for p in f.prims {
+        match p {
+            .Line { stroke: got, .. } => {
+                if got == stroke { n += 1 }
+            }
+            _ => ()
+        }
+    }
+    n
+}
+
+fn layout_texts(f: Frame) -> Vec<str> {
+    let out: Vec<str> = []
+    for p in f.prims {
+        match p {
+            .Text { text, .. } => out.push(text.clone()),
+            _ => ()
+        }
+    }
+    out
+}
+
+fn layout_two_points() -> Vec<Point> {
+    [Point { x: 0.0, y: 0.0 }, Point { x: 1.0, y: 1.0 }]
+}
+
+test "line chart lays out axes and ticks" {
+    let f = layout(Chart {
+        series: [Series { points: layout_two_points() }]
+        options: Options { width: 400, height: 300 }
+    })
+    assert f.width == 400
+    assert f.height == 300
+    assert f.prims.len() > 4
+    let labels = layout_texts(f)
+    assert labels.contains("0")
+    assert labels.contains("1")
+}
+
+test "line chart draws a segment between points" {
+    let f = layout(Chart {
+        series: [Series { points: layout_two_points(), color: "#b3001b" }]
+        options: Options { width: 400, height: 300 }
+    })
+    assert layout_stroke_count(f, "#b3001b") == 1
+}
+
+test "scatter chart draws circles" {
+    let f = layout(Chart {
+        series: [Series { points: layout_two_points(), kind: .Scatter, color: "#00aa00" }]
+    })
+    let n: u64 = 0
+    for p in f.prims {
+        match p {
+            .Circle { fill, .. } => {
+                if fill == "#00aa00" { n += 1 }
+            }
+            _ => ()
+        }
+    }
+    assert n == 2
+}
+
+test "bar chart draws one rect per point" {
+    let pts: Vec<Point> = [
+        Point { x: 0.0, y: 2.0 },
+        Point { x: 1.0, y: 4.0 },
+        Point { x: 2.0, y: 6.0 },
+    ]
+    let f = layout(Chart {
+        series: [Series { points: pts, kind: .Bar, color: "#123456" }]
+        x: Axis { kind: .Category }
+        options: Options { width: 400, height: 300 }
+    })
+    assert layout_rect_count(f, "#123456") == 3
+}
+
+test "taller bars for bigger values" {
+    let pts: Vec<Point> = [
+        Point { x: 0.0, y: 2.0 },
+        Point { x: 1.0, y: 4.0 },
+        Point { x: 2.0, y: 6.0 },
+    ]
+    let f = layout(Chart {
+        series: [Series { points: pts, kind: .Bar, color: "#123456" }]
+        x: Axis { kind: .Category }
+        options: Options { width: 400, height: 300 }
+    })
+    let hs = layout_rect_heights(f, "#123456")
+    assert hs.len() == 3
+    assert hs[0] < hs[1]
+    assert hs[1] < hs[2]
+}
+
+test "bars include zero in the y domain" {
+    let pts: Vec<Point> = [Point { x: 0.0, y: 10.0 }]
+    let f = layout(Chart {
+        series: [Series { points: pts, kind: .Bar }]
+        x: Axis { kind: .Category }
+    })
+    let labels = layout_texts(f)
+    assert labels.contains("0")
+}
+
+test "grouped bars share the slot width" {
+    let a: Vec<Point> = [Point { x: 0.0, y: 1.0 }]
+    let b: Vec<Point> = [Point { x: 0.0, y: 2.0 }]
+    let f = layout(Chart {
+        series: [Series { points: a, kind: .Bar, color: "#111111" }, Series { points: b, kind: .Bar, color: "#222222" }]
+        x: Axis { kind: .Category }
+    })
+    assert layout_rect_count(f, "#111111") == 1
+    assert layout_rect_count(f, "#222222") == 1
+    let ha = layout_rect_heights(f, "#111111")
+    let hb = layout_rect_heights(f, "#222222")
+    assert hb[0] > ha[0]
+}
+
+test "annotations draw a labeled line" {
+    let chart = Chart {
+        series: [Series { points: [Point { x: 0.0, y: 0.0 }, Point { x: 10.0, y: 10.0 }] }]
+        annotations: [Annotation.HLine { y: 5.0, label: "media" }]
+        options: Options { width: 400, height: 300 }
+    }
+    let f = layout(chart)
+    assert layout_texts(f).contains("media")
+    assert layout_stroke_count(f, "#7a7a7a") == 1
+}
+
+test "vertical annotations too" {
+    let chart = Chart {
+        series: [Series { points: [Point { x: 0.0, y: 0.0 }, Point { x: 10.0, y: 10.0 }] }]
+        annotations: [Annotation.VLine { x: 5.0, label: "corte" }]
+    }
+    let f = layout(chart)
+    assert layout_texts(f).contains("corte")
+    assert layout_stroke_count(f, "#7a7a7a") == 1
+}
+
+test "legend shows series names" {
+    let f = layout(Chart {
+        series: [Series { points: layout_two_points(), name: "ventas" }]
+    })
+    assert layout_texts(f).contains("ventas")
+}
+
+test "axis labels are emitted" {
+    let f = layout(Chart {
+        series: [Series { points: layout_two_points() }]
+        x: Axis { label: "mes" }
+        y: Axis { label: "total" }
+    })
+    let labels = layout_texts(f)
+    assert labels.contains("mes")
+    assert labels.contains("total")
+}

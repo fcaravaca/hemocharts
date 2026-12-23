@@ -1,0 +1,190 @@
+namespace hemogram
+
+/// Horizontal text alignment.
+@derive(Copy, Eq)
+pub enum Anchor {
+    Start
+    Middle
+    End
+}
+
+/// One renderer-independent drawing primitive.
+pub enum Prim {
+    Line { x1: f64, y1: f64, x2: f64, y2: f64, stroke: str, width: f64 = 1.0 }
+    Rect { x: f64, y: f64, w: f64, h: f64, fill: str, stroke: str = "", width: f64 = 0.0 }
+    Text { x: f64, y: f64, text: str, size: f64 = 10.0, fill: str = "#333333", anchor: Anchor = .Start }
+    Circle { cx: f64, cy: f64, r: f64, fill: str }
+}
+
+/// A laid-out drawing: canvas size and primitives.
+pub struct Frame {
+    pub width: u64
+    pub height: u64
+    pub prims: Vec<Prim>
+}
+
+priv fn collect_x(c: Chart) -> Vec<f64> {
+    let xs: Vec<f64> = []
+    for s in c.series {
+        let i: u64 = 0
+        for p in s.points {
+            if s.kind is .Bar {
+                xs.push(i.to_f64())
+            } else {
+                xs.push(p.x)
+            }
+            i += 1
+        }
+    }
+    xs
+}
+
+priv fn collect_y(c: Chart) -> Vec<f64> {
+    let ys: Vec<f64> = []
+    for s in c.series {
+        if s.kind is .Bar {
+            ys.push(0.0)
+        }
+        for p in s.points {
+            ys.push(p.y)
+        }
+    }
+    ys
+}
+
+priv fn layout_line(mut prims: Vec<Prim>, s: Series, x_lo: f64, x_hi: f64, y_lo: f64, y_hi: f64, left: f64, right: f64, top: f64, bottom: f64) {
+    let color = s.color.clone()
+    let prev: Option<(f64, f64)> = .None
+    for p in s.points {
+        let cx = scale(p.x, x_lo, x_hi, left, right)
+        let cy = scale(p.y, y_lo, y_hi, bottom, top)
+        match prev {
+            .Some((px, py)) => prims.push(Prim.Line { x1: px, y1: py, x2: cx, y2: cy, stroke: color.clone() })
+            .None => ()
+        }
+        prev = .Some((cx, cy))
+    }
+}
+
+priv fn layout_bars(mut prims: Vec<Prim>, s: Series, slot: u64, slots: u64, x_lo: f64, x_hi: f64, y_lo: f64, y_hi: f64, left: f64, right: f64, top: f64, bottom: f64) {
+    let color = s.color.clone()
+    let span = x_hi - x_lo
+    let px_per_unit = if span > 0.0 { (right - left) / span } else { 0.0 }
+    let group_w = px_per_unit * 0.8
+    let n = if slots == 0 { 1 } else { slots }
+    let bar_w = group_w / n.to_f64()
+    let raw_base = scale(0.0, y_lo, y_hi, bottom, top)
+    let base = raw_base.clamp(top, bottom)
+    let i: u64 = 0
+    for p in s.points {
+        let cx = scale(i.to_f64(), x_lo, x_hi, left, right)
+        let x0 = cx - group_w / 2.0 + slot.to_f64() * bar_w
+        let y = scale(p.y, y_lo, y_hi, bottom, top)
+        let y_top = if y < base { y } else { base }
+        let h = if y < base { base - y } else { y - base }
+        prims.push(Prim.Rect { x: x0 + bar_w * 0.1, y: y_top, w: bar_w * 0.8, h: h, fill: color.clone() })
+        if s.bar_labels {
+            let text = ""
+            std.text.push_f64_trimmed(mut text, p.y, 2)
+            let baseline = if y > base { y + 12.0 } else { y - 5.0 }
+            prims.push(Prim.Text { x: x0 + bar_w / 2.0, y: baseline, text: move text, fill: color.clone(), anchor: .Middle })
+        }
+        i += 1
+    }
+}
+
+/// Lay a chart out into a frame of primitives.
+pub fn layout(c: Chart) -> Frame {
+    let width = c.options.width
+    let height = c.options.height
+    let pad = c.options.pad
+    let legend = c.legend && c.series.len() > 0
+    let legend_h: f64 = if legend { 18.0 } else { 0.0 }
+    let top = pad + legend_h
+    let left = pad + 44.0
+    let right = width.to_f64() - pad - 12.0
+    let bottom = height.to_f64() - pad - 22.0
+    if right <= left + 1.0 { right = left + 40.0 }
+    if bottom <= top + 1.0 { bottom = top + 40.0 }
+    let xr = c.x.range(extent(collect_x(c)))
+    let yr = c.y.range(extent(collect_y(c)))
+    let x_lo = xr.lo
+    let x_hi = xr.hi
+    let x_step = xr.step
+    let y_lo = yr.lo
+    let y_hi = yr.hi
+    let y_step = yr.step
+    let prims: Vec<Prim> = []
+    if !c.background.is_empty() {
+        prims.push(Prim.Rect { x: 0.0, y: 0.0, w: width.to_f64(), h: height.to_f64(), fill: c.background.clone() })
+    }
+    prims.push(Prim.Line { x1: left, y1: top, x2: left, y2: bottom, stroke: "#333333" })
+    prims.push(Prim.Line { x1: left, y1: bottom, x2: right, y2: bottom, stroke: "#333333" })
+    for t in xr.ticks {
+        let tx = scale(t, x_lo, x_hi, left, right)
+        prims.push(Prim.Line { x1: tx, y1: bottom, x2: tx, y2: bottom + 4.0, stroke: "#333333" })
+        prims.push(Prim.Text { x: tx, y: bottom + 15.0, text: c.x.tick_text(t, x_step), anchor: .Middle })
+    }
+    for t in yr.ticks {
+        let ty = scale(t, y_lo, y_hi, bottom, top)
+        prims.push(Prim.Line { x1: left - 4.0, y1: ty, x2: left, y2: ty, stroke: "#333333" })
+        prims.push(Prim.Text { x: left - 6.0, y: ty + 3.0, text: c.y.tick_text(t, y_step), anchor: .End })
+    }
+    if c.x.label.len() > 0 {
+        prims.push(Prim.Text { x: (left + right) / 2.0, y: height.to_f64() - pad + 4.0, text: c.x.label.clone(), anchor: .Middle })
+    }
+    if c.y.label.len() > 0 {
+        prims.push(Prim.Text { x: pad, y: top - 5.0, text: c.y.label.clone() })
+    }
+    let bars: u64 = 0
+    for s in c.series {
+        if s.kind is .Bar { bars += 1 }
+    }
+    let slot: u64 = 0
+    for s in c.series {
+        match s.kind {
+            .Bar => {
+                layout_bars(mut prims, s, slot, bars, x_lo, x_hi, y_lo, y_hi, left, right, top, bottom)
+                slot += 1
+            }
+            .Scatter => {
+                let color = s.color.clone()
+                for p in s.points {
+                    let cx = scale(p.x, x_lo, x_hi, left, right)
+                    let cy = scale(p.y, y_lo, y_hi, bottom, top)
+                    prims.push(Prim.Circle { cx: cx, cy: cy, r: 3.0, fill: color.clone() })
+                }
+            }
+            .Line => layout_line(mut prims, s, x_lo, x_hi, y_lo, y_hi, left, right, top, bottom)
+        }
+    }
+    for a in c.annotations {
+        match a {
+            .HLine { y, label, color } => {
+                let ty = scale(y, y_lo, y_hi, bottom, top)
+                prims.push(Prim.Line { x1: left, y1: ty, x2: right, y2: ty, stroke: color.clone() })
+                if label.len() > 0 {
+                    prims.push(Prim.Text { x: right, y: ty - 4.0, text: label.clone(), fill: color.clone(), anchor: .End })
+                }
+            }
+            .VLine { x, label, color } => {
+                let tx = scale(x, x_lo, x_hi, left, right)
+                prims.push(Prim.Line { x1: tx, y1: top, x2: tx, y2: bottom, stroke: color.clone() })
+                if label.len() > 0 {
+                    prims.push(Prim.Text { x: tx + 4.0, y: top + 10.0, text: label.clone(), fill: color.clone() })
+                }
+            }
+        }
+    }
+    if legend {
+        let lx = left
+        for s in c.series {
+            if s.name.len() > 0 {
+                prims.push(Prim.Rect { x: lx, y: pad, w: 10.0, h: 10.0, fill: s.color.clone() })
+                prims.push(Prim.Text { x: lx + 14.0, y: pad + 9.0, text: s.name.clone() })
+                lx += 100.0
+            }
+        }
+    }
+    Frame { width: width, height: height, prims: prims }
+}

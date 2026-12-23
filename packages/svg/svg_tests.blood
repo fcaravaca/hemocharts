@@ -1,0 +1,78 @@
+namespace hemogram.svg
+
+test "svg wraps prims" {
+    let prims: Vec<hemogram.Prim> = [
+        hemogram.Prim.Rect { x: 0.0, y: 0.0, w: 10.0, h: 10.0, fill: "#fff" },
+        hemogram.Prim.Line { x1: 0.0, y1: 0.0, x2: 5.0, y2: 5.0, stroke: "#000" },
+        hemogram.Prim.Circle { cx: 1.0, cy: 2.0, r: 3.0, fill: "#f00" },
+        hemogram.Prim.Text { x: 1.0, y: 2.0, text: "a<b" },
+    ]
+    let out = svg(hemogram.Frame { width: 100, height: 50, prims: prims })
+    assert out.starts_with("<svg")
+    assert out.ends_with("</svg>\n")
+    assert out.contains("<rect")
+    assert out.contains("<line")
+    assert out.contains("<circle")
+    assert out.contains("&lt;")
+    assert !out.contains("a<b")
+    assert out.contains("viewBox=\"0 0 100 50\"")
+}
+
+test "rect with stroke emits stroke" {
+    let prims: Vec<hemogram.Prim> = [hemogram.Prim.Rect { x: 0.0, y: 0.0, w: 1.0, h: 1.0, fill: "#fff", stroke: "#000" }]
+    let out = svg(hemogram.Frame { width: 10, height: 10, prims: prims })
+    assert out.contains("stroke=\"#000\"")
+}
+
+test "text anchor names" {
+    let prims: Vec<hemogram.Prim> = [hemogram.Prim.Text { x: 0.0, y: 0.0, text: "t", anchor: .Middle }]
+    let out = svg(hemogram.Frame { width: 10, height: 10, prims: prims })
+    assert out.contains("text-anchor=\"middle\"")
+}
+
+test "coordinates are trimmed" {
+    let prims: Vec<hemogram.Prim> = [hemogram.Prim.Circle { cx: 1.5, cy: 2.25, r: 3.0, fill: "#f00" }]
+    let out = svg(hemogram.Frame { width: 10, height: 10, prims: prims })
+    assert out.contains("cx=\"1.5\"")
+    assert out.contains("cy=\"2.25\"")
+    assert out.contains("r=\"3\"")
+}
+
+test "render produces a full document" {
+    let out = render(hemogram.Chart {
+        series: [hemogram.Series { points: [hemogram.Point { x: 0.0, y: 1.0 }, hemogram.Point { x: 2.0, y: 3.0 }] }]
+        annotations: [hemogram.Annotation.HLine { y: 2.0, label: "media" }]
+    })
+    assert out.starts_with("<svg")
+    assert out.ends_with("</svg>\n")
+    assert out.contains("<text")
+    assert out.contains("media")
+}
+
+test "bar chart helper renders rects" {
+    let pts: Vec<hemogram.Point> = [hemogram.Point { x: 0.0, y: 1.0 }, hemogram.Point { x: 1.0, y: 2.0 }]
+    let out = bar_chart(pts, hemogram.Options { width: 320, height: 200 })
+    assert out.contains("<rect")
+    assert out.contains("<svg")
+}
+
+test "svg del gráfico de líneas" {
+    let pts: Vec<hemogram.Point> = [hemogram.Point { x: 0.0, y: 0.0 }, hemogram.Point { x: 1.0, y: 1.0 }]
+    let out = line_chart(pts, hemogram.Options {})
+    assert out.contains("<svg")
+    assert out.contains("<polyline")
+    assert out.contains("</svg>")
+}
+
+test "svg de ejemplo para el navegador" {
+    let pts: Vec<hemogram.Point> = [
+        hemogram.Point { x: 0.0, y: 3.0 },
+        hemogram.Point { x: 1.0, y: 8.0 },
+        hemogram.Point { x: 2.0, y: 5.0 },
+        hemogram.Point { x: 3.0, y: 12.0 },
+        hemogram.Point { x: 4.0, y: 9.0 },
+    ]
+    let svg_text = line_chart(pts, hemogram.Options { width: 400, height: 240 })
+    assert svg_text.contains("<polyline")
+    let _ = dbg(svg_text)
+}

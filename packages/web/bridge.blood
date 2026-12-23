@@ -1,0 +1,122 @@
+namespace hemogram.web
+
+/// Everything the browser owns across wasm calls, kept alive in a `std.hot` box.
+pub struct WebState<Msg, A> {
+    pub surface: ui.web.Surface<Msg>
+    pub app: A
+}
+
+/// Allocate the surface and the app; returns the opaque handle the JS host passes back.
+pub fn open<Msg: std.Storable, A: ui.App<Msg> + std.Storable>(move app: A, width: f32, height: f32, reduced: bool) -> u64 {
+    let surface = ui.web.Surface.open<Msg>(width, height, reduced)
+    std.hot.box_new(WebState { surface: move surface, app: move app })
+}
+
+/// Drop the state behind `handle`.
+pub fn close<Msg: std.Storable, A: std.Storable>(handle: u64) {
+    std.hot.box_drop<WebState<Msg, A>>(handle)
+}
+
+/// One frame: run the app, write the frame header into `header`, return its word count.
+pub fn step<Msg: std.Clone + std.Storable, A: ui.App<Msg> + std.Storable>(
+    handle: u64, now_ns: u64, kind: u32, mods: u32, a: i32, b: i32, mut header: [u32],
+) -> u32 {
+    let st = std.hot.box_take<WebState<Msg, A>>(handle)
+    let h = st.surface.step(mut st.app, now_ns, kind, mods, a, b)
+    std.hot.box_put<WebState<Msg, A>>(handle, move st)
+    ui.web.write_header(h, mut header)
+}
+
+/// One edit event from the DOM bridge. Returns 1 when applied.
+pub fn edit<Msg: std.Clone + std.Storable, A: ui.App<Msg> + std.Storable>(
+    handle: u64, id: u64, time_ns: u64, basis: u64, command: u32, anchor: u32, caret: u32, data: [u8],
+) -> u32 {
+    let st = std.hot.box_take<WebState<Msg, A>>(handle)
+    let ok = st.surface.edit(mut st.app, id, time_ns, basis, command, anchor, caret, data)
+    std.hot.box_put<WebState<Msg, A>>(handle, move st)
+    if ok { 1u32 } else { 0u32 }
+}
+
+pub fn read_quads<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui.engine.QuadInst]) -> u32 {
+    let st = std.hot.box_take<WebState<Msg, A>>(handle)
+    let n = st.surface.copy_quads(mut out)
+    std.hot.box_put<WebState<Msg, A>>(handle, move st)
+    n
+}
+
+pub fn read_tris<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui.engine.TriInst]) -> u32 {
+    let st = std.hot.box_take<WebState<Msg, A>>(handle)
+    let n = st.surface.copy_tris(mut out)
+    std.hot.box_put<WebState<Msg, A>>(handle, move st)
+    n
+}
+
+pub fn read_icons<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui.engine.IconRun]) -> u32 {
+    let st = std.hot.box_take<WebState<Msg, A>>(handle)
+    let n = st.surface.copy_icons(mut out)
+    std.hot.box_put<WebState<Msg, A>>(handle, move st)
+    n
+}
+
+pub fn read_runs<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui.engine.TextRun]) -> u32 {
+    let st = std.hot.box_take<WebState<Msg, A>>(handle)
+    let n = st.surface.copy_runs(mut out)
+    std.hot.box_put<WebState<Msg, A>>(handle, move st)
+    n
+}
+
+pub fn read_glyphs<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui.engine.GlyphInst]) -> u32 {
+    let st = std.hot.box_take<WebState<Msg, A>>(handle)
+    let n = st.surface.copy_glyphs(mut out)
+    std.hot.box_put<WebState<Msg, A>>(handle, move st)
+    n
+}
+
+pub fn read_strokes<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui.engine.StrokeInst]) -> u32 {
+    let st = std.hot.box_take<WebState<Msg, A>>(handle)
+    let n = st.surface.copy_strokes(mut out)
+    std.hot.box_put<WebState<Msg, A>>(handle, move st)
+    n
+}
+
+pub fn read_images<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui.engine.ImageInst]) -> u32 {
+    let st = std.hot.box_take<WebState<Msg, A>>(handle)
+    let n = st.surface.copy_images(mut out)
+    std.hot.box_put<WebState<Msg, A>>(handle, move st)
+    n
+}
+
+pub fn read_clips<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui.engine.ClipRect]) -> u32 {
+    let st = std.hot.box_take<WebState<Msg, A>>(handle)
+    let n = st.surface.copy_clips(mut out)
+    std.hot.box_put<WebState<Msg, A>>(handle, move st)
+    n
+}
+
+pub fn read_text<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [u8]) -> u32 {
+    let st = std.hot.box_take<WebState<Msg, A>>(handle)
+    let n = st.surface.copy_text(mut out)
+    std.hot.box_put<WebState<Msg, A>>(handle, move st)
+    n
+}
+
+pub fn read_controls<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui.engine.A11yNode]) -> u32 {
+    let st = std.hot.box_take<WebState<Msg, A>>(handle)
+    let n = st.surface.copy_controls(mut out)
+    std.hot.box_put<WebState<Msg, A>>(handle, move st)
+    n
+}
+
+pub fn read_names<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [u8]) -> u32 {
+    let st = std.hot.box_take<WebState<Msg, A>>(handle)
+    let n = st.surface.copy_names(mut out)
+    std.hot.box_put<WebState<Msg, A>>(handle, move st)
+    n
+}
+
+pub fn read_surfaces<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui.web.SurfaceWire]) -> u32 {
+    let st = std.hot.box_take<WebState<Msg, A>>(handle)
+    let n = st.surface.copy_surfaces(mut out)
+    std.hot.box_put<WebState<Msg, A>>(handle, move st)
+    n
+}

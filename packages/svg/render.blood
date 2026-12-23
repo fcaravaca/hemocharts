@@ -1,0 +1,47 @@
+namespace hemogram.svg
+
+/// Lay out and render a chart as SVG.
+pub fn render(c: hemogram.Chart) -> str {
+    svg(hemogram.layout(c))
+}
+
+/// A bar chart through `points`, rendered as SVG.
+pub fn bar_chart(points: Vec<hemogram.Point>, opts: hemogram.Options) -> str {
+    render(hemogram.Chart {
+        series: [hemogram.Series { points: points.clone(), kind: .Bar, color: "#2f6f9f" }]
+        x: hemogram.Axis { kind: .Category }
+        options: opts
+    })
+}
+
+/// El SVG completo de un gráfico de líneas.
+/// Legacy entry point with a fixed style; prefer `render(Chart)` for new code.
+pub fn line_chart(points: Vec<hemogram.Point>, opts: hemogram.Options) -> str {
+    let xs: Vec<f64> = []
+    let ys: Vec<f64> = []
+    for p in points {
+        xs.push(p.x)
+        ys.push(p.y)
+    }
+    let (x_lo, x_hi) = hemogram.extent(xs) ?? (0.0, 1.0)
+    let (y_lo, y_hi) = hemogram.extent(ys) ?? (0.0, 1.0)
+
+    let left = opts.pad
+    let right = opts.width.to_f64() - opts.pad
+    let top = opts.pad
+    let bottom = opts.height.to_f64() - opts.pad
+
+    let s = ""
+    s.push("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ${opts.width} ${opts.height}\">\n")
+    s.push("<rect x=\"0\" y=\"0\" width=\"${opts.width}\" height=\"${opts.height}\" fill=\"white\"/>\n")
+    s.push("<line x1=\"${left}\" y1=\"${top}\" x2=\"${left}\" y2=\"${bottom}\" stroke=\"black\"/>\n")
+    s.push("<line x1=\"${left}\" y1=\"${bottom}\" x2=\"${right}\" y2=\"${bottom}\" stroke=\"black\"/>\n")
+    s.push("<polyline fill=\"none\" stroke=\"#b3001b\" points=\"")
+    for p in points {
+        let px = hemogram.scale(p.x, x_lo, x_hi, left, right)
+        let py = hemogram.scale(p.y, y_lo, y_hi, bottom, top)
+        s.push("${px},${py} ")
+    }
+    s.push("\"/>\n</svg>\n")
+    s
+}

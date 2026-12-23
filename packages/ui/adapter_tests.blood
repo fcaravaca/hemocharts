@@ -1,0 +1,7 @@
+namespace hemogram.ui
+
+test "anchored text starts at the right edge" {
+    assert text_left(100.0, 40.0, .Start) == 100.0
+    assert text_left(100.0, 40.0, .Middle) == 80.0
+    assert text_left(100.0, 40.0, .End) == 60.0
+}

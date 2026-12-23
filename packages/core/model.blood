@@ -1,0 +1,59 @@
+namespace hemogram
+
+/// How a series is drawn.
+@derive(Copy, Eq)
+pub enum SeriesKind {
+    Line
+    Bar
+    Scatter
+}
+
+/// One named data series.
+pub struct Series {
+    pub points: Vec<Point>
+    pub name: str = ""
+    pub color: str = "#b3001b"
+    pub kind: SeriesKind = .Line
+    /// Emit centered numeric labels at the tips of bars.
+    pub bar_labels: bool = false
+}
+
+/// What an axis measures.
+@derive(Copy, Eq)
+pub enum AxisType {
+    /// Evenly spaced numeric scale.
+    Linear
+    /// One slot per category index.
+    Category
+    /// Reserved for a logarithmic scale; resolves like Linear for now.
+    Log
+}
+
+/// One axis and its display settings.
+pub struct Axis {
+    pub kind: AxisType = .Linear
+    pub min: Option<f64> = .None
+    pub max: Option<f64> = .None
+    pub pad: f64 = 0.05
+    pub tick_target: u64 = 5
+    pub label: str = ""
+    pub categories: Vec<str> = []
+}
+
+/// A labeled reference line across the plot.
+pub enum Annotation {
+    HLine { y: f64, label: str = "", color: str = "#7a7a7a" }
+    VLine { x: f64, label: str = "", color: str = "#7a7a7a" }
+}
+
+/// A whole chart: data, axes, annotations and canvas settings.
+pub struct Chart {
+    pub series: Vec<Series> = []
+    pub x: Axis = Axis {}
+    pub y: Axis = Axis {}
+    pub annotations: Vec<Annotation> = []
+    pub options: Options = Options {}
+    pub legend: bool = true
+    /// Empty selects a transparent frame for embedding.
+    pub background: str = "#ffffff"
+}

@@ -1,0 +1,72 @@
+namespace hemogram.ui
+
+/// Style handles an app hands the adapter.
+pub struct Styles {
+    /// Fill for Rect and Circle prims.
+    pub shape: ui.StyleId
+    /// Stroke for Line prims.
+    pub rule: ui.StyleId
+    /// Ordinary text.
+    pub text: ui.StyleId
+    /// Text whose fill matches `label_fill`.
+    pub label: ui.StyleId
+    /// When a Text prim carries this fill, `label` is used instead of `text`.
+    pub label_fill: str = ""
+}
+
+/// Where a text run starts, given its anchor and measured width.
+pub fn text_left(x: f64, width: f64, anchor: hemogram.Anchor) -> f64 {
+    match anchor {
+        .Start => x
+        .Middle => x - width / 2.0
+        .End => x - width
+    }
+}
+
+// Stack children share an origin. Only the wrapper supplies the offset.
+priv fn at_xy(x: f64, y: f64) -> ui.Box {
+    ui.Box { pad: ui.Insets { left: x.to_f32(), top: y.to_f32(), right: 0.0, bottom: 0.0 } }
+}
+
+priv fn paint_one<Msg>(mut v: ui.View<Msg>, i: u64, p: hemogram.Prim, styles: Styles) {
+    match p {
+        .Rect { x, y, w, h, .. } => {
+            v.col("rect$i", at_xy(x, y), |mut v| {
+                v.rect("shape", ui.Box { style: styles.shape, ..ui.Box.fixed(w.to_f32(), h.to_f32()) })
+            })
+        }
+        .Circle { cx, cy, r, .. } => {
+            v.col("circle$i", at_xy(cx - r, cy - r), |mut v| {
+                v.rect("dot", ui.Box { style: styles.shape, ..ui.Box.fixed((r * 2.0).to_f32(), (r * 2.0).to_f32()) })
+            })
+        }
+        .Text { x, y, text, size, anchor, fill } => {
+            let font = ui.Font { size_pt: size.to_f32() + 2.0 }
+            let width = v.measure_text(text, font).to_f64()
+            let left = text_left(x, width, anchor)
+            let style = if styles.label_fill.len() > 0 && fill == styles.label_fill {
+                styles.label
+            } else {
+                styles.text
+            }
+            v.col("text$i", at_xy(left, y - size), |mut v| {
+                v.text("tick", text, style)
+            })
+        }
+        .Line { x1, y1, x2, y2, width, .. } => {
+            if x1 != x2 && y1 != y2 { return }
+            let w = std.num.max(width, (x2 - x1).abs())
+            let h = std.num.max(width, (y2 - y1).abs())
+            v.col("line$i", at_xy(std.num.min(x1, x2), std.num.min(y1, y2)), |mut v| {
+                v.rect("rule", ui.Box { style: styles.rule, ..ui.Box.fixed(w.to_f32(), h.to_f32()) })
+            })
+        }
+    }
+}
+
+/// Paint every primitive of a laid-out chart frame into a view.
+pub fn paint<Msg>(mut v: ui.View<Msg>, frame: hemogram.Frame, styles: Styles) {
+    for i in 0..frame.prims.len() {
+        paint_one(mut v, i, frame.prims[i], styles)
+    }
+}

@@ -1,0 +1,200 @@
+namespace playground
+
+@derive(Copy)
+pub enum Msg { Toggle, ToggleLabels }
+
+@derive(Copy)
+pub struct Model {
+    previous: bool = false
+    labels: bool = true
+}
+
+priv fn week(previous: bool) -> Vec<u64> {
+    if previous { [32, 58, 46, 74, 51, 24, 35] }
+    else { [48, 36, 82, 63, 95, 55, 41] }
+}
+
+priv fn total(values: Vec<u64>) -> u64 {
+    let sum: u64 = 0
+    for value in values { sum += value }
+    sum
+}
+
+priv fn weekly_frame(values: Vec<u64>, width: u64, labels: bool) -> hemogram.Frame {
+    let points: Vec<hemogram.Point> = []
+    for i in 0..values.len() {
+        points.push(hemogram.Point { x: i.to_f64(), y: values[i].to_f64() })
+    }
+    let chart = hemogram.Chart {
+        series: [hemogram.Series { points: move points, kind: .Bar, bar_labels: labels, color: "#5eebce" }],
+        x: hemogram.Axis { kind: .Category, categories: ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"] },
+        y: hemogram.Axis { min: .Some(0.0), max: .Some(100.0), pad: 0.0 },
+        options: hemogram.Options { width, height: 224, pad: 14.0 },
+        legend: false, background: ""
+    }
+    hemogram.layout(chart)
+}
+
+impl ui.App<Msg> for Model {
+    fn draw(s: Model, mut v: ui.View<Msg>) {
+        let values = week(s.previous)
+        let frame = weekly_frame(values, std.num.max(220.0, v.width() - 40.0).to_u64(), s.labels)
+        let accent = ui.Color { r: 0.12, g: 0.84, b: 0.62, a: 1.0 }
+        let ink = ui.Color { r: 0.01, g: 0.02, b: 0.03, a: 1.0 }
+        let label = v.style(ui.Style { color: .Some(accent) })
+        let big = v.style(ui.Style { font: ui.Font { size_pt: 32.0, face: ui.FACE_BOLD } })
+        let tick = v.style(ui.Style { font: ui.Font { size_pt: 12.0 } })
+        let bar = v.style(ui.Style { bg: .Some(accent), radius: 5.0 })
+        let rule = v.style(ui.Style { bg: .Some(ui.Color { r: 0.13, g: 0.16, b: 0.18, a: 1.0 }) })
+        let action = v.style(ui.Style {
+            pad: ui.Insets.all(12.0), bg: .Some(accent), color: .Some(ink), radius: 9.0,
+            hover_bg: .Some(ui.Color { r: 0.40, g: 1.0, b: 0.8, a: 1.0 })
+        })
+        let styles = hemogram.ui.Styles { shape: bar, rule, text: tick, label, label_fill: "#5eebce" }
+        v.col("root", ui.Box { gap: 16.0, pad: ui.Insets.all(20.0) }, |mut v| {
+            v.text("brand", "HEMOGRAM   /   ACTIVIDAD", label)
+            v.text("title", "Playground", big)
+            v.text("period", if s.previous { "Semana anterior" } else { "Esta semana" }, ui.StyleId.none())
+            v.text("total", "${total(values)} eventos", big)
+            v.stack("chart", ui.Box.fixed(frame.width.to_f32(), frame.height.to_f32()), |mut v| {
+                hemogram.ui.paint(mut v, frame, styles)
+            })
+            v.button_styled("switch", if s.previous { "Ver esta semana" } else { "Ver semana anterior" }, action, Msg.Toggle)
+            v.button_styled("labels", if s.labels { "Ocultar valores" } else { "Mostrar valores" }, action, Msg.ToggleLabels)
+            v.text("note", "Datos simulados · Eventos por día", ui.StyleId.none())
+        })
+    }
+
+    fn on(mut s: Model, msg: Msg, mut cmds: ui.Cmds<Msg>) {
+        match msg {
+            Msg.Toggle => s.previous = !s.previous
+            Msg.ToggleLabels => s.labels = !s.labels
+        }
+    }
+}
+
+test "frames contain seven bars and matching value labels for both weeks" {
+    for previous in [false, true] {
+        let values = week(previous)
+        let frame = weekly_frame(values, 280, true)
+        let bars: u64 = 0
+        let tags: u64 = 0
+        for p in frame.prims {
+            if p is .Rect { x, y, w, h, fill, .. } {
+                if fill == "#5eebce" {
+                    assert x >= 0.0 && x + w <= 280.0
+                    assert y >= 0.0 && y + h <= 224.0
+                    bars += 1
+                }
+            }
+            if p is .Text { text, fill, .. } {
+                if fill == "#5eebce" {
+                    assert text == "${values[tags]}"
+                    tags += 1
+                }
+            }
+        }
+        assert bars == 7 && tags == 7
+    }
+}
+
+test "bar labels can be hidden" {
+    let values = week(false)
+    let frame = weekly_frame(values, 280, false)
+    let tags: u64 = 0
+    for p in frame.prims {
+        if p is .Text { fill, .. } {
+            if fill == "#5eebce" { tags += 1 }
+        }
+    }
+    assert tags == 0
+}
+
+test "weekly totals" {
+    assert total(week(false)) == 420
+    assert total(week(true)) == 320
+}
+
+@export("open_surface")
+pub fn open_surface(width: f32, height: f32, reduced: u32) -> u64 {
+    hemogram.web.open<Msg, Model>(Model {}, width, height, reduced != 0u32)
+}
+
+@export("close_surface")
+pub fn close_surface(handle: u64) {
+    hemogram.web.close<Msg, Model>(handle)
+}
+
+@export("step_surface")
+pub fn step_surface(
+    handle: u64, now_ns: u64, kind: u32, mods: u32, a: i32, b: i32, mut header: [u32],
+) -> u32 {
+    hemogram.web.step<Msg, Model>(handle, now_ns, kind, mods, a, b, mut header)
+}
+
+@export("edit_surface")
+pub fn edit_surface(
+    handle: u64, id: u64, time_ns: u64, basis: u64, command: u32, anchor: u32, caret: u32, data: [u8],
+) -> u32 {
+    hemogram.web.edit<Msg, Model>(handle, id, time_ns, basis, command, anchor, caret, data)
+}
+
+@export("read_surface_quads")
+pub fn read_surface_quads(handle: u64, mut out: [ui.engine.QuadInst]) -> u32 {
+    hemogram.web.read_quads<Msg, Model>(handle, mut out)
+}
+
+@export("read_surface_tris")
+pub fn read_surface_tris(handle: u64, mut out: [ui.engine.TriInst]) -> u32 {
+    hemogram.web.read_tris<Msg, Model>(handle, mut out)
+}
+
+@export("read_surface_icons")
+pub fn read_surface_icons(handle: u64, mut out: [ui.engine.IconRun]) -> u32 {
+    hemogram.web.read_icons<Msg, Model>(handle, mut out)
+}
+
+@export("read_surface_runs")
+pub fn read_surface_runs(handle: u64, mut out: [ui.engine.TextRun]) -> u32 {
+    hemogram.web.read_runs<Msg, Model>(handle, mut out)
+}
+
+@export("read_surface_glyphs")
+pub fn read_surface_glyphs(handle: u64, mut out: [ui.engine.GlyphInst]) -> u32 {
+    hemogram.web.read_glyphs<Msg, Model>(handle, mut out)
+}
+
+@export("read_surface_strokes")
+pub fn read_surface_strokes(handle: u64, mut out: [ui.engine.StrokeInst]) -> u32 {
+    hemogram.web.read_strokes<Msg, Model>(handle, mut out)
+}
+
+@export("read_surface_images")
+pub fn read_surface_images(handle: u64, mut out: [ui.engine.ImageInst]) -> u32 {
+    hemogram.web.read_images<Msg, Model>(handle, mut out)
+}
+
+@export("read_surface_clips")
+pub fn read_surface_clips(handle: u64, mut out: [ui.engine.ClipRect]) -> u32 {
+    hemogram.web.read_clips<Msg, Model>(handle, mut out)
+}
+
+@export("read_surface_text")
+pub fn read_surface_text(handle: u64, mut out: [u8]) -> u32 {
+    hemogram.web.read_text<Msg, Model>(handle, mut out)
+}
+
+@export("read_surface_controls")
+pub fn read_surface_controls(handle: u64, mut out: [ui.engine.A11yNode]) -> u32 {
+    hemogram.web.read_controls<Msg, Model>(handle, mut out)
+}
+
+@export("read_surface_names")
+pub fn read_surface_names(handle: u64, mut out: [u8]) -> u32 {
+    hemogram.web.read_names<Msg, Model>(handle, mut out)
+}
+
+@export("read_surface_surfaces")
+pub fn read_surface_surfaces(handle: u64, mut out: [ui.web.SurfaceWire]) -> u32 {
+    hemogram.web.read_surfaces<Msg, Model>(handle, mut out)
+}
