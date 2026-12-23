@@ -42,6 +42,33 @@ pub fn Theme.dark() -> Theme {
     }
 }
 
+/// A Blood theme: black ink canvas, fine line grid and blood-red series.
+/// Inspired by the palette of blood-lang.org.
+pub fn Theme.blood() -> Theme {
+    Theme {
+        palette: ["#ff4057", "#ff8fb1", "#e3e1dd", "#ffe6a3", "#a2a2a2", "#e84c61"]
+        background: "#090909"
+        axis: "#343230"
+        text: "#e3e1dd"
+        grid: "#23211e"
+        font_size: 10.0
+        show_grid: true
+    }
+}
+
+/// An inverted stamp-paper variant: off-white canvas, dark ink and blood-red accent.
+pub fn Theme.blood_paper() -> Theme {
+    Theme {
+        palette: ["#ff4057", "#e84c61", "#090909", "#3a3835", "#8f8c86", "#ff8fb1"]
+        background: "#eae8e2"
+        axis: "#090909"
+        text: "#090909"
+        grid: "#cbc7bf"
+        font_size: 10.0
+        show_grid: true
+    }
+}
+
 /// Apply a theme to a chart and lay it out into a frame.
 /// A chart keeps its own background when it is not the default one, and a
 /// series keeps its own color when it is not the default one.

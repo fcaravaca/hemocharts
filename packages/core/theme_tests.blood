@@ -120,3 +120,104 @@ test "themed applies the font size to every text" {
         assert s == 14.0
     }
 }
+
+test "Theme.blood has the exact blood-lang.org inks" {
+    let t = Theme.blood()
+    assert t.background == "#090909"
+    assert t.axis == "#343230"
+    assert t.text == "#e3e1dd"
+    assert t.grid == "#23211e"
+    assert t.font_size == 10.0
+    assert t.show_grid
+    assert t.palette.len() == 6
+    assert t.palette[0] == "#ff4057"
+    assert t.palette[1] == "#ff8fb1"
+    assert t.palette[2] == "#e3e1dd"
+    assert t.palette[3] == "#ffe6a3"
+    assert t.palette[4] == "#a2a2a2"
+    assert t.palette[5] == "#e84c61"
+}
+
+test "Theme.blood_paper has the exact stamp paper inks" {
+    let t = Theme.blood_paper()
+    assert t.background == "#eae8e2"
+    assert t.axis == "#090909"
+    assert t.text == "#090909"
+    assert t.grid == "#cbc7bf"
+    assert t.font_size == 10.0
+    assert t.show_grid
+    assert t.palette.len() == 6
+    assert t.palette[0] == "#ff4057"
+    assert t.palette[1] == "#e84c61"
+    assert t.palette[2] == "#090909"
+    assert t.palette[3] == "#3a3835"
+    assert t.palette[4] == "#8f8c86"
+    assert t.palette[5] == "#ff8fb1"
+}
+
+test "themed paints the blood background grid axis and text" {
+    let f = themed(Chart {
+        series: [Series { points: theme_two_points() }]
+        options: Options { width: 400, height: 300 }
+    }, Theme.blood())
+    assert theme_rect_fills(f).contains("#090909")
+    let strokes = theme_line_strokes(f)
+    assert strokes.contains("#23211e")
+    assert strokes.contains("#343230")
+    assert strokes.contains("#ff4057")
+    let texts = theme_text_fills(f)
+    assert texts.len() > 0
+    for t in texts {
+        assert t == "#e3e1dd"
+    }
+}
+
+test "themed paints the blood_paper background grid axis and text" {
+    let f = themed(Chart {
+        series: [Series { points: theme_two_points() }]
+        options: Options { width: 400, height: 300 }
+    }, Theme.blood_paper())
+    assert theme_rect_fills(f).contains("#eae8e2")
+    let strokes = theme_line_strokes(f)
+    assert strokes.contains("#cbc7bf")
+    assert strokes.contains("#090909")
+    assert strokes.contains("#ff4057")
+    let texts = theme_text_fills(f)
+    assert texts.len() > 0
+    for t in texts {
+        assert t == "#090909"
+    }
+}
+
+test "themed with blood keeps custom series and background colors" {
+    let f = themed(Chart {
+        series: [Series { points: theme_two_points(), color: "#00aa00" }]
+        background: "#123456"
+    }, Theme.blood())
+    let fills = theme_rect_fills(f)
+    assert fills.contains("#123456")
+    assert !fills.contains("#090909")
+    let strokes = theme_line_strokes(f)
+    assert strokes.contains("#00aa00")
+    assert !strokes.contains("#ff4057")
+}
+
+test "blood themes differ from light and dark" {
+    let blood = Theme.blood()
+    let paper = Theme.blood_paper()
+    let light = Theme.light()
+    let dark = Theme.dark()
+    assert blood.background != light.background
+    assert blood.background != dark.background
+    assert blood.grid != light.grid
+    assert blood.grid != dark.grid
+    assert blood.palette[0] != light.palette[0]
+    assert blood.palette[0] != dark.palette[0]
+    assert paper.background != light.background
+    assert paper.background != dark.background
+    assert paper.background != blood.background
+    assert paper.grid != light.grid
+    assert paper.grid != dark.grid
+    assert paper.grid != blood.grid
+    assert paper.palette[0] == blood.palette[0]
+}

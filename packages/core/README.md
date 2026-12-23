@@ -58,6 +58,23 @@ let selected = hemogram.hit_test(frame, 120.0, 100.0, 2.0)
   al punto de llegada. Prevalece el último elemento dibujado. Texto, ejes, leyenda y
   fondo no participan. Conserva el orden de `frame.prims` para que los índices sigan siendo válidos.
 
+## Temas
+
+Además de `Theme.light()` y `Theme.dark()`, hay dos temas inspirados en la paleta de
+tinta de [blood-lang.org](https://blood-lang.org):
+
+- `Theme.blood()`: lienzo negro `#090909`, cuadrícula fina `#23211e`, ejes `#343230`,
+  texto `#e3e1dd` y paleta encabezada por el rojo sangre `#ff4057` (`#ff8fb1`,
+  `#e3e1dd`, `#ffe6a3`, `#a2a2a2`, `#e84c61`). Alto contraste y mucho espacio negativo.
+- `Theme.blood_paper()`: variante invertida «papel de sello» para fondos claros o
+  impresión: fondo `#eae8e2`, tinta `#090909` en ejes y texto, cuadrícula `#cbc7bf`
+  y el mismo acento `#ff4057`.
+
+```blood
+let frame = hemogram.themed(chart, hemogram.Theme.blood())
+let printed = hemogram.themed(chart, hemogram.Theme.blood_paper())
+```
+
 ## Tipos de gráfico
 
 | API | Datos y comportamiento |
