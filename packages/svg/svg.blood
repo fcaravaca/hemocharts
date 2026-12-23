@@ -61,12 +61,104 @@ priv fn sector_d(cx: f64, cy: f64, inner: f64, outer: f64, start: f64, end: f64)
     s
 }
 
-priv fn push_prim(mut s: str, p: hemogram.Prim) {
+priv struct PatternDef {
+    id: str
+    pattern: hemogram.FillPattern
+    ink: str
+    scale: f64
+}
+
+priv fn pattern_name(p: hemogram.FillPattern) -> str {
+    match p {
+        .Solid => "solid"
+        .Halftone => "halftone"
+        .Scanlines => "scanlines"
+        .Stipple => "stipple"
+        .Hatch => "hatch"
+    }
+}
+
+priv fn resolve_pattern_ink(ink: str) -> str {
+    if ink.is_empty() { "#090909" } else { ink.clone() }
+}
+
+priv fn resolve_pattern_scale(scale: f64) -> f64 {
+    if scale <= 0.0 { 1.0 } else { scale }
+}
+
+priv fn find_pattern_id(defs: Vec<PatternDef>, p: hemogram.FillPattern, raw_ink: str, raw_scale: f64) -> str {
+    let ink = resolve_pattern_ink(raw_ink)
+    let scale = resolve_pattern_scale(raw_scale)
+    for d in defs {
+        if d.pattern == p && d.ink == ink && d.scale == scale {
+            return d.id.clone()
+        }
+    }
+    ""
+}
+
+priv fn collect_patterns(prims: Vec<hemogram.Prim>) -> Vec<PatternDef> {
+    let defs: Vec<PatternDef> = []
+    for p in prims {
+        if p is .Rect { pattern, pattern_ink, pattern_scale, .. } {
+            if pattern is .Solid { continue }
+            let ink = resolve_pattern_ink(pattern_ink)
+            let scale = resolve_pattern_scale(pattern_scale)
+            if find_pattern_id(defs, pattern, ink, scale).is_empty() {
+                let idx = defs.len()
+                let id = "pat_${pattern_name(pattern)}_${idx}"
+                defs.push(PatternDef { id, pattern, ink, scale })
+            }
+        }
+    }
+    defs
+}
+
+priv fn push_pattern_def(mut s: str, d: PatternDef) {
+    let ink = escape_xml(d.ink)
+    let sc = d.scale
+    match d.pattern {
+        .Solid => ()
+        .Halftone => {
+            let step = 5.0 * sc
+            let r = 1.0 * sc
+            let c = step * 0.5
+            s.push("  <pattern id=\"${d.id}\" width=\"${num(step)}\" height=\"${num(step)}\" patternUnits=\"userSpaceOnUse\">\n")
+            s.push("    <circle cx=\"${num(c)}\" cy=\"${num(c)}\" r=\"${num(r)}\" fill=\"${ink}\" fill-opacity=\"0.55\"/>\n")
+            s.push("  </pattern>\n")
+        }
+        .Scanlines => {
+            let step = 4.0 * sc
+            let y = step * 0.5
+            s.push("  <pattern id=\"${d.id}\" width=\"${num(step)}\" height=\"${num(step)}\" patternUnits=\"userSpaceOnUse\">\n")
+            s.push("    <line x1=\"0\" y1=\"${num(y)}\" x2=\"${num(step)}\" y2=\"${num(y)}\" stroke=\"${ink}\" stroke-width=\"${num(1.0 * sc)}\" stroke-opacity=\"0.45\"/>\n")
+            s.push("  </pattern>\n")
+        }
+        .Stipple => {
+            let step = 6.0 * sc
+            let r = 0.8 * sc
+            let q1 = step * 0.25
+            let q3 = step * 0.75
+            s.push("  <pattern id=\"${d.id}\" width=\"${num(step)}\" height=\"${num(step)}\" patternUnits=\"userSpaceOnUse\">\n")
+            s.push("    <circle cx=\"${num(q1)}\" cy=\"${num(q1)}\" r=\"${num(r)}\" fill=\"${ink}\" fill-opacity=\"0.5\"/>\n")
+            s.push("    <circle cx=\"${num(q3)}\" cy=\"${num(q3)}\" r=\"${num(r)}\" fill=\"${ink}\" fill-opacity=\"0.5\"/>\n")
+            s.push("  </pattern>\n")
+        }
+        .Hatch => {
+            let step = 6.0 * sc
+            s.push("  <pattern id=\"${d.id}\" width=\"${num(step)}\" height=\"${num(step)}\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate(45)\">\n")
+            s.push("    <line x1=\"0\" y1=\"0\" x2=\"0\" y2=\"${num(step)}\" stroke=\"${ink}\" stroke-width=\"${num(1.0 * sc)}\" stroke-opacity=\"0.45\"/>\n")
+            s.push("  </pattern>\n")
+        }
+    }
+}
+
+priv fn push_prim(mut s: str, p: hemogram.Prim, defs: Vec<PatternDef>) {
     match p {
         .Line { x1, y1, x2, y2, stroke, width } => {
             s.push("<line x1=\"${num(x1)}\" y1=\"${num(y1)}\" x2=\"${num(x2)}\" y2=\"${num(y2)}\" stroke=\"${escape_xml(stroke)}\" stroke-width=\"${num(width)}\"/>\n")
         }
-        .Rect { x, y, w, h, fill, stroke, width, radius } => {
+        .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale } => {
             s.push("<rect x=\"${num(x)}\" y=\"${num(y)}\" width=\"${num(w)}\" height=\"${num(h)}\" fill=\"${escape_xml(fill)}\"")
             if radius > 0.0 {
                 s.push(" rx=\"${num(radius)}\"")
@@ -75,6 +167,16 @@ priv fn push_prim(mut s: str, p: hemogram.Prim) {
                 s.push(" stroke=\"${escape_xml(stroke)}\" stroke-width=\"${num(width)}\"")
             }
             s.push("/>\n")
+            if !(pattern is .Solid) {
+                let id = find_pattern_id(defs, pattern, pattern_ink, pattern_scale)
+                if !id.is_empty() {
+                    s.push("<rect x=\"${num(x)}\" y=\"${num(y)}\" width=\"${num(w)}\" height=\"${num(h)}\" fill=\"url(#${id})\"")
+                    if radius > 0.0 {
+                        s.push(" rx=\"${num(radius)}\"")
+                    }
+                    s.push("/>\n")
+                }
+            }
         }
         .Text { x, y, text, size, fill, anchor } => {
             s.push("<text x=\"${num(x)}\" y=\"${num(y)}\" font-size=\"${num(size)}\" fill=\"${escape_xml(fill)}\" text-anchor=\"${anchor_name(anchor)}\">${escape_xml(text)}</text>\n")
@@ -95,8 +197,16 @@ priv fn push_prim(mut s: str, p: hemogram.Prim) {
 pub fn svg(f: hemogram.Frame) -> str {
     let s = ""
     s.push("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ${f.width} ${f.height}\" width=\"${f.width}\" height=\"${f.height}\">\n")
+    let defs = collect_patterns(f.prims)
+    if !defs.is_empty() {
+        s.push("<defs>\n")
+        for d in defs {
+            push_pattern_def(mut s, d)
+        }
+        s.push("</defs>\n")
+    }
     for p in f.prims {
-        push_prim(mut s, p)
+        push_prim(mut s, p, defs)
     }
     s.push("</svg>\n")
     s

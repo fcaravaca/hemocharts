@@ -240,3 +240,129 @@ test "blood themes differ from light and dark" {
     assert paper.grid != blood.grid
     assert paper.palette[0] == blood.palette[0]
 }
+
+test "Theme.blood_vault has the bank vault inks and halftone pattern" {
+    let t = Theme.blood_vault()
+    assert t.background == "#090909"
+    assert t.axis == "#2a2826"
+    assert t.grid == "#1b1917"
+    assert t.text == "#e3e1dd"
+    assert t.muted_text == "#8f8c86"
+    assert t.accent == "#ff4057"
+    assert t.bar_radius == 0.0
+    assert t.pattern is .Halftone
+    assert t.pattern_ink == "#090909"
+    assert t.palette.len() == 6
+    assert t.palette[0] == "#e3e1dd"
+    assert t.palette[1] == "#ff4057"
+}
+
+test "themed applies grid_width axis_width line_width and point_radius" {
+    let t = Theme {
+        grid: "#111111"
+        axis: "#222222"
+        grid_width: 0.5
+        axis_width: 2.5
+        line_width: 4.0
+        point_radius: 5.5
+    }
+    let f = themed(Chart {
+        series: [Series { points: [Point { x: 0.0, y: 0.0 }, Point { x: 0.5, y: 0.5 }, Point { x: 1.0, y: 1.0 }], color: "#ff0000" }]
+        options: Options { width: 400, height: 300 }
+    }, t)
+    let saw_grid = false
+    let saw_axis = false
+    let saw_line = false
+    let saw_point = false
+    for p in f.prims {
+        match p {
+            .Line { stroke, width, .. } => {
+                if stroke == "#111111" { assert width == 0.5; saw_grid = true }
+                if stroke == "#222222" { assert width == 2.5; saw_axis = true }
+                if stroke == "#ff0000" { assert width == 4.0; saw_line = true }
+            }
+            .Circle { r, .. } => {
+                if r == 5.5 { saw_point = true }
+            }
+            _ => ()
+        }
+    }
+    assert saw_grid && saw_axis && saw_line && saw_point
+}
+
+test "themed applies bar_radius and FillPattern to bars while keeping background and legend solid" {
+    let t = Theme {
+        background: "#101010"
+        bar_radius: 6.0
+        pattern: .Hatch
+        pattern_ink: ""
+        pattern_scale: 1.5
+    }
+    let f = themed(Chart {
+        series: [Series.bar("A", [10.0, 20.0])]
+        options: Options { width: 400, height: 300 }
+        legend: true
+    }, t)
+    let bar_count: u64 = 0
+    for p in f.prims {
+        if p is .Rect { fill, radius, pattern, pattern_ink, pattern_scale, .. } {
+            if fill == "#101010" || radius == 2.5 {
+                // Background and legend rects stay solid.
+                assert pattern is .Solid
+            } else {
+                assert radius == 6.0
+                assert pattern is .Hatch
+                assert pattern_ink == "#101010"
+                assert pattern_scale == 1.5
+                bar_count += 1
+            }
+        }
+    }
+    assert bar_count == 2
+}
+
+test "themed applies FillPattern to area rects" {
+    let t = Theme {
+        background: "#090909"
+        pattern: .Scanlines
+        pattern_ink: "#202020"
+        pattern_scale: 2.0
+    }
+    let f = themed(Chart {
+        series: [Series { kind: .Area, points: [Point { x: 0.0, y: 5.0 }, Point { x: 1.0, y: 5.0 }] }]
+        options: Options { width: 400, height: 300 }
+        legend: false
+    }, t)
+    let area_rects: u64 = 0
+    for p in f.prims {
+        if p is .Rect { fill, pattern, pattern_ink, pattern_scale, .. } {
+            if fill == "#090909" {
+                assert pattern is .Solid
+            } else {
+                assert pattern is .Scanlines
+                assert pattern_ink == "#202020"
+                assert pattern_scale == 2.0
+                area_rects += 1
+            }
+        }
+    }
+    assert area_rects > 0
+}
+
+test "hbar applies theme bar_radius and pattern" {
+    let f = hbar(["A", "B"], [10.0, 20.0], Options { width: 400, height: 200 }, Theme.blood_vault())
+    let bar_rects: u64 = 0
+    for p in f.prims {
+        if p is .Rect { fill, radius, pattern, pattern_ink, .. } {
+            if fill == "#090909" {
+                assert pattern is .Solid
+            } else {
+                assert radius == 0.0
+                assert pattern is .Halftone
+                assert pattern_ink == "#090909"
+                bar_rects += 1
+            }
+        }
+    }
+    assert bar_rects == 2
+}

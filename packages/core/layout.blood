@@ -8,10 +8,20 @@ pub enum Anchor {
     End
 }
 
+/// Texture pattern for filled rectangles (bars, areas).
+@derive(Copy, Eq)
+pub enum FillPattern {
+    Solid
+    Halftone
+    Scanlines
+    Stipple
+    Hatch
+}
+
 /// One renderer-independent drawing primitive.
 pub enum Prim {
     Line { x1: f64, y1: f64, x2: f64, y2: f64, stroke: str, width: f64 = 1.0 }
-    Rect { x: f64, y: f64, w: f64, h: f64, fill: str, stroke: str = "", width: f64 = 0.0, radius: f64 = 0.0 }
+    Rect { x: f64, y: f64, w: f64, h: f64, fill: str, stroke: str = "", width: f64 = 0.0, radius: f64 = 0.0, pattern: FillPattern = .Solid, pattern_ink: str = "", pattern_scale: f64 = 0.0 }
     Text { x: f64, y: f64, text: str, size: f64 = 10.0, fill: str = "#333333", anchor: Anchor = .Start }
     Circle { cx: f64, cy: f64, r: f64, fill: str }
     /// Annular sector: `inner` is 0 for a pie slice, `outer > inner`.
@@ -159,10 +169,10 @@ priv fn clip_segment(x1: f64, y1: f64, x2: f64, y2: f64, b: Plot) -> Option<(f64
 // primitives; decorative strokes pass false and get no hit.
 priv fn push_visible(mut f: Frame, move prim: Prim, j: u64, i: u64, b: Plot, selectable: bool) {
     match prim {
-        .Rect { x, y, w, h, fill, stroke, width, radius } => {
+        .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale } => {
             let .Some((cx, cy, cw, ch)) = clip_box(x, y, w, h, b) else { return }
             let at = f.prims.len()
-            f.prims.push(.Rect { x: cx, y: cy, w: cw, h: ch, fill: move fill, stroke: move stroke, width, radius })
+            f.prims.push(.Rect { x: cx, y: cy, w: cw, h: ch, fill: move fill, stroke: move stroke, width, radius, pattern, pattern_ink: move pattern_ink, pattern_scale })
             if selectable { f.hits.push(Hit { series: j, point: i, prim: at }) }
         }
         .Circle { cx, cy, r, fill } => {
@@ -216,12 +226,13 @@ priv fn is_top_segment(c: Chart, j: u64, i: u64) -> bool {
     true
 }
 
-priv fn draw_bars(mut f: Frame, font_size: f64, c: Chart, j: u64, s: Series, b: Plot,
+priv fn draw_bars(mut f: Frame, ink: Theme, c: Chart, j: u64, s: Series, b: Plot,
     bounds: Vec<Vec<(f64, f64)>>, bar_slots: Vec<u64>, bar_slot_total: u64) {
     let slot = bar_slots[j]
     let slots = bar_slot_total
     let group = (b.right - b.left) * 0.8 / (b.xh - b.xl)
     let w = group / slots.to_f64()
+    let pat_ink = if ink.pattern_ink.is_empty() { ink.background.clone() } else { ink.pattern_ink.clone() }
     for i in 0..s.points.len() {
         let (start, end) = bounds[j][i]
         if b.y is .Log && end <= 0.0 { continue }
@@ -230,25 +241,38 @@ priv fn draw_bars(mut f: Frame, font_size: f64, c: Chart, j: u64, s: Series, b: 
         let y = b.py(end).clamp(b.top, b.bottom)
         let h = (base - y).abs()
         if h > 0.0 {
-            let radius = if is_top_segment(c, j, i) && end >= 0.0 && h > 6.0 { 3.0 } else { 0.0 }
+            let radius = if is_top_segment(c, j, i) && end >= 0.0 && h > 6.0 { ink.bar_radius } else { 0.0 }
             push_visible(mut f, .Rect {
                 x: x + w * 0.1, y: std.num.min(y, base), w: w * 0.8, h,
-                fill: s.color.clone(), radius
+                fill: s.color.clone(), radius,
+                pattern: ink.pattern, pattern_ink: pat_ink.clone(), pattern_scale: ink.pattern_scale
             }, j, i, b, true)
         }
         if s.bar_labels && end >= b.yl && end <= b.yh {
             let text = ""
             std.text.push_f64_trimmed(mut text, s.points[i].y, 2)
             let baseline = if !s.stack.is_empty() { (base + y) / 2.0 + 3.0 } else if y > base { y + 12.0 } else { y - 5.0 }
-            push_visible(mut f, .Text { size: font_size, x: x + w / 2.0, y: baseline, text: move text, fill: s.color.clone(), anchor: .Middle }, j, i, b, false)
+            push_visible(mut f, .Text { size: ink.font_size, x: x + w / 2.0, y: baseline, text: move text, fill: s.color.clone(), anchor: .Middle }, j, i, b, false)
         }
     }
 }
 
-priv fn draw_series(mut f: Frame, j: u64, s: Series, b: Plot) {
+priv fn apply_rect_pattern(mut batch: Vec<Prim>, pattern: FillPattern, pattern_ink: str, pattern_scale: f64) {
+    for k in 0..batch.len() {
+        if batch[k] is .Rect { x, y, w, h, fill, stroke, width, radius, .. } {
+            batch[k] = .Rect {
+                x, y, w, h, fill: fill.clone(), stroke: stroke.clone(), width, radius,
+                pattern, pattern_ink: pattern_ink.clone(), pattern_scale
+            }
+        }
+    }
+}
+
+priv fn draw_series(mut f: Frame, ink: Theme, j: u64, s: Series, b: Plot) {
     let prev: Option<(f64, f64)> = .None
     let next_break: u64 = 0
     let base = b.py(0.0).clamp(b.top, b.bottom)
+    let pat_ink = if ink.pattern_ink.is_empty() { ink.background.clone() } else { ink.pattern_ink.clone() }
     for i in 0..s.points.len() {
         let p = s.points[i]
         while next_break < s.breaks.len() && s.breaks[next_break] <= i {
@@ -263,23 +287,28 @@ priv fn draw_series(mut f: Frame, j: u64, s: Series, b: Plot) {
         let y = b.py(p.y)
         let batch: Vec<Prim> = []
         if s.kind is .Stem {
-            batch.push(.Line { x1: x, y1: base, x2: x, y2: y, stroke: s.color.clone() })
+            batch.push(.Line { x1: x, y1: base, x2: x, y2: y, stroke: s.color.clone(), width: ink.line_width })
         } else if prev is .Some((px, py)) && !(s.kind is .Scatter) && !(s.kind is .Bubble) {
             if s.kind is .Step {
-                batch.push(.Line { x1: px, y1: py, x2: x, y2: py, stroke: s.color.clone() })
-                batch.push(.Line { x1: x, y1: py, x2: x, y2: y, stroke: s.color.clone() })
+                batch.push(.Line { x1: px, y1: py, x2: x, y2: py, stroke: s.color.clone(), width: ink.line_width })
+                batch.push(.Line { x1: x, y1: py, x2: x, y2: y, stroke: s.color.clone(), width: ink.line_width })
             } else if s.kind is .Smooth {
-                smooth_segment(mut batch, px, py, x, y, s.color)
+                smooth_segment(mut batch, px, py, x, y, s.color, ink.line_width)
             } else {
-                if s.kind is .Area { area_segment(mut batch, px, py, x, y, base, s.color) }
-                batch.push(.Line { x1: px, y1: py, x2: x, y2: y, stroke: s.color.clone() })
+                if s.kind is .Area {
+                    area_segment(mut batch, px, py, x, y, base, s.color)
+                    if !(ink.pattern is .Solid) {
+                        apply_rect_pattern(mut batch, ink.pattern, pat_ink.clone(), ink.pattern_scale)
+                    }
+                }
+                batch.push(.Line { x1: px, y1: py, x2: x, y2: y, stroke: s.color.clone(), width: ink.line_width })
             }
         }
         // Strokes and area bands are decoration: they carry no hit.
         for prim in move batch { push_visible(mut f, move prim, j, i, b, false) }
         // One selectable marker per valid sample, so hover and selection
         // follow the data point instead of the whole segment.
-        let r = if s.kind is .Bubble { p.radius } else { 3.0 }
+        let r = if s.kind is .Bubble { p.radius } else { ink.point_radius }
         if r > 0.0 {
             push_visible(mut f, .Circle { cx: x, cy: y, r, fill: s.color.clone() }, j, i, b, true)
         }
@@ -338,36 +367,36 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
     if ink.show_grid {
         for t in xr.ticks {
             let tx = project(c.x.kind, t, x_lo, x_hi, left, right)
-            prims.push(.Line { x1: tx, y1: top, x2: tx, y2: bottom, stroke: ink.grid.clone() })
+            prims.push(.Line { x1: tx, y1: top, x2: tx, y2: bottom, stroke: ink.grid.clone(), width: ink.grid_width })
         }
         for t in yr.ticks {
             let ty = project(c.y.kind, t, y_lo, y_hi, bottom, top)
-            prims.push(.Line { x1: left, y1: ty, x2: right, y2: ty, stroke: ink.grid.clone() })
+            prims.push(.Line { x1: left, y1: ty, x2: right, y2: ty, stroke: ink.grid.clone(), width: ink.grid_width })
         }
     }
-    prims.push(Prim.Line { x1: left, y1: top, x2: left, y2: bottom, stroke: ink.axis.clone() })
-    prims.push(Prim.Line { x1: left, y1: bottom, x2: right, y2: bottom, stroke: ink.axis.clone() })
+    prims.push(Prim.Line { x1: left, y1: top, x2: left, y2: bottom, stroke: ink.axis.clone(), width: ink.axis_width })
+    prims.push(Prim.Line { x1: left, y1: bottom, x2: right, y2: bottom, stroke: ink.axis.clone(), width: ink.axis_width })
     for t in xr.ticks {
         let tx = project(c.x.kind, t, x_lo, x_hi, left, right)
-        prims.push(Prim.Line { x1: tx, y1: bottom, x2: tx, y2: bottom + 4.0, stroke: ink.axis.clone() })
+        prims.push(Prim.Line { x1: tx, y1: bottom, x2: tx, y2: bottom + 4.0, stroke: ink.axis.clone(), width: ink.axis_width })
         prims.push(Prim.Text { size: ink.font_size, fill: ink.text.clone(), x: tx, y: bottom + 15.0, text: c.x.tick_text(t, x_step), anchor: .Middle })
     }
     for t in yr.ticks {
         let ty = project(c.y.kind, t, y_lo, y_hi, bottom, top)
-        prims.push(Prim.Line { x1: left - 4.0, y1: ty, x2: left, y2: ty, stroke: ink.axis.clone() })
+        prims.push(Prim.Line { x1: left - 4.0, y1: ty, x2: left, y2: ty, stroke: ink.axis.clone(), width: ink.axis_width })
         prims.push(Prim.Text { size: ink.font_size, fill: ink.text.clone(), x: left - 8.0, y: ty + 3.0, text: c.y.tick_text(t, y_step), anchor: .End })
     }
     if dual {
-        prims.push(.Line { x1: right, y1: top, x2: right, y2: bottom, stroke: ink.axis.clone() })
+        prims.push(.Line { x1: right, y1: top, x2: right, y2: bottom, stroke: ink.axis.clone(), width: ink.axis_width })
         if ink.show_grid {
             for t in yr2.ticks {
                 let ty = project(c.y2.kind, t, yr2.lo, yr2.hi, bottom, top)
-                prims.push(.Line { x1: left, y1: ty, x2: right, y2: ty, stroke: ink.grid.clone() })
+                prims.push(.Line { x1: left, y1: ty, x2: right, y2: ty, stroke: ink.grid.clone(), width: ink.grid_width })
             }
         }
         for t in yr2.ticks {
             let ty = project(c.y2.kind, t, yr2.lo, yr2.hi, bottom, top)
-            prims.push(.Line { x1: right, y1: ty, x2: right + 4.0, y2: ty, stroke: ink.axis.clone() })
+            prims.push(.Line { x1: right, y1: ty, x2: right + 4.0, y2: ty, stroke: ink.axis.clone(), width: ink.axis_width })
             prims.push(.Text { x: right + 8.0, y: ty + 3.0, text: c.y2.tick_text(t, yr2.step), size: ink.font_size, fill: ink.text.clone() })
         }
         if !c.y2.label.is_empty() {
@@ -394,10 +423,10 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
         let b = Plot { x: x_kind, y: ym.kind, xl: x_lo, xh: x_hi, yl: ym.lo, yh: ym.hi, left, right, top, bottom }
         if c.series[j].kind is .Bar {
             if x_hi > x_lo {
-                draw_bars(mut frame, ink.font_size, c, j, c.series[j], b, bounds, bar_slots, bar_slot_total)
+                draw_bars(mut frame, ink, c, j, c.series[j], b, bounds, bar_slots, bar_slot_total)
             }
         } else {
-            draw_series(mut frame, j, c.series[j], b)
+            draw_series(mut frame, ink, j, c.series[j], b)
         }
     }
     for a in c.annotations {
@@ -423,11 +452,11 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
     frame
 }
 
-priv fn smooth_segment(mut out: Vec<Prim>, px: f64, py: f64, x: f64, y: f64, color: str) {
+priv fn smooth_segment(mut out: Vec<Prim>, px: f64, py: f64, x: f64, y: f64, color: str, width: f64) {
     let mid = (px + x) / 2.0
     let points = curve_points(Point { x: px, y: py }, Point { x: mid, y: py },
         Point { x: mid, y }, Point { x, y })
-    push_polyline(mut out, points, false, color)
+    push_polyline_width(mut out, points, false, color, width)
 }
 
 priv fn area_segment(mut out: Vec<Prim>, px: f64, py: f64, x: f64, y: f64, base: f64, color: str) {

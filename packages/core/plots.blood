@@ -148,8 +148,13 @@ pub fn hbar(categories: Vec<str>, values: Vec<f64>, opts: Options, theme: Theme)
         let bx = std.num.min(zx, vx)
         let bw = std.num.max(1.0, (vx - zx).abs())
         let by = cy - bar_h / 2.0
+        let radius = if bw > 6.0 { theme.bar_radius } else { 0.0 }
+        let pat_ink = if theme.pattern_ink.is_empty() { theme.background.clone() } else { theme.pattern_ink.clone() }
         f.hits.push(Hit { series: 0, point: i, prim: f.prims.len() })
-        f.prims.push(Prim.Rect { x: bx, y: by, w: bw, h: bar_h, fill: ink.clone() })
+        f.prims.push(Prim.Rect {
+            x: bx, y: by, w: bw, h: bar_h, fill: ink.clone(), radius,
+            pattern: theme.pattern, pattern_ink: pat_ink, pattern_scale: theme.pattern_scale
+        })
         f.prims.push(Prim.Text {
             x: bx + bw + 4.0, y: cy + theme.font_size * 0.35, text: format_value(v),
             size: theme.font_size, fill: theme.text.clone(), anchor: .Start

@@ -100,3 +100,57 @@ test "full sector path uses two arcs and cuts the hole" {
     assert out.contains("A 40 40 0 1 1")
     assert out.contains("A 10 10 0 1 0")
 }
+
+test "solid rect emits no defs or pattern" {
+    let prims: Vec<hemogram.Prim> = [
+        hemogram.Prim.Rect { x: 0.0, y: 0.0, w: 20.0, h: 20.0, fill: "#ff0000" },
+    ]
+    let out = svg(hemogram.Frame { width: 40, height: 40, prims })
+    assert !out.contains("<defs>")
+    assert !out.contains("<pattern")
+    assert !out.contains("url(#")
+}
+
+test "non-solid FillPatterns emit defs and overlay rects" {
+    let prims: Vec<hemogram.Prim> = [
+        hemogram.Prim.Rect { x: 0.0, y: 0.0, w: 20.0, h: 20.0, fill: "#e3e1dd", pattern: .Halftone, pattern_ink: "#090909" },
+        hemogram.Prim.Rect { x: 25.0, y: 0.0, w: 20.0, h: 20.0, fill: "#ff4057", pattern: .Scanlines, pattern_ink: "#111111" },
+        hemogram.Prim.Rect { x: 50.0, y: 0.0, w: 20.0, h: 20.0, fill: "#a2a2a2", pattern: .Stipple, pattern_ink: "#222222" },
+        hemogram.Prim.Rect { x: 75.0, y: 0.0, w: 20.0, h: 20.0, fill: "#ffe6a3", pattern: .Hatch, pattern_ink: "#333333" },
+    ]
+    let out = svg(hemogram.Frame { width: 100, height: 30, prims })
+    assert out.contains("<defs>")
+    assert out.contains("</defs>")
+    assert out.contains("id=\"pat_halftone_0\"")
+    assert out.contains("id=\"pat_scanlines_1\"")
+    assert out.contains("id=\"pat_stipple_2\"")
+    assert out.contains("id=\"pat_hatch_3\"")
+    assert out.contains("fill=\"url(#pat_halftone_0)\"")
+    assert out.contains("fill=\"url(#pat_scanlines_1)\"")
+    assert out.contains("fill=\"url(#pat_stipple_2)\"")
+    assert out.contains("fill=\"url(#pat_hatch_3)\"")
+    assert out.contains("patternTransform=\"rotate(45)\"")
+}
+
+test "duplicate pattern definitions are deduplicated and scale is respected" {
+    let prims: Vec<hemogram.Prim> = [
+        hemogram.Prim.Rect { x: 0.0, y: 0.0, w: 10.0, h: 10.0, fill: "#e3e1dd", pattern: .Halftone, pattern_ink: "#090909", pattern_scale: 2.0 },
+        hemogram.Prim.Rect { x: 15.0, y: 0.0, w: 10.0, h: 10.0, fill: "#ff4057", pattern: .Halftone, pattern_ink: "#090909", pattern_scale: 2.0 },
+    ]
+    let out = svg(hemogram.Frame { width: 40, height: 20, prims })
+    assert out.contains("id=\"pat_halftone_0\"")
+    assert !out.contains("id=\"pat_halftone_1\"")
+    assert out.contains("width=\"10\" height=\"10\"")
+}
+
+test "themed blood_vault bar chart renders svg with halftone defs" {
+    let f = hemogram.themed(hemogram.Chart {
+        series: [hemogram.Series.bar("Vault", [10.0, 25.0, 15.0])]
+        options: hemogram.Options { width: 320, height: 200 }
+    }, hemogram.Theme.blood_vault())
+    let out = svg(f)
+    assert out.contains("<defs>")
+    assert out.contains("pat_halftone_0")
+    assert out.contains("url(#pat_halftone_0)")
+    assert out.contains("#090909")
+}
