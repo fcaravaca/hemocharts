@@ -8,12 +8,11 @@ pub enum Msg {
     Legend { series: u64 }
 }
 
-@derive(Copy)
 pub struct Model {
     kind: u64 = 0
     previous: bool = false
     labels: bool = true
-    dark: bool = true
+    theme: u64 = 0
     zoom_level: u64 = 0
     pan_step: i64 = 0
     /// Bit `i` hides series `i` (kept in the legend).
@@ -173,7 +172,7 @@ priv fn base_chart(s: Model, width: u64) -> hemogram.Chart {
 }
 
 priv fn frame_for(s: Model, width: u64) -> hemogram.Frame {
-    let theme = if s.dark { hemogram.Theme.dark() } else { hemogram.Theme.light() }
+    let theme = core_theme(s.theme)
     if s.kind == 10u64 {
         return hemogram.doughnut(slices(), hemogram.Options { width, height: 248 }, 0.55)
     }
@@ -181,6 +180,11 @@ priv fn frame_for(s: Model, width: u64) -> hemogram.Frame {
         return hemogram.heatmap(heat_rows(), theme.palette, hemogram.Options { width, height: 248 })
     }
     let chart = base_chart(s, width)
+    let chart = if s.theme >= 2u64 {
+        let tinted = chart.clone()
+        for ser in mut tinted.series { ser.color = hemogram.DEFAULT_SERIES_COLOR }
+        tinted
+    } else { chart }
     if s.zoom_level == 0 && s.pan_step == 0 {
         return hemogram.themed(chart, theme)
     }
@@ -227,8 +231,54 @@ priv struct Palette {
 
 priv fn ink(hex: str) -> ui.Color { hemogram.ui.parse_color(hex) }
 
-priv fn palette(dark: bool) -> Palette {
-    if dark {
+priv fn core_theme(t: u64) -> hemogram.Theme {
+    if t == 0u64 { return hemogram.Theme.dark() }
+    if t == 1u64 { return hemogram.Theme.light() }
+    if t == 2u64 { return hemogram.Theme.blood() }
+    hemogram.Theme.blood_paper()
+}
+
+priv fn theme_name(t: u64) -> str {
+    if t == 0u64 { return "oscuro" }
+    if t == 1u64 { return "claro" }
+    if t == 2u64 { return "Blood ink" }
+    "Blood papel"
+}
+
+priv fn palette(t: u64) -> Palette {
+    if t == 2u64 {
+        return Palette {
+            bg: ink("#090909"),
+            frame: ink("#0c0c0c"),
+            frame_border: ink("#343230"),
+            ink: ink("#e3e1dd"),
+            muted: ink("#8f8c86"),
+            accent: ink("#ff4057"),
+            primary: ink("#ff4057"),
+            primary_ink: ink("#090909"),
+            primary_hover: ink("#ff8fb1"),
+            soft: ink("#131211"),
+            soft_border: ink("#343230"),
+            soft_ink: ink("#e3e1dd")
+        }
+    }
+    if t == 3u64 {
+        return Palette {
+            bg: ink("#eae8e2"),
+            frame: ink("#f5f3ee"),
+            frame_border: ink("#cbc7bf"),
+            ink: ink("#090909"),
+            muted: ink("#6b6862"),
+            accent: ink("#e84c61"),
+            primary: ink("#e84c61"),
+            primary_ink: ink("#090909"),
+            primary_hover: ink("#ff4057"),
+            soft: ink("#ffffff"),
+            soft_border: ink("#cbc7bf"),
+            soft_ink: ink("#090909")
+        }
+    }
+    if t == 0u64 {
         return Palette {
             bg: ink("#0d1214"),
             frame: ink("#1e1e1e"),
@@ -392,7 +442,7 @@ priv fn view_state(s: Model) -> str {
 
 impl ui.App<Msg> for Model {
     fn draw(s: Model, mut v: ui.View<Msg>) {
-        let p = palette(s.dark)
+        let p = palette(s.theme)
         let compact = v.width() < 440.0
         let width = std.num.max(260.0, v.width() - 40.0).to_u64()
         let frame = frame_for(s, width)
@@ -453,7 +503,7 @@ impl ui.App<Msg> for Model {
         })
         let week_label = if s.previous { "Ver esta semana" } else { "Ver semana anterior" }
         let labels_label = if s.labels { "Ocultar valores" } else { "Mostrar valores" }
-        let theme_label = if s.dark { "Tema claro" } else { "Tema oscuro" }
+        let theme_label = "Tema ${theme_name((s.theme + 1u64) % 4u64)}"
 
         v.col("root", ui.Box {
             style: root_style, gap: 10.0,
@@ -575,7 +625,7 @@ impl ui.App<Msg> for Model {
             Msg.Next => s.kind = (s.kind + 1u64) % kind_count()
             Msg.Week => s.previous = !s.previous
             Msg.Labels => s.labels = !s.labels
-            Msg.Theme => s.dark = !s.dark
+            Msg.Theme => s.theme = (s.theme + 1u64) % 4u64
             Msg.ZoomIn => s.zoom_level += 1
             Msg.ZoomOut => if s.zoom_level > 0 { s.zoom_level -= 1 }
             Msg.PanLeft => s.pan_step -= 1
