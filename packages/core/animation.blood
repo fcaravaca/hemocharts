@@ -417,6 +417,16 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
     }
     let cols = reveal_columns(f, hit_prims)
     let sankey = reveal_is_sankey(f, hit_prims)
+    // A framed distribution (Violin) carries .Polygon silhouettes together
+    // with a y_map; those bloom horizontally instead of shrinking to a point.
+    let has_polygon = false
+    for p in f.prims {
+        if p is .Polygon { .. } {
+            has_polygon = true
+            break
+        }
+    }
+    let kde_polygons = f.y_map is .Some(_) && has_polygon
     let wordcloud = !sankey && reveal_is_wordcloud(f, hit_prims)
     let (sk_left, sk_right, _) = reveal_col_values(f, hit_prims)
     let sk_cut = sk_left + (sk_right - sk_left) * e
@@ -603,6 +613,20 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
                     }
                 } else if n == 0 {
                     .Polygon { points: move points, fill: fill.clone() }
+                } else if kde_polygons {
+                    // Violin KDE silhouettes bloom horizontally from their
+                    // central axis cx while keeping every y fixed, in lockstep
+                    // with the vertical whisker drawn at the same progress e.
+                    let sx: f64 = 0.0
+                    for p in points {
+                        sx += p.x
+                    }
+                    let cx = sx / n.to_f64()
+                    let bloomed: Vec<Point> = []
+                    for p in points {
+                        bloomed.push(Point { x: cx + (p.x - cx) * e, y: p.y })
+                    }
+                    .Polygon { points: move bloomed, fill: fill.clone() }
                 } else {
                     let sx: f64 = 0.0
                     let sy: f64 = 0.0
@@ -612,8 +636,8 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
                     }
                     let cx = sx / n.to_f64()
                     let cy = sy / n.to_f64()
-                    // Grow symmetrically from the centroid, so ribbons and
-                    // violins unfold without a sudden full-size pop.
+                    // Grow symmetrically from the centroid for free-standing
+                    // polygons with no Y axis map.
                     let scaled: Vec<Point> = []
                     for p in points {
                         scaled.push(Point { x: mix(cx, p.x, e_elem), y: mix(cy, p.y, e_elem) })

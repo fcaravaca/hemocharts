@@ -1187,3 +1187,52 @@ test "reveal sweeps a real Sankey frame and reveals a real wordcloud frame" {
         _ => assert false,
     }
 }
+
+test "reveal blooms Violin polygons horizontally from their central axis" {
+    let groups: Vec<ViolinGroup> = [
+        ViolinGroup { label: "Control", samples: [10.0, 12.0, 14.0, 15.0, 16.0, 20.0] },
+    ]
+    let f = violin(groups, Options {}, Theme.light())
+    assert f.y_map is .Some(_)
+    assert f.hits.len() == 1u64
+    let idx = f.hits[0].prim
+    let .Polygon { points: orig, .. } = f.prims[idx] else {
+        assert false
+        return
+    }
+    assert orig.len() > 3u64
+    let sx = 0.0
+    for p in orig { sx += p.x }
+    let cx = sx / orig.len().to_f64()
+
+    let r35 = reveal(f, 0.35, .Linear)
+    let .Polygon { points: bloomed, .. } = r35.prims[idx] else {
+        assert false
+        return
+    }
+    assert bloomed.len() == orig.len()
+    for i in 0..orig.len() {
+        assert anim_near(bloomed[i].y, orig[i].y)
+        assert anim_near(bloomed[i].x, cx + (orig[i].x - cx) * 0.35)
+    }
+
+    let r0 = reveal(f, 0.0, .Linear)
+    let .Polygon { points: flat, .. } = r0.prims[idx] else {
+        assert false
+        return
+    }
+    for i in 0..orig.len() {
+        assert anim_near(flat[i].x, cx)
+        assert anim_near(flat[i].y, orig[i].y)
+    }
+
+    let r1 = reveal(f, 1.0, .Linear)
+    let .Polygon { points: full, .. } = r1.prims[idx] else {
+        assert false
+        return
+    }
+    for i in 0..orig.len() {
+        assert anim_near(full[i].x, orig[i].x)
+        assert anim_near(full[i].y, orig[i].y)
+    }
+}

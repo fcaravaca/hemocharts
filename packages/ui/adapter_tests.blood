@@ -291,11 +291,41 @@ test "narrow halftone strips share a global row phase without moire" {
     }
     assert ys.len() > 80u64
     assert ys.len() < 1200u64
-    // All dot rows across all strips lie on one global lattice (2.2 * stride),
+    // All dot rows across all strips lie on one uniform square 3.0px lattice,
     // with only the first row of each strip clamped to its own y0.
-    let row_step = 8.0 * 2.2
+    let step = 3.0
     for y in ys {
-        let k = (y / row_step).round()
-        assert (y - 22.4).abs() < 0.01 || (y - k * row_step).abs() < 0.01
+        let k = (y / step).round()
+        assert (y - 22.4).abs() < 0.01 || (y - k * step).abs() < 0.01
     }
+}
+
+test "halftone density keeps a 0.18 floor so bar bases stay dotted" {
+    assert (halftone_density(0.0) - 1.0).abs() < 1e-9
+    assert (halftone_density(0.25) - 0.85).abs() < 1e-9
+    assert (halftone_density(0.70) - 0.35).abs() < 1e-9
+    assert (halftone_density(1.0) - 0.18).abs() < 1e-9
+    assert halftone_density(1.0) >= 0.18
+
+    let frame = halftone_frame(0.0)
+    let w = ui.Scene.open<u64>(83, 100.0, 100.0)
+    w.prefer(.Instant)
+    let sh = ui.Window.headless(.Dark)
+    let text = ui.OutlineText {}
+    let _ = w.step_with(0u64, mut sh, text, |_, mut v| {
+        paint_colored(mut v, frame, 1.0)
+    })
+    let bright = parse_color("#ff4057")
+    let base_dots = 0u64
+    for q in sh.core.fb.quads {
+        let rect = std.simd.f32x4.to_array(q.rect)
+        let c = std.simd.f16x4.to_array(q.fill)
+        if (c[0u64].to_f32() - bright.r).abs() > 0.05 { continue }
+        let qw = rect[2u64].to_f64()
+        let qh = rect[3u64].to_f64()
+        // Skip the full-width bright ridge.
+        if qw > 39.0 && qh < 2.0 { continue }
+        if rect[1u64].to_f64() >= 74.0 && qw <= 3.0 && qh <= 3.0 { base_dots += 1 }
+    }
+    assert base_dots > 0u64
 }
