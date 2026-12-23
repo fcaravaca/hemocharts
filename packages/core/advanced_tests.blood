@@ -1,0 +1,213 @@
+namespace hemogram
+
+test "calendar_matrix renders 5-level ramp, weekday labels, and hits" {
+    let vals: Vec<f64> = [0.0, 1.0, 2.0, 3.0, 4.0, 0.0, 4.0, 2.0, 1.0, 0.0]
+    let f = calendar_matrix(vals, 0u64, Options {}, Theme.blood())
+    assert f.hits.len() == 10
+
+    // Day 0 (value 0.0) uses theme.grid; day 4 (max 4.0) uses theme.accent.
+    let .Rect { x, y, w, h, fill: f0, .. } = f.prims[f.hits[0].prim] else {
+        assert false
+        return
+    }
+    assert f0 == Theme.blood().grid
+    let .Rect { fill: f4, .. } = f.prims[f.hits[4].prim] else {
+        assert false
+        return
+    }
+    assert f4 == Theme.blood().accent
+
+    let hit = hit_test(f, x + w * 0.5, y + h * 0.5, 1.0)
+    assert hit is .Some(h0) && h0.point == 0u64
+}
+
+test "calendar_matrix handles empty and non-finite or negative inputs" {
+    assert calendar_matrix([], 0u64, Options {}, Theme.light()).hits.is_empty()
+
+    let f = calendar_matrix([std.f64.NAN, -1.0, 5.0, std.f64.INFINITY], 2u64, Options {}, Theme.light())
+    assert f.hits.len() == 1
+    assert f.hits[0].point == 2u64
+}
+
+test "treemap lays out proportional tiles, preserves original indices, and propagates patterns" {
+    let items: Vec<TreeItem> = [
+        TreeItem { label: "Small", value: 10.0 },
+        TreeItem { label: "Large", value: 60.0 },
+        TreeItem { label: "Medium", value: 30.0 },
+    ]
+    let f = treemap(items, Options {}, Theme.blood_vault())
+    assert f.hits.len() == 3
+
+    // Sorted descending: Large (orig 1) is drawn first, Small (orig 0) last.
+    assert f.hits[0].point == 1u64
+    let .Rect { x, y, w, h, pattern, .. } = f.prims[f.hits[0].prim] else {
+        assert false
+        return
+    }
+    assert pattern is .Halftone
+    let hit = hit_test(f, x + w * 0.5, y + h * 0.5, 1.0)
+    assert hit is .Some(h0) && h0.point == 1u64
+}
+
+test "treemap skips empty, non-positive, and non-finite items" {
+    assert treemap([], Options {}, Theme.light()).hits.is_empty()
+    let items: Vec<TreeItem> = [
+        TreeItem { label: "Zero", value: 0.0 },
+        TreeItem { label: "Neg", value: -5.0 },
+        TreeItem { label: "Bad", value: std.f64.NAN },
+        TreeItem { label: "Good", value: 12.0 },
+    ]
+    let f = treemap(items, Options {}, Theme.light())
+    assert f.hits.len() == 1
+    assert f.hits[0].point == 3u64
+}
+
+test "graph renders nodes, directed edges, and node hits" {
+    let nodes: Vec<GraphNode> = [
+        GraphNode { label: "A", group: 0u64 },
+        GraphNode { label: "B", group: 1u64 },
+        GraphNode { label: "C", group: 2u64 },
+    ]
+    let edges: Vec<GraphEdge> = [
+        GraphEdge { from: 0u64, to: 1u64, weight: 2.0 },
+        GraphEdge { from: 1u64, to: 2u64, weight: 4.0 },
+    ]
+    let f = graph(nodes, edges, Options {}, Theme.blood())
+    assert f.hits.len() == 3
+
+    let .Circle { cx, cy, .. } = f.prims[f.hits[1].prim] else {
+        assert false
+        return
+    }
+    let hit = hit_test(f, cx, cy, 1.0)
+    assert hit is .Some(h1) && h1.point == 1u64
+}
+
+test "graph ignores empty nodes, self-loops, out-of-bounds, and NaN weights" {
+    assert graph([], [], Options {}, Theme.light()).hits.is_empty()
+
+    let nodes: Vec<GraphNode> = [GraphNode { label: "Only" }]
+    let bad_edges: Vec<GraphEdge> = [
+        GraphEdge { from: 0u64, to: 0u64, weight: 1.0 },
+        GraphEdge { from: 0u64, to: 99u64, weight: 1.0 },
+        GraphEdge { from: 0u64, to: 1u64, weight: std.f64.NAN },
+    ]
+    let f = graph(nodes, bad_edges, Options {}, Theme.light())
+    assert f.hits.len() == 1
+}
+
+test "wordcloud places non-overlapping words with hit-indexed rects" {
+    let words: Vec<WordItem> = [
+        WordItem { text: "Blood", weight: 50.0 },
+        WordItem { text: "Canvas", weight: 35.0 },
+        WordItem { text: "Chart", weight: 25.0 },
+        WordItem { text: "Theme", weight: 15.0 },
+    ]
+    let f = wordcloud(words, Options { width: 400u64, height: 260u64, pad: 16.0 }, Theme.blood())
+    assert f.hits.len() == 4
+
+    // Verify no two placed hit bounding rects overlap.
+    for i in 0..f.hits.len() {
+        let .Rect { x: ax, y: ay, w: aw, h: ah, .. } = f.prims[f.hits[i].prim] else {
+            assert false
+            return
+        }
+        for j in (i + 1u64)..f.hits.len() {
+            let .Rect { x: bx, y: by, w: bw, h: bh, .. } = f.prims[f.hits[j].prim] else {
+                assert false
+                return
+            }
+            let separated = (ax + aw <= bx) || (ax >= bx + bw) || (ay + ah <= by) || (ay >= by + bh)
+            assert separated
+        }
+    }
+
+    let .Rect { x, y, w, h, .. } = f.prims[f.hits[0].prim] else {
+        assert false
+        return
+    }
+    let hit = hit_test(f, x + w * 0.5, y + h * 0.5, 1.0)
+    assert hit is .Some(h0) && h0.point == 0u64
+}
+
+test "wordcloud skips empty and invalid entries" {
+    assert wordcloud([], Options {}, Theme.light()).hits.is_empty()
+    let words: Vec<WordItem> = [
+        WordItem { text: "", weight: 10.0 },
+        WordItem { text: "Zero", weight: 0.0 },
+        WordItem { text: "NaN", weight: std.f64.NAN },
+    ]
+    assert wordcloud(words, Options {}, Theme.light()).hits.is_empty()
+}
+
+test "violin renders KDE slices, IQR whiskers, median dot, y_map, and hits" {
+    let groups: Vec<ViolinGroup> = [
+        ViolinGroup { label: "Control", samples: [10.0, 12.0, 14.0, 15.0, 16.0, 20.0] },
+        ViolinGroup { label: "Treated", samples: [18.0, 22.0, 24.0, 25.0, 28.0, 32.0], color: "#123456" },
+    ]
+    let f = violin(groups, Options {}, Theme.light())
+    assert f.hits.len() == 2
+    assert f.y_map is .Some(_)
+
+    let .Rect { x, y, w, h, fill, .. } = f.prims[f.hits[1].prim] else {
+        assert false
+        return
+    }
+    assert fill == "#123456"
+    let hit = hit_test(f, x + w * 0.5, y + h * 0.5, 1.0)
+    assert hit is .Some(h1) && h1.point == 1u64
+}
+
+test "violin handles empty, all-NaN, and constant samples" {
+    assert violin([], Options {}, Theme.light()).hits.is_empty()
+
+    let bad: Vec<ViolinGroup> = [
+        ViolinGroup { label: "Bad", samples: [std.f64.NAN, std.f64.INFINITY] },
+    ]
+    assert violin(bad, Options {}, Theme.light()).hits.is_empty()
+
+    let const_g: Vec<ViolinGroup> = [
+        ViolinGroup { label: "Flat", samples: [5.0, 5.0, 5.0] },
+    ]
+    assert violin(const_g, Options {}, Theme.light()).hits.len() == 1
+}
+
+test "sankey renders layered nodes, flow ribbons, and node hits" {
+    let nodes: Vec<SankeyNode> = [
+        SankeyNode { label: "Source A", layer: 0u64 },
+        SankeyNode { label: "Source B", layer: 0u64 },
+        SankeyNode { label: "Mid", layer: 1u64 },
+        SankeyNode { label: "Sink", layer: 2u64 },
+    ]
+    let links: Vec<SankeyLink> = [
+        SankeyLink { from: 0u64, to: 2u64, value: 30.0 },
+        SankeyLink { from: 1u64, to: 2u64, value: 20.0 },
+        SankeyLink { from: 2u64, to: 3u64, value: 50.0 },
+    ]
+    let f = sankey(nodes, links, Options {}, Theme.blood())
+    assert f.hits.len() == 4
+
+    let .Rect { x, y, w, h, .. } = f.prims[f.hits[2].prim] else {
+        assert false
+        return
+    }
+    let hit = hit_test(f, x + w * 0.5, y + h * 0.5, 1.0)
+    assert hit is .Some(h2) && h2.point == 2u64
+}
+
+test "sankey handles empty nodes and invalid links safely" {
+    assert sankey([], [], Options {}, Theme.light()).hits.is_empty()
+
+    let nodes: Vec<SankeyNode> = [
+        SankeyNode { label: "A", layer: 0u64 },
+        SankeyNode { label: "B", layer: 1u64 },
+    ]
+    let links: Vec<SankeyLink> = [
+        SankeyLink { from: 0u64, to: 0u64, value: 10.0 },
+        SankeyLink { from: 0u64, to: 9u64, value: 10.0 },
+        SankeyLink { from: 0u64, to: 1u64, value: std.f64.NAN },
+        SankeyLink { from: 0u64, to: 1u64, value: -5.0 },
+    ]
+    let f = sankey(nodes, links, Options {}, Theme.light())
+    assert f.hits.len() == 2
+}
