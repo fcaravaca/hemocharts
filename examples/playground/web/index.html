@@ -8,7 +8,7 @@
   html, body { margin: 0; min-height: 100%; background: #090909; color: #e3e1dd; font: 13px/1.5 ui-monospace, "OpenMono", SFMono-Regular, Menlo, Consolas, monospace; }
   body { display: grid; place-items: center; min-height: 100vh; overflow: auto; box-sizing: border-box; }
   #surface {
-    position: relative; width: min(100%, 560px); height: 600px; margin: auto; overflow: hidden;
+    position: relative; box-sizing: border-box; width: min(100%, 560px); height: 640px; margin: auto; overflow: hidden;
     border-radius: 0; background: #090909; border: 1px solid #23211e;
   }
   #surface canvas, #access { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -16,7 +16,7 @@
 </style>
 </head>
 <body>
-<div id="surface" data-height="auto">
+<div id="surface" data-height="640">
   <canvas id="back" aria-hidden="true"></canvas>
   <div id="access"></div>
   <canvas id="labels" aria-hidden="true"></canvas>

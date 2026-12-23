@@ -857,8 +857,8 @@ impl ui.App<Msg> for Model {
         let json_bar = if s.json { bar_style } else { bar_off }
 
         v.col("root", ui.Box {
-            style: root_style, gap: 5.0,
-            pad: ui.Insets { left: 18.0, top: 14.0, right: 18.0, bottom: 10.0 }
+            style: root_style, gap: 6.0,
+            pad: ui.Insets { left: 18.0, top: 22.0, right: 18.0, bottom: 14.0 }
         }, |mut v| {
             v.row("masthead", ui.Box { justify: ui.Justify.SpaceBetween, align: .Center }, |mut v| {
                 v.row("brand_row", ui.Box { gap: 7.0, align: .Center }, |mut v| {
