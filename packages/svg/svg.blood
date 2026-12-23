@@ -20,13 +20,57 @@ priv fn anchor_name(a: hemogram.Anchor) -> str {
     }
 }
 
+// Point on the circle of radius r around (cx, cy).
+priv fn polar(cx: f64, cy: f64, r: f64, a: f64) -> (f64, f64) {
+    (cx + r * a.cos(), cy + r * a.sin())
+}
+
+// One path for an annular sector: outer arc, then the inner arc back (or a
+// line to the center for pies). A full turn uses two half arcs, and a full
+// doughnut adds a reverse-wound inner circle so the hole is cut.
+priv fn sector_d(cx: f64, cy: f64, inner: f64, outer: f64, start: f64, end: f64) -> str {
+    let s = ""
+    let ri = std.num.max(inner, 0.0)
+    let ro = std.num.max(outer, ri)
+    if ro <= 0.0 { return s }
+    let lo = std.num.min(start, end)
+    let hi = std.num.max(start, end)
+    let span = hi - lo
+    if span >= 6.283185307179586 - 1e-9 {
+        let (x0, y0) = polar(cx, cy, ro, lo)
+        let (x1, y1) = polar(cx, cy, ro, lo + std.f64.PI)
+        s.push("M ${num(x0)} ${num(y0)} A ${num(ro)} ${num(ro)} 0 1 1 ${num(x1)} ${num(y1)} A ${num(ro)} ${num(ro)} 0 1 1 ${num(x0)} ${num(y0)} Z")
+        if ri > 0.0 {
+            let (u0, v0) = polar(cx, cy, ri, lo)
+            let (u1, v1) = polar(cx, cy, ri, lo + std.f64.PI)
+            s.push(" M ${num(u0)} ${num(v0)} A ${num(ri)} ${num(ri)} 0 1 0 ${num(u1)} ${num(v1)} A ${num(ri)} ${num(ri)} 0 1 0 ${num(u0)} ${num(v0)} Z")
+        }
+        return s
+    }
+    let large: u64 = if span > std.f64.PI { 1 } else { 0 }
+    let (ox0, oy0) = polar(cx, cy, ro, lo)
+    let (ox1, oy1) = polar(cx, cy, ro, hi)
+    s.push("M ${num(ox0)} ${num(oy0)} A ${num(ro)} ${num(ro)} 0 ${large} 1 ${num(ox1)} ${num(oy1)}")
+    if ri > 0.0 {
+        let (ix1, iy1) = polar(cx, cy, ri, hi)
+        let (ix0, iy0) = polar(cx, cy, ri, lo)
+        s.push(" L ${num(ix1)} ${num(iy1)} A ${num(ri)} ${num(ri)} 0 ${large} 0 ${num(ix0)} ${num(iy0)} Z")
+    } else {
+        s.push(" L ${num(cx)} ${num(cy)} Z")
+    }
+    s
+}
+
 priv fn push_prim(mut s: str, p: hemogram.Prim) {
     match p {
         .Line { x1, y1, x2, y2, stroke, width } => {
             s.push("<line x1=\"${num(x1)}\" y1=\"${num(y1)}\" x2=\"${num(x2)}\" y2=\"${num(y2)}\" stroke=\"${escape_xml(stroke)}\" stroke-width=\"${num(width)}\"/>\n")
         }
-        .Rect { x, y, w, h, fill, stroke, width } => {
+        .Rect { x, y, w, h, fill, stroke, width, radius } => {
             s.push("<rect x=\"${num(x)}\" y=\"${num(y)}\" width=\"${num(w)}\" height=\"${num(h)}\" fill=\"${escape_xml(fill)}\"")
+            if radius > 0.0 {
+                s.push(" rx=\"${num(radius)}\"")
+            }
             if stroke.len() > 0 {
                 s.push(" stroke=\"${escape_xml(stroke)}\" stroke-width=\"${num(width)}\"")
             }
@@ -37,6 +81,12 @@ priv fn push_prim(mut s: str, p: hemogram.Prim) {
         }
         .Circle { cx, cy, r, fill } => {
             s.push("<circle cx=\"${num(cx)}\" cy=\"${num(cy)}\" r=\"${num(r)}\" fill=\"${escape_xml(fill)}\"/>\n")
+        }
+        .Sector { cx, cy, inner, outer, start, end, fill } => {
+            let d = sector_d(cx, cy, inner, outer, start, end)
+            if d.len() > 0 {
+                s.push("<path d=\"${d}\" fill=\"${escape_xml(fill)}\"/>\n")
+            }
         }
     }
 }

@@ -42,14 +42,35 @@ priv fn paint_capsule<Msg>(mut v: ui.View<Msg>, px: f32, py: f32, sz: f32, ink: 
 
 priv fn paint_shape<Msg>(mut v: ui.View<Msg>, p: hemogram.Prim) {
     match p {
-        .Rect { x, y, w, h, fill, .. } => {
+        .Rect { x, y, w, h, fill, radius, .. } => {
             if w <= 0.0 || h <= 0.0 { return }
-            // Exact square corners: adjacent stacked blocks and heatmap cells
-            // must meet without seams or rounded notches.
-            let _ = v.paint_rect(ui.PaintRect {
-                at: ui.Rect.new(x.to_f32(), y.to_f32(), w.to_f32(), h.to_f32()),
-                fill: parse_color(fill)
-            })
+            let ink = parse_color(fill)
+            let r = radius.to_f32()
+            if radius > 0.0 && h > 20.0 && w > radius * 2.0 {
+                // Rounded top cap first, then the square body over its lower
+                // corners: only the top corners stay round and stacked
+                // segments meet flush.
+                let _ = v.paint_rect(ui.PaintRect {
+                    at: ui.Rect.new(x.to_f32(), y.to_f32(), w.to_f32(), r * 2.0),
+                    fill: ink,
+                    radius: r
+                })
+                let _ = v.paint_rect(ui.PaintRect {
+                    at: ui.Rect.new(x.to_f32(), (y + radius).to_f32(), w.to_f32(), (h - radius).to_f32()),
+                    fill: ink
+                })
+            } else if r > 0.0 {
+                let _ = v.paint_rect(ui.PaintRect {
+                    at: ui.Rect.new(x.to_f32(), y.to_f32(), w.to_f32(), h.to_f32()),
+                    fill: ink,
+                    radius: std.num.min(r, std.num.min(w, h).to_f32() / 2.0)
+                })
+            } else {
+                let _ = v.paint_rect(ui.PaintRect {
+                    at: ui.Rect.new(x.to_f32(), y.to_f32(), w.to_f32(), h.to_f32()),
+                    fill: ink
+                })
+            }
         }
         .Circle { cx, cy, r, fill } => {
             if !std.f64.is_finite(cx) || !std.f64.is_finite(cy) || !std.f64.is_finite(r) || r <= 0.0 { return }
@@ -62,6 +83,9 @@ priv fn paint_shape<Msg>(mut v: ui.View<Msg>, p: hemogram.Prim) {
                 fill: parse_color(fill),
                 radius: rr
             })
+        }
+        .Sector { cx, cy, inner, outer, start, end, fill } => {
+            paint_sector(mut v, cx, cy, inner, outer, start, end, fill)
         }
         .Line { x1, y1, x2, y2, stroke, width } => {
             if !std.f64.is_finite(x1) || !std.f64.is_finite(y1) || !std.f64.is_finite(x2) || !std.f64.is_finite(y2) { return }
@@ -102,6 +126,132 @@ priv fn paint_shape<Msg>(mut v: ui.View<Msg>, p: hemogram.Prim) {
     }
 }
 
+/// Paint one primitive with exact colors: rounded Rects, Circles, capsule
+/// Lines, rasterized Sectors and Text at `font_scale`. It paints into the
+/// current stack without opening a group, so callers can overpaint a shape
+/// (a hover highlight, for example) inside their own stack.
+pub fn paint_prim<Msg>(mut v: ui.View<Msg>, prim: hemogram.Prim, font_scale: f32) {
+    if prim is .Text { x, y, text, size: fs, fill, anchor } {
+        let font = ui.Font { size_pt: std.num.max(fs.to_f32() * font_scale, 1.0) }
+        let measured = v.measure_text(text, font)
+        let left = text_left(x, measured.to_f64(), anchor).to_f32()
+        let box_h = std.num.max(fs.to_f32() * font_scale * 1.6, 12.0)
+        let _ = v.paint_text(text, ui.PaintText {
+            at: ui.Rect.new(left, (y - fs - 1.0).to_f32(), measured + 8.0, box_h),
+            color: parse_color(fill),
+            font,
+            pin_x: .Start,
+            pin_y: .Start
+        })
+        return
+    }
+    paint_shape(mut v, prim)
+}
+
+// One round mark: a square with radius == half its side is an exact circle
+// on both the Canvas 2D roundRect fallback and WebGPU.
+priv fn paint_dot<Msg>(mut v: ui.View<Msg>, px: f32, py: f32, r: f32, ink: ui.Color) {
+    if r <= 0.0 { return }
+    let _ = v.paint_rect(ui.PaintRect {
+        at: ui.Rect.new(px - r, py - r, r * 2.0, r * 2.0),
+        fill: ink,
+        radius: r
+    })
+}
+
+// Wedge between angles a0..a1 and radii ri..ro, filled with exact polygon
+// strips; the polygon outline also draws the radial slice edge.
+priv fn paint_sector_wedge<Msg>(mut v: ui.View<Msg>, cx: f64, cy: f64, ri: f64, ro: f64, a0: f64, a1: f64, fill: str) {
+    let span = a1 - a0
+    if span <= 1e-9 || ro <= ri { return }
+    let n = std.num.max(2.0, (span / 0.08).ceil()).to_u64()
+    let pts: Vec<hemogram.Point> = []
+    for i in 0..=n {
+        let a = a0 + span * (i.to_f64() / n.to_f64())
+        pts.push(hemogram.Point { x: cx + ro * a.cos(), y: cy + ro * a.sin() })
+    }
+    if ri > 0.0 {
+        for i in 0..=n {
+            let a = a1 - span * (i.to_f64() / n.to_f64())
+            pts.push(hemogram.Point { x: cx + ri * a.cos(), y: cy + ri * a.sin() })
+        }
+    } else {
+        pts.push(hemogram.Point { x: cx, y: cy })
+    }
+    let parts = hemogram.flatten(hemogram.Path.Polygon { points: pts, fill: fill.clone() })
+    for p in parts {
+        match p {
+            // Strips are separate AA quads: where two partial coverages meet,
+            // the seam darkens. Overlap each strip by 1 px along its narrow
+            // axis so one strip fully covers the seam.
+            .Rect { x, y, w, h, fill, radius, .. } => {
+                if w <= 0.0 || h <= 0.0 { continue }
+                if w < h {
+                    let _ = v.paint_rect(ui.PaintRect {
+                        at: ui.Rect.new((x - 0.5).to_f32(), y.to_f32(), (w + 1.0).to_f32(), h.to_f32()),
+                        fill: parse_color(fill),
+                        radius: radius.to_f32()
+                    })
+                } else {
+                    let _ = v.paint_rect(ui.PaintRect {
+                        at: ui.Rect.new(x.to_f32(), (y - 0.5).to_f32(), w.to_f32(), (h + 1.0).to_f32()),
+                        fill: parse_color(fill),
+                        radius: radius.to_f32()
+                    })
+                }
+            }
+            _ => paint_shape(mut v, p)
+        }
+    }
+}
+
+// Annular sector as overlapping round marks: a chain of exact circles on the
+// mid radius gives smooth inner and outer arcs (scallop under 0.2 px); the
+// wedges beside the radial edges are filled with exact polygon strips.
+priv fn paint_sector<Msg>(mut v: ui.View<Msg>, cx: f64, cy: f64, inner: f64, outer: f64, start: f64, end: f64, fill: str) {
+    if !std.f64.is_finite(cx) || !std.f64.is_finite(cy) || !std.f64.is_finite(inner) ||
+        !std.f64.is_finite(outer) || !std.f64.is_finite(start) || !std.f64.is_finite(end) { return }
+    let ri = std.num.max(inner, 0.0)
+    let ro = outer
+    if ro <= 0.0 || ri >= ro { return }
+    let lo = std.num.min(start, end)
+    let hi = std.num.max(start, end)
+    let span = hi - lo
+    if span <= 0.0 { return }
+    let ink = parse_color(fill.clone())
+    let mid = (ri + ro) / 2.0
+    let band = ro - ri
+    let a = band / 2.0
+    // Neighboring circle centers keep the arc scallop under 0.2 px:
+    // dip ~ spacing^2 / (4 * band).
+    let spacing = std.num.max((0.8 * band).sqrt(), 1.0)
+    if span >= 6.283185307179586 - 1e-9 {
+        let count = std.num.min(std.num.max(8.0, (6.283185307179586 * mid / spacing).ceil()), 400.0).to_u64()
+        for k in 0..count {
+            let ang = lo + 6.283185307179586 * (k.to_f64() + 0.5) / count.to_f64()
+            paint_dot(mut v, (cx + mid * ang.cos()).to_f32(), (cy + mid * ang.sin()).to_f32(), a.to_f32(), ink)
+        }
+        return
+    }
+    // Angular half-extent of a full-band circle at the mid radius.
+    let margin = std.num.min(std.f64.PI / 2.0, std.num.min(a / mid, 1.0).asin())
+    let from = lo + margin
+    let to = hi - margin
+    if to > from {
+        let count = std.num.min(std.num.max(1.0, ((to - from) * mid / spacing).ceil()), 400.0).to_u64()
+        for k in 0..count {
+            let ang = from + (to - from) * (k.to_f64() + 0.5) / count.to_f64()
+            paint_dot(mut v, (cx + mid * ang.cos()).to_f32(), (cy + mid * ang.sin()).to_f32(), a.to_f32(), ink)
+        }
+        // Overlap the wedge under the first and last circles so the
+        // junction shows no notch where their outer edges meet.
+        paint_sector_wedge(mut v, cx, cy, ri, ro, lo, from + 0.02, fill.clone())
+        paint_sector_wedge(mut v, cx, cy, ri, ro, to - 0.02, hi, fill)
+    } else {
+        paint_sector_wedge(mut v, cx, cy, ri, ro, lo, hi, fill)
+    }
+}
+
 /// Paint a frame with exact per-primitive colors and text, using paint marks
 /// that work on both the Canvas 2D and WebGPU backends. Diagonal lines are
 /// continuous overlapping capsule marks; circles are full-radius rounded marks.
@@ -117,7 +267,7 @@ pub fn paint_colored<Msg>(mut v: ui.View<Msg>, frame: hemogram.Frame, font_scale
                 let font = ui.Font { size_pt: std.num.max(fs.to_f32() * font_scale, 1.0) }
                 let measured = v.measure_text(text, font)
                 let pad = 4.0
-                let left = text_left(x, measured.to_f64(), anchor).to_f32() - pad
+                let left = text_left(x, measured.to_f64(), anchor).to_f32()
                 let box_w = measured + pad * 2.0
                 let box_h = std.num.max(fs.to_f32() * font_scale * 1.6, 12.0)
                 v.stack("txt$i", ui.Box.fixed(w, h), |mut v| {

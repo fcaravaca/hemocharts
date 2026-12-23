@@ -73,7 +73,8 @@ test "missing values break the line without shifting x or inserting zeros" {
     assert c.series[0].points.len() == 4
     assert c.series[0].points[2].x == 4.0
     let f = layout(c)
-    assert f.hits.len() == 2
-    assert f.hits[1].point == 3
+    // One selectable marker per valid sample, even across line breaks.
+    assert f.hits.len() == 4
+    assert f.hits[3].point == 3
     assert layout(gapped_values([.None, .None])).hits.is_empty()
 }

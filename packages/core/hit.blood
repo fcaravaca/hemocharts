@@ -1,5 +1,8 @@
 namespace hemogram
 
+/// Full turn in radians.
+priv const TAU: f64 = 6.283185307179586
+
 /// One interactive primitive: the series point a drawn primitive came from.
 @derive(Copy, Eq)
 pub struct Hit {
@@ -22,6 +25,31 @@ priv fn segment_dist2(x: f64, y: f64, x1: f64, y1: f64, x2: f64, y2: f64) -> f64
     ex * ex + ey * ey
 }
 
+// Angle folded into [0, TAU).
+priv fn norm_angle(a: f64) -> f64 {
+    let turns = (a / TAU).floor()
+    a - turns * TAU
+}
+
+// Analytic annular-sector membership: radial distance in [inner, outer] and
+// direction inside [start, end]. `tolerance` widens both the radii and the
+// angular limits by the equivalent pixel slack.
+priv fn sector_hit(cx: f64, cy: f64, inner: f64, outer: f64, start: f64, end: f64, x: f64, y: f64, tolerance: f64) -> bool {
+    let dx = x - cx
+    let dy = y - cy
+    let d = (dx * dx + dy * dy).sqrt()
+    if !std.f64.is_finite(d) { return false }
+    let ri = std.num.max(inner, 0.0)
+    let ro = std.num.max(outer, ri)
+    if d < ri - tolerance || d > ro + tolerance { return false }
+    let lo = std.num.min(start, end)
+    let span = (end - start).abs()
+    if span >= TAU - 1e-9 { return true }
+    let slack = if d > 1e-9 { std.num.min(tolerance / d, 0.5) } else { 0.0 }
+    let rel = norm_angle(dy.atan2(dx) - lo)
+    rel <= span + slack || rel >= TAU - slack
+}
+
 // Whether (x, y) lands on the primitive within tolerance.
 priv fn prim_hit(p: Prim, x: f64, y: f64, tolerance: f64) -> bool {
     match p {
@@ -34,6 +62,7 @@ priv fn prim_hit(p: Prim, x: f64, y: f64, tolerance: f64) -> bool {
             let dy = y - cy
             reach >= 0.0 && dx * dx + dy * dy <= reach * reach
         }
+        .Sector { cx, cy, inner, outer, start, end, .. } => sector_hit(cx, cy, inner, outer, start, end, x, y, tolerance),
         .Line { x1, y1, x2, y2, width, .. } => {
             let reach = tolerance + width / 2.0
             reach >= 0.0 && segment_dist2(x, y, x1, y1, x2, y2) <= reach * reach
@@ -87,6 +116,10 @@ priv fn bounds(p: Prim) -> Bounds {
                 left: std.num.min(x1,x2)-r, top: std.num.min(y1,y2)-r,
                 right: std.num.max(x1,x2)+r, bottom: std.num.max(y1,y2)+r
             }
+        }
+        .Sector { cx, cy, outer, .. } => {
+            let r = std.num.max(outer, 0.0)
+            Bounds { left: cx-r, top: cy-r, right: cx+r, bottom: cy+r }
         }
         .Text { .. } => Bounds { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 }
     }

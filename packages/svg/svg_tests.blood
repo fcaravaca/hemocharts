@@ -76,3 +76,27 @@ test "svg de ejemplo para el navegador" {
     assert svg_text.contains("<polyline")
     let _ = dbg(svg_text)
 }
+
+
+test "sector renders as one path with arcs" {
+    let prims: Vec<hemogram.Prim> = [
+        hemogram.Prim.Sector { cx: 50.0, cy: 50.0, inner: 10.0, outer: 40.0, start: 0.0, end: std.f64.HALF_PI, fill: "#ff0000" },
+    ]
+    let out = svg(hemogram.Frame { width: 100, height: 100, prims })
+    assert out.contains("<path")
+    assert out.contains(" A 40 40 ")
+    assert out.contains(" A 10 10 ")
+    // Exactly one path element for the single sector.
+    let rest = out.replace("<path", "")
+    assert out.len() - rest.len() == 5
+}
+
+test "full sector path uses two arcs and cuts the hole" {
+    let prims: Vec<hemogram.Prim> = [
+        hemogram.Prim.Sector { cx: 50.0, cy: 50.0, inner: 10.0, outer: 40.0, start: 0.0, end: 6.283185307179586, fill: "#00ff00" },
+    ]
+    let out = svg(hemogram.Frame { width: 100, height: 100, prims })
+    // Outer full circle clockwise, inner one counter-clockwise so it cuts.
+    assert out.contains("A 40 40 0 1 1")
+    assert out.contains("A 10 10 0 1 0")
+}

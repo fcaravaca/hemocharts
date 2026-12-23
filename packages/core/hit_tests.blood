@@ -174,3 +174,44 @@ test "static chart skips index but can be indexed later" {
     assert f.index.side > 0
     assert hit_test(f,cx,cy,0.0) == before
 }
+
+
+test "sector hit respects hole angles and tolerance" {
+    let f = Frame {
+        width: 200
+        height: 200
+        prims: [Prim.Sector { cx: 100.0, cy: 100.0, inner: 20.0, outer: 50.0, start: 0.0, end: std.f64.HALF_PI, fill: "#123456" }]
+        hits: [Hit { series: 0, point: 7, prim: 0 }]
+    }
+    let .Some(h) = hit_test(f, 130.0, 130.0, 0.0) else { assert false; return }
+    assert h.point == 7
+    // the hole
+    assert hit_test(f, 105.0, 105.0, 0.0).is_none()
+    // past the outer radius
+    assert hit_test(f, 140.0, 140.0, 0.0).is_none()
+    // outside the angular range
+    assert hit_test(f, 70.0, 130.0, 0.0).is_none()
+    // both radial boundaries count as inside
+    assert hit_test(f, 130.0, 100.0, 0.0).is_some()
+    assert hit_test(f, 100.0, 130.0, 0.0).is_some()
+    // tolerance widens the angular limit
+    let px = 100.0 + 30.0 * (-0.02f64).cos()
+    let py = 100.0 + 30.0 * (-0.02f64).sin()
+    assert hit_test(f, px, py, 0.0).is_none()
+    assert hit_test(f, px, py, 1.0).is_some()
+}
+
+test "full sector hits every direction of the ring" {
+    let f = Frame {
+        width: 100
+        height: 100
+        prims: [Prim.Sector { cx: 50.0, cy: 50.0, inner: 10.0, outer: 30.0, start: 0.0, end: 6.283185307179586, fill: "#abcdef" }]
+        hits: [Hit { series: 1, point: 2, prim: 0 }]
+    }
+    for k in 0..8 {
+        let a = 6.283185307179586 * k.to_f64() / 8.0
+        assert hit_test(f, 50.0 + 20.0 * a.cos(), 50.0 + 20.0 * a.sin(), 0.0).is_some()
+    }
+    assert hit_test(f, 50.0, 50.0, 0.0).is_none()
+    assert hit_test(f, 50.0, 15.0, 0.0).is_none()
+}

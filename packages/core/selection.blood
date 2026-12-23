@@ -50,6 +50,87 @@ priv fn circle_in_box(cx: f64, cy: f64, r: f64,
     dx * dx + dy * dy <= r * r
 }
 
+// Whether the direction (dx, dy) falls inside [start, end].
+priv fn angle_in(start: f64, end: f64, dx: f64, dy: f64) -> bool {
+    let lo = std.num.min(start, end)
+    let span = (end - start).abs()
+    if span >= TAU - 1e-9 { return true }
+    let rel = norm_angle(dy.atan2(dx) - lo)
+    rel <= span || rel >= TAU - 1e-9
+}
+
+// Whether the segment (x1,y1)-(x2,y2) meets the arc of radius r around
+// (cx, cy) inside the angular range.
+priv fn edge_arc_overlap(cx: f64, cy: f64, r: f64, start: f64, end: f64,
+    x1: f64, y1: f64, x2: f64, y2: f64) -> bool {
+    if r <= 0.0 { return false }
+    let dx = x2 - x1
+    let dy = y2 - y1
+    let fx = x1 - cx
+    let fy = y1 - cy
+    let a = dx * dx + dy * dy
+    if a <= 0.0 {
+        return fx * fx + fy * fy == r * r && angle_in(start, end, fx, fy)
+    }
+    let b = 2.0 * (fx * dx + fy * dy)
+    let c = fx * fx + fy * fy - r * r
+    let disc = b * b - 4.0 * a * c
+    if disc < 0.0 { return false }
+    let sq = disc.sqrt()
+    for t in [(-b - sq) / (2.0 * a), (-b + sq) / (2.0 * a)] {
+        if t >= 0.0 && t <= 1.0 {
+            let px = x1 + t * dx
+            let py = y1 + t * dy
+            if angle_in(start, end, px - cx, py - cy) { return true }
+        }
+    }
+    false
+}
+
+// Closed-box overlap for an annular sector. Tests box corners against the
+// sector, radial edges against the box, and inner/outer arcs against the
+// box edges; a box fully inside the annulus is decided by its center.
+priv fn sector_in_box(cx: f64, cy: f64, inner: f64, outer: f64, start: f64, end: f64,
+    left: f64, top: f64, right: f64, bottom: f64) -> bool {
+    let ri = std.num.max(inner, 0.0)
+    let ro = std.num.max(outer, ri)
+    if ro <= 0.0 { return false }
+    let nx = cx.clamp(left, right)
+    let ny = cy.clamp(top, bottom)
+    let dmin = ((cx - nx) * (cx - nx) + (cy - ny) * (cy - ny)).sqrt()
+    let corners: Vec<Point> = [
+        Point { x: left, y: top }, Point { x: right, y: top },
+        Point { x: left, y: bottom }, Point { x: right, y: bottom },
+    ]
+    let dmax: f64 = 0.0
+    for p in corners {
+        let d = ((p.x - cx) * (p.x - cx) + (p.y - cy) * (p.y - cy)).sqrt()
+        dmax = std.num.max(dmax, d)
+    }
+    if dmax < ri || dmin > ro { return false }
+    for p in corners {
+        if sector_hit(cx, cy, ri, ro, start, end, p.x, p.y, 0.0) { return true }
+    }
+    let span = (end - start).abs()
+    if span < TAU - 1e-9 {
+        for a in [start, end] {
+            let p0 = Point { x: cx + ri * a.cos(), y: cy + ri * a.sin() }
+            let p1 = Point { x: cx + ro * a.cos(), y: cy + ro * a.sin() }
+            if line_in_box(p0.x, p0.y, p1.x, p1.y, left, top, right, bottom) { return true }
+        }
+    }
+    for r in [ri, ro] {
+        if edge_arc_overlap(cx, cy, r, start, end, left, top, right, top) { return true }
+        if edge_arc_overlap(cx, cy, r, start, end, right, top, right, bottom) { return true }
+        if edge_arc_overlap(cx, cy, r, start, end, right, bottom, left, bottom) { return true }
+        if edge_arc_overlap(cx, cy, r, start, end, left, bottom, left, top) { return true }
+    }
+    if dmin >= ri && dmax <= ro {
+        return sector_hit(cx, cy, ri, ro, start, end, (left + right) / 2.0, (top + bottom) / 2.0, 0.0)
+    }
+    false
+}
+
 // Liang-Barsky clipping of the segment against the closed box.
 priv fn line_in_box(x1: f64, y1: f64, x2: f64, y2: f64,
     left: f64, top: f64, right: f64, bottom: f64) -> bool {
@@ -82,6 +163,7 @@ priv fn prim_in_box(p: Prim, left: f64, top: f64, right: f64, bottom: f64) -> bo
     match p {
         .Rect { x, y, w, h, .. } => rect_in_box(x, y, w, h, left, top, right, bottom)
         .Circle { cx, cy, r, .. } => circle_in_box(cx, cy, r, left, top, right, bottom)
+        .Sector { cx, cy, inner, outer, start, end, .. } => sector_in_box(cx, cy, inner, outer, start, end, left, top, right, bottom)
         .Line { x1, y1, x2, y2, .. } => line_in_box(x1, y1, x2, y2, left, top, right, bottom)
         .Text { .. } => false
     }

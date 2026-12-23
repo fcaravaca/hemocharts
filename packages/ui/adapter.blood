@@ -61,6 +61,8 @@ priv fn paint_one<Msg>(mut v: ui.View<Msg>, i: u64, p: hemogram.Prim, styles: St
                 v.rect("rule", ui.Box { style: styles.rule, ..ui.Box.fixed(w.to_f32(), h.to_f32()) })
             })
         }
+        // Curved sectors need a rasterizer; the canvas adapter draws them.
+        .Sector { .. } => ()
     }
 }
 

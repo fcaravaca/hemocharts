@@ -194,12 +194,20 @@ priv fn vault_frame() -> hemogram.Frame {
     hemogram.Frame { width: 880u64, height: 158u64, prims }
 }
 
-priv fn figure(num: str, title: str, api: str, note: str, svg: str) -> str {
+priv struct Figure {
+    num: str
+    title: str
+    api: str
+    note: str
+    svg: str
+}
+
+priv fn figure(f: Figure) -> str {
     let s = ""
     s.push("<figure class='figure'>\n")
-    s.push("<div class='figure-head'><span class='fig'>FIG. ${num}</span><span class='title'>${title}</span><span class='api'>${api}</span></div>\n")
-    s.push("<div class='figure-plot'>\n${svg}</div>\n")
-    s.push("<div class='figure-foot'><span>${note}</span><span>hemogram 0.0.19</span></div>\n")
+    s.push("<div class='figure-head'><span class='fig'>FIG. ${f.num}</span><span class='title'>${f.title}</span><span class='api'>${f.api}</span></div>\n")
+    s.push("<div class='figure-plot'>\n${f.svg}</div>\n")
+    s.push("<div class='figure-foot'><span>${f.note}</span><span>hemogram 0.0.19</span></div>\n")
     s.push("</figure>\n")
     s
 }
@@ -368,12 +376,12 @@ pub fn main() needs { std.sys.Fs } fails { std.sys.IoError } {
     page.push("<p>cinco frames con la misma tinta. el papel es la misma página al revés.</p>\n")
     page.push("<p><span class='stamp-mark'>charts sin auditar</span></p>\n")
     page.push("</div>\n<div class='body figs'>\n")
-    page.push(figure("01", "barras", "categories_with + bar_labels", "ink · 640 px", bar_svg))
-    page.push(figure("02", "línea + suave", "Series.Line + Series.Smooth", "ink · 640 px", hemogram.svg.svg(line)))
-    page.push(figure("03", "burbujas", "Series.Bubble + Point.radius", "ink · 640 px", hemogram.svg.svg(cloud)))
-    page.push(figure("04", "anillo", "doughnut(slices, opts, 0.55)", "ink · 640 px", hemogram.svg.svg(ring)))
+    page.push(figure(Figure { num: "01", title: "barras", api: "categories_with + bar_labels", note: "ink · 640 px", svg: bar_svg }))
+    page.push(figure(Figure { num: "02", title: "línea + suave", api: "Series.Line + Series.Smooth", note: "ink · 640 px", svg: hemogram.svg.svg(line) }))
+    page.push(figure(Figure { num: "03", title: "burbujas", api: "Series.Bubble + Point.radius", note: "ink · 640 px", svg: hemogram.svg.svg(cloud) }))
+    page.push(figure(Figure { num: "04", title: "anillo", api: "doughnut(slices, opts, 0.55)", note: "ink · 640 px", svg: hemogram.svg.svg(ring) }))
     page.push("<div class='paper-sheet'>\n")
-    page.push(figure("05", "papel", "Theme.blood_paper()", "paper · 640 px", hemogram.svg.svg(paper)))
+    page.push(figure(Figure { num: "05", title: "papel", api: "Theme.blood_paper()", note: "paper · 640 px", svg: hemogram.svg.svg(paper) }))
     page.push("</div>\n")
     page.push("<div class='figure'>\n<div class='figure-head'><span class='fig'>FIG. 06</span><span class='title'>API</span><span class='api'>hemogram.svg.svg + Theme</span></div>\n")
     page.push("<pre class='code'><span class='kw'>let</span> frame <span class='p'>=</span> hemogram.<span class='fn'>themed</span><span class='p'>(</span>chart<span class='p'>,</span> hemogram.Theme.<span class='ty'>blood</span><span class='p'>()</span>)\n")

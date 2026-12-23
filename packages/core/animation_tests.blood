@@ -317,3 +317,32 @@ test "out of range and non-finite t clamp to endpoints" {
         }
     }
 }
+
+
+test "sector fields interpolate and fill swaps at the midpoint" {
+    let a = Frame {
+        width: 100
+        height: 100
+        prims: [.Sector { cx: 10.0, cy: 20.0, inner: 5.0, outer: 15.0, start: 0.0, end: 1.0, fill: "#111111" }]
+    }
+    let b = Frame {
+        width: 100
+        height: 100
+        prims: [.Sector { cx: 30.0, cy: 40.0, inner: 15.0, outer: 25.0, start: 1.0, end: 3.0, fill: "#eeeeee" }]
+    }
+    let m = interpolate(a, b, 0.5)
+    match m.prims[0] {
+        .Sector { cx, cy, inner, outer, start, end, fill } => {
+            assert anim_near(cx, 20.0) && anim_near(cy, 30.0)
+            assert anim_near(inner, 10.0) && anim_near(outer, 20.0)
+            assert anim_near(start, 0.5) && anim_near(end, 2.0)
+            assert fill == "#eeeeee"
+        }
+        _ => assert false,
+    }
+    let early = interpolate(a, b, 0.25)
+    match early.prims[0] {
+        .Sector { fill, .. } => assert fill == "#111111",
+        _ => assert false,
+    }
+}

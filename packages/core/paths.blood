@@ -12,9 +12,6 @@ priv const FILL_STRIP_H: f64 = 1.0
 /// Upper bound on fill strips per shape.
 priv const MAX_FILL_ROWS: u64 = 256
 
-/// Overlap on each side of a fill strip (in pixels) to hide raster seams.
-priv const FILL_SEAM: f64 = 0.65
-
 /// Default outline color for paths without a fill.
 priv const OUTLINE: str = "#333333"
 
@@ -244,7 +241,13 @@ pub fn flatten(path: Path) -> Vec<Prim> {
         .Polygon { points, fill } => flatten_shape(points, true, fill, 0.0),
         .Arc { center, inner, outer, start, end, fill } => {
             if inner < 0.0 || outer <= inner || start == end { return [] }
-            flatten_shape(arc_outline(center, inner, outer, start, end), true, fill, FILL_SEAM)
+            if fill.is_empty() {
+                return flatten_shape(arc_outline(center, inner, outer, start, end), true, fill, 0.0)
+            }
+            let out: Vec<Prim> = [.Sector {
+                cx: center.x, cy: center.y, inner, outer, start, end, fill: fill.clone()
+            }]
+            out
         }
     }
 }

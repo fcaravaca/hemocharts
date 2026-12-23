@@ -14,6 +14,10 @@ pub enum Prim {
     Rect { x: f64, y: f64, w: f64, h: f64, fill: str, stroke: str = "", width: f64 = 0.0, radius: f64 = 0.0 }
     Text { x: f64, y: f64, text: str, size: f64 = 10.0, fill: str = "#333333", anchor: Anchor = .Start }
     Circle { cx: f64, cy: f64, r: f64, fill: str }
+    /// Annular sector: `inner` is 0 for a pie slice, `outer > inner`.
+    /// Angles are radians from the positive x axis, growing clockwise on
+    /// screen (y grows downward), like `Path.Arc`.
+    Sector { cx: f64, cy: f64, inner: f64, outer: f64, start: f64, end: f64, fill: str }
 }
 
 /// Domain and pixel endpoints of one resolved axis.
@@ -151,33 +155,46 @@ priv fn clip_segment(x1: f64, y1: f64, x2: f64, y2: f64, b: Plot) -> Option<(f64
 }
 
 // Add one series primitive only where it lies inside the plot area, keeping
-// the hit index aligned with the emitted primitive.
-priv fn push_visible(mut f: Frame, move prim: Prim, j: u64, i: u64, b: Plot) {
+// the hit index aligned with the emitted primitive. `selectable` marks data
+// primitives; decorative strokes pass false and get no hit.
+priv fn push_visible(mut f: Frame, move prim: Prim, j: u64, i: u64, b: Plot, selectable: bool) {
     match prim {
         .Rect { x, y, w, h, fill, stroke, width, radius } => {
             let .Some((cx, cy, cw, ch)) = clip_box(x, y, w, h, b) else { return }
             let at = f.prims.len()
             f.prims.push(.Rect { x: cx, y: cy, w: cw, h: ch, fill: move fill, stroke: move stroke, width, radius })
-            f.hits.push(Hit { series: j, point: i, prim: at })
+            if selectable { f.hits.push(Hit { series: j, point: i, prim: at }) }
         }
         .Circle { cx, cy, r, fill } => {
             if !std.f64.is_finite(cx) || !std.f64.is_finite(cy) || !std.f64.is_finite(r) || r <= 0.0 { return }
-            let px = cx.clamp(b.left, b.right)
-            let py = cy.clamp(b.top, b.bottom)
+            // Off-window centers are dropped: clamping them would stack
+            // out-of-view points on the axis. Inside, the radius shrinks to
+            // the available room but never below 1.5 px, so edge points stay
+            // visible without poking out.
+            if cx < b.left || cx > b.right || cy < b.top || cy > b.bottom { return }
             let avail = std.num.min(
-                std.num.min(px - b.left, b.right - px),
-                std.num.min(py - b.top, b.bottom - py)
+                std.num.min(cx - b.left, b.right - cx),
+                std.num.min(cy - b.top, b.bottom - cy)
             )
             let rr = std.num.max(std.num.min(r, avail), std.num.min(r, 1.5))
             let at = f.prims.len()
-            f.prims.push(.Circle { cx: px, cy: py, r: rr, fill: move fill })
-            f.hits.push(Hit { series: j, point: i, prim: at })
+            f.prims.push(.Circle { cx, cy, r: rr, fill: move fill })
+            if selectable { f.hits.push(Hit { series: j, point: i, prim: at }) }
         }
         .Line { x1, y1, x2, y2, stroke, width } => {
             let .Some((ax, ay, bx, by)) = clip_segment(x1, y1, x2, y2, b) else { return }
             let at = f.prims.len()
             f.prims.push(.Line { x1: ax, y1: ay, x2: bx, y2: by, stroke: move stroke, width })
-            f.hits.push(Hit { series: j, point: i, prim: at })
+            if selectable { f.hits.push(Hit { series: j, point: i, prim: at }) }
+        }
+        .Sector { cx, cy, inner, outer, start, end, fill } => {
+            if !std.f64.is_finite(cx) || !std.f64.is_finite(cy) ||
+                !std.f64.is_finite(inner) || !std.f64.is_finite(outer) ||
+                !std.f64.is_finite(start) || !std.f64.is_finite(end) { return }
+            if inner < 0.0 || outer <= inner || outer <= 0.0 { return }
+            let at = f.prims.len()
+            f.prims.push(.Sector { cx, cy, inner, outer, start, end, fill: move fill })
+            if selectable { f.hits.push(Hit { series: j, point: i, prim: at }) }
         }
         .Text { x, y, text, size, fill, anchor } => {
             if !std.f64.is_finite(x) || !std.f64.is_finite(y) { return }
@@ -215,13 +232,13 @@ priv fn draw_bars(mut f: Frame, font_size: f64, c: Chart, j: u64, s: Series, b: 
             push_visible(mut f, .Rect {
                 x: x + w * 0.1, y: std.num.min(y, base), w: w * 0.8, h,
                 fill: s.color.clone(), radius
-            }, j, i, b)
+            }, j, i, b, true)
         }
         if s.bar_labels && end >= b.yl && end <= b.yh {
             let text = ""
             std.text.push_f64_trimmed(mut text, s.points[i].y, 2)
             let baseline = if !s.stack.is_empty() { (base + y) / 2.0 + 3.0 } else if y > base { y + 12.0 } else { y - 5.0 }
-            push_visible(mut f, .Text { size: font_size, x: x + w / 2.0, y: baseline, text: move text, fill: s.color.clone(), anchor: .Middle }, j, i, b)
+            push_visible(mut f, .Text { size: font_size, x: x + w / 2.0, y: baseline, text: move text, fill: s.color.clone(), anchor: .Middle }, j, i, b, false)
         }
     }
 }
@@ -243,13 +260,9 @@ priv fn draw_series(mut f: Frame, j: u64, s: Series, b: Plot) {
         let x = b.px(p.x)
         let y = b.py(p.y)
         let batch: Vec<Prim> = []
-        if s.kind is .Scatter || s.kind is .Bubble || s.kind is .Stem {
-            if s.kind is .Stem {
-                batch.push(.Line { x1: x, y1: base, x2: x, y2: y, stroke: s.color.clone() })
-            }
-            let r = if s.kind is .Bubble { p.radius } else { 3.0 }
-            if r > 0.0 { batch.push(.Circle { cx: x, cy: y, r, fill: s.color.clone() }) }
-        } else if prev is .Some((px, py)) {
+        if s.kind is .Stem {
+            batch.push(.Line { x1: x, y1: base, x2: x, y2: y, stroke: s.color.clone() })
+        } else if prev is .Some((px, py)) && !(s.kind is .Scatter) && !(s.kind is .Bubble) {
             if s.kind is .Step {
                 batch.push(.Line { x1: px, y1: py, x2: x, y2: py, stroke: s.color.clone() })
                 batch.push(.Line { x1: x, y1: py, x2: x, y2: y, stroke: s.color.clone() })
@@ -260,7 +273,14 @@ priv fn draw_series(mut f: Frame, j: u64, s: Series, b: Plot) {
                 batch.push(.Line { x1: px, y1: py, x2: x, y2: y, stroke: s.color.clone() })
             }
         }
-        for prim in move batch { push_visible(mut f, move prim, j, i, b) }
+        // Strokes and area bands are decoration: they carry no hit.
+        for prim in move batch { push_visible(mut f, move prim, j, i, b, false) }
+        // One selectable marker per valid sample, so hover and selection
+        // follow the data point instead of the whole segment.
+        let r = if s.kind is .Bubble { p.radius } else { 3.0 }
+        if r > 0.0 {
+            push_visible(mut f, .Circle { cx: x, cy: y, r, fill: s.color.clone() }, j, i, b, true)
+        }
         prev = .Some((x, y))
     }
 }
@@ -331,7 +351,7 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
     for t in yr.ticks {
         let ty = project(c.y.kind, t, y_lo, y_hi, bottom, top)
         prims.push(Prim.Line { x1: left - 4.0, y1: ty, x2: left, y2: ty, stroke: ink.axis.clone() })
-        prims.push(Prim.Text { size: ink.font_size, fill: ink.text.clone(), x: left - 6.0, y: ty + 3.0, text: c.y.tick_text(t, y_step), anchor: .End })
+        prims.push(Prim.Text { size: ink.font_size, fill: ink.text.clone(), x: left - 8.0, y: ty + 3.0, text: c.y.tick_text(t, y_step), anchor: .End })
     }
     if dual {
         prims.push(.Line { x1: right, y1: top, x2: right, y2: bottom, stroke: ink.axis.clone() })
@@ -344,7 +364,7 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
         for t in yr2.ticks {
             let ty = project(c.y2.kind, t, yr2.lo, yr2.hi, bottom, top)
             prims.push(.Line { x1: right, y1: ty, x2: right + 4.0, y2: ty, stroke: ink.axis.clone() })
-            prims.push(.Text { x: right + 6.0, y: ty + 3.0, text: c.y2.tick_text(t, yr2.step), size: ink.font_size, fill: ink.text.clone() })
+            prims.push(.Text { x: right + 8.0, y: ty + 3.0, text: c.y2.tick_text(t, yr2.step), size: ink.font_size, fill: ink.text.clone() })
         }
         if !c.y2.label.is_empty() {
             prims.push(.Text { x: right, y: top - 5.0, text: c.y2.label.clone(), anchor: .End, size: ink.font_size, fill: ink.text.clone() })

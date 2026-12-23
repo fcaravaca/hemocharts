@@ -118,3 +118,25 @@ test "diagonal segment crossing a box with both endpoints outside" {
     assert select_rect(f, 40.0, 40.0, 60.0, 60.0).len() == 1
     assert select_rect(f, 40.0, 0.0, 60.0, 10.0).is_empty()
 }
+
+
+test "sector selection respects angles and the hole" {
+    let f = Frame {
+        width: 200
+        height: 200
+        prims: [Prim.Sector { cx: 100.0, cy: 100.0, inner: 20.0, outer: 50.0, start: 0.0, end: std.f64.HALF_PI, fill: "#123456" }]
+        hits: [Hit { series: 0, point: 0, prim: 0 }]
+    }
+    // overlapping the quarter ring
+    assert select_rect(f, 110.0, 110.0, 140.0, 140.0).len() == 1
+    // only the hole
+    assert select_rect(f, 95.0, 95.0, 105.0, 105.0).is_empty()
+    // opposite quadrant
+    assert select_rect(f, 40.0, 40.0, 60.0, 60.0).is_empty()
+    // beyond the outer radius
+    assert select_rect(f, 160.0, 160.0, 190.0, 190.0).is_empty()
+    // inside the annulus but outside the angles
+    assert select_rect(f, 120.0, 60.0, 130.0, 70.0).is_empty()
+    // crossing the outer arc band
+    assert select_rect(f, 0.0, 140.0, 200.0, 150.0).len() == 1
+}

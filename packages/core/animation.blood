@@ -38,6 +38,7 @@ priv fn same_prim_kind(a: Prim, b: Prim) -> bool {
         .Rect { .. } => b is .Rect { .. },
         .Text { .. } => b is .Text { .. },
         .Circle { .. } => b is .Circle { .. },
+        .Sector { .. } => b is .Sector { .. },
     }
 }
 
@@ -95,6 +96,19 @@ priv fn blend_prim(a: Prim, b: Prim, t: f64) -> Prim {
                     cx: mix(cx, bcx, t),
                     cy: mix(cy, bcy, t),
                     r: mix(r, br, t),
+                    fill: if late { bfill.clone() } else { fill.clone() }
+                }
+            } else { a.clone() }
+        }
+        .Sector { cx, cy, inner, outer, start, end, fill } => {
+            if b is .Sector { cx: bcx, cy: bcy, inner: binner, outer: bouter, start: bstart, end: bend, fill: bfill } {
+                .Sector {
+                    cx: mix(cx, bcx, t),
+                    cy: mix(cy, bcy, t),
+                    inner: mix(inner, binner, t),
+                    outer: mix(outer, bouter, t),
+                    start: mix(start, bstart, t),
+                    end: mix(end, bend, t),
                     fill: if late { bfill.clone() } else { fill.clone() }
                 }
             } else { a.clone() }

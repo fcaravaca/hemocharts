@@ -13,23 +13,52 @@ priv fn radial_frame(slices: Vec<Slice>, opts: Options, hole: f64) -> Frame {
     let radius = std.num.min(cx, cy) - std.num.max(0.0, opts.pad)
     let total: f64 = 0.0
     for s in slices {
-        if s.value > 0.0 { total += s.value }
+        if std.f64.is_finite(s.value) && s.value > 0.0 { total += s.value }
     }
-    if total <= 0.0 || radius <= 0.0 || hole >= 1.0 { return f }
+    if total <= 0.0 || radius <= 0.0 || !std.f64.is_finite(hole) || hole < 0.0 || hole >= 1.0 { return f }
     let start: f64 = -1.5707963267948966
     for i in 0..slices.len() {
         let s = slices[i]
-        if s.value <= 0.0 { continue }
+        if !std.f64.is_finite(s.value) || s.value <= 0.0 { continue }
         let end = start + 6.283185307179586 * (s.value / total)
-        let first = f.prims.len()
-        sector(mut f, cx, cy, radius * std.num.max(hole, 0.0), radius, start, end, s.color)
-        for k in first..f.prims.len() {
-            f.hits.push(Hit { series: 0, point: i, prim: k })
-        }
+        let at = f.prims.len()
+        f.prims.push(.Sector {
+            cx, cy, inner: radius * hole, outer: radius, start, end, fill: s.color.clone()
+        })
+        f.hits.push(Hit { series: 0, point: i, prim: at })
         start = end
     }
     reindex(mut f)
     f
+}
+
+/// Merge the smallest slices beyond `limit` into one final «others» slice of
+/// `color`. With `limit` slices or fewer the input is returned unchanged.
+/// Kept slices preserve their original order; `name` is reserved for named
+/// slices and does not affect the merged `Slice`.
+pub fn others(slices: Vec<Slice>, limit: u64, name: str, color: str) -> Vec<Slice> {
+    let order: Vec<u64> = []
+    for i in 0..slices.len() { order.push(i) }
+    // Insertion sort by value, largest first; slice counts are tiny.
+    for i in 1..order.len() {
+        let v = order[i]
+        let j = i
+        while j > 0 && slices[order[j-1]].value < slices[v].value {
+            order[j] = order[j-1]
+            j -= 1
+        }
+        order[j] = v
+    }
+    let keep: Vec<bool> = []
+    for _ in 0..slices.len() { keep.push(false) }
+    for k in 0..std.num.min(limit, order.len()) { keep[order[k]] = true }
+    let out: Vec<Slice> = []
+    let rest: f64 = 0.0
+    for i in 0..slices.len() {
+        if keep[i] { out.push(slices[i].clone()) } else { rest += slices[i].value }
+    }
+    if rest > 0.0 { out.push(Slice { value: rest, color: color.clone() }) }
+    out
 }
 
 /// Clockwise from twelve o'clock, on a transparent frame.
@@ -90,9 +119,3 @@ test "radar closes its outline and indexes only markers" {
     assert x2 == 160.0 && y2 == 20.0
 }
 
-priv fn sector(mut f: Frame, cx: f64, cy: f64, inner: f64, outer: f64, start: f64, end: f64, color: str) {
-    let parts = flatten(.Arc {
-        center: Point { x: cx, y: cy }, inner, outer, start, end, fill: color.clone()
-    })
-    for p in move parts { f.prims.push(move p) }
-}

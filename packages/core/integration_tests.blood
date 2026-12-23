@@ -36,16 +36,19 @@ test "equal decades project equally and invalid log points break lines" {
     let g = layout(Chart { series: [Series { points: [
         Point { x: 1.0, y: 1.0 }, Point { x: 2.0, y: 0.0 }, Point { x: 3.0, y: 3.0 }
     ] }], y: Axis { kind: .Log } })
-    assert g.hits.is_empty()
+    // The invalid log sample is dropped; the two valid ones keep markers.
+    assert g.hits.len() == 2
 }
 
 test "radial hit testing respects the hole and skipped slices" {
     let slices: Vec<Slice> = [Slice { value: 0.0, color: "red" }, Slice { value: 1.0, color: "blue" }, Slice { value: 1.0, color: "green" }]
     let ring = doughnut(slices, Options {}, 0.5)
+    assert ring.prims.len() == 2 && ring.hits.len() == 2
     assert hit_test(ring, 160.0, 100.0, 0.0).is_none()
     let .Some(right) = hit_test(ring, 220.0, 100.5, 0.0) else { assert false; return }
     assert right.point == 1
     let disk = pie(slices, Options {})
+    assert disk.prims.len() == 2
     assert hit_test(disk, 150.0, 100.5, 0.0).is_some()
     assert pie([], Options {}).prims.is_empty()
 }
@@ -222,7 +225,7 @@ test "zoomed series clip to the plot area" {
     let .Some(xm) = base.x_map else { assert false; return }
     let .Some(ym) = base.y_map else { assert false; return }
     let xw = zoom_window(.Linear, Window { lo: xm.lo, hi: xm.hi }, 2.0, 4.0)
-    let yw = zoom_window(.Linear, Window { lo: ym.lo, hi: ym.hi }, 60.0, 3.0)
+    let yw = Window { lo: ym.lo, hi: ym.hi }
     let z = layout(view_chart(c, xw, yw))
     let .Some(zx) = z.x_map else { assert false; return }
     let .Some(zy) = z.y_map else { assert false; return }
@@ -238,10 +241,61 @@ test "zoomed series clip to the plot area" {
                 assert y >= zy.end - 0.001 && y + h <= zy.start + 0.001
             }
             .Circle { cx, cy, r, .. } => {
-                assert cx - r >= zx.start - 0.001 && cx + r <= zx.end + 0.001
-                assert cy - r >= zy.end - 0.001 && cy + r <= zy.start + 0.001
+                // Markers keep a 1.5 px minimum at the edge so they stay visible.
+                assert cx - r >= zx.start - 1.5 - 0.001 && cx + r <= zx.end + 1.5 + 0.001
+                assert cy - r >= zy.end - 1.5 - 0.001 && cy + r <= zy.start + 1.5 + 0.001
             }
             _ => ()
         }
     }
+}
+
+
+test "connected series hit their sample markers, not their strokes" {
+    let kinds: Vec<SeriesKind> = [.Line, .Smooth, .Step, .Area]
+    for kind in kinds {
+        let pts: Vec<Point> = [
+            Point { x: 0.0, y: 2.0 }, Point { x: 1.0, y: 5.0 }, Point { x: 2.0, y: 3.0 }
+        ]
+        let f = layout(Chart { series: [Series { kind, points: pts.clone() }] })
+        assert f.hits.len() == 3
+        let .Some(xm) = f.x_map else { assert false; return }
+        let .Some(ym) = f.y_map else { assert false; return }
+        for i in 0..3 {
+            let h = f.hits[i]
+            assert h.series == 0 && h.point == i
+            let .Circle { cx, cy, r, .. } = f.prims[h.prim] else { assert false; return }
+            assert r > 0.0
+            assert (cx - project(xm.kind, pts[i].x, xm.lo, xm.hi, xm.start, xm.end)).abs() < 1e-9
+            assert (cy - project(ym.kind, pts[i].y, ym.lo, ym.hi, ym.start, ym.end)).abs() < 1e-9
+        }
+        // Strokes and area bands stay decorative.
+        for h in f.hits {
+            assert !(f.prims[h.prim] is .Line { .. })
+        }
+    }
+}
+
+
+test "panned points outside the window are dropped, not clamped to the axis" {
+    let c = Chart { series: [Series { kind: .Line, points: [
+        Point { x: 0.0, y: 1.0 }, Point { x: 1.0, y: 2.0 }, Point { x: 2.0, y: 3.0 },
+        Point { x: 3.0, y: 2.0 }, Point { x: 4.0, y: 1.0 }, Point { x: 5.0, y: 2.0 },
+        Point { x: 6.0, y: 3.0 }
+    ] }] }
+    let base = layout(Chart { index_hits: false, ..c.clone() })
+    let .Some(ym) = base.y_map else { assert false; return }
+    // Pan right past the data: only x = 6 stays inside the window.
+    let f = layout(view_chart(c, Window { lo: 5.5, hi: 9.0 }, Window { lo: ym.lo, hi: ym.hi }))
+    let .Some(xm) = f.x_map else { assert false; return }
+    for p in f.prims {
+        if p is .Circle { cx, .. } {
+            assert cx > xm.start && cx < xm.end
+        }
+    }
+    for h in f.hits {
+        let .Circle { cx, .. } = f.prims[h.prim] else { assert false; return }
+        assert cx > xm.start && cx < xm.end
+    }
+    assert f.hits.len() == 1
 }
