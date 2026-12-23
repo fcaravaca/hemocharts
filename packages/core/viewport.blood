@@ -46,6 +46,13 @@ priv fn vp_log_window(w: Window) -> Window {
     Window { lo: n.hi / 1000.0, hi: n.hi }
 }
 
+// Reject results that overflowed or collapsed despite finite inputs.
+priv fn vp_safe(kind: AxisType, got: Window, fallback: Window) -> Window {
+    if !vp_finite(got.lo) || !vp_finite(got.hi) || got.hi <= got.lo { return fallback }
+    if kind is .Log && got.lo <= 0.0 { return fallback }
+    got
+}
+
 // A log anchor must be positive; fall back to the geometric middle.
 priv fn vp_log_anchor(w: Window, anchor: f64) -> f64 {
     if anchor > 0.0 && vp_finite(anchor) { return anchor }
@@ -79,14 +86,14 @@ pub fn zoom_window(kind: AxisType, w: Window, anchor: f64, factor: f64) -> Windo
         let ten: f64 = 10.0
         let lo = ten.pow(la + (llo - la) / factor)
         let hi = ten.pow(la + (lhi - la) / factor)
-        return vp_keep_span(kind, Window { lo: lo, hi: hi })
+        return vp_safe(kind, vp_keep_span(kind, Window { lo: lo, hi: hi }), n)
     }
     let n = vp_normalize(kind, w)
     if !vp_finite(factor) || factor <= 0.0 || factor == 1.0 { return n }
     let a = if vp_finite(anchor) { anchor } else { (n.lo + n.hi) / 2.0 }
     let lo = a + (n.lo - a) / factor
     let hi = a + (n.hi - a) / factor
-    vp_keep_span(kind, Window { lo: lo, hi: hi })
+    vp_safe(kind, vp_keep_span(kind, Window { lo: lo, hi: hi }), n)
 }
 
 /// Pan a window by a fraction of its width: a positive fraction moves toward
@@ -100,12 +107,12 @@ pub fn pan_window(kind: AxisType, w: Window, fraction: f64) -> Window {
         let lhi = n.hi.log10()
         let shift = (lhi - llo) * fraction
         let ten: f64 = 10.0
-        return Window { lo: ten.pow(llo + shift), hi: ten.pow(lhi + shift) }
+        return vp_safe(kind, Window { lo: ten.pow(llo + shift), hi: ten.pow(lhi + shift) }, n)
     }
     let n = vp_normalize(kind, w)
     if !vp_finite(fraction) || fraction == 0.0 { return n }
     let span = n.hi - n.lo
-    Window { lo: n.lo + span * fraction, hi: n.hi + span * fraction }
+    vp_safe(kind, Window { lo: n.lo + span * fraction, hi: n.hi + span * fraction }, n)
 }
 
 /// Convert a screen pixel back to a data value: a pixel in [start, end]

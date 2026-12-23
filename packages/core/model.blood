@@ -25,6 +25,8 @@ pub struct Series {
     pub stack: str = ""
     /// Bind this series to Chart.y2, with a separate domain and stacks.
     pub secondary: bool = false
+    /// Skip geometry and domain of this series while keeping its legend entry.
+    pub hidden: bool = false
     /// Sorted point indices that begin a new run for connected series.
     pub breaks: Vec<u64> = []
 }

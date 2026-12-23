@@ -16,6 +16,13 @@ pub fn Axis.domain(a: Axis, data: Option<(f64, f64)>) -> (f64, f64) {
         let (lo, hi) = data ?? (0.0, 0.0)
         let flo = lo.floor() - 0.5
         let fhi = hi.ceil() + 0.5
+        if a.min is .Some(v) { flo = v }
+        if a.max is .Some(v) { fhi = v }
+        if fhi < flo {
+            let t = flo
+            flo = fhi
+            fhi = t
+        }
         if fhi <= flo { return (flo, flo + 1.0) }
         return (flo, fhi)
     }
@@ -44,7 +51,7 @@ pub fn Axis.domain(a: Axis, data: Option<(f64, f64)>) -> (f64, f64) {
         hi = t
     }
     let span = hi - lo
-    if span > 0.0 {
+    if std.f64.is_finite(span) && span > 0.0 {
         if a.min is .None && !(lo == 0.0 && hi > 0.0) {
             lo -= span * a.pad
         }
@@ -62,11 +69,15 @@ pub fn Axis.range(a: Axis, data: Option<(f64, f64)>) -> AxisRange {
     let (lo, hi) = a.domain(data)
     if a.kind is .Category {
         let out: Vec<f64> = []
-        let i0 = lo.ceil().to_i64()
-        let i1 = hi.floor().to_i64()
-        if i1 >= i0 {
-            for i in i0..=i1 {
-                out.push(i.to_f64())
+        let budget = std.num.max(8u64, a.tick_target * 4u64)
+        let start = std.num.max(lo.ceil(), -1e15)
+        let stop = std.num.min(hi.floor(), 1e15)
+        if start <= stop {
+            let stride = std.num.max(1.0, ((stop - start) / budget.to_f64()).ceil())
+            let v = start
+            while v <= stop && out.len() < budget {
+                if v >= lo && v <= hi { out.push(v) }
+                v += stride
             }
         }
         return AxisRange { lo: lo, hi: hi, step: 1.0, ticks: out }

@@ -13,12 +13,16 @@ priv fn log_ok(v: f64) -> bool {
 // Multiples of step within [lo, hi], snapped to the step's precision.
 priv fn aligned_ticks(lo: f64, hi: f64, step: f64) -> Vec<f64> {
     let out: Vec<f64> = []
-    if step <= 0.0 || hi < lo { return out }
+    if step <= 0.0 || hi < lo || !std.f64.is_finite(lo) || !std.f64.is_finite(hi) || !std.f64.is_finite(step) { return out }
+    let span = (hi - lo) / step
+    if !std.f64.is_finite(span) || span > 1000.0 { return out }
     let eps = step * 1e-9
-    let i0 = ((lo - eps) / step).ceil().to_i64()
-    let i1 = ((hi + eps) / step).floor().to_i64()
+    let a = (lo - eps) / step
+    let b = (hi + eps) / step
+    if a < -1e15 || a > 1e15 || b < -1e15 || b > 1e15 { return out }
+    let i0 = a.ceil().to_i64()
+    let i1 = b.floor().to_i64()
     if i1 < i0 { return out }
-    if (i1 - i0).to_u64() > 1000 { return out }
     for i in i0..=i1 {
         let t = snap_tick(i.to_f64() * step, step)
         if t >= lo && t <= hi {
@@ -241,6 +245,11 @@ priv fn push_year(mut s: str, y: i64) {
 /// is below a minute.
 pub fn time_label(v: f64, step: f64) -> str {
     let secs_f = if std.f64.is_finite(v) { v.floor() } else { 0.0 }
+    if secs_f < -8e15 || secs_f > 8e15 {
+        let text = ""
+        std.text.push_f64_trimmed(mut text, v, 2)
+        return text
+    }
     let secs = secs_f.to_i64()
     let days = floor_div(secs, 86400)
     let rem = secs - days * 86400

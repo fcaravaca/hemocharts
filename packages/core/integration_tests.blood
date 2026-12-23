@@ -144,6 +144,74 @@ test "animation interpolates laid out frames and keeps hit identity" {
     assert got.series == 0 && got.point == 0
 }
 
+test "extreme finite domains never trap or emit non-finite geometry" {
+    let cr = Axis { kind: .Category }.range(.Some((-1e308, 1e308)))
+    assert cr.ticks.len() <= 40
+    let tr = Axis { kind: .Time }.range(.Some((-1e308, 1e308)))
+    assert tr.ticks.len() <= 1000
+    assert ticks(-1e308, 1e308, 1.0).is_empty()
+    let f = layout(Chart { series: [Series { kind: .Scatter, points: [
+        Point { x: -1e308, y: -1e308 }, Point { x: 1e308, y: 1e308 }
+    ] }] })
+    let .Some(xm) = f.x_map else { assert false; return }
+    assert std.f64.is_finite(xm.lo) && std.f64.is_finite(xm.hi)
+    for p in f.prims {
+        if p is .Circle { cx, cy, r, .. } {
+            assert std.f64.is_finite(cx) && std.f64.is_finite(cy) && std.f64.is_finite(r)
+        }
+    }
+    let zw = zoom_window(.Log, Window { lo: 1.0, hi: 100.0 }, 10.0, 1e-300)
+    assert zw.lo > 0.0 && std.f64.is_finite(zw.lo) && std.f64.is_finite(zw.hi) && zw.hi > zw.lo
+    let pw = pan_window(.Log, Window { lo: 1.0, hi: 100.0 }, 1e300)
+    assert pw.lo > 0.0 && std.f64.is_finite(pw.lo) && std.f64.is_finite(pw.hi) && pw.hi > pw.lo
+}
+
+test "category axis honors explicit min and max windows" {
+    let c = categories(["a", "b", "c", "d"], [1.0, 2.0, 3.0, 4.0])
+    let base = layout(c)
+    let .Some(xm) = base.x_map else { assert false; return }
+    let zoomed = layout(view_chart(c, Window { lo: 0.5, hi: 2.5 }, Window { lo: 0.0, hi: 10.0 }))
+    let .Some(zm) = zoomed.x_map else { assert false; return }
+    assert zm.lo == 0.5 && zm.hi == 2.5
+    assert zm.hi - zm.lo < xm.hi - xm.lo
+}
+
+test "non-finite samples do not poison the domain or emit NaN geometry" {
+    let c = Chart { series: [Series { kind: .Scatter, points: [
+        Point { x: std.f64.NAN, y: std.f64.NAN },
+        Point { x: 1.0, y: 2.0 },
+        Point { x: 2.0, y: 4.0 }
+    ] }] }
+    let f = layout(c)
+    let .Some(xm) = f.x_map else { assert false; return }
+    let .Some(ym) = f.y_map else { assert false; return }
+    assert std.f64.is_finite(xm.lo) && std.f64.is_finite(xm.hi)
+    assert std.f64.is_finite(ym.lo) && std.f64.is_finite(ym.hi)
+    for p in f.prims {
+        match p {
+            .Circle { cx, cy, r, .. } => {
+                assert std.f64.is_finite(cx) && std.f64.is_finite(cy) && std.f64.is_finite(r)
+            }
+            .Line { x1, y1, x2, y2, .. } => {
+                assert std.f64.is_finite(x1) && std.f64.is_finite(y1)
+                assert std.f64.is_finite(x2) && std.f64.is_finite(y2)
+            }
+            _ => ()
+        }
+    }
+}
+
+test "category ticks thin out on large axes" {
+    let names: Vec<str> = []
+    let vals: Vec<f64> = []
+    for i in 0..2000 {
+        names.push("${i}")
+        vals.push(i.to_f64())
+    }
+    let r = Axis { kind: .Category }.range(extent(vals))
+    assert r.ticks.len() > 2 && r.ticks.len() <= 40
+}
+
 test "zoomed series clip to the plot area" {
     let c = Chart { series: [Series { kind: .Line, color: "#00aa00", points: [
         Point { x: 0.0, y: 48.0 }, Point { x: 1.0, y: 36.0 }, Point { x: 2.0, y: 82.0 },

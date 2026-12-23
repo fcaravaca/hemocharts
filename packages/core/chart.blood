@@ -25,12 +25,13 @@ pub fn scale(v: f64, lo: f64, hi: f64, out_lo: f64, out_hi: f64) -> f64 {
 
 /// Mínimo y máximo de una lista, si hay valores.
 pub fn extent(values: Vec<f64>) -> Option<(f64, f64)> {
-    if values.is_empty() { return .None }
-    let lo: f64 = values[0]
-    let hi: f64 = values[0]
+    let lo: f64 = std.f64.INFINITY
+    let hi: f64 = -std.f64.INFINITY
     for v in values {
+        if !std.f64.is_finite(v) { continue }
         if v < lo { lo = v }
         if v > hi { hi = v }
     }
+    if lo > hi { return .None }
     .Some((lo, hi))
 }

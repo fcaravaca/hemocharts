@@ -37,7 +37,7 @@ priv fn legend_rows(c: Chart, pad: f64, size: f64, available: f64) -> Vec<Legend
     let y = pad
     for i in 0..c.series.len() {
         if c.series[i].name.is_empty() { continue }
-        let w = std.num.min(width, 24.0 + estimated_width(c.series[i].name, size))
+        let w = std.num.min(width, 28.0 + estimated_width(c.series[i].name, size))
         if x > pad && x + w > pad + width { x = pad; y += h }
         if y + h > pad + available { break }
         out.push(LegendItem { series: i, x, y, width: w, height: h })
@@ -64,7 +64,14 @@ priv fn paint_legend(mut f: Frame, c: Chart, ink: Theme) {
     for item in f.legend_items {
         let s = c.series[item.series]
         let label = legend_text(s.name, ink.font_size, item.width - 18.0)
-        f.prims.push(.Rect { x: item.x, y: item.y, w: 10.0, h: 10.0, fill: s.color.clone() })
-        f.prims.push(.Text { size: ink.font_size, fill: ink.text.clone(), x: item.x+14.0, y: item.y+ink.font_size*0.85, text: move label })
+        f.prims.push(.Rect { x: item.x, y: item.y, w: 10.0, h: 10.0, fill: s.color.clone(), radius: 2.5 })
+        if s.hidden {
+            f.prims.push(.Line {
+                x1: item.x - 1.0, y1: item.y + 11.0, x2: item.x + 11.0, y2: item.y - 1.0,
+                stroke: "#ff4057", width: 2.0
+            })
+        }
+        let text_ink = if s.hidden { "#777777" } else { ink.text.clone() }
+        f.prims.push(.Text { size: ink.font_size, fill: text_ink, x: item.x + 18.0, y: item.y + ink.font_size * 0.85, text: move label })
     }
 }

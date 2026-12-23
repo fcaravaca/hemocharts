@@ -11,7 +11,7 @@ pub enum Anchor {
 /// One renderer-independent drawing primitive.
 pub enum Prim {
     Line { x1: f64, y1: f64, x2: f64, y2: f64, stroke: str, width: f64 = 1.0 }
-    Rect { x: f64, y: f64, w: f64, h: f64, fill: str, stroke: str = "", width: f64 = 0.0 }
+    Rect { x: f64, y: f64, w: f64, h: f64, fill: str, stroke: str = "", width: f64 = 0.0, radius: f64 = 0.0 }
     Text { x: f64, y: f64, text: str, size: f64 = 10.0, fill: str = "#333333", anchor: Anchor = .Start }
     Circle { cx: f64, cy: f64, r: f64, fill: str }
 }
@@ -45,8 +45,10 @@ pub struct Frame {
 priv fn collect_x(c: Chart) -> Vec<f64> {
     let xs: Vec<f64> = []
     for s in c.series {
+        if s.hidden { continue }
         let i: u64 = 0
         for p in s.points {
+            if !std.f64.is_finite(p.x) { i += 1; continue }
             if s.kind is .Bar {
                 xs.push(i.to_f64())
             } else if !(c.x.kind is .Log) || p.x > 0.0 {
@@ -62,12 +64,13 @@ priv fn collect_y(c: Chart, secondary: bool, kind: AxisType) -> Vec<f64> {
     let ys: Vec<f64> = []
     for j in 0..c.series.len() {
         let s = c.series[j]
-        if s.secondary != secondary { continue }
+        if s.hidden || s.secondary != secondary { continue }
         if !(kind is .Log) && (s.kind is .Bar || s.kind is .Stem || s.kind is .Area) {
             ys.push(0.0)
         }
         for i in 0..s.points.len() {
             let y = s.points[i].y
+            if !std.f64.is_finite(y) { continue }
             if s.kind is .Bar && !s.stack.is_empty() {
                 let (_, end) = stack_bounds(c.series, j, i)
                 y = end
@@ -151,16 +154,23 @@ priv fn clip_segment(x1: f64, y1: f64, x2: f64, y2: f64, b: Plot) -> Option<(f64
 // the hit index aligned with the emitted primitive.
 priv fn push_visible(mut f: Frame, move prim: Prim, j: u64, i: u64, b: Plot) {
     match prim {
-        .Rect { x, y, w, h, fill, stroke, width } => {
+        .Rect { x, y, w, h, fill, stroke, width, radius } => {
             let .Some((cx, cy, cw, ch)) = clip_box(x, y, w, h, b) else { return }
             let at = f.prims.len()
-            f.prims.push(.Rect { x: cx, y: cy, w: cw, h: ch, fill: move fill, stroke: move stroke, width })
+            f.prims.push(.Rect { x: cx, y: cy, w: cw, h: ch, fill: move fill, stroke: move stroke, width, radius })
             f.hits.push(Hit { series: j, point: i, prim: at })
         }
         .Circle { cx, cy, r, fill } => {
-            if r <= 0.0 || cx < b.left || cx > b.right || cy < b.top || cy > b.bottom { return }
+            if !std.f64.is_finite(cx) || !std.f64.is_finite(cy) || !std.f64.is_finite(r) || r <= 0.0 { return }
+            let px = cx.clamp(b.left, b.right)
+            let py = cy.clamp(b.top, b.bottom)
+            let avail = std.num.min(
+                std.num.min(px - b.left, b.right - px),
+                std.num.min(py - b.top, b.bottom - py)
+            )
+            let rr = std.num.max(std.num.min(r, avail), std.num.min(r, 1.5))
             let at = f.prims.len()
-            f.prims.push(.Circle { cx, cy, r, fill: move fill })
+            f.prims.push(.Circle { cx: px, cy: py, r: rr, fill: move fill })
             f.hits.push(Hit { series: j, point: i, prim: at })
         }
         .Line { x1, y1, x2, y2, stroke, width } => {
@@ -170,10 +180,23 @@ priv fn push_visible(mut f: Frame, move prim: Prim, j: u64, i: u64, b: Plot) {
             f.hits.push(Hit { series: j, point: i, prim: at })
         }
         .Text { x, y, text, size, fill, anchor } => {
+            if !std.f64.is_finite(x) || !std.f64.is_finite(y) { return }
             if x < b.left || x > b.right || y < b.top || y > b.bottom { return }
             f.prims.push(.Text { x, y, text: move text, size, fill: move fill, anchor })
         }
     }
+}
+
+// A bar segment rounds only when it is the topmost positive piece of its stack.
+priv fn is_top_segment(c: Chart, j: u64, i: u64) -> bool {
+    let s = c.series[j]
+    if s.stack.is_empty() { return true }
+    for k in j + 1u64..c.series.len() {
+        let o = c.series[k]
+        if o.hidden || !(o.kind is .Bar) || o.secondary != s.secondary || o.stack != s.stack { continue }
+        if o.points.get_view(i) is .Some(p) && p.y > 0.0 { return false }
+    }
+    true
 }
 
 priv fn draw_bars(mut f: Frame, font_size: f64, c: Chart, j: u64, s: Series, b: Plot) {
@@ -188,7 +211,11 @@ priv fn draw_bars(mut f: Frame, font_size: f64, c: Chart, j: u64, s: Series, b: 
         let y = b.py(end).clamp(b.top, b.bottom)
         let h = (base - y).abs()
         if h > 0.0 {
-            push_visible(mut f, .Rect { x: x + w * 0.1, y: std.num.min(y, base), w: w * 0.8, h, fill: s.color.clone() }, j, i, b)
+            let radius = if is_top_segment(c, j, i) && end >= 0.0 && h > 6.0 { 3.0 } else { 0.0 }
+            push_visible(mut f, .Rect {
+                x: x + w * 0.1, y: std.num.min(y, base), w: w * 0.8, h,
+                fill: s.color.clone(), radius
+            }, j, i, b)
         }
         if s.bar_labels && end >= b.yl && end <= b.yh {
             let text = ""
@@ -261,6 +288,7 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
     let bar_series: u64 = 0
     let other_series: u64 = 0
     for s in c.series {
+        if s.hidden { continue }
         if s.kind is .Bar { bar_series += 1 } else { other_series += 1 }
     }
     let auto_slots = bar_series > 0 && other_series == 0 && c.x.kind is .Linear && c.x.min is .None && c.x.max is .None
@@ -337,6 +365,7 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
         y_map: .Some(y1), y2_map: if dual { .Some(y2) } else { .None }
     }
     for j in 0..c.series.len() {
+        if c.series[j].hidden { continue }
         let ym = if c.series[j].secondary { y2 } else { y1 }
         let b = Plot { x: x_kind, y: ym.kind, xl: x_lo, xh: x_hi, yl: ym.lo, yh: ym.hi, left, right, top, bottom }
         if c.series[j].kind is .Bar {
