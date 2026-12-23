@@ -1,5 +1,29 @@
 namespace hemogram
 
+// Self-contained luma helper for contrast assertions (#rrggbb only).
+fn adv_test_luma(c: str) -> f64 {
+    if c.len() == 7u64 && c.byte(0u64) == 35u8 {
+        let d0 = adv_test_hex(c.byte(1u64))
+        let d1 = adv_test_hex(c.byte(2u64))
+        let d2 = adv_test_hex(c.byte(3u64))
+        let d3 = adv_test_hex(c.byte(4u64))
+        let d4 = adv_test_hex(c.byte(5u64))
+        let d5 = adv_test_hex(c.byte(6u64))
+        let r = (d0 * 16u64 + d1).to_f64()
+        let g = (d2 * 16u64 + d3).to_f64()
+        let b = (d4 * 16u64 + d5).to_f64()
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    -1.0
+}
+
+fn adv_test_hex(b: u8) -> u64 {
+    if b >= 48u8 && b <= 57u8 { return (b - 48u8).to_u64() }
+    if b >= 97u8 && b <= 102u8 { return (b - 97u8).to_u64() + 10u64 }
+    if b >= 65u8 && b <= 70u8 { return (b - 65u8).to_u64() + 10u64 }
+    0u64
+}
+
 test "calendar_matrix renders 5-level ramp, weekday labels, and hits" {
     let vals: Vec<f64> = [0.0, 1.0, 2.0, 3.0, 4.0, 0.0, 4.0, 2.0, 1.0, 0.0]
     let f = calendar_matrix(vals, 0u64, Options {}, Theme.blood())
@@ -29,7 +53,7 @@ test "calendar_matrix handles empty and non-finite or negative inputs" {
     assert f.hits[0].point == 2u64
 }
 
-test "treemap lays out proportional tiles, preserves original indices, and propagates patterns" {
+test "treemap lays out proportional tiles, preserves original indices, and uses solid fills" {
     let items: Vec<TreeItem> = [
         TreeItem { label: "Small", value: 10.0 },
         TreeItem { label: "Large", value: 60.0 },
@@ -40,13 +64,38 @@ test "treemap lays out proportional tiles, preserves original indices, and propa
 
     // Sorted descending: Large (orig 1) is drawn first, Small (orig 0) last.
     assert f.hits[0].point == 1u64
-    let .Rect { x, y, w, h, pattern, .. } = f.prims[f.hits[0].prim] else {
+    let .Rect { x, y, w, h, pattern, stroke, width, .. } = f.prims[f.hits[0].prim] else {
         assert false
         return
     }
-    assert pattern is .Halftone
+    assert pattern is .Solid
+    assert stroke == Theme.blood_vault().background
+    assert width == 1.5
     let hit = hit_test(f, x + w * 0.5, y + h * 0.5, 1.0)
     assert hit is .Some(h0) && h0.point == 1u64
+}
+
+test "treemap cells stay solid and gapped across all themes and pattern modes" {
+    let items: Vec<TreeItem> = [
+        TreeItem { label: "Alpha", value: 40.0 },
+        TreeItem { label: "Beta", value: 25.0 },
+        TreeItem { label: "Gamma", value: 20.0 },
+        TreeItem { label: "Delta", value: 15.0 },
+    ]
+    let themes: Vec<Theme> = [Theme.blood(), Theme.blood_paper(), Theme.blood_vault(), Theme.light()]
+    for t in themes {
+        let f = treemap(items.clone(), Options { width: 480u64, height: 300u64, pad: 12.0 }, t.clone())
+        assert f.hits.len() == 4
+        for h in f.hits {
+            let .Rect { pattern, stroke, width, .. } = f.prims[h.prim] else {
+                assert false
+                return
+            }
+            assert pattern is .Solid
+            assert stroke == t.background
+            assert width == 1.5
+        }
+    }
 }
 
 test "treemap skips empty, non-positive, and non-finite items" {
@@ -81,6 +130,42 @@ test "graph renders nodes, directed edges, and node hits" {
     }
     let hit = hit_test(f, cx, cy, 1.0)
     assert hit is .Some(h1) && h1.point == 1u64
+}
+
+test "graph nodes have high-contrast fills, clear radii, and readable labels" {
+    let nodes: Vec<GraphNode> = [
+        GraphNode { label: "A", group: 0u64 },
+        GraphNode { label: "B", group: 1u64 },
+        GraphNode { label: "C", group: 2u64 },
+        GraphNode { label: "D", group: 3u64 },
+        GraphNode { label: "E", group: 4u64 },
+        GraphNode { label: "F", group: 5u64 },
+    ]
+    let t = Theme.blood()
+    let f = graph(nodes, [], Options { width: 560u64, height: 360u64, pad: 16.0 }, t)
+    assert f.hits.len() == 6
+
+    let bg_luma = adv_test_luma(t.background)
+    for h in f.hits {
+        let .Circle { cx, cy, r, fill } = f.prims[h.prim] else {
+            assert false
+            return
+        }
+        assert fill != t.background
+        assert (adv_test_luma(fill) - bg_luma).abs() >= 80.0
+        assert r >= 8.0 && r <= 10.0
+
+        // Text immediately after each circle is the node label, outside the circle.
+        let .Text { x, y, fill: ink, size, .. } = f.prims[h.prim + 1u64] else {
+            assert false
+            return
+        }
+        assert ink == t.text
+        assert size == t.font_size
+        let dx = x - cx
+        let dy = y - cy
+        assert (dx * dx + dy * dy).sqrt() > r
+    }
 }
 
 test "graph ignores empty nodes, self-loops, out-of-bounds, and NaN weights" {
@@ -130,6 +215,61 @@ test "wordcloud places non-overlapping words with hit-indexed rects" {
     assert hit is .Some(h0) && h0.point == 0u64
 }
 
+test "wordcloud centers the heaviest word and packs others compactly without collisions" {
+    let words: Vec<WordItem> = [
+        WordItem { text: "Blood", weight: 50.0 },
+        WordItem { text: "Canvas", weight: 35.0 },
+        WordItem { text: "Chart", weight: 25.0 },
+        WordItem { text: "Theme", weight: 15.0 },
+        WordItem { text: "Pulse", weight: 10.0 },
+        WordItem { text: "Vein", weight: 7.0 },
+    ]
+    let t = Theme.blood()
+    let f = wordcloud(words, Options { width: 400u64, height: 260u64, pad: 16.0 }, t)
+    assert f.hits.len() == 6
+
+    let cx = 200.0
+    let cy = 130.0
+    let bg_luma = adv_test_luma(t.background)
+    let max_dist: f64 = 0.0
+    for i in 0..f.hits.len() {
+        let .Rect { x, y, w, h, fill: bg, .. } = f.prims[f.hits[i].prim] else {
+            assert false
+            return
+        }
+        let .Text { x: tx, y: ty, fill: ink, .. } = f.prims[f.hits[i].prim + 1u64] else {
+            assert false
+            return
+        }
+        assert bg == t.background
+        assert (adv_test_luma(ink) - bg_luma).abs() >= 90.0
+        let mx = x + w * 0.5
+        let my = y + h * 0.5
+        assert (mx - tx).abs() < 0.001
+        let dist = ((mx - cx) * (mx - cx) + (my - cy) * (my - cy)).sqrt()
+        if dist > max_dist { max_dist = dist }
+        for j in (i + 1u64)..f.hits.len() {
+            let .Rect { x: bx, y: by, w: bw, h: bh, .. } = f.prims[f.hits[j].prim] else {
+                assert false
+                return
+            }
+            let separated = (x + w <= bx) || (x >= bx + bw) || (y + h <= by) || (y >= by + bh)
+            assert separated
+        }
+    }
+
+    // Heaviest word ("Blood", orig 0) sits exactly at the canvas center.
+    let .Rect { x, y, w, h, .. } = f.prims[f.hits[0].prim] else {
+        assert false
+        return
+    }
+    assert f.hits[0].point == 0u64
+    assert (x + w * 0.5 - cx).abs() < 0.001
+    assert (y + h * 0.5 - cy).abs() < 0.001
+    // Compact packing: no word drifts far from the center.
+    assert max_dist < 130.0
+}
+
 test "wordcloud skips empty and invalid entries" {
     assert wordcloud([], Options {}, Theme.light()).hits.is_empty()
     let words: Vec<WordItem> = [
@@ -140,7 +280,7 @@ test "wordcloud skips empty and invalid entries" {
     assert wordcloud(words, Options {}, Theme.light()).hits.is_empty()
 }
 
-test "violin renders KDE slices, IQR whiskers, median dot, y_map, and hits" {
+test "violin renders a smooth KDE polygon, IQR whiskers, median dot, y_map, and hits" {
     let groups: Vec<ViolinGroup> = [
         ViolinGroup { label: "Control", samples: [10.0, 12.0, 14.0, 15.0, 16.0, 20.0] },
         ViolinGroup { label: "Treated", samples: [18.0, 22.0, 24.0, 25.0, 28.0, 32.0], color: "#123456" },
@@ -149,12 +289,25 @@ test "violin renders KDE slices, IQR whiskers, median dot, y_map, and hits" {
     assert f.hits.len() == 2
     assert f.y_map is .Some(_)
 
-    let .Rect { x, y, w, h, fill, .. } = f.prims[f.hits[1].prim] else {
+    // One closed polygon per violin: right contour up (0..=28), left down (27..0).
+    let .Polygon { points, fill } = f.prims[f.hits[1].prim] else {
         assert false
         return
     }
     assert fill == "#123456"
-    let hit = hit_test(f, x + w * 0.5, y + h * 0.5, 1.0)
+    assert points.len() == 57u64
+    let cx = points[0].x
+    assert (points[28].x - cx).abs() < 1e-9
+    assert points[0].y > points[28].y
+    assert (points[14].x + points[42].x - 2.0 * cx).abs() < 1e-9
+    assert (points[14].y - points[42].y).abs() < 1e-9
+    // Only the background rectangle remains; no stair-stepped KDE slices.
+    let rects = 0u64
+    for p in f.prims {
+        if p is .Rect { .. } { rects += 1u64 }
+    }
+    assert rects == 1u64
+    let hit = hit_test(f, cx, points[14].y, 1.0)
     assert hit is .Some(h1) && h1.point == 1u64
 }
 
@@ -172,7 +325,7 @@ test "violin handles empty, all-NaN, and constant samples" {
     assert violin(const_g, Options {}, Theme.light()).hits.len() == 1
 }
 
-test "sankey renders layered nodes, flow ribbons, and node hits" {
+test "sankey renders curved polygon ribbons, layered nodes, and node hits" {
     let nodes: Vec<SankeyNode> = [
         SankeyNode { label: "Source A", layer: 0u64 },
         SankeyNode { label: "Source B", layer: 0u64 },
@@ -186,6 +339,21 @@ test "sankey renders layered nodes, flow ribbons, and node hits" {
     ]
     let f = sankey(nodes, links, Options {}, Theme.blood())
     assert f.hits.len() == 4
+
+    // One Hermite ribbon polygon per link: top 0..=18, bottom 18..=0.
+    let ribbons = 0u64
+    for p in f.prims {
+        if p is .Polygon { points, fill } {
+            assert points.len() == 38u64
+            assert fill.len() > 0u64
+            for k in 1..19u64 {
+                assert points[k].x > points[k - 1u64].x
+                assert points[19u64 + k].x < points[18u64 + k].x
+            }
+            ribbons += 1u64
+        }
+    }
+    assert ribbons == 3u64
 
     let .Rect { x, y, w, h, .. } = f.prims[f.hits[2].prim] else {
         assert false

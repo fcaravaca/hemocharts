@@ -1,5 +1,13 @@
 namespace hemogram
 
+fn anim_wordcloud_texts(r: Frame) -> Vec<str> {
+    let out: Vec<str> = []
+    out.push(match r.prims[2] { .Text { text, .. } => text.clone(), _ => "" })
+    out.push(match r.prims[4] { .Text { text, .. } => text.clone(), _ => "" })
+    out.push(match r.prims[6] { .Text { text, .. } => text.clone(), _ => "" })
+    out
+}
+
 fn anim_near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-9
 }
@@ -493,6 +501,76 @@ test "reveal sweeps Sector, pops hit Circle, and grows data Line" {
     }
 }
 
+test "polygon fields interpolate and reveal grows from the centroid" {
+    let a = Frame {
+        width: 100
+        height: 100
+        prims: [.Polygon {
+            points: [Point { x: 0.0, y: 0.0 }, Point { x: 20.0, y: 0.0 }, Point { x: 10.0, y: 20.0 }],
+            fill: "#111111"
+        }]
+    }
+    let b = Frame {
+        width: 100
+        height: 100
+        prims: [.Polygon {
+            points: [Point { x: 20.0, y: 20.0 }, Point { x: 40.0, y: 20.0 }, Point { x: 30.0, y: 40.0 }],
+            fill: "#eeeeee"
+        }]
+    }
+    let m = interpolate(a, b, 0.5)
+    match m.prims[0] {
+        .Polygon { points, fill } => {
+            assert points.len() == 3
+            assert anim_near(points[0].x, 10.0) && anim_near(points[0].y, 10.0)
+            assert anim_near(points[2].x, 20.0) && anim_near(points[2].y, 30.0)
+            assert fill == "#eeeeee"
+        }
+        _ => assert false,
+    }
+    // Mismatched point counts keep the source polygon unchanged.
+    let c = Frame {
+        width: 100
+        height: 100
+        prims: [.Polygon { points: [Point { x: 1.0, y: 1.0 }], fill: "#222222" }]
+    }
+    match interpolate_eased(a, c, 0.25, .Linear).prims[0] {
+        .Polygon { points, fill } => assert points.len() == 3 && fill == "#111111",
+        _ => assert false,
+    }
+    match interpolate_eased(a, c, 0.75, .Linear).prims[0] {
+        .Polygon { points, fill } => assert points.len() == 3 && fill == "#111111",
+        _ => assert false,
+    }
+
+    let cx: f64 = 10.0
+    let cy: f64 = 20.0 / 3.0
+    let r0 = reveal(a, 0.0, .Linear)
+    match r0.prims[0] {
+        .Polygon { points, .. } => {
+            for p in points {
+                assert anim_near(p.x, cx) && anim_near(p.y, cy)
+            }
+        }
+        _ => assert false,
+    }
+    let r5 = reveal(a, 0.5, .Linear)
+    match r5.prims[0] {
+        .Polygon { points, .. } => {
+            assert anim_near(points[0].x, 5.0) && anim_near(points[0].y, cy / 2.0)
+            assert anim_near(points[1].x, 15.0) && anim_near(points[1].y, cy / 2.0)
+            assert anim_near(points[2].y, 10.0 + cy / 2.0)
+        }
+        _ => assert false,
+    }
+    match reveal(a, 1.0, .Linear).prims[0] {
+        .Polygon { points, fill } => {
+            assert points.len() == 3 && anim_near(points[1].x, 20.0) && fill == "#111111"
+        }
+        _ => assert false,
+    }
+}
+
 test "reveal sweeps line segments continuously across the X axis" {
     let xm = AxisMap { kind: .Linear, lo: 0.0, hi: 100.0, start: 10.0, end: 110.0 }
     let ym = AxisMap { kind: .Linear, lo: 0.0, hi: 100.0, start: 180.0, end: 20.0 }
@@ -928,6 +1006,184 @@ test "reveal drops a real waterfall negative bar downward from its top" {
     }
     match reveal(f, 0.0, .Linear).prims[neg] {
         .Rect { y, h, .. } => assert anim_near(y, final_y) && anim_near(h, 0.0),
+        _ => assert false,
+    }
+}
+
+test "reveal sweeps Sankey polygons and node bars left to right" {
+    let f = Frame {
+        width: 200
+        height: 100
+        prims: [
+            .Rect { x: 0.0, y: 0.0, w: 200.0, h: 100.0, fill: "#090909" }
+            .Polygon { points: [
+                Point { x: 20.0, y: 30.0 }, Point { x: 80.0, y: 40.0 },
+                Point { x: 80.0, y: 50.0 }, Point { x: 20.0, y: 40.0 }
+            ], fill: "#ff4057" }
+            .Polygon { points: [
+                Point { x: 90.0, y: 40.0 }, Point { x: 160.0, y: 45.0 },
+                Point { x: 160.0, y: 55.0 }, Point { x: 90.0, y: 50.0 }
+            ], fill: "#4dabf7" }
+            .Rect { x: 10.0, y: 20.0, w: 10.0, h: 30.0, fill: "#ff4057" }
+            .Rect { x: 80.0, y: 30.0, w: 10.0, h: 30.0, fill: "#4dabf7" }
+            .Rect { x: 160.0, y: 35.0, w: 10.0, h: 30.0, fill: "#69db7c" }
+        ]
+        hits: [
+            Hit { series: 0, point: 0, prim: 3 }
+            Hit { series: 0, point: 1, prim: 4 }
+            Hit { series: 0, point: 2, prim: 5 }
+        ]
+    }
+    // Front runs from pad=10 to width-pad=170.
+    let r25 = reveal(f, 0.25, .Linear)
+    assert r25.prims.len() == f.prims.len()
+    match r25.prims[1] {
+        .Polygon { points, .. } => {
+            assert points.len() >= 3u64
+            let max_x = 0.0
+            for p in points {
+                assert p.x <= 50.001
+                max_x = std.num.max(max_x, p.x)
+            }
+            assert anim_near(max_x, 50.0)
+        }
+        _ => assert false,
+    }
+    match r25.prims[2] {
+        .Polygon { points, .. } => assert points.is_empty(),
+        _ => assert false,
+    }
+    match r25.prims[3] {
+        .Rect { w, .. } => assert anim_near(w, 10.0),
+        _ => assert false,
+    }
+    match r25.prims[4] {
+        .Rect { w, .. } => assert anim_near(w, 0.0),
+        _ => assert false,
+    }
+    match r25.prims[5] {
+        .Rect { w, .. } => assert anim_near(w, 0.0),
+        _ => assert false,
+    }
+
+    // At cut_x=90 the first ribbon is complete and the second has not begun.
+    let r50 = reveal(f, 0.5, .Linear)
+    match r50.prims[2] {
+        .Polygon { points, .. } => assert points.is_empty(),
+        _ => assert false,
+    }
+    match r50.prims[4] {
+        .Rect { w, .. } => assert anim_near(w, 10.0),
+        _ => assert false,
+    }
+    match r50.prims[5] {
+        .Rect { w, .. } => assert anim_near(w, 0.0),
+        _ => assert false,
+    }
+
+    // Just before completion the second ribbon is full and the last node opens.
+    let r96 = reveal(f, 0.96, .Linear)
+    match r96.prims[2] {
+        .Polygon { points, .. } => {
+            let max_x = 0.0
+            for p in points { max_x = std.num.max(max_x, p.x) }
+            assert anim_near(max_x, 160.0)
+        }
+        _ => assert false,
+    }
+    match r96.prims[5] {
+        .Rect { w, .. } => assert w > 0.0 && w < 10.0,
+        _ => assert false,
+    }
+    match reveal(f, 1.0, .Linear).prims[5] {
+        .Rect { w, .. } => assert anim_near(w, 10.0),
+        _ => assert false,
+    }
+}
+
+test "reveal uncovers wordcloud words from the center outward" {
+    let f = Frame {
+        width: 200
+        height: 100
+        prims: [
+            .Rect { x: 0.0, y: 0.0, w: 200.0, h: 100.0, fill: "#090909" }
+            .Rect { x: 80.0, y: 40.0, w: 40.0, h: 20.0, fill: "#090909" }
+            .Text { x: 100.0, y: 52.0, text: "Blood", size: 20.0, fill: "#ffffff", anchor: .Middle }
+            .Rect { x: 30.0, y: 40.0, w: 30.0, h: 15.0, fill: "#090909" }
+            .Text { x: 45.0, y: 50.0, text: "Pulse", size: 14.0, fill: "#ff4057", anchor: .Middle }
+            .Rect { x: 140.0, y: 40.0, w: 25.0, h: 15.0, fill: "#090909" }
+            .Text { x: 152.5, y: 50.0, text: "Vein", size: 12.0, fill: "#4dabf7", anchor: .Middle }
+        ]
+        hits: [
+            Hit { series: 0, point: 0, prim: 1 }
+            Hit { series: 0, point: 1, prim: 3 }
+            Hit { series: 0, point: 2, prim: 5 }
+        ]
+    }
+    let r0 = anim_wordcloud_texts(reveal(f, 0.0, .Linear))
+    assert r0[0] == "" && r0[1] == "" && r0[2] == ""
+
+    let r20 = anim_wordcloud_texts(reveal(f, 0.20, .Linear))
+    assert r20[0] == "Blood" && r20[1] == "" && r20[2] == ""
+
+    let r50 = anim_wordcloud_texts(reveal(f, 0.50, .Linear))
+    assert r50[0] == "Blood" && r50[1] == "Pulse" && r50[2] == ""
+
+    let r90 = anim_wordcloud_texts(reveal(f, 0.90, .Linear))
+    assert r90[0] == "Blood" && r90[1] == "Pulse" && r90[2] == "Vein"
+
+    // Hit backgrounds stay static while words appear.
+    match reveal(f, 0.20, .Linear).prims[1] {
+        .Rect { x, w, .. } => assert anim_near(x, 80.0) && anim_near(w, 40.0),
+        _ => assert false,
+    }
+}
+
+test "reveal sweeps a real Sankey frame and reveals a real wordcloud frame" {
+    let nodes: Vec<SankeyNode> = [
+        SankeyNode { label: "A", layer: 0u64 },
+        SankeyNode { label: "B", layer: 1u64 },
+        SankeyNode { label: "C", layer: 2u64 },
+    ]
+    let links: Vec<SankeyLink> = [
+        SankeyLink { from: 0u64, to: 1u64, value: 10.0 },
+        SankeyLink { from: 1u64, to: 2u64, value: 10.0 },
+    ]
+    let sf = sankey(nodes, links, Options { width: 320u64, height: 200u64, pad: 12.0 }, Theme.blood())
+    let cut = 12.0 + (320.0 - 24.0) * 0.35
+    let r = reveal(sf, 0.35, .Linear)
+    assert r.prims.len() == sf.prims.len()
+    let ribbons = 0u64
+    for p in r.prims {
+        if p is .Polygon { points, .. } {
+            ribbons += 1u64
+            for pt in points { assert pt.x <= cut + 0.001 }
+        }
+    }
+    assert ribbons == 2u64
+    match r.prims[sf.hits[2].prim] {
+        .Rect { w, .. } => assert anim_near(w, 0.0),
+        _ => assert false,
+    }
+
+    let words: Vec<WordItem> = [
+        WordItem { text: "Heart", weight: 60.0 },
+        WordItem { text: "Pulse", weight: 40.0 },
+        WordItem { text: "Vein", weight: 20.0 },
+    ]
+    let wf = wordcloud(words, Options { width: 320u64, height: 200u64, pad: 12.0 }, Theme.blood())
+    assert wf.hits.len() == 3u64
+    let wr = reveal(wf, 0.55, .Linear)
+    match wr.prims[wf.hits[0].prim + 1u64] {
+        .Text { text, .. } => assert text == "Heart",
+        _ => assert false,
+    }
+    match wr.prims[wf.hits[1].prim + 1u64] {
+        .Text { text, .. } => assert text == "Pulse",
+        _ => assert false,
+    }
+    match wr.prims[wf.hits[2].prim + 1u64] {
+        .Text { text, .. } => assert text == "",
         _ => assert false,
     }
 }

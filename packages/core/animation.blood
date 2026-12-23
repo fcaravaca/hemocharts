@@ -39,6 +39,7 @@ priv fn same_prim_kind(a: Prim, b: Prim) -> bool {
         .Text { .. } => b is .Text { .. },
         .Circle { .. } => b is .Circle { .. },
         .Sector { .. } => b is .Sector { .. },
+        .Polygon { .. } => b is .Polygon { .. },
     }
 }
 
@@ -113,6 +114,18 @@ priv fn blend_prim(a: Prim, b: Prim, t: f64) -> Prim {
                 }
             } else { a.clone() }
         }
+        .Polygon { points, fill } => {
+            if b is .Polygon { points: bpoints, fill: bfill } && points.len() == bpoints.len() {
+                let blended: Vec<Point> = []
+                for i in 0..points.len() {
+                    blended.push(Point {
+                        x: mix(points[i].x, bpoints[i].x, t),
+                        y: mix(points[i].y, bpoints[i].y, t)
+                    })
+                }
+                .Polygon { points: move blended, fill: if late { bfill.clone() } else { fill.clone() } }
+            } else { a.clone() }
+        }
     }
 }
 
@@ -171,6 +184,89 @@ priv fn reveal_delay(hit_idx: Map<u64, u64>, i: u64, n_hits: u64) -> f64 {
 priv fn reveal_col_key(x: f64, w: f64) -> (u64, u64) {
     ((std.num.max(x, 0.0) * 100.0).round().to_u64(),
         (std.num.max(w, 0.0) * 100.0).round().to_u64())
+}
+
+// Distinct X columns and horizontal extent of hit rectangles.
+priv fn reveal_col_values(f: Frame, hit_prims: Set<u64>) -> (f64, f64, u64) {
+    let min_x = std.f64.INFINITY
+    let max_x = -std.f64.INFINITY
+    let xs: Vec<f64> = []
+    for i in 0..f.prims.len() {
+        if !hit_prims.contains(i) { continue }
+        if f.prims[i] is .Rect { x, w, .. } {
+            min_x = std.num.min(min_x, x)
+            max_x = std.num.max(max_x, x + w)
+            let seen = false
+            for v in xs {
+                if (v - x).abs() < 0.5 { seen = true; break }
+            }
+            if !seen { xs.push(x) }
+        }
+    }
+    (min_x, max_x, xs.len())
+}
+
+// A layered flow frame: curved ribbons plus node bars spread across columns
+// with no resolved X or Y axis maps.
+priv fn reveal_is_sankey(f: Frame, hit_prims: Set<u64>) -> bool {
+    if f.x_map is .Some(_) || f.y_map is .Some(_) { return false }
+    let has_poly = false
+    for p in f.prims {
+        if p is .Polygon { .. } {
+            has_poly = true
+            break
+        }
+    }
+    if !has_poly { return false }
+    let (min_x, max_x, cols) = reveal_col_values(f, hit_prims)
+    cols >= 2u64 && max_x > min_x
+}
+
+// A wordcloud: background-colored hit rects each paired with a centered text.
+priv fn reveal_is_wordcloud(f: Frame, hit_prims: Set<u64>) -> bool {
+    if f.x_map is .Some(_) || f.y_map is .Some(_) || f.hits.len() < 2u64 { return false }
+    let bg = ""
+    if f.prims.is_empty() { return false }
+    if f.prims[0] is .Rect { fill: bf, .. } {
+        bg = bf.clone()
+    } else {
+        return false
+    }
+    for i in 0..f.hits.len() {
+        let p = f.hits[i].prim
+        if p + 1u64 >= f.prims.len() || !hit_prims.contains(p) { return false }
+        if !(f.prims[p] is .Rect { fill: rf, .. }) || rf != bg { return false }
+        if !(f.prims[p + 1u64] is .Text { anchor: .Middle, .. }) { return false }
+    }
+    true
+}
+
+// Sutherland-Hodgman clip of a closed polygon against x <= cut_x, keeping the
+// curved edges continuous at the moving front.
+priv fn reveal_clip_polygon(points: Vec<Point>, cut_x: f64) -> Vec<Point> {
+    let n = points.len()
+    let out: Vec<Point> = []
+    let i = 0
+    while i < n {
+        let a = points[i]
+        let b = points[(i + 1u64) % n]
+        let a_in = a.x <= cut_x
+        let b_in = b.x <= cut_x
+        if a_in && b_in {
+            out.push(a)
+        } else if a_in && !b_in {
+            out.push(a)
+            if b.x > a.x {
+                let frac = ((cut_x - a.x) / (b.x - a.x)).clamp(0.0, 1.0)
+                out.push(Point { x: cut_x, y: mix(a.y, b.y, frac) })
+            }
+        } else if !a_in && b_in && b.x > a.x {
+            let frac = ((cut_x - a.x) / (b.x - a.x)).clamp(0.0, 1.0)
+            out.push(Point { x: cut_x, y: mix(a.y, b.y, frac) })
+        }
+        i += 1
+    }
+    out
 }
 
 // Hit rectangles sharing a column position and width: their count and the
@@ -320,6 +416,29 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
         .None => -std.f64.INFINITY,
     }
     let cols = reveal_columns(f, hit_prims)
+    let sankey = reveal_is_sankey(f, hit_prims)
+    let wordcloud = !sankey && reveal_is_wordcloud(f, hit_prims)
+    let (sk_left, sk_right, _) = reveal_col_values(f, hit_prims)
+    let sk_cut = sk_left + (sk_right - sk_left) * e
+    let word_text: Map<u64, u64> = Map.new()
+    if wordcloud {
+        for i in 0..f.hits.len() {
+            word_text.insert(f.hits[i].prim + 1u64, i)
+        }
+    }
+    let node_open: Map<u64, f64> = Map.new()
+    let sankey_label: Map<u64, u64> = Map.new()
+    if sankey {
+        for i in 0..f.prims.len() {
+            if hit_prims.contains(i) && f.prims[i] is .Rect { x, w, .. } {
+                let p = ((sk_cut - x) / std.num.max(1.0, w)).clamp(0.0, 1.0)
+                node_open.insert(i, p)
+                if i + 1u64 < f.prims.len() && f.prims[i + 1u64] is .Text { .. } {
+                    sankey_label.insert(i + 1u64, i)
+                }
+            }
+        }
+    }
     let out = f.clone()
     for i in 0..f.prims.len() {
         let is_hit = hit_prims.contains(i)
@@ -337,7 +456,26 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
                 }
             }
             .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale } => {
-                if is_hit {
+                if wordcloud && is_hit {
+                    // Word hit boxes stay as static placement anchors.
+                    f.prims[i].clone()
+                } else if sankey && is_hit {
+                    // Node bars open from their left edge as the front arrives.
+                    let p = node_open.lookup(i) ?? 0.0
+                    .Rect {
+                        x,
+                        y,
+                        w: w * p,
+                        h,
+                        fill: fill.clone(),
+                        stroke: stroke.clone(),
+                        width,
+                        radius,
+                        pattern,
+                        pattern_ink: pattern_ink.clone(),
+                        pattern_scale,
+                    }
+                } else if is_hit {
                     match (cols.lookup(reveal_col_key(x, w)), f.y_map is .Some(_) || w <= h * 1.5) {
                         (.Some((count, base_y)), true) => {
                             let progress = if count > 1u64 { e } else { e_elem }
@@ -426,10 +564,61 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
                 }
             }
             .Text { x, y, text, size, fill, anchor } => {
-                if tc < 0.82 && reveal_is_bar_label(f, hit_prims, x, y, size) {
+                let hidden_word = match word_text.lookup(i) {
+                    .Some(order) => {
+                        let count = f.hits.len()
+                        let start = if count > 1u64 {
+                            0.78 * (order.to_f64() / (count - 1).to_f64())
+                        } else {
+                            0.0
+                        }
+                        tc <= start
+                    }
+                    .None => false,
+                }
+                let hidden_node = match sankey_label.lookup(i) {
+                    .Some(rect) => (node_open.lookup(rect) ?? 0.0) <= 0.0,
+                    .None => false,
+                }
+                if hidden_word || hidden_node ||
+                    (!sankey && !wordcloud && tc < 0.82 &&
+                        reveal_is_bar_label(f, hit_prims, x, y, size)) {
                     .Text { x, y, text: "", size, fill: fill.clone(), anchor }
                 } else {
                     f.prims[i].clone()
+                }
+            }
+            .Polygon { points, fill } => {
+                let n = points.len()
+                if sankey {
+                    let min_x = std.f64.INFINITY
+                    for p in points {
+                        min_x = std.num.min(min_x, p.x)
+                    }
+                    if min_x >= sk_cut {
+                        .Polygon { points: [], fill: fill.clone() }
+                    } else {
+                        let clipped = reveal_clip_polygon(points, sk_cut)
+                        .Polygon { points: move clipped, fill: fill.clone() }
+                    }
+                } else if n == 0 {
+                    .Polygon { points: move points, fill: fill.clone() }
+                } else {
+                    let sx: f64 = 0.0
+                    let sy: f64 = 0.0
+                    for p in points {
+                        sx += p.x
+                        sy += p.y
+                    }
+                    let cx = sx / n.to_f64()
+                    let cy = sy / n.to_f64()
+                    // Grow symmetrically from the centroid, so ribbons and
+                    // violins unfold without a sudden full-size pop.
+                    let scaled: Vec<Point> = []
+                    for p in points {
+                        scaled.push(Point { x: mix(cx, p.x, e_elem), y: mix(cy, p.y, e_elem) })
+                    }
+                    .Polygon { points: move scaled, fill: fill.clone() }
                 }
             }
         }

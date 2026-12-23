@@ -83,6 +83,43 @@ priv fn adv_contrast_ink(hex_bg: str) -> str {
     "#090909"
 }
 
+// Perceptual luma in [0, 255]; -1 for colors we cannot parse.
+priv fn adv_luma(hex: str) -> f64 {
+    if hex.len() == 7u64 && hex.byte(0u64) == 35u8 {
+        let .Some(r) = adv_hex_channel(hex, 1u64) else { return -1.0 }
+        let .Some(g) = adv_hex_channel(hex, 3u64) else { return -1.0 }
+        let .Some(b) = adv_hex_channel(hex, 5u64) else { return -1.0 }
+        return 0.2126 * r.to_f64() + 0.7152 * g.to_f64() + 0.0722 * b.to_f64()
+    }
+    -1.0
+}
+
+// Simplified WCAG-style contrast factor over sRGB luma, in [1.0, ~18.0].
+priv fn adv_contrast_ratio(a: str, b: str) -> f64 {
+    let la = adv_luma(a)
+    let lb = adv_luma(b)
+    if la < 0.0 || lb < 0.0 { return 21.0 }
+    let hi = std.num.max(la, lb)
+    let lo = std.num.min(la, lb)
+    (hi + 15.0) / (lo + 15.0)
+}
+
+// Guarantee that a mark stays visible on the theme background, replacing
+// low-contrast colors with theme.accent, theme.text, or contrast ink.
+priv fn adv_readable_color(theme: Theme, candidate: str, min_ratio: f64) -> str {
+    let bg = if !theme.background.is_empty() { theme.background.clone() } else { "#ffffff" }
+    if !candidate.is_empty() && adv_contrast_ratio(candidate.clone(), bg.clone()) >= min_ratio {
+        return candidate.clone()
+    }
+    if !theme.accent.is_empty() && adv_contrast_ratio(theme.accent.clone(), bg.clone()) >= min_ratio {
+        return theme.accent.clone()
+    }
+    if !theme.text.is_empty() && adv_contrast_ratio(theme.text.clone(), bg.clone()) >= min_ratio {
+        return theme.text.clone()
+    }
+    adv_contrast_ink(bg)
+}
+
 priv fn adv_format_value(v: f64) -> str {
     if v == 0.0 { return "0" }
     let s = ""
@@ -229,8 +266,7 @@ priv fn adv_treemap_split(
     w: f64,
     h: f64,
     sum: f64,
-    theme: Theme,
-    pat_ink: str
+    theme: Theme
 ) {
     if lo >= hi || w <= 0.5 || h <= 0.5 || sum <= 0.0 { return }
     if hi - lo == 1u64 {
@@ -238,25 +274,33 @@ priv fn adv_treemap_split(
         let fill = if !e.color.is_empty() {
             e.color.clone()
         } else {
-            adv_palette_color(theme, e.orig_idx)
+            adv_readable_color(theme.clone(), adv_palette_color(theme, e.orig_idx), 3.0)
         }
         let stroke = if !theme.background.is_empty() { theme.background.clone() } else { "#ffffff" }
+        // 0.75 px inset per side gives a crisp 1.5 px gutter in background ink,
+        // reinforced by the 1.5 px background stroke. Always .Solid so the
+        // area encoding stays visible in every pattern mode.
+        let inset = 0.75
+        let rx = x + inset
+        let ry = y + inset
+        let rw = w - 2.0 * inset
+        let rh = h - 2.0 * inset
         f.hits.push(Hit { series: 0, point: e.orig_idx, prim: f.prims.len() })
         f.prims.push(Prim.Rect {
-            x, y, w, h, fill: fill.clone(), stroke, width: 1.5,
-            pattern: theme.pattern, pattern_ink: pat_ink.clone(), pattern_scale: theme.pattern_scale
+            x: rx, y: ry, w: rw, h: rh, fill: fill.clone(), stroke, width: 1.5,
+            pattern: .Solid
         })
 
         let fs = std.num.min(theme.font_size, 11.0)
-        if w >= 28.0 && h >= 16.0 {
+        if rw >= 28.0 && rh >= 16.0 {
             let ink = adv_contrast_ink(fill)
             f.prims.push(Prim.Text {
-                x: x + 5.0, y: y + 5.0 + fs * 0.85, text: e.label.clone(),
+                x: rx + 5.0, y: ry + 5.0 + fs * 0.85, text: e.label.clone(),
                 size: fs, fill: ink.clone(), anchor: .Start
             })
-            if h >= 32.0 && w >= 36.0 {
+            if rh >= 32.0 && rw >= 36.0 {
                 f.prims.push(Prim.Text {
-                    x: x + 5.0, y: y + 5.0 + fs * 1.95, text: adv_format_value(e.value),
+                    x: rx + 5.0, y: ry + 5.0 + fs * 1.95, text: adv_format_value(e.value),
                     size: std.num.max(7.0, fs - 1.5), fill: ink, anchor: .Start
                 })
             }
@@ -277,12 +321,12 @@ priv fn adv_treemap_split(
 
     if w >= h {
         let w1 = w * frac
-        adv_treemap_split(mut f, entries, lo, mid, x, y, w1, h, left_sum, theme, pat_ink)
-        adv_treemap_split(mut f, entries, mid, hi, x + w1, y, w - w1, h, right_sum, theme, pat_ink)
+        adv_treemap_split(mut f, entries, lo, mid, x, y, w1, h, left_sum, theme)
+        adv_treemap_split(mut f, entries, mid, hi, x + w1, y, w - w1, h, right_sum, theme)
     } else {
         let h1 = h * frac
-        adv_treemap_split(mut f, entries, lo, mid, x, y, w, h1, left_sum, theme, pat_ink)
-        adv_treemap_split(mut f, entries, mid, hi, x, y + h1, w, h - h1, right_sum, theme, pat_ink)
+        adv_treemap_split(mut f, entries, lo, mid, x, y, w, h1, left_sum, theme)
+        adv_treemap_split(mut f, entries, mid, hi, x, y + h1, w, h - h1, right_sum, theme)
     }
 }
 
@@ -327,8 +371,7 @@ pub fn treemap(items: Vec<TreeItem>, opts: Options, theme: Theme) -> Frame {
         entries[j] = cur
     }
 
-    let pat_ink = adv_pat_ink(theme)
-    adv_treemap_split(mut f, entries, 0u64, entries.len(), pad, pad, w, h, total, theme, pat_ink)
+    adv_treemap_split(mut f, entries, 0u64, entries.len(), pad, pad, w, h, total, theme)
     reindex(mut f)
     f
 }
@@ -361,14 +404,14 @@ pub fn graph(nodes: Vec<GraphNode>, edges: Vec<GraphEdge>, opts: Options, theme:
 
     let cx = opts.width.to_f64() * 0.5
     let cy = opts.height.to_f64() * 0.5
-    let pad = std.num.max(0.0, opts.pad) + 18.0
+    let pad = std.num.max(0.0, opts.pad) + 30.0
     let radius = std.num.min(cx, cy) - pad
     if radius <= 2.0 {
         reindex(mut f)
         return f
     }
 
-    let node_r = std.num.min(11.0, std.num.max(5.0, radius * 0.14))
+    let node_r = std.num.min(10.0, std.num.max(8.0, radius * 0.14))
     let xs: Vec<f64> = []
     let ys: Vec<f64> = []
     let angles: Vec<f64> = []
@@ -431,16 +474,20 @@ pub fn graph(nodes: Vec<GraphNode>, edges: Vec<GraphEdge>, opts: Options, theme:
         f.prims.push(Prim.Line { x1: tx, y1: ty, x2: ax2, y2: ay2, stroke: edge_stroke.clone(), width: std.num.min(w, 2.0) })
     }
 
+    let label_ink = if !theme.text.is_empty() { theme.text.clone() } else { adv_contrast_ink(if !theme.background.is_empty() { theme.background.clone() } else { "#ffffff" }) }
+
     for i in 0..n {
-        let fill = adv_palette_color(theme, nodes[i].group)
+        // Never draw a node that blends into the canvas background.
+        let fill = adv_readable_color(theme.clone(), adv_palette_color(theme, nodes[i].group), 4.0)
         f.hits.push(Hit { series: 0, point: i, prim: f.prims.len() })
         f.prims.push(Prim.Circle { cx: xs[i], cy: ys[i], r: node_r, fill })
 
         if !nodes[i].label.is_empty() {
             let a = angles[i]
-            let lx = xs[i] + (node_r + 5.0) * a.cos()
-            let ly = ys[i] + (node_r + 5.0) * a.sin() + theme.font_size * 0.35
             let c = a.cos()
+            let out = node_r + 8.0
+            let lx = xs[i] + out * c
+            let ly = ys[i] + out * a.sin() + theme.font_size * 0.35
             let anchor = if c > 0.25 {
                 Anchor.Start
             } else if c < -0.25 {
@@ -450,7 +497,7 @@ pub fn graph(nodes: Vec<GraphNode>, edges: Vec<GraphEdge>, opts: Options, theme:
             }
             f.prims.push(Prim.Text {
                 x: lx, y: ly, text: nodes[i].label.clone(),
-                size: theme.font_size, fill: theme.text.clone(), anchor
+                size: theme.font_size, fill: label_ink.clone(), anchor
             })
         }
     }
@@ -534,8 +581,16 @@ pub fn wordcloud(words: Vec<WordItem>, opts: Options, theme: Theme) -> Frame {
     let min_w = entries[entries.len() - 1u64].weight
     let cx = (left + right) * 0.5
     let cy = (top + bottom) * 0.5
+    let avail_w = right - left
+    let avail_h = bottom - top
+    // Elliptical stretch follows the canvas aspect ratio so the cloud fills
+    // wide horizontal canvases instead of bunching into a narrow disc.
+    let aspect = (avail_w / avail_h).clamp(0.25, 4.0)
+    let ex = aspect.pow(0.5)
+    let ey = 1.0 / ex
     let hit_bg = if !theme.background.is_empty() { theme.background.clone() } else { "#ffffff" }
     let placed: Vec<WordBox> = []
+    let gap = 3.0
 
     for idx in 0..entries.len() {
         let e = entries[idx]
@@ -544,48 +599,57 @@ pub fn wordcloud(words: Vec<WordItem>, opts: Options, theme: Theme) -> Frame {
         } else {
             20.0
         }
-        let bw = e.text.len().to_f64() * size * 0.6 + 6.0
-        let bh = size * 1.15 + 4.0
-        let hw = bw * 0.5
-        let hh = bh * 0.5
+        let word_w = e.text.len().to_f64() * size * 0.56
+        let word_h = size * 1.05
+        let hw = word_w * 0.5
+        let hh = word_h * 0.5
+        let box_hw = (word_w + gap) * 0.5
+        let box_hh = (word_h + gap) * 0.5
 
         let found = false
         let best_x: f64 = cx
         let best_y: f64 = cy
-        for step in 0..420 {
-            let theta = step.to_f64() * 0.35
-            let r = 1.8 * theta
-            let px = cx + r * theta.cos()
-            let py = cy + r * 0.7 * theta.sin()
-            let cand = WordBox { x0: px - hw, y0: py - hh, x1: px + hw, y1: py + hh }
-            if cand.x0 < left || cand.x1 > right || cand.y0 < top || cand.y1 > bottom {
-                continue
-            }
-            let collides = false
-            for b in placed {
-                if adv_boxes_overlap(cand, b) {
-                    collides = true
+
+        // The heaviest word anchors the exact center of the canvas.
+        if idx == 0u64 && cx - box_hw >= left && cx + box_hw <= right && cy - box_hh >= top && cy + box_hh <= bottom {
+            found = true
+        } else {
+            // Dense Archimedean spiral: 0.22 rad angular step, 1.2 px per radian.
+            for step in 1..1200 {
+                let theta = step.to_f64() * 0.22
+                let r = 1.2 * theta
+                let px = cx + r * ex * theta.cos()
+                let py = cy + r * ey * theta.sin()
+                let cand = WordBox { x0: px - box_hw, y0: py - box_hh, x1: px + box_hw, y1: py + box_hh }
+                if cand.x0 < left || cand.x1 > right || cand.y0 < top || cand.y1 > bottom {
+                    continue
+                }
+                let collides = false
+                for b in placed {
+                    if adv_boxes_overlap(cand, b) {
+                        collides = true
+                        break
+                    }
+                }
+                if !collides {
+                    placed.push(cand)
+                    best_x = px
+                    best_y = py
+                    found = true
                     break
                 }
             }
-            if !collides {
-                placed.push(cand)
-                best_x = px
-                best_y = py
-                found = true
-                break
-            }
+        }
+        if idx == 0u64 && found {
+            placed.push(WordBox { x0: cx - box_hw, y0: cy - box_hh, x1: cx + box_hw, y1: cy + box_hh })
         }
 
         if found {
-            let fill = if !e.color.is_empty() {
-                e.color.clone()
-            } else {
-                adv_palette_color(theme, e.orig_idx)
-            }
+            let base = if !e.color.is_empty() { e.color.clone() } else { adv_palette_color(theme, e.orig_idx) }
+            let fill = adv_readable_color(theme, base, 4.5)
             f.hits.push(Hit { series: 0, point: e.orig_idx, prim: f.prims.len() })
             f.prims.push(Prim.Rect {
-                x: best_x - hw, y: best_y - hh, w: bw, h: bh, fill: hit_bg.clone()
+                x: best_x - hw, y: best_y - hh, w: word_w, h: word_h, fill: hit_bg.clone()
             })
             f.prims.push(Prim.Text {
                 x: best_x, y: best_y + size * 0.35, text: e.text.clone(),
@@ -668,8 +732,6 @@ pub fn violin(groups: Vec<ViolinGroup>, opts: Options, theme: Theme) -> Frame {
     let n = groups.len()
     let slot_w = (right - left) / n.to_f64()
     let half_max_w = std.num.max(3.0, std.num.min(slot_w * 0.38, slot_w * 0.5 - 3.0))
-    let pat_ink = adv_pat_ink(theme)
-    let med_ink = if !theme.background.is_empty() { adv_contrast_ink(theme.background) } else { "#090909" }
     let bins: u64 = 28u64
 
     for i in 0..n {
@@ -717,11 +779,13 @@ pub fn violin(groups: Vec<ViolinGroup>, opts: Options, theme: Theme) -> Frame {
         let bw_silverman = 1.06 * std_dev * vals.len().to_f64().pow(-0.2)
         let bw = std.num.max(bw_silverman, (k_hi - k_lo) * 0.12)
 
+        // Sample the Gaussian KDE at `bins + 1` evenly spaced heights so the
+        // outline tapers to a point at both ends of the support.
         let densities: Vec<f64> = []
+        let ys_kde: Vec<f64> = []
         let max_d: f64 = 0.0
-        let peak_bin: u64 = 0u64
-        for b in 0..bins {
-            let t = (b.to_f64() + 0.5) / bins.to_f64()
+        for b in 0..=bins {
+            let t = b.to_f64() / bins.to_f64()
             let yv = k_lo + t * (k_hi - k_lo)
             let d_sum: f64 = 0.0
             for v in vals {
@@ -729,10 +793,8 @@ pub fn violin(groups: Vec<ViolinGroup>, opts: Options, theme: Theme) -> Frame {
                 d_sum += ADV_E.pow(-0.5 * u * u)
             }
             densities.push(d_sum)
-            if d_sum > max_d {
-                max_d = d_sum
-                peak_bin = b
-            }
+            ys_kde.push(scale(yv, yr.lo, yr.hi, bottom, top))
+            if d_sum > max_d { max_d = d_sum }
         }
 
         let color = if !g.color.is_empty() {
@@ -740,26 +802,27 @@ pub fn violin(groups: Vec<ViolinGroup>, opts: Options, theme: Theme) -> Frame {
         } else {
             adv_palette_color(theme, i)
         }
+        let med_ink = adv_contrast_ink(color)
 
-        let y_top_k = scale(k_hi, yr.lo, yr.hi, bottom, top)
-        let y_bot_k = scale(k_lo, yr.lo, yr.hi, bottom, top)
-        let slice_h = std.num.max(1.0, (y_bot_k - y_top_k).abs() / bins.to_f64() + 0.5)
-
-        for b in 0..bins {
-            let t = (b.to_f64() + 0.5) / bins.to_f64()
-            let yv = k_lo + t * (k_hi - k_lo)
-            let py = scale(yv, yr.lo, yr.hi, bottom, top)
+        let half_w: Vec<f64> = []
+        for b in 0..=bins {
             let norm = if max_d > 0.0 { densities[b] / max_d } else { 1.0 }
-            let hw = std.num.max(1.5, norm * half_max_w)
-            if b == peak_bin {
-                f.hits.push(Hit { series: 0, point: i, prim: f.prims.len() })
-            }
-            f.prims.push(Prim.Rect {
-                x: cx - hw, y: py - slice_h * 0.5, w: hw * 2.0, h: slice_h,
-                fill: color.clone(), pattern: theme.pattern,
-                pattern_ink: pat_ink.clone(), pattern_scale: theme.pattern_scale
-            })
+            let hw = if b == 0u64 || b == bins { 0.0 } else { std.num.max(1.0, norm * half_max_w) }
+            half_w.push(hw)
         }
+
+        // One closed, smooth KDE silhouette: up the right edge, down the left.
+        let pts: Vec<Point> = []
+        for b in 0..=bins {
+            pts.push(Point { x: cx + half_w[b], y: ys_kde[b] })
+        }
+        let b = bins
+        while b > 0u64 {
+            b -= 1u64
+            pts.push(Point { x: cx - half_w[b], y: ys_kde[b] })
+        }
+        f.hits.push(Hit { series: 0, point: i, prim: f.prims.len() })
+        f.prims.push(.Polygon { points: move pts, fill: color.clone() })
 
         let y_min = scale(v_min, yr.lo, yr.hi, bottom, top)
         let y_max = scale(v_max, yr.lo, yr.hi, bottom, top)
@@ -910,8 +973,8 @@ pub fn sankey(nodes: Vec<SankeyNode>, links: Vec<SankeyLink>, opts: Options, the
         }
     }
 
-    // Draw S-curve flow ribbons behind node bars.
-    let slices: u64 = 16u64
+    // Draw one closed S-curve ribbon per flow behind the node bars.
+    let steps: u64 = 18u64
     let ribbon_bg = if !theme.background.is_empty() { theme.background.clone() } else { "#ffffff" }
     for l in links {
         if l.from >= n || l.to >= n || l.from == l.to { continue }
@@ -927,20 +990,33 @@ pub fn sankey(nodes: Vec<SankeyNode>, links: Vec<SankeyLink>, opts: Options, the
         let x1 = node_x[l.to]
         if x1 <= x0 + 0.5 { continue }
 
-        let ribbon_col = adv_lerp_hex(node_colors[l.from], ribbon_bg, 0.45)
-        let seg_w = (x1 - x0) / slices.to_f64()
-        for s in 0..slices {
-            let t0 = s.to_f64() / slices.to_f64()
-            let t1 = (s + 1u64).to_f64() / slices.to_f64()
-            let tm = 0.5 * (t0 + t1)
-            let hermite = 3.0 * tm * tm - 2.0 * tm * tm * tm
-            let ym = y0 + (y1 - y0) * hermite
-            let rx = x0 + (x1 - x0) * t0
-            f.prims.push(Prim.Rect {
-                x: rx, y: ym - thick * 0.5, w: seg_w + 0.6, h: thick,
-                fill: ribbon_col.clone()
-            })
+        let ribbon_raw = adv_lerp_hex(node_colors[l.from], ribbon_bg, 0.35)
+        let ribbon_col = if adv_contrast_ratio(ribbon_raw, ribbon_bg) >= 1.3 {
+            ribbon_raw
+        } else if adv_contrast_ratio(theme.muted_text, ribbon_bg) >= 1.3 {
+            theme.muted_text.clone()
+        } else {
+            adv_readable_color(theme, theme.muted_text.clone(), 1.0)
         }
+
+        // Hermite step (3t^2 - 2t^3) along the top edge, then back along the
+        // bottom edge, giving a single silky filled ribbon with no stair steps.
+        let pts: Vec<Point> = []
+        let k: u64 = 0
+        while k <= steps {
+            let t = k.to_f64() / steps.to_f64()
+            let h = 3.0 * t * t - 2.0 * t * t * t
+            pts.push(Point { x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * h - thick * 0.5 })
+            k += 1
+        }
+        let k = steps + 1u64
+        while k > 0u64 {
+            k -= 1u64
+            let t = k.to_f64() / steps.to_f64()
+            let h = 3.0 * t * t - 2.0 * t * t * t
+            pts.push(Point { x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * h + thick * 0.5 })
+        }
+        f.prims.push(.Polygon { points: move pts, fill: ribbon_col })
     }
 
     // Draw node bars (indexed for hits) and labels.
