@@ -21,6 +21,7 @@ pub struct Frame {
     pub width: u64
     pub height: u64
     pub prims: Vec<Prim>
+    pub hits: Vec<Hit> = []
 }
 
 priv fn collect_x(c: Chart) -> Vec<f64> {

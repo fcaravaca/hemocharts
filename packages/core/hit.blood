@@ -1,0 +1,59 @@
+namespace hemogram
+
+/// One interactive primitive: the series point a drawn primitive came from.
+@derive(Copy, Eq)
+pub struct Hit {
+    pub series: u64
+    pub point: u64
+    pub prim: u64
+}
+
+// Squared distance from (x, y) to the segment (x1, y1)-(x2, y2).
+priv fn segment_dist2(x: f64, y: f64, x1: f64, y1: f64, x2: f64, y2: f64) -> f64 {
+    let dx = x2 - x1
+    let dy = y2 - y1
+    let len2 = dx * dx + dy * dy
+    let t = if len2 > 0.0 { ((x - x1) * dx + (y - y1) * dy) / len2 } else { 0.0 }
+    let tc = t.clamp(0.0, 1.0)
+    let px = x1 + tc * dx
+    let py = y1 + tc * dy
+    let ex = x - px
+    let ey = y - py
+    ex * ex + ey * ey
+}
+
+// Whether (x, y) lands on the primitive within tolerance.
+priv fn prim_hit(p: Prim, x: f64, y: f64, tolerance: f64) -> bool {
+    match p {
+        .Rect { x: rx, y: ry, w, h, .. } => {
+            x >= rx - tolerance && x <= rx + w + tolerance && y >= ry - tolerance && y <= ry + h + tolerance
+        }
+        .Circle { cx, cy, r, .. } => {
+            let reach = r + tolerance
+            let dx = x - cx
+            let dy = y - cy
+            reach >= 0.0 && dx * dx + dy * dy <= reach * reach
+        }
+        .Line { x1, y1, x2, y2, width, .. } => {
+            let reach = tolerance + width / 2.0
+            reach >= 0.0 && segment_dist2(x, y, x1, y1, x2, y2) <= reach * reach
+        }
+        _ => false
+    }
+}
+
+/// The topmost hit primitive under (x, y), or none.
+pub fn hit_test(f: Frame, x: f64, y: f64, tolerance: f64) -> Option<Hit> {
+    let n = f.hits.len()
+    // Last drawn is topmost, so walk the hit list backwards.
+    for i in 0..n {
+        let k = n - 1 - i
+        let prim_index = f.hits[k].prim
+        if prim_index < f.prims.len() {
+            if prim_hit(f.prims[prim_index], x, y, tolerance) {
+                return .Some(Hit { series: f.hits[k].series, point: f.hits[k].point, prim: prim_index })
+            }
+        }
+    }
+    .None
+}

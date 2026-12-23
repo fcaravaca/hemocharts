@@ -1,0 +1,150 @@
+namespace hemogram
+
+fn paths_segments(ps: Vec<Prim>) -> Vec<(f64, f64, f64, f64)> {
+    let out: Vec<(f64, f64, f64, f64)> = []
+    for p in ps {
+        match p {
+            .Line { x1, y1, x2, y2, .. } => out.push((x1, y1, x2, y2)),
+            _ => (),
+        }
+    }
+    out
+}
+
+fn paths_rects(ps: Vec<Prim>) -> Vec<(f64, f64, f64, f64)> {
+    let out: Vec<(f64, f64, f64, f64)> = []
+    for p in ps {
+        match p {
+            .Rect { x, y, w, h, .. } => out.push((x, y, w, h)),
+            _ => (),
+        }
+    }
+    out
+}
+
+fn paths_radius(x: f64, y: f64, c: Point) -> f64 {
+    ((x - c.x) * (x - c.x) + (y - c.y) * (y - c.y)).sqrt()
+}
+
+test "cubic curve starts and ends at the exact endpoints" {
+    let start = Point { x: 1.0, y: 2.0 }
+    let end = Point { x: 9.0, y: 4.0 }
+    let segs = paths_segments(flatten(Path.Curve {
+        start: start
+        c1: Point { x: 1.0, y: 8.0 }
+        c2: Point { x: 9.0, y: 8.0 }
+        end: end
+    }))
+    assert segs.len() == 16
+    assert segs[0].0 == start.x
+    assert segs[0].1 == start.y
+    let last = segs[segs.len() - 1]
+    assert last.2 == end.x
+    assert last.3 == end.y
+}
+
+test "cubic curve stays inside the control hull" {
+    let segs = paths_segments(flatten(Path.Curve {
+        start: Point { x: 0.0, y: 0.0 }
+        c1: Point { x: 0.0, y: 10.0 }
+        c2: Point { x: 10.0, y: 10.0 }
+        end: Point { x: 10.0, y: 0.0 }
+    }))
+    for s in segs {
+        assert s.0 >= -1e-9 && s.0 <= 10.0 + 1e-9
+        assert s.1 >= -1e-9 && s.1 <= 10.0 + 1e-9
+        assert s.2 >= -1e-9 && s.2 <= 10.0 + 1e-9
+        assert s.3 >= -1e-9 && s.3 <= 10.0 + 1e-9
+    }
+}
+
+test "filled curve keeps the outline and adds strips" {
+    let prims = flatten(Path.Curve {
+        start: Point { x: 0.0, y: 0.0 }
+        c1: Point { x: 0.0, y: 8.0 }
+        c2: Point { x: 8.0, y: 8.0 }
+        end: Point { x: 8.0, y: 0.0 }
+        fill: "#123456"
+    })
+    assert prims.len() > 16
+    let segs = paths_segments(prims)
+    assert segs.len() == 16
+}
+
+test "polygon emits the closing segment" {
+    let pts: Vec<Point> = [
+        Point { x: 0.0, y: 0.0 },
+        Point { x: 4.0, y: 0.0 },
+        Point { x: 2.0, y: 3.0 },
+    ]
+    let segs = paths_segments(flatten(Path.Polygon { points: pts, fill: "" }))
+    assert segs.len() == 3
+    assert segs[2].2 == 0.0
+    assert segs[2].3 == 0.0
+}
+
+test "polygon fill emits thin strips inside the box" {
+    let pts: Vec<Point> = [
+        Point { x: 0.0, y: 0.0 },
+        Point { x: 4.0, y: 0.0 },
+        Point { x: 4.0, y: 4.0 },
+        Point { x: 0.0, y: 4.0 },
+    ]
+    let rects = paths_rects(flatten(Path.Polygon { points: pts, fill: "#ff0000" }))
+    assert rects.len() == 4
+    for r in rects {
+        assert r.0 >= -1e-9
+        assert r.0 + r.2 <= 4.0 + 1e-9
+        assert r.1 >= -1e-9
+        assert r.1 + r.3 <= 4.0 + 1e-9
+        assert r.3 <= 1.0 + 1e-9
+    }
+}
+
+test "arc emits segments inside the annulus box" {
+    let c = Point { x: 5.0, y: 5.0 }
+    let segs = paths_segments(flatten(Path.Arc {
+        center: c
+        inner: 2.0
+        outer: 4.0
+        start: 0.0
+        end: std.f64.HALF_PI
+        fill: ""
+    }))
+    assert segs.len() == 18
+    for s in segs {
+        assert s.0 >= c.x - 4.0 - 1e-9 && s.0 <= c.x + 4.0 + 1e-9
+        assert s.1 >= c.y - 4.0 - 1e-9 && s.1 <= c.y + 4.0 + 1e-9
+        assert s.2 >= c.x - 4.0 - 1e-9 && s.2 <= c.x + 4.0 + 1e-9
+        assert s.3 >= c.y - 4.0 - 1e-9 && s.3 <= c.y + 4.0 + 1e-9
+        assert paths_radius(s.0, s.1, c) >= 2.0 - 1e-9
+        assert paths_radius(s.0, s.1, c) <= 4.0 + 1e-9
+        assert paths_radius(s.2, s.3, c) >= 2.0 - 1e-9
+        assert paths_radius(s.2, s.3, c) <= 4.0 + 1e-9
+    }
+}
+
+test "arc fill stays inside the annulus box" {
+    let c = Point { x: 5.0, y: 5.0 }
+    let rects = paths_rects(flatten(Path.Arc {
+        center: c
+        inner: 2.0
+        outer: 4.0
+        start: 0.0
+        end: std.f64.HALF_PI
+        fill: "#00aa00"
+    }))
+    assert rects.len() > 0
+    for r in rects {
+        assert r.0 >= c.x - 4.0 - 1e-9
+        assert r.0 + r.2 <= c.x + 4.0 + 1e-9
+        assert r.1 >= c.y - 4.0 - 1e-9
+        assert r.1 + r.3 <= c.y + 4.0 + 1e-9
+    }
+}
+
+test "empty arc sweeps and reversed radii emit nothing" {
+    let c = Point { x: 0.0, y: 0.0 }
+    assert flatten(.Arc { center: c, inner: 4.0, outer: 2.0, start: 0.0, end: 1.0, fill: "red" }).is_empty()
+    assert flatten(.Arc { center: c, inner: 0.0, outer: 2.0, start: 1.0, end: 1.0, fill: "red" }).is_empty()
+}

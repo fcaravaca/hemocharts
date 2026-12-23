@@ -1,0 +1,112 @@
+namespace hemogram
+
+fn hit_rect_frame() -> Frame {
+    Frame {
+        width: 100
+        height: 100
+        prims: [Prim.Rect { x: 10.0, y: 20.0, w: 30.0, h: 40.0, fill: "#111111" }]
+        hits: [Hit { series: 2, point: 3, prim: 0 }]
+    }
+}
+
+test "rect hit and miss with tolerance edge" {
+    let f = hit_rect_frame()
+    assert hit_test(f, 20.0, 30.0, 0.0).is_some()
+    assert hit_test(f, 10.0, 20.0, 0.0).is_some()
+    assert hit_test(f, 40.0, 60.0, 0.0).is_some()
+    assert hit_test(f, 9.5, 30.0, 0.0).is_none()
+    assert hit_test(f, 9.5, 30.0, 0.5).is_some()
+    assert hit_test(f, 40.5, 60.5, 0.0).is_none()
+    assert hit_test(f, 40.5, 60.5, 0.5).is_some()
+}
+
+test "circle hit" {
+    let f = Frame {
+        width: 100
+        height: 100
+        prims: [Prim.Circle { cx: 50.0, cy: 50.0, r: 5.0, fill: "#222222" }]
+        hits: [Hit { series: 0, point: 1, prim: 0 }]
+    }
+    assert hit_test(f, 50.0, 50.0, 0.0).is_some()
+    assert hit_test(f, 47.0, 46.0, 0.0).is_some()
+    assert hit_test(f, 55.0, 50.0, 0.0).is_some()
+    assert hit_test(f, 55.5, 50.0, 0.0).is_none()
+    assert hit_test(f, 55.5, 50.0, 0.5).is_some()
+    assert hit_test(f, 57.0, 54.0, 0.0).is_none()
+}
+
+test "line hit respects width and tolerance" {
+    let f = Frame {
+        width: 100
+        height: 100
+        prims: [Prim.Line { x1: 0.0, y1: 0.0, x2: 10.0, y2: 0.0, stroke: "#333333", width: 2.0 }]
+        hits: [Hit { series: 1, point: 0, prim: 0 }]
+    }
+    assert hit_test(f, 5.0, 1.0, 0.0).is_some()
+    assert hit_test(f, 5.0, 1.5, 0.0).is_none()
+    assert hit_test(f, 5.0, 1.5, 0.5).is_some()
+    assert hit_test(f, -2.0, 0.0, 0.0).is_none()
+    assert hit_test(f, -2.0, 0.0, 1.0).is_some()
+    assert hit_test(f, 12.0, 0.0, 0.0).is_none()
+    assert hit_test(f, 12.0, 0.0, 1.0).is_some()
+}
+
+fn hit_overlap_frame() -> Frame {
+    Frame {
+        width: 100
+        height: 100
+        prims: [
+            Prim.Rect { x: 0.0, y: 0.0, w: 100.0, h: 100.0, fill: "#aaaaaa" },
+            Prim.Circle { cx: 50.0, cy: 50.0, r: 10.0, fill: "#bbbbbb" },
+        ]
+        hits: [
+            Hit { series: 0, point: 10, prim: 0 },
+            Hit { series: 1, point: 20, prim: 1 },
+        ]
+    }
+}
+
+test "reverse order: the later hit wins" {
+    let f = hit_overlap_frame()
+    let got = hit_test(f, 50.0, 50.0, 0.0)
+    match got {
+        .Some(h) => {
+            assert h.series == 1
+            assert h.point == 20
+            assert h.prim == 1
+        }
+        .None => assert false,
+    }
+}
+
+test "reverse order: falls through to the earlier hit" {
+    let f = hit_overlap_frame()
+    let got = hit_test(f, 10.0, 10.0, 0.0)
+    match got {
+        .Some(h) => {
+            assert h.series == 0
+            assert h.point == 10
+            assert h.prim == 0
+        }
+        .None => assert false,
+    }
+}
+
+test "text primitives are skipped" {
+    let f = Frame {
+        width: 100
+        height: 100
+        prims: [Prim.Text { x: 10.0, y: 10.0, text: "hola" }]
+        hits: [Hit { series: 0, point: 0, prim: 0 }]
+    }
+    assert hit_test(f, 10.0, 10.0, 5.0).is_none()
+}
+
+test "no hits returns none" {
+    let f = Frame {
+        width: 10
+        height: 10
+        prims: []
+    }
+    assert hit_test(f, 5.0, 5.0, 2.0).is_none()
+}

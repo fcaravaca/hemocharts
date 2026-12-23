@@ -1,0 +1,155 @@
+namespace hemogram
+
+/// Straight segments used to approximate one cubic Bezier.
+priv const CURVE_SEGMENTS: u64 = 16
+
+/// Target sweep of one arc segment, in radians.
+priv const ARC_STEP: f64 = std.f64.PI / 16.0
+
+/// Height of one fill scanline strip.
+priv const FILL_STRIP_H: f64 = 1.0
+
+/// Upper bound on fill strips per shape.
+priv const MAX_FILL_ROWS: u64 = 256
+
+/// Default outline color for paths without a fill.
+priv const OUTLINE: str = "#333333"
+
+/// A drawable path, flattened to `Prim`s by `flatten`.
+///
+/// Coordinates follow the chart convention (y grows downward). Arc angles
+/// are radians in the usual math sense: 0 points along +x and grows
+/// clockwise on screen.
+pub enum Path {
+    /// Cubic Bezier from `start` to `end` with control points `c1` and `c2`.
+    /// An empty `fill` draws the outline only; a nonempty one also fills the
+    /// area closed by a straight segment from `end` back to `start`.
+    Curve { start: Point, c1: Point, c2: Point, end: Point, fill: str = "" }
+    /// Closed polygon; the last point connects back to the first.
+    Polygon { points: Vec<Point>, fill: str }
+    /// Annular sector between `inner` and `outer` radius around `center`,
+    /// sweeping from `start` to `end` radians. Callers pass `0 <= inner <= outer`.
+    Arc { center: Point, inner: f64, outer: f64, start: f64, end: f64, fill: str }
+}
+
+/// The point on a cubic Bezier at parameter `t` in [0, 1].
+priv fn bezier_at(p0: Point, p1: Point, p2: Point, p3: Point, t: f64) -> Point {
+    let u = 1.0 - t
+    let a = u * u * u
+    let b = 3.0 * u * u * t
+    let c = 3.0 * u * t * t
+    let d = t * t * t
+    Point { x: a * p0.x + b * p1.x + c * p2.x + d * p3.x, y: a * p0.y + b * p1.y + c * p2.y + d * p3.y }
+}
+
+/// Points along a cubic Bezier, both exact endpoints included.
+priv fn curve_points(p0: Point, p1: Point, p2: Point, p3: Point) -> Vec<Point> {
+    let pts: Vec<Point> = [p0]
+    let n = CURVE_SEGMENTS.to_f64()
+    for i in 1..CURVE_SEGMENTS {
+        pts.push(bezier_at(p0, p1, p2, p3, i.to_f64() / n))
+    }
+    pts.push(p3)
+    pts
+}
+
+/// A point on the circle of radius `r` around `c`.
+priv fn arc_point(c: Point, r: f64, angle: f64) -> Point {
+    Point { x: c.x + r * angle.cos(), y: c.y + r * angle.sin() }
+}
+
+/// Segments needed to approximate the sweep from `start` to `end`.
+priv fn arc_steps(start: f64, end: f64) -> u64 {
+    ((end - start).abs() / ARC_STEP).ceil().clamp(1.0, 256.0).to_u64()
+}
+
+/// Outline of an annular sector: outer arc forward, inner arc back, two radial caps.
+priv fn arc_outline(c: Point, inner: f64, outer: f64, start: f64, end: f64) -> Vec<Point> {
+    let pts: Vec<Point> = []
+    let n = arc_steps(start, end)
+    let nf = n.to_f64()
+    for i in 0..=n {
+        pts.push(arc_point(c, outer, start + (end - start) * (i.to_f64() / nf)))
+    }
+    for i in 0..=n {
+        let j = n - i
+        pts.push(arc_point(c, inner, start + (end - start) * (j.to_f64() / nf)))
+    }
+    pts
+}
+
+/// One `Line` primitive from `a` to `b`.
+priv fn line_prim(a: Point, b: Point, stroke: str) -> Prim {
+    Prim.Line { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: stroke.clone() }
+}
+
+/// Append the segments of a polyline, closing it when `closed`.
+priv fn push_polyline(mut out: Vec<Prim>, pts: Vec<Point>, closed: bool, stroke: str) {
+    if pts.len() < 2 { return }
+    for i in 0..(pts.len() - 1) {
+        out.push(line_prim(pts[i], pts[i + 1], stroke))
+    }
+    if closed {
+        out.push(line_prim(pts[pts.len() - 1], pts[0], stroke))
+    }
+}
+
+/// Scanline-fill a closed polygon as thin horizontal `Rect` strips.
+priv fn fill_polygon(mut out: Vec<Prim>, poly: Vec<Point>, fill: str) {
+    if poly.len() < 3 || fill.is_empty() { return }
+    let ymin = poly[0].y
+    let ymax = poly[0].y
+    for p in poly {
+        if p.y < ymin { ymin = p.y }
+        if p.y > ymax { ymax = p.y }
+    }
+    let span = ymax - ymin
+    if span <= 0.0 { return }
+    let n = (span / FILL_STRIP_H).ceil().clamp(1.0, MAX_FILL_ROWS.to_f64()).to_u64()
+    let strip = span / n.to_f64()
+    for row in 0..n {
+        let y = ymin + (row.to_f64() + 0.5) * strip
+        let xs: Vec<f64> = []
+        for i in 0..poly.len() {
+            let a = poly[i]
+            let b = poly[(i + 1) % poly.len()]
+            // Half-open crossing test: horizontal edges are skipped and a shared vertex counts once.
+            if (a.y <= y && b.y > y) || (b.y <= y && a.y > y) {
+                xs.push(a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y))
+            }
+        }
+        xs.sort()
+        let k: u64 = 0
+        while k + 1 < xs.len() {
+            let x0 = xs[k]
+            let x1 = xs[k + 1]
+            if x1 > x0 {
+                out.push(Prim.Rect { x: x0, y: ymin + row.to_f64() * strip, w: x1 - x0, h: strip, fill: fill.clone() })
+            }
+            k += 2
+        }
+    }
+}
+
+/// Fill (when requested) and then outline one open or closed shape.
+priv fn flatten_shape(outline: Vec<Point>, closed: bool, fill: str) -> Vec<Prim> {
+    let out: Vec<Prim> = []
+    if !fill.is_empty() {
+        fill_polygon(mut out, outline, fill)
+    }
+    let stroke = if fill.is_empty() { OUTLINE } else { fill }
+    push_polyline(mut out, outline, closed, stroke)
+    out
+}
+
+/// Convert a path to the existing primitives: fill strips first, then the outline.
+pub fn flatten(path: Path) -> Vec<Prim> {
+    match path {
+        .Curve { start, c1, c2, end, fill } => flatten_shape(curve_points(start, c1, c2, end), false, fill),
+        .Polygon { points, fill } => flatten_shape(points, true, fill),
+        .Arc { center, inner, outer, start, end, fill } => {
+            if inner < 0.0 || outer <= inner || start == end { return [] }
+            flatten_shape(arc_outline(center, inner, outer, start, end), true, fill)
+        }
+    }
+}
