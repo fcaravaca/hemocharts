@@ -107,3 +107,25 @@ runs on a pre-existing chart and cancels drawing in beforeDraw. Its draw
 measurement times the canvas API call, without waiting for presentation.
 These are different preparation pipelines. Only Chart.js draws pixels here.
 No GPU completion, end-to-end rendering speed or FPS is inferred.
+
+## Playground chart benchmark
+
+With the playground served (`python3 examples/playground/serve.py`), run:
+
+```sh
+LD_LIBRARY_PATH=/tmp/hg-browser-libs/usr/lib/x86_64-linux-gnu \
+    python3 packages/core/perf/bench_playground.py http://127.0.0.1:8124/
+```
+
+The URL defaults to `http://127.0.0.1:8124/`; `--json` emits machine-readable
+results for before/after optimization comparisons. Requires Playwright Chromium.
+
+At a 960x740 viewport the script visits all 30 chart buttons and measures 5
+steady-state full-frame renders (symmetric `pattern` toggles at a fixed
+halftone pattern) and 5 `pointermove` hover renders per chart. It instruments
+`CanvasRenderingContext2D.prototype` (`fillRect`, `roundRect`, `arc`, `fill`,
+`stroke`, `fillText`) and `performance.now()`, reporting median times in ms,
+median Canvas 2D call counts, and the `BENCHMARKS` HUD `prims` / `hits`
+counters in a table sorted slowest first. Flags mark `SLOW_RENDER` and
+`SLOW_HOVER` above 16.6 ms, `HIGH_FILLS` above 300 `fill`, and `HIGH_CALLS`
+above 4000 `fillRect + roundRect + arc + fill`.
