@@ -99,6 +99,83 @@ priv fn Plot.py(b: Plot, y: f64) -> f64 {
     project(b.y, y, b.yl, b.yh, b.bottom, b.top)
 }
 
+
+// Intersect a rectangle with the plot area, dropping empty results.
+priv fn clip_box(x: f64, y: f64, w: f64, h: f64, b: Plot) -> Option<(f64, f64, f64, f64)> {
+    let x0 = std.num.min(x, x + w)
+    let y0 = std.num.min(y, y + h)
+    let x1 = std.num.max(x, x + w)
+    let y1 = std.num.max(y, y + h)
+    let l = std.num.max(x0, b.left)
+    let t = std.num.max(y0, b.top)
+    let r = std.num.min(x1, b.right)
+    let bt = std.num.min(y1, b.bottom)
+    if r <= l || bt <= t { return .None }
+    .Some((l, t, r - l, bt - t))
+}
+
+// Liang-Barsky clip of a segment against the plot area.
+priv fn clip_segment(x1: f64, y1: f64, x2: f64, y2: f64, b: Plot) -> Option<(f64, f64, f64, f64)> {
+    if !std.f64.is_finite(x1) || !std.f64.is_finite(y1) || !std.f64.is_finite(x2) || !std.f64.is_finite(y2) { return .None }
+    let dx = x2 - x1
+    let dy = y2 - y1
+    let t0: f64 = 0.0
+    let t1: f64 = 1.0
+    let ps: Vec<f64> = [-dx, dx, -dy, dy]
+    let qs: Vec<f64> = [x1 - b.left, b.right - x1, y1 - b.top, b.bottom - y1]
+    for i in 0..4 {
+        let pp = ps[i]
+        let q = qs[i]
+        if pp == 0.0 {
+            if q < 0.0 { return .None }
+        } else {
+            let r = q / pp
+            if pp < 0.0 {
+                if r > t1 { return .None }
+                if r > t0 { t0 = r }
+            } else {
+                if r < t0 { return .None }
+                if r < t1 { t1 = r }
+            }
+        }
+    }
+    let ax = x1 + t0 * dx
+    let ay = y1 + t0 * dy
+    let bx = x1 + t1 * dx
+    let by = y1 + t1 * dy
+    if !std.f64.is_finite(ax) || !std.f64.is_finite(ay) || !std.f64.is_finite(bx) || !std.f64.is_finite(by) { return .None }
+    .Some((ax, ay, bx, by))
+}
+
+// Add one series primitive only where it lies inside the plot area, keeping
+// the hit index aligned with the emitted primitive.
+priv fn push_visible(mut f: Frame, move prim: Prim, j: u64, i: u64, b: Plot) {
+    match prim {
+        .Rect { x, y, w, h, fill, stroke, width } => {
+            let .Some((cx, cy, cw, ch)) = clip_box(x, y, w, h, b) else { return }
+            let at = f.prims.len()
+            f.prims.push(.Rect { x: cx, y: cy, w: cw, h: ch, fill: move fill, stroke: move stroke, width })
+            f.hits.push(Hit { series: j, point: i, prim: at })
+        }
+        .Circle { cx, cy, r, fill } => {
+            if r <= 0.0 || cx < b.left || cx > b.right || cy < b.top || cy > b.bottom { return }
+            let at = f.prims.len()
+            f.prims.push(.Circle { cx, cy, r, fill: move fill })
+            f.hits.push(Hit { series: j, point: i, prim: at })
+        }
+        .Line { x1, y1, x2, y2, stroke, width } => {
+            let .Some((ax, ay, bx, by)) = clip_segment(x1, y1, x2, y2, b) else { return }
+            let at = f.prims.len()
+            f.prims.push(.Line { x1: ax, y1: ay, x2: bx, y2: by, stroke: move stroke, width })
+            f.hits.push(Hit { series: j, point: i, prim: at })
+        }
+        .Text { x, y, text, size, fill, anchor } => {
+            if x < b.left || x > b.right || y < b.top || y > b.bottom { return }
+            f.prims.push(.Text { x, y, text: move text, size, fill: move fill, anchor })
+        }
+    }
+}
+
 priv fn draw_bars(mut f: Frame, font_size: f64, c: Chart, j: u64, s: Series, b: Plot) {
     let (slot, slots) = bar_slot(c.series, j)
     let group = (b.right - b.left) * 0.8 / (b.xh - b.xl)
@@ -111,14 +188,13 @@ priv fn draw_bars(mut f: Frame, font_size: f64, c: Chart, j: u64, s: Series, b: 
         let y = b.py(end).clamp(b.top, b.bottom)
         let h = (base - y).abs()
         if h > 0.0 {
-            f.hits.push(Hit { series: j, point: i, prim: f.prims.len() })
+            push_visible(mut f, .Rect { x: x + w * 0.1, y: std.num.min(y, base), w: w * 0.8, h, fill: s.color.clone() }, j, i, b)
         }
-        f.prims.push(.Rect { x: x + w * 0.1, y: std.num.min(y, base), w: w * 0.8, h, fill: s.color.clone() })
         if s.bar_labels && end >= b.yl && end <= b.yh {
             let text = ""
             std.text.push_f64_trimmed(mut text, s.points[i].y, 2)
             let baseline = if !s.stack.is_empty() { (base + y) / 2.0 + 3.0 } else if y > base { y + 12.0 } else { y - 5.0 }
-            f.prims.push(.Text { size: font_size, x: x + w / 2.0, y: baseline, text: move text, fill: s.color.clone(), anchor: .Middle })
+            push_visible(mut f, .Text { size: font_size, x: x + w / 2.0, y: baseline, text: move text, fill: s.color.clone(), anchor: .Middle }, j, i, b)
         }
     }
 }
@@ -139,25 +215,25 @@ priv fn draw_series(mut f: Frame, j: u64, s: Series, b: Plot) {
         }
         let x = b.px(p.x)
         let y = b.py(p.y)
-        let first = f.prims.len()
+        let batch: Vec<Prim> = []
         if s.kind is .Scatter || s.kind is .Bubble || s.kind is .Stem {
             if s.kind is .Stem {
-                f.prims.push(.Line { x1: x, y1: base, x2: x, y2: y, stroke: s.color.clone() })
+                batch.push(.Line { x1: x, y1: base, x2: x, y2: y, stroke: s.color.clone() })
             }
             let r = if s.kind is .Bubble { p.radius } else { 3.0 }
-            if r > 0.0 { f.prims.push(.Circle { cx: x, cy: y, r, fill: s.color.clone() }) }
+            if r > 0.0 { batch.push(.Circle { cx: x, cy: y, r, fill: s.color.clone() }) }
         } else if prev is .Some((px, py)) {
             if s.kind is .Step {
-                f.prims.push(.Line { x1: px, y1: py, x2: x, y2: py, stroke: s.color.clone() })
-                f.prims.push(.Line { x1: x, y1: py, x2: x, y2: y, stroke: s.color.clone() })
+                batch.push(.Line { x1: px, y1: py, x2: x, y2: py, stroke: s.color.clone() })
+                batch.push(.Line { x1: x, y1: py, x2: x, y2: y, stroke: s.color.clone() })
             } else if s.kind is .Smooth {
-                smooth_segment(mut f, px, py, x, y, s.color)
+                smooth_segment(mut batch, px, py, x, y, s.color)
             } else {
-                if s.kind is .Area { area_segment(mut f, px, py, x, y, base, s.color) }
-                f.prims.push(.Line { x1: px, y1: py, x2: x, y2: y, stroke: s.color.clone() })
+                if s.kind is .Area { area_segment(mut batch, px, py, x, y, base, s.color) }
+                batch.push(.Line { x1: px, y1: py, x2: x, y2: y, stroke: s.color.clone() })
             }
         }
-        for k in first..f.prims.len() { f.hits.push(Hit { series: j, point: i, prim: k }) }
+        for prim in move batch { push_visible(mut f, move prim, j, i, b) }
         prev = .Some((x, y))
     }
 }
@@ -292,40 +368,40 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
     frame
 }
 
-priv fn smooth_segment(mut f: Frame, px: f64, py: f64, x: f64, y: f64, color: str) {
+priv fn smooth_segment(mut out: Vec<Prim>, px: f64, py: f64, x: f64, y: f64, color: str) {
     let mid = (px + x) / 2.0
     let points = curve_points(Point { x: px, y: py }, Point { x: mid, y: py },
         Point { x: mid, y }, Point { x, y })
-    push_polyline(mut f.prims, points, false, color)
+    push_polyline(mut out, points, false, color)
 }
 
-priv fn area_segment(mut f: Frame, px: f64, py: f64, x: f64, y: f64, base: f64, color: str) {
+priv fn area_segment(mut out: Vec<Prim>, px: f64, py: f64, x: f64, y: f64, base: f64, color: str) {
     if px == x { return }
     // Split at zero: a single midpoint sample would erase a narrow
     // segment crossing the baseline. Each half gets its own coverage.
     if (py < base && y > base) || (py > base && y < base) {
         let cross = px + (x-px) * ((base-py)/(y-py))
-        area_band(mut f, px, py, cross, base, base, color)
-        area_band(mut f, cross, base, x, y, base, color)
+        area_band(mut out, px, py, cross, base, base, color)
+        area_band(mut out, cross, base, x, y, base, color)
     } else {
-        area_band(mut f, px, py, x, y, base, color)
+        area_band(mut out, px, py, x, y, base, color)
     }
 }
 
-priv fn area_band(mut f: Frame, px: f64, py: f64, x: f64, y: f64, base: f64, color: str) {
+priv fn area_band(mut out: Vec<Prim>, px: f64, py: f64, x: f64, y: f64, base: f64, color: str) {
     let width = (x-px).abs()
     if width == 0.0 { return }
     if width <= 1.0 || py == y {
         let mid = (py+y)/2.0
         if mid != base {
-            f.prims.push(.Rect {
+            out.push(.Rect {
                 x: std.num.min(px, x), y: std.num.min(mid, base),
                 w: width, h: (mid-base).abs(), fill: color.clone()
             })
         }
         return
     }
-    fill_polygon(mut f.prims, [
+    fill_polygon(mut out, [
         Point { x: px, y: base }, Point { x: px, y: py },
         Point { x, y }, Point { x, y: base }
     ], color)

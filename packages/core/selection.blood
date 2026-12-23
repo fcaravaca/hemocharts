@@ -1,116 +1,92 @@
 namespace hemogram
 
-// Exact intersection of segment (x1,y1)-(x2,y2) with the closed box,
-// using Liang-Barsky parametric clipping. Zero width/height boxes are
-// allowed: touching an edge or corner counts as an intersection.
-priv fn line_hits_box(
-    x1: f64, y1: f64, x2: f64, y2: f64,
-    xlo: f64, xhi: f64, ylo: f64, yhi: f64
-) -> bool {
-    if !std.f64.is_finite(x1) || !std.f64.is_finite(y1) ||
-        !std.f64.is_finite(x2) || !std.f64.is_finite(y2) {
-        return false
-    }
-    let dx = x2 - x1
-    let dy = y2 - y1
-    let t0 = 0.0
-    let t1 = 1.0
-
-    let pl = -dx
-    let ql = x1 - xlo
-    if pl == 0.0 {
-        if ql < 0.0 { return false }
-    } else {
-        let s = ql / pl
-        if pl < 0.0 { t0 = std.num.max(t0, s) } else { t1 = std.num.min(t1, s) }
-    }
-
-    let pr = dx
-    let qr = xhi - x1
-    if pr == 0.0 {
-        if qr < 0.0 { return false }
-    } else {
-        let s = qr / pr
-        if pr < 0.0 { t0 = std.num.max(t0, s) } else { t1 = std.num.min(t1, s) }
-    }
-
-    let pt = -dy
-    let qt = y1 - ylo
-    if pt == 0.0 {
-        if qt < 0.0 { return false }
-    } else {
-        let s = qt / pt
-        if pt < 0.0 { t0 = std.num.max(t0, s) } else { t1 = std.num.min(t1, s) }
-    }
-
-    let pb = dy
-    let qb = yhi - y1
-    if pb == 0.0 {
-        if qb < 0.0 { return false }
-    } else {
-        let s = qb / pb
-        if pb < 0.0 { t0 = std.num.max(t0, s) } else { t1 = std.num.min(t1, s) }
-    }
-
-    t0 <= t1
-}
-
-// Exact (tolerance 0) intersection of a selectable primitive with a closed
-// box. Text is never selectable, matching prim_hit in hit.blood.
-priv fn prim_in_box(p: Prim, xlo: f64, xhi: f64, ylo: f64, yhi: f64) -> bool {
-    match p {
-        .Rect { x, y, w, h, .. } => {
-            if !std.f64.is_finite(x) || !std.f64.is_finite(y) ||
-                !std.f64.is_finite(w) || !std.f64.is_finite(h) {
-                return false
-            }
-            let rx0 = std.num.min(x, x + w)
-            let rx1 = std.num.max(x, x + w)
-            let ry0 = std.num.min(y, y + h)
-            let ry1 = std.num.max(y, y + h)
-            rx0 <= xhi && xlo <= rx1 && ry0 <= yhi && ylo <= ry1
-        }
-        .Circle { cx, cy, r, .. } => {
-            if !std.f64.is_finite(cx) || !std.f64.is_finite(cy) ||
-                !std.f64.is_finite(r) || r < 0.0 {
-                return false
-            }
-            let dx = std.num.max(std.num.max(xlo - cx, 0.0), cx - xhi)
-            let dy = std.num.max(std.num.max(ylo - cy, 0.0), cy - yhi)
-            dx * dx + dy * dy <= r * r
-        }
-        .Line { x1, y1, x2, y2, .. } => line_hits_box(x1, y1, x2, y2, xlo, xhi, ylo, yhi),
-        _ => false
-    }
-}
-
-priv fn has_pair(out: [Hit], series: u64, point: u64) -> bool {
-    for h in out {
-        if h.series == series && h.point == point { return true }
-    }
-    false
-}
-
-/// Hits whose geometry intersects the closed selection box, ordered topmost
-/// first (reverse paint order) and deduplicated by (series, point).
+/// Select every interactive primitive of the frame that intersects the
+/// axis-aligned box (x0, y0)-(x1, y1). The box is normalized first, so any
+/// corner order works (reverse drags included). Only primitives referenced by
+/// `f.hits` participate: text, axes, legend and background are not interactive.
+/// A Rect/Line/Circle counts when it touches the closed box; stroke width is
+/// not part of the selection geometry. Hits are deduplicated by
+/// (series, point), keeping the first match in paint order.
 pub fn select_rect(f: Frame, x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<Hit> {
     let out: Vec<Hit> = []
     if !std.f64.is_finite(x0) || !std.f64.is_finite(y0) ||
         !std.f64.is_finite(x1) || !std.f64.is_finite(y1) {
         return out
     }
-    let xlo = std.num.min(x0, x1)
-    let xhi = std.num.max(x0, x1)
-    let ylo = std.num.min(y0, y1)
-    let yhi = std.num.max(y0, y1)
-    let n = f.hits.len()
-    for i in 0..n {
-        let k = n - 1 - i
+    let left = std.num.min(x0, x1)
+    let right = std.num.max(x0, x1)
+    let top = std.num.min(y0, y1)
+    let bottom = std.num.max(y0, y1)
+    for k in 0..f.hits.len() {
         let h = f.hits[k]
         if h.prim >= f.prims.len() { continue }
-        if !prim_in_box(f.prims[h.prim], xlo, xhi, ylo, yhi) { continue }
-        if has_pair(out, h.series, h.point) { continue }
-        out.push(h)
+        if !prim_in_box(f.prims[h.prim], left, top, right, bottom) { continue }
+        let seen = false
+        for j in 0..out.len() {
+            if out[j].series == h.series && out[j].point == h.point {
+                seen = true
+                break
+            }
+        }
+        if !seen { out.push(h) }
     }
     out
+}
+
+// Closed-box overlap for a rectangle, accepting negative extents.
+priv fn rect_in_box(x: f64, y: f64, w: f64, h: f64,
+    left: f64, top: f64, right: f64, bottom: f64) -> bool {
+    let rx0 = std.num.min(x, x + w)
+    let rx1 = std.num.max(x, x + w)
+    let ry0 = std.num.min(y, y + h)
+    let ry1 = std.num.max(y, y + h)
+    rx0 <= right && rx1 >= left && ry0 <= bottom && ry1 >= top
+}
+
+// Closed-box overlap for a circle: nearest point of the box to the center.
+priv fn circle_in_box(cx: f64, cy: f64, r: f64,
+    left: f64, top: f64, right: f64, bottom: f64) -> bool {
+    if r < 0.0 { return false }
+    let nx = cx.clamp(left, right)
+    let ny = cy.clamp(top, bottom)
+    let dx = cx - nx
+    let dy = cy - ny
+    dx * dx + dy * dy <= r * r
+}
+
+// Liang-Barsky clipping of the segment against the closed box.
+priv fn line_in_box(x1: f64, y1: f64, x2: f64, y2: f64,
+    left: f64, top: f64, right: f64, bottom: f64) -> bool {
+    let dx = x2 - x1
+    let dy = y2 - y1
+    let t0: f64 = 0.0
+    let t1: f64 = 1.0
+    let p: Vec<f64> = [0.0 - dx, dx, 0.0 - dy, dy]
+    let q: Vec<f64> = [x1 - left, right - x1, y1 - top, bottom - y1]
+    for i in 0..4 {
+        if p[i] == 0.0 {
+            if q[i] < 0.0 { return false }
+        } else {
+            let r = q[i] / p[i]
+            if p[i] < 0.0 {
+                if r > t1 { return false }
+                if r > t0 { t0 = r }
+            } else {
+                if r < t0 { return false }
+                if r < t1 { t1 = r }
+            }
+        }
+    }
+    true
+}
+
+// Whether an interactive primitive intersects the box. Text is never
+// interactive, even if a stale hit happens to reference one.
+priv fn prim_in_box(p: Prim, left: f64, top: f64, right: f64, bottom: f64) -> bool {
+    match p {
+        .Rect { x, y, w, h, .. } => rect_in_box(x, y, w, h, left, top, right, bottom)
+        .Circle { cx, cy, r, .. } => circle_in_box(cx, cy, r, left, top, right, bottom)
+        .Line { x1, y1, x2, y2, .. } => line_in_box(x1, y1, x2, y2, left, top, right, bottom)
+        .Text { .. } => false
+    }
 }

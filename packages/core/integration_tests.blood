@@ -143,3 +143,37 @@ test "animation interpolates laid out frames and keeps hit identity" {
     let .Some(got) = hit_test(mid, x + w / 2.0, ym + h / 2.0, 0.0) else { assert false; return }
     assert got.series == 0 && got.point == 0
 }
+
+test "zoomed series clip to the plot area" {
+    let c = Chart { series: [Series { kind: .Line, color: "#00aa00", points: [
+        Point { x: 0.0, y: 48.0 }, Point { x: 1.0, y: 36.0 }, Point { x: 2.0, y: 82.0 },
+        Point { x: 3.0, y: 63.0 }, Point { x: 4.0, y: 95.0 }
+    ] }] }
+    let probe = c.clone()
+    let base = layout(Chart { index_hits: false, ..probe })
+    let .Some(xm) = base.x_map else { assert false; return }
+    let .Some(ym) = base.y_map else { assert false; return }
+    let xw = zoom_window(.Linear, Window { lo: xm.lo, hi: xm.hi }, 2.0, 4.0)
+    let yw = zoom_window(.Linear, Window { lo: ym.lo, hi: ym.hi }, 60.0, 3.0)
+    let z = layout(view_chart(c, xw, yw))
+    let .Some(zx) = z.x_map else { assert false; return }
+    let .Some(zy) = z.y_map else { assert false; return }
+    assert z.hits.len() > 0
+    for hit in z.hits {
+        match z.prims[hit.prim] {
+            .Line { x1, y1, x2, y2, .. } => {
+                assert x1 >= zx.start - 0.001 && x2 <= zx.end + 0.001
+                assert y1 >= zy.end - 0.001 && y2 <= zy.start + 0.001
+            }
+            .Rect { x, y, w, h, .. } => {
+                assert x >= zx.start - 0.001 && x + w <= zx.end + 0.001
+                assert y >= zy.end - 0.001 && y + h <= zy.start + 0.001
+            }
+            .Circle { cx, cy, r, .. } => {
+                assert cx - r >= zx.start - 0.001 && cx + r <= zx.end + 0.001
+                assert cy - r >= zy.end - 0.001 && cy + r <= zy.start + 0.001
+            }
+            _ => ()
+        }
+    }
+}
