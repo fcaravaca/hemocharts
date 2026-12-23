@@ -1,0 +1,177 @@
+namespace hemogram
+
+test "series ergonomic constructors" {
+    let s_line = Series.line("CPU", [10.0, 20.0, 30.0])
+    assert s_line.name == "CPU"
+    assert s_line.kind is .Line
+    assert s_line.points.len() == 3
+    assert s_line.points[0].x == 0.0 && s_line.points[0].y == 10.0
+    assert s_line.points[2].x == 2.0 && s_line.points[2].y == 30.0
+
+    let s_bar = Series.bar("Sales", [5.0, 15.0])
+    assert s_bar.kind is .Bar
+    assert s_bar.points.len() == 2
+
+    let s_area = Series.area("Mem", [1.0, 2.0])
+    assert s_area.kind is .Area
+    assert s_area.points.len() == 2
+
+    let s_smooth = Series.smooth("Load", [0.5, 1.5])
+    assert s_smooth.kind is .Smooth
+    assert s_smooth.points.len() == 2
+
+    let s_step = Series.step("Queue", [2.0, 4.0])
+    assert s_step.kind is .Step
+    assert s_step.points.len() == 2
+
+    let s_scatter = Series.scatter("Samples", [Point { x: 1.5, y: 2.5 }])
+    assert s_scatter.kind is .Scatter
+    assert s_scatter.points.len() == 1
+    assert s_scatter.points[0].x == 1.5 && s_scatter.points[0].y == 2.5
+}
+
+test "chart render convenience wrapper" {
+    let c = Chart {
+        series: [Series.line("Latency", [12.0, 18.0, 9.0])]
+    }
+    let f = Chart.render(c, Theme.blood())
+    assert f.width == 320 && f.height == 200
+    assert !f.prims.is_empty()
+    assert f.hits.len() == 3
+}
+
+test "hbar renders bars, labels, and hits" {
+    let cats: Vec<str> = ["Alpha", "Beta", "Gamma"]
+    let vals: Vec<f64> = [10.0, 25.0, 15.0]
+    let f = hbar(cats, vals, Options {}, Theme.blood())
+    assert f.hits.len() == 3
+    // Verify hit_test finds the center of the first bar.
+    let prim_idx = f.hits[0].prim
+    let .Rect { x, y, w, h, fill, .. } = f.prims[prim_idx] else {
+        assert false
+        return
+    }
+    assert fill == "#ff4057"
+    let hit = hit_test(f, x + w / 2.0, y + h / 2.0, 1.0)
+    assert hit is .Some(h0) && h0.point == 0
+}
+
+test "hbar handles empty, fallback palette, and non-finite inputs" {
+    let f_empty = hbar([], [], Options {}, Theme.light())
+    assert f_empty.hits.is_empty()
+
+    let f_nan = hbar(["A", "B", "C"], [std.f64.NAN, 10.0, std.f64.INFINITY], Options {}, Theme { palette: [] })
+    assert f_nan.hits.len() == 1
+    assert f_nan.hits[0].point == 1
+    let .Rect { fill, .. } = f_nan.prims[f_nan.hits[0].prim] else {
+        assert false
+        return
+    }
+    assert fill == "#ff4057"
+
+    let f_all_nan = hbar(["A"], [std.f64.NAN], Options {}, Theme.light())
+    assert f_all_nan.hits.is_empty()
+}
+
+test "histogram bins finite values and clamps bin count" {
+    let c = histogram([0.0, 2.0, 4.0, 6.0, 8.0, 9.0, std.f64.NAN], 5, Options {})
+    assert c.x.kind is .Category
+    assert c.x.categories.len() == 5
+    assert c.series.len() == 1
+    assert c.series[0].kind is .Bar
+    assert c.series[0].points.len() == 5
+    // Total count across bins should equal 6 finite values.
+    let total: f64 = 0.0
+    for p in c.series[0].points { total += p.y }
+    assert total == 6.0
+
+    let f = Chart.render(c, Theme.light())
+    assert f.hits.len() == 5
+
+    // bins == 0 clamps to 1; bins > 200 clamps to 200.
+    let c_zero = histogram([1.0, 2.0, 3.0], 0, Options {})
+    assert c_zero.x.categories.len() == 1
+    assert c_zero.series[0].points[0].y == 3.0
+
+    let c_huge = histogram([1.0, 2.0], 999, Options {})
+    assert c_huge.x.categories.len() == 200
+}
+
+test "histogram handles empty and constant inputs" {
+    let c_empty = histogram([std.f64.NAN, std.f64.INFINITY], 4, Options {})
+    assert c_empty.series[0].points.is_empty()
+    assert c_empty.x.categories.is_empty()
+
+    let c_const = histogram([5.0, 5.0, 5.0], 3, Options {})
+    assert c_const.x.categories.len() == 3
+    let total: f64 = 0.0
+    for p in c_const.series[0].points { total += p.y }
+    assert total == 3.0
+}
+
+test "boxplot renders whiskers, IQR boxes, median, and hits" {
+    let groups: Vec<BoxGroup> = [
+        BoxGroup { label: "Control", min: 10.0, q1: 20.0, median: 25.0, q3: 30.0, max: 40.0 },
+        BoxGroup { label: "Treated", min: 15.0, q1: 25.0, median: 35.0, q3: 45.0, max: 55.0, color: "#123456" },
+    ]
+    let f = boxplot(groups, Options {}, Theme.light())
+    assert f.hits.len() == 2
+
+    let .Rect { x, y, w, h, fill, .. } = f.prims[f.hits[1].prim] else {
+        assert false
+        return
+    }
+    assert fill == "#123456"
+    let hit = hit_test(f, x + w / 2.0, y + h / 2.0, 1.0)
+    assert hit is .Some(h1) && h1.point == 1
+}
+
+test "boxplot handles empty and non-finite groups" {
+    let f_empty = boxplot([], Options {}, Theme.light())
+    assert f_empty.hits.is_empty()
+
+    let groups: Vec<BoxGroup> = [
+        BoxGroup { label: "Bad", min: 1.0, q1: std.f64.NAN, median: 2.0, q3: 3.0, max: 4.0 },
+        BoxGroup { label: "Good", min: 1.0, q1: 2.0, median: 3.0, q3: 4.0, max: 5.0 },
+    ]
+    let f = boxplot(groups, Options {}, Theme.dark())
+    assert f.hits.len() == 1
+    assert f.hits[0].point == 1
+}
+
+test "candlestick renders bullish/bearish bodies, wicks, and hits" {
+    let candles: Vec<Candle> = [
+        Candle { label: "D1", open: 100.0, high: 110.0, low: 95.0, close: 108.0 },
+        Candle { label: "D2", open: 108.0, high: 112.0, low: 98.0, close: 99.0 },
+        Candle { label: "D3", open: 100.0, high: 102.0, low: 98.0, close: 100.0 },
+    ]
+    let theme = Theme.light()
+    let f = candlestick(candles, Options {}, theme.clone())
+    assert f.hits.len() == 3
+
+    let .Rect { fill: bull_fill, .. } = f.prims[f.hits[0].prim] else {
+        assert false
+        return
+    }
+    let .Rect { x, y, w, h, fill: bear_fill, .. } = f.prims[f.hits[1].prim] else {
+        assert false
+        return
+    }
+    assert bull_fill == theme.palette[2]
+    assert bear_fill == theme.palette[0]
+    let hit = hit_test(f, x + w / 2.0, y + h / 2.0, 1.0)
+    assert hit is .Some(h1) && h1.point == 1
+}
+
+test "candlestick handles empty and non-finite candles" {
+    let f_empty = candlestick([], Options {}, Theme.light())
+    assert f_empty.hits.is_empty()
+
+    let candles: Vec<Candle> = [
+        Candle { label: "Bad", open: 10.0, high: std.f64.INFINITY, low: 5.0, close: 8.0 },
+        Candle { label: "Good", open: 10.0, high: 15.0, low: 8.0, close: 12.0 },
+    ]
+    let f = candlestick(candles, Options {}, Theme.blood())
+    assert f.hits.len() == 1
+    assert f.hits[0].point == 1
+}

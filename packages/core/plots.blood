@@ -1,0 +1,390 @@
+namespace hemogram
+
+/// Format a numeric value cleanly for value and range labels.
+priv fn format_num(v: f64, step: f64) -> str {
+    tick_label(v, step)
+}
+
+/// Format a numeric value with up to 2 decimal places.
+priv fn format_value(v: f64) -> str {
+    if v == 0.0 { return "0" }
+    let s = ""
+    std.text.push_f64_trimmed(mut s, v, 2)
+    s
+}
+
+/// Shared plot geometry and Y-axis mapping for Cartesian plot types.
+priv struct PlotCanvas {
+    left: f64
+    right: f64
+    top: f64
+    bottom: f64
+    y_lo: f64
+    y_hi: f64
+}
+
+priv fn PlotCanvas.py(c: PlotCanvas, v: f64) -> f64 {
+    scale(v, c.y_lo, c.y_hi, c.bottom, c.top)
+}
+
+/// Initialize a Frame with background, margins, Y-axis, grid, and ticks.
+/// Returns `(frame, canvas, valid)` where `valid` is false if the plot area collapses.
+priv fn init_y_canvas(ys: Vec<f64>, opts: Options, theme: Theme) -> (Frame, PlotCanvas, bool) {
+    let f = Frame { width: opts.width, height: opts.height, prims: [] }
+    if !theme.background.is_empty() {
+        f.prims.push(Prim.Rect {
+            x: 0.0, y: 0.0, w: opts.width.to_f64(), h: opts.height.to_f64(),
+            fill: theme.background.clone()
+        })
+    }
+    let pad = std.num.max(0.0, opts.pad)
+    let left = pad + 44.0
+    let right = opts.width.to_f64() - pad - 12.0
+    let top = pad
+    let bottom = opts.height.to_f64() - pad - 22.0
+    let empty_canvas = PlotCanvas { left, right, top, bottom, y_lo: 0.0, y_hi: 1.0 }
+    if right <= left + 1.0 || bottom <= top + 1.0 || ys.is_empty() {
+        return (move f, empty_canvas, false)
+    }
+    let ext = extent(ys)
+    if ext is .None {
+        return (move f, empty_canvas, false)
+    }
+    let yr = Axis { kind: .Linear, tick_target: 5 }.range(ext)
+    if theme.show_grid {
+        for t in yr.ticks {
+            let ty = scale(t, yr.lo, yr.hi, bottom, top)
+            f.prims.push(Prim.Line { x1: left, y1: ty, x2: right, y2: ty, stroke: theme.grid.clone() })
+        }
+    }
+    f.prims.push(Prim.Line { x1: left, y1: top, x2: left, y2: bottom, stroke: theme.axis.clone() })
+    f.prims.push(Prim.Line { x1: left, y1: bottom, x2: right, y2: bottom, stroke: theme.axis.clone() })
+    for t in yr.ticks {
+        let ty = scale(t, yr.lo, yr.hi, bottom, top)
+        f.prims.push(Prim.Line { x1: left - 4.0, y1: ty, x2: left, y2: ty, stroke: theme.axis.clone() })
+        f.prims.push(Prim.Text {
+            x: left - 8.0, y: ty + 3.0, text: tick_label(t, yr.step),
+            size: theme.font_size, fill: theme.text.clone(), anchor: .End
+        })
+    }
+    f.y_map = .Some(AxisMap { kind: .Linear, lo: yr.lo, hi: yr.hi, start: bottom, end: top })
+    (move f, PlotCanvas { left, right, top, bottom, y_lo: yr.lo, y_hi: yr.hi }, true)
+}
+
+/// Horizontal bar chart with category labels on the left, vertical grid,
+/// value labels to the right of each bar, and 1 hit per bar.
+pub fn hbar(categories: Vec<str>, values: Vec<f64>, opts: Options, theme: Theme) -> Frame {
+    let f = Frame { width: opts.width, height: opts.height, prims: [] }
+    if !theme.background.is_empty() {
+        f.prims.push(Prim.Rect {
+            x: 0.0, y: 0.0, w: opts.width.to_f64(), h: opts.height.to_f64(),
+            fill: theme.background.clone()
+        })
+    }
+    let n = std.num.min(categories.len(), values.len())
+    if n == 0 {
+        reindex(mut f)
+        return f
+    }
+
+    let finite_vals: Vec<f64> = []
+    let max_cat_len: u64 = 0
+    for i in 0..n {
+        if categories[i].len() > max_cat_len { max_cat_len = categories[i].len() }
+        if std.f64.is_finite(values[i]) {
+            finite_vals.push(values[i])
+        }
+    }
+    if finite_vals.is_empty() {
+        reindex(mut f)
+        return f
+    }
+    finite_vals.push(0.0)
+
+    let pad = std.num.max(0.0, opts.pad)
+    let est_label_w = max_cat_len.to_f64() * theme.font_size * 0.6 + 12.0
+    let left_offset = std.num.min(std.num.max(44.0, est_label_w), opts.width.to_f64() * 0.4)
+    let left = pad + left_offset
+    let right = opts.width.to_f64() - pad - 36.0
+    let top = pad
+    let bottom = opts.height.to_f64() - pad - 20.0
+    if right <= left + 1.0 || bottom <= top + 1.0 {
+        reindex(mut f)
+        return f
+    }
+
+    let xr = Axis { kind: .Linear, tick_target: 5 }.range(extent(finite_vals))
+    if theme.show_grid {
+        for t in xr.ticks {
+            let tx = scale(t, xr.lo, xr.hi, left, right)
+            f.prims.push(Prim.Line { x1: tx, y1: top, x2: tx, y2: bottom, stroke: theme.grid.clone() })
+        }
+    }
+    f.prims.push(Prim.Line { x1: left, y1: top, x2: left, y2: bottom, stroke: theme.axis.clone() })
+    f.prims.push(Prim.Line { x1: left, y1: bottom, x2: right, y2: bottom, stroke: theme.axis.clone() })
+    for t in xr.ticks {
+        let tx = scale(t, xr.lo, xr.hi, left, right)
+        f.prims.push(Prim.Line { x1: tx, y1: bottom, x2: tx, y2: bottom + 4.0, stroke: theme.axis.clone() })
+        f.prims.push(Prim.Text {
+            x: tx, y: bottom + 15.0, text: tick_label(t, xr.step),
+            size: theme.font_size, fill: theme.text.clone(), anchor: .Middle
+        })
+    }
+
+    let ink = if !theme.palette.is_empty() { theme.palette[0].clone() } else { "#ff4057" }
+    let row_h = (bottom - top) / n.to_f64()
+    let bar_h = std.num.max(2.0, row_h * 0.65)
+    let zx = scale(0.0, xr.lo, xr.hi, left, right).clamp(left, right)
+
+    for i in 0..n {
+        let cy = top + (i.to_f64() + 0.5) * row_h
+        f.prims.push(Prim.Text {
+            x: left - 6.0, y: cy + theme.font_size * 0.35, text: categories[i].clone(),
+            size: theme.font_size, fill: theme.text.clone(), anchor: .End
+        })
+        let v = values[i]
+        if !std.f64.is_finite(v) { continue }
+        let vx = scale(v, xr.lo, xr.hi, left, right)
+        let bx = std.num.min(zx, vx)
+        let bw = std.num.max(1.0, (vx - zx).abs())
+        let by = cy - bar_h / 2.0
+        f.hits.push(Hit { series: 0, point: i, prim: f.prims.len() })
+        f.prims.push(Prim.Rect { x: bx, y: by, w: bw, h: bar_h, fill: ink.clone() })
+        f.prims.push(Prim.Text {
+            x: bx + bw + 4.0, y: cy + theme.font_size * 0.35, text: format_value(v),
+            size: theme.font_size, fill: theme.text.clone(), anchor: .Start
+        })
+    }
+
+    f.x_map = .Some(AxisMap { kind: .Linear, lo: xr.lo, hi: xr.hi, start: left, end: right })
+    reindex(mut f)
+    f
+}
+
+/// Bin finite values into `bins` equal-width intervals (clamped to [1, 200]),
+/// returning a `.Bar` `Chart` with range labels on the categorical X axis.
+pub fn histogram(values: Vec<f64>, bins: u64, opts: Options) -> Chart {
+    let b = if bins < 1 { 1 } else if bins > 200 { 200 } else { bins }
+    let ext = extent(values)
+    let .Some((raw_lo, raw_hi)) = ext else {
+        return Chart {
+            series: [Series.bar("Count", [])],
+            x: Axis { kind: .Category, categories: [] },
+            y: Axis { min: .Some(0.0) },
+            options: opts,
+            legend: false,
+        }
+    }
+
+    let lo = raw_lo
+    let hi = raw_hi
+    if hi <= lo {
+        lo -= 0.5
+        hi += 0.5
+    }
+    let bin_w = (hi - lo) / b.to_f64()
+
+    let counts: Vec<f64> = []
+    for _ in 0..b { counts.push(0.0) }
+    for v in values {
+        if !std.f64.is_finite(v) { continue }
+        let idx_f = ((v - lo) / bin_w).floor()
+        let idx = if idx_f < 0.0 { 0u64 } else { idx_f.to_u64() }
+        if idx >= b { idx = b - 1 }
+        counts[idx] += 1.0
+    }
+
+    let categories: Vec<str> = []
+    for i in 0..b {
+        let a = lo + i.to_f64() * bin_w
+        let c = lo + (i + 1).to_f64() * bin_w
+        let label = format_num(a, bin_w)
+        label.push("-")
+        label.push(format_num(c, bin_w))
+        categories.push(move label)
+    }
+
+    Chart {
+        series: [Series.bar("Count", counts)],
+        x: Axis { kind: .Category, categories: move categories },
+        y: Axis { min: .Some(0.0) },
+        options: opts,
+        legend: false,
+    }
+}
+
+/// Summary statistics for a single boxplot group.
+pub struct BoxGroup {
+    pub label: str
+    pub min: f64
+    pub q1: f64
+    pub median: f64
+    pub q3: f64
+    pub max: f64
+    pub color: str = ""
+}
+
+priv fn box_group_finite(g: BoxGroup) -> bool {
+    std.f64.is_finite(g.min) && std.f64.is_finite(g.q1) &&
+    std.f64.is_finite(g.median) && std.f64.is_finite(g.q3) &&
+    std.f64.is_finite(g.max)
+}
+
+/// Box-and-whisker plot with whiskers, horizontal caps, IQR box, median line,
+/// Y axis/grid, category labels, and 1 hit per group on the IQR box.
+pub fn boxplot(groups: Vec<BoxGroup>, opts: Options, theme: Theme) -> Frame {
+    let ys: Vec<f64> = []
+    for g in groups {
+        if !box_group_finite(g) { continue }
+        ys.push(g.min)
+        ys.push(g.q1)
+        ys.push(g.median)
+        ys.push(g.q3)
+        ys.push(g.max)
+    }
+
+    let (f, canvas, ok) = init_y_canvas(ys, opts, theme)
+    if !ok || groups.is_empty() {
+        reindex(mut f)
+        return f
+    }
+
+    let n = groups.len()
+    let slot_w = (canvas.right - canvas.left) / n.to_f64()
+    let box_w = std.num.max(4.0, std.num.min(slot_w * 0.5, slot_w - 4.0))
+    let cap_w = box_w * 0.5
+    let median_ink = if !theme.background.is_empty() { theme.background.clone() } else { "#ffffff" }
+
+    for i in 0..n {
+        let g = groups[i]
+        let cx = canvas.left + (i.to_f64() + 0.5) * slot_w
+        f.prims.push(Prim.Text {
+            x: cx, y: canvas.bottom + 15.0, text: g.label.clone(),
+            size: theme.font_size, fill: theme.text.clone(), anchor: .Middle
+        })
+        if !box_group_finite(g) { continue }
+
+        let q_lo = std.num.min(g.q1, g.q3)
+        let q_hi = std.num.max(g.q1, g.q3)
+        let y_min = canvas.py(g.min)
+        let y_q1 = canvas.py(q_lo)
+        let y_med = canvas.py(g.median)
+        let y_q3 = canvas.py(q_hi)
+        let y_max = canvas.py(g.max)
+
+        let color = if !g.color.is_empty() {
+            g.color.clone()
+        } else if !theme.palette.is_empty() {
+            theme.palette[i % theme.palette.len()].clone()
+        } else {
+            "#ff4057"
+        }
+
+        // Whiskers and horizontal caps.
+        f.prims.push(Prim.Line { x1: cx, y1: y_min, x2: cx, y2: y_q1, stroke: color.clone(), width: 1.5 })
+        f.prims.push(Prim.Line { x1: cx - cap_w / 2.0, y1: y_min, x2: cx + cap_w / 2.0, y2: y_min, stroke: color.clone(), width: 1.5 })
+        f.prims.push(Prim.Line { x1: cx, y1: y_q3, x2: cx, y2: y_max, stroke: color.clone(), width: 1.5 })
+        f.prims.push(Prim.Line { x1: cx - cap_w / 2.0, y1: y_max, x2: cx + cap_w / 2.0, y2: y_max, stroke: color.clone(), width: 1.5 })
+
+        // IQR box with 1 hit per group.
+        let box_y = std.num.min(y_q1, y_q3)
+        let box_h = std.num.max(2.0, (y_q1 - y_q3).abs())
+        f.hits.push(Hit { series: 0, point: i, prim: f.prims.len() })
+        f.prims.push(Prim.Rect {
+            x: cx - box_w / 2.0, y: box_y, w: box_w, h: box_h,
+            fill: color.clone(), stroke: theme.axis.clone(), width: 1.0
+        })
+
+        // Prominent median line.
+        f.prims.push(Prim.Line {
+            x1: cx - box_w / 2.0, y1: y_med, x2: cx + box_w / 2.0, y2: y_med,
+            stroke: median_ink.clone(), width: 2.5
+        })
+    }
+
+    reindex(mut f)
+    f
+}
+
+/// One OHLC candlestick bar.
+pub struct Candle {
+    pub label: str
+    pub open: f64
+    pub high: f64
+    pub low: f64
+    pub close: f64
+}
+
+priv fn candle_finite(c: Candle) -> bool {
+    std.f64.is_finite(c.open) && std.f64.is_finite(c.high) &&
+    std.f64.is_finite(c.low) && std.f64.is_finite(c.close)
+}
+
+/// Financial OHLC candlestick chart with wicks, bullish/bearish bodies,
+/// Y axis/grid, labels, and 1 hit per candle on the body.
+pub fn candlestick(candles: Vec<Candle>, opts: Options, theme: Theme) -> Frame {
+    let ys: Vec<f64> = []
+    for c in candles {
+        if !candle_finite(c) { continue }
+        ys.push(c.open)
+        ys.push(c.high)
+        ys.push(c.low)
+        ys.push(c.close)
+    }
+
+    let (f, canvas, ok) = init_y_canvas(ys, opts, theme)
+    if !ok || candles.is_empty() {
+        reindex(mut f)
+        return f
+    }
+
+    let bull_ink = if theme.palette.len() > 2 {
+        theme.palette[2].clone()
+    } else if theme.palette.len() > 1 {
+        theme.palette[1].clone()
+    } else {
+        "#2ca02c"
+    }
+    let bear_ink = if !theme.palette.is_empty() {
+        theme.palette[0].clone()
+    } else {
+        "#d62728"
+    }
+
+    let n = candles.len()
+    let slot_w = (canvas.right - canvas.left) / n.to_f64()
+    let body_w = std.num.max(2.0, std.num.min(slot_w * 0.6, slot_w - 2.0))
+    let label_stride = std.num.max(1u64, n / 8u64)
+
+    for i in 0..n {
+        let c = candles[i]
+        let cx = canvas.left + (i.to_f64() + 0.5) * slot_w
+        if !c.label.is_empty() && i % label_stride == 0 {
+            f.prims.push(Prim.Text {
+                x: cx, y: canvas.bottom + 15.0, text: c.label.clone(),
+                size: theme.font_size, fill: theme.text.clone(), anchor: .Middle
+            })
+        }
+        if !candle_finite(c) { continue }
+
+        let y_high = canvas.py(c.high)
+        let y_low = canvas.py(c.low)
+        let y_open = canvas.py(c.open)
+        let y_close = canvas.py(c.close)
+        let ink = if c.close >= c.open { bull_ink.clone() } else { bear_ink.clone() }
+
+        // Wick from low to high.
+        f.prims.push(Prim.Line { x1: cx, y1: y_low, x2: cx, y2: y_high, stroke: ink.clone(), width: 1.5 })
+
+        // Body from open to close, with 1 hit per candle.
+        let body_y = std.num.min(y_open, y_close)
+        let body_h = std.num.max(1.5, (y_open - y_close).abs())
+        f.hits.push(Hit { series: 0, point: i, prim: f.prims.len() })
+        f.prims.push(Prim.Rect {
+            x: cx - body_w / 2.0, y: body_y, w: body_w, h: body_h, fill: ink
+        })
+    }
+
+    reindex(mut f)
+    f
+}

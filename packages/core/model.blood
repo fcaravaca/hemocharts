@@ -76,3 +76,46 @@ pub struct Chart {
     /// Empty selects a transparent frame for embedding.
     pub background: str = "#ffffff"
 }
+
+priv fn make_series(name: str, ys: Vec<f64>, kind: SeriesKind) -> Series {
+    let pts: Vec<Point> = []
+    for i in 0..ys.len() {
+        pts.push(Point { x: i.to_f64(), y: ys[i] })
+    }
+    Series { points: move pts, name: name.clone(), kind }
+}
+
+/// Create a line series from a sequence of y values indexed 0, 1, 2, ...
+pub fn Series.line(name: str, ys: Vec<f64>) -> Series {
+    make_series(name, ys, .Line)
+}
+
+/// Create a bar series from a sequence of y values indexed 0, 1, 2, ...
+pub fn Series.bar(name: str, ys: Vec<f64>) -> Series {
+    make_series(name, ys, .Bar)
+}
+
+/// Create an area series from a sequence of y values indexed 0, 1, 2, ...
+pub fn Series.area(name: str, ys: Vec<f64>) -> Series {
+    make_series(name, ys, .Area)
+}
+
+/// Create a smooth curve series from a sequence of y values indexed 0, 1, 2, ...
+pub fn Series.smooth(name: str, ys: Vec<f64>) -> Series {
+    make_series(name, ys, .Smooth)
+}
+
+/// Create a step series from a sequence of y values indexed 0, 1, 2, ...
+pub fn Series.step(name: str, ys: Vec<f64>) -> Series {
+    make_series(name, ys, .Step)
+}
+
+/// Create a scatter series from explicit (x, y) points.
+pub fn Series.scatter(name: str, pts: Vec<Point>) -> Series {
+    Series { points: pts.clone(), name: name.clone(), kind: .Scatter }
+}
+
+/// Render a chart into a Frame using the given theme.
+pub fn Chart.render(c: Chart, theme: Theme) -> Frame {
+    themed(c, theme)
+}

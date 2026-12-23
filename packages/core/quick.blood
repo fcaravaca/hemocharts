@@ -1,13 +1,13 @@
 namespace hemogram
 
-// Atajos para armar gráficos comunes sin escribir Series y Axis a mano.
+// Shortcuts for building common charts without writing Series and Axis by hand.
 
-/// Serie de línea sobre los índices 0..n-1 de `values`.
+/// Line series over indices 0..n-1 of `values`.
 pub fn values(values: Vec<f64>) -> Chart {
     values_with(values, Options {})
 }
 
-/// Como `values`, con ajustes de lienzo.
+/// Like `values`, with canvas options.
 pub fn values_with(values: Vec<f64>, opts: Options) -> Chart {
     let pts = Vec.with_capacity<Point>(values.len())
     for i in 0..values.len() {
@@ -16,12 +16,12 @@ pub fn values_with(values: Vec<f64>, opts: Options) -> Chart {
     Chart { series: [Series { kind: .Line, points: pts }], options: opts }
 }
 
-/// Barras por índice. Si faltan nombres, las categorías restantes muestran el índice.
+/// Bars by index. If names are missing, remaining categories show their index.
 pub fn categories(names: Vec<str>, values: Vec<f64>) -> Chart {
     categories_with(names, values, Options {})
 }
 
-/// Como `categories`, con ajustes de lienzo.
+/// Like `categories`, with canvas options.
 pub fn categories_with(names: Vec<str>, values: Vec<f64>, opts: Options) -> Chart {
     let pts = Vec.with_capacity<Point>(values.len())
     let n = values.len()
@@ -35,12 +35,12 @@ pub fn categories_with(names: Vec<str>, values: Vec<f64>, opts: Options) -> Char
     }
 }
 
-/// Dispersión con los puntos dados.
+/// Scatter plot with the given points.
 pub fn xy(points: Vec<Point>) -> Chart {
     xy_with(points, Options {})
 }
 
-/// Como `xy`, con ajustes de lienzo.
+/// Like `xy`, with canvas options.
 pub fn xy_with(points: Vec<Point>, opts: Options) -> Chart {
     Chart { series: [Series { kind: .Scatter, points: points.clone() }], options: opts }
 }
