@@ -2,7 +2,10 @@ namespace playground
 
 @derive(Copy)
 pub enum Msg {
-    Prev, Next, Week, Labels, Theme, ZoomIn, ZoomOut, PanLeft, PanRight, Reset
+    Prev, Next, Week, Labels, Theme, ZoomIn, ZoomOut, PanLeft, PanRight, Reset,
+    Hover { series: u64, point: u64, prim: u64 },
+    HoverOut,
+    Legend { series: u64 }
 }
 
 @derive(Copy)
@@ -13,6 +16,12 @@ pub struct Model {
     dark: bool = true
     zoom_level: u64 = 0
     pan_step: i64 = 0
+    /// Bit `i` hides series `i` (kept in the legend).
+    hidden: u64 = 0
+    hover_on: bool = false
+    hover_series: u64 = 0
+    hover_point: u64 = 0
+    hover_prim: u64 = 0
 }
 
 priv fn week(previous: bool) -> Vec<u64> {
@@ -49,6 +58,25 @@ priv fn cloud() -> Vec<hemogram.Point> {
 }
 
 priv fn kind_count() -> u64 { 12 }
+
+priv fn slices() -> Vec<hemogram.Slice> {
+    [
+        hemogram.Slice { value: 32.0, color: "#5eebce" },
+        hemogram.Slice { value: 24.0, color: "#ff8fa3" },
+        hemogram.Slice { value: 18.0, color: "#ffd43b" },
+        hemogram.Slice { value: 14.0, color: "#4dabf7" },
+        hemogram.Slice { value: 12.0, color: "#9775fa" }
+    ]
+}
+
+priv fn heat_rows() -> Vec<Vec<f64>> {
+    [
+        [1.0, 3.0, 5.0, 2.0, 7.0],
+        [4.0, 6.0, 2.0, 8.0, 3.0],
+        [7.0, 2.0, 9.0, 4.0, 6.0],
+        [2.0, 8.0, 4.0, 6.0, 1.0]
+    ]
+}
 
 priv fn kind_name(k: u64) -> str {
     match k {
@@ -91,7 +119,7 @@ priv fn base_chart(s: Model, width: u64) -> hemogram.Chart {
     for i in 0..vals.len() {
         pts.push(hemogram.Point { x: i.to_f64(), y: vals[i].to_f64() })
     }
-    match s.kind {
+    let chart = match s.kind {
         0 => {
             let c = hemogram.categories_with(
                 ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"],
@@ -138,28 +166,19 @@ priv fn base_chart(s: Model, width: u64) -> hemogram.Chart {
             options: opts
         }
     }
+    for i in 0..chart.series.len() {
+        chart.series[i].hidden = (s.hidden & (1u64 << i)) != 0u64
+    }
+    chart
 }
 
 priv fn frame_for(s: Model, width: u64) -> hemogram.Frame {
     let theme = if s.dark { hemogram.Theme.dark() } else { hemogram.Theme.light() }
     if s.kind == 10u64 {
-        let slices: Vec<hemogram.Slice> = [
-            hemogram.Slice { value: 32.0, color: "#5eebce" },
-            hemogram.Slice { value: 24.0, color: "#ff8fa3" },
-            hemogram.Slice { value: 18.0, color: "#ffd43b" },
-            hemogram.Slice { value: 14.0, color: "#4dabf7" },
-            hemogram.Slice { value: 12.0, color: "#9775fa" }
-        ]
-        return hemogram.doughnut(slices, hemogram.Options { width, height: 248 }, 0.55)
+        return hemogram.doughnut(slices(), hemogram.Options { width, height: 248 }, 0.55)
     }
     if s.kind == 11u64 {
-        let rows: Vec<Vec<f64>> = [
-            [1.0, 3.0, 5.0, 2.0, 7.0],
-            [4.0, 6.0, 2.0, 8.0, 3.0],
-            [7.0, 2.0, 9.0, 4.0, 6.0],
-            [2.0, 8.0, 4.0, 6.0, 1.0]
-        ]
-        return hemogram.heatmap(rows, theme.palette, hemogram.Options { width, height: 248 })
+        return hemogram.heatmap(heat_rows(), theme.palette, hemogram.Options { width, height: 248 })
     }
     let chart = base_chart(s, width)
     if s.zoom_level == 0 && s.pan_step == 0 {
@@ -251,12 +270,117 @@ priv fn point_hint(f: hemogram.Frame) -> str {
     match f.prims[first.prim] {
         .Rect { x, y, w, h, .. } => { px = x + w / 2.0; py = y + h / 2.0 }
         .Circle { cx, cy, .. } => { px = cx; py = cy }
+        .Sector { cx, cy, .. } => { px = cx; py = cy }
         .Line { x1, y1, x2, y2, .. } => { px = (x1 + x2) / 2.0; py = (y1 + y2) / 2.0 }
         .Text { .. } => usable = false
     }
     if !usable { return "" }
     let .Some(hit) = hemogram.hit_test(f, px, py, 2.0) else { return "" }
     " · punto #${hit.point + 1u64}"
+}
+
+priv fn hover_hit(s: Model) -> Option<hemogram.Hit> {
+    if !s.hover_on { return .None }
+    .Some(hemogram.Hit { series: s.hover_series, point: s.hover_point, prim: s.hover_prim })
+}
+
+priv fn fmt_value(v: f64) -> str {
+    let scaled = (v * 10.0).round().to_u64()
+    let whole = scaled / 10u64
+    let frac = scaled % 10u64
+    if frac == 0u64 { "${whole}" } else { "${whole}.${frac}" }
+}
+
+priv fn hover_label(s: Model, hit: hemogram.Hit) -> str {
+    if s.kind == 10u64 {
+        let parts = slices()
+        if hit.point < parts.len() {
+            return "Sector #${hit.point + 1u64} · ${fmt_value(parts[hit.point].value)}"
+        }
+        return "Sector #${hit.point + 1u64}"
+    }
+    if s.kind == 11u64 {
+        let rows = heat_rows()
+        if hit.series < rows.len() {
+            let row = rows[hit.series]
+            if hit.point < row.len() {
+                return "Fila ${hit.series + 1u64} · col ${hit.point + 1u64} · ${fmt_value(row[hit.point])}"
+            }
+        }
+        return "Celda"
+    }
+    let chart = base_chart(s, 320u64)
+    if hit.series < chart.series.len() {
+        let ser = chart.series[hit.series]
+        if hit.point < ser.points.len() {
+            let name = if ser.name.len() == 0u64 { kind_name(s.kind) } else { ser.name.clone() }
+            return "${name} · punto #${hit.point + 1u64} · ${fmt_value(ser.points[hit.point].y)}"
+        }
+    }
+    "${kind_name(s.kind)} · punto #${hit.point + 1u64}"
+}
+
+priv fn hit_box(f: hemogram.Frame, hit: hemogram.Hit) -> (f64, f64, f64, f64) {
+    if hit.prim >= f.prims.len() { return (0.0, 0.0, 0.0, 0.0) }
+    match f.prims[hit.prim] {
+        .Rect { x, y, w, h, .. } => (x, y, w, h)
+        .Circle { cx, cy, r, .. } => (cx - r, cy - r, r * 2.0, r * 2.0)
+        .Sector { cx, cy, inner, outer, start, end, .. } => {
+            let mid = (start + end) / 2.0
+            let mr = (inner + outer) / 2.0
+            let px = cx + mid.cos() * mr
+            let py = cy + mid.sin() * mr
+            (px - 7.0, py - 7.0, 14.0, 14.0)
+        }
+        .Line { x1, y1, x2, y2, width, .. } => {
+            let half = width / 2.0
+            (std.num.min(x1, x2) - half, std.num.min(y1, y2) - half,
+                (x2 - x1).abs() + width, (y2 - y1).abs() + width)
+        }
+        .Text { .. } => (0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+priv fn paint_rect_at<Msg>(mut v: ui.View<Msg>, x: f32, y: f32, w: f32, h: f32, ink: ui.Color, radius: f32) {
+    if !(w > 0.0 && h > 0.0) { return }
+    let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x, y, w, h), fill: ink, radius })
+}
+
+priv fn paint_hover<Msg>(mut v: ui.View<Msg>, frame: hemogram.Frame, hit: hemogram.Hit, label: str, p: Palette) {
+    let (bx, by, bw, bh) = hit_box(frame, hit)
+    let fw = frame.width.to_f32()
+    let fh = frame.height.to_f32()
+    let has_box = bw > 0.0 && bh > 0.0
+    if has_box {
+        let pad = 2.0
+        let x0 = (bx - pad).to_f32()
+        let y0 = (by - pad).to_f32()
+        let w0 = (bw + pad * 2.0).to_f32()
+        let h0 = (bh + pad * 2.0).to_f32()
+        paint_rect_at(mut v, x0, y0, w0, h0, ui.Color.with_alpha(p.accent, 0.22), 3.0)
+        let edge = 1.5
+        paint_rect_at(mut v, x0, y0, w0, edge, p.accent, 0.0)
+        paint_rect_at(mut v, x0, y0 + h0 - edge, w0, edge, p.accent, 0.0)
+        paint_rect_at(mut v, x0, y0, edge, h0, p.accent, 0.0)
+        paint_rect_at(mut v, x0 + w0 - edge, y0, edge, h0, p.accent, 0.0)
+    }
+    let font = ui.Font.sized(10.0, ui.FACE_MEDIUM)
+    let tw = v.measure_text(label, font) + 14.0
+    let th = 18.0
+    let tx = if has_box { (bx + bw).to_f32() + 8.0 } else { 8.0 }
+    let ty = if has_box { by.to_f32() - th / 2.0 } else { 8.0 }
+    if tx + tw > fw - 4.0 { tx = bx.to_f32() - tw - 8.0 }
+    tx = std.num.clamp(tx, 4.0, std.num.max(4.0, fw - tw - 4.0))
+    ty = std.num.clamp(ty, 4.0, std.num.max(4.0, fh - th - 4.0))
+    paint_rect_at(mut v, tx, ty, tw, th, p.accent, 5.0)
+    paint_rect_at(mut v, tx + 1.0, ty + 1.0, tw - 2.0, th - 2.0, p.soft, 4.0)
+    let _ = v.paint_text(label, ui.PaintText {
+        at: ui.Rect.new(tx + 7.0, ty + 4.0, tw - 12.0, th - 6.0),
+        color: p.ink,
+        font,
+        pin_x: .Start,
+        pin_y: .Start
+    })
 }
 
 priv fn view_state(s: Model) -> str {
@@ -271,6 +395,11 @@ impl ui.App<Msg> for Model {
         let width = std.num.max(260.0, v.width() - 40.0).to_u64()
         let frame = frame_for(s, width)
         let hint = point_hint(frame)
+        let hover = hover_hit(s)
+        let hover_text = match hover {
+            .Some(h) => hover_label(s, h),
+            .None => ""
+        }
 
         let root_style = v.style(ui.Style { bg: .Some(p.bg) })
         let card_style = v.style(ui.Style {
@@ -343,6 +472,37 @@ impl ui.App<Msg> for Model {
             v.col("chart_card", ui.Box { style: card_style, pad: ui.Insets.all(2.0) }, |mut v| {
                 v.stack("chart_area", ui.Box.fixed(frame.width.to_f32(), frame.height.to_f32()), |mut v| {
                     hemogram.ui.paint_colored(mut v, frame, 1.0)
+                    if hover is .Some(hit) {
+                        v.stack("hover_layer", ui.Box.fill(), |mut v| {
+                            paint_hover(mut v, frame, hit, hover_text, p)
+                        })
+                    }
+                })
+                v.on_input(|move ev| match ev.kind {
+                    .Move => {
+                        match hemogram.hit_test(frame, ev.x.to_f64(), ev.y.to_f64(), 5.0) {
+                            .Some(h) => {
+                                if s.hover_on && s.hover_series == h.series
+                                    && s.hover_point == h.point && s.hover_prim == h.prim {
+                                    .Take
+                                } else {
+                                    .Send(Msg.Hover { series: h.series, point: h.point, prim: h.prim })
+                                }
+                            }
+                            .None => if s.hover_on { .Send(Msg.HoverOut) } else { .Take }
+                        }
+                    }
+                    .Down { button, .. } => {
+                        if button is ui.Button.Left {
+                            match hemogram.legend_hit(frame, ev.x.to_f64(), ev.y.to_f64()) {
+                                .Some(idx) => .Send(Msg.Legend { series: idx }),
+                                .None => .Pass
+                            }
+                        } else { .Pass }
+                    }
+                    .Leave => if s.hover_on { .Send(Msg.HoverOut) } else { .Take },
+                    .Cancel => if s.hover_on { .Send(Msg.HoverOut) } else { .Take },
+                    _ => .Pass
                 })
             })
             v.row("stats", ui.Box { gap: 6.0, justify: ui.Justify.SpaceBetween }, |mut v| {
@@ -393,6 +553,22 @@ impl ui.App<Msg> for Model {
 
     fn on(mut s: Model, msg: Msg, mut cmds: ui.Cmds<Msg>) {
         match msg {
+            Msg.Hover { series, point, prim } => {
+                s.hover_on = true
+                s.hover_series = series
+                s.hover_point = point
+                s.hover_prim = prim
+                return
+            }
+            Msg.HoverOut => {
+                s.hover_on = false
+                return
+            }
+            _ => ()
+        }
+        s.hover_on = false
+        match msg {
+            Msg.Legend { series } => if series < 12u64 { s.hidden = s.hidden ^ (1u64 << series) }
             Msg.Prev => s.kind = (s.kind + kind_count() - 1u64) % kind_count()
             Msg.Next => s.kind = (s.kind + 1u64) % kind_count()
             Msg.Week => s.previous = !s.previous
@@ -402,7 +578,8 @@ impl ui.App<Msg> for Model {
             Msg.ZoomOut => if s.zoom_level > 0 { s.zoom_level -= 1 }
             Msg.PanLeft => s.pan_step -= 1
             Msg.PanRight => s.pan_step += 1
-            Msg.Reset => { s.zoom_level = 0; s.pan_step = 0 }
+            Msg.Reset => { s.zoom_level = 0; s.pan_step = 0; s.hidden = 0 }
+            _ => ()
         }
     }
 }
@@ -427,6 +604,30 @@ test "zoom changes geometry and reset restores it" {
     let .Some(xa) = a.x_map else { assert false; return }
     let .Some(xz) = z.x_map else { assert false; return }
     assert xz.hi - xz.lo < xa.hi - xa.lo
+}
+
+test "hidden bitmask removes series geometry" {
+    let all = frame_for(Model { kind: 2 }, 320)
+    let one = frame_for(Model { kind: 2, hidden: 1u64 }, 320)
+    assert one.hits.len() < all.hits.len()
+    assert one.prims.len() < all.prims.len()
+}
+
+test "legend entries are hit-testable" {
+    let f = frame_for(Model { kind: 2 }, 320)
+    assert f.legend_items.len() == 3u64
+    let item = f.legend_items[0]
+    let .Some(idx) = hemogram.legend_hit(f, item.x + 2.0, item.y + 2.0) else { assert false; return }
+    assert idx == 0u64
+}
+
+test "hover label covers every chart kind" {
+    for k in 0..kind_count() {
+        let f = frame_for(Model { kind: k }, 320)
+        assert f.hits.len() > 0
+        let label = hover_label(Model { kind: k }, f.hits[0])
+        assert label.len() > 0u64
+    }
 }
 
 @export("open_surface")
