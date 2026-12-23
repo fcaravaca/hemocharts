@@ -5,7 +5,8 @@ pub enum Msg {
     Prev, Next, Week, Labels, Theme, ZoomIn, ZoomOut, PanLeft, PanRight, Reset,
     Hover { series: u64, point: u64, prim: u64 },
     HoverOut,
-    Legend { series: u64 }
+    Legend { series: u64 },
+    Code
 }
 
 pub struct Model {
@@ -21,6 +22,7 @@ pub struct Model {
     hover_series: u64 = 0
     hover_point: u64 = 0
     hover_prim: u64 = 0
+    code: bool = false
 }
 
 priv fn week(previous: bool) -> Vec<u64> {
@@ -435,6 +437,43 @@ priv fn paint_hover<Msg>(mut v: ui.View<Msg>, frame: hemogram.Frame, hit: hemogr
     })
 }
 
+
+priv fn theme_fn(t: u64) -> str {
+    if t == 0u64 { return "hemogram.Theme.dark()" }
+    if t == 1u64 { return "hemogram.Theme.light()" }
+    if t == 2u64 { return "hemogram.Theme.blood()" }
+    "hemogram.Theme.blood_paper()"
+}
+
+priv fn code_lines(s: Model) -> Vec<str> {
+    let out: Vec<str> = []
+    if s.kind == 10u64 {
+        out.push("let slices = [ /* 5 porciones */ ]")
+        out.push("let frame = hemogram.doughnut(slices, opts, 0.55)")
+        return out
+    }
+    if s.kind == 11u64 {
+        out.push("let rows = [ /* 4 x 5 valores */ ]")
+        out.push("let frame = hemogram.heatmap(rows, theme.palette, opts)")
+        return out
+    }
+    let kinds: Vec<str> = [".Bar", ".Bar", ".Bar", ".Line", ".Smooth", ".Step", ".Area", ".Scatter", ".Bubble"]
+    let k: str = if s.kind < kinds.len() { kinds[s.kind] } else { ".Bar + .Line(secondary)" }
+    out.push("let opts = hemogram.Options { width: 520, height: 224 }")
+    out.push("let chart = hemogram.Chart {")
+    out.push("    series: [hemogram.Series { kind: ${k}, points: pts }],")
+    if s.kind <= 2u64 || s.kind == 9u64 {
+        out.push("    x: hemogram.Axis { kind: .Category },")
+    }
+    out.push("    options: opts")
+    out.push("}")
+    out.push("let frame = hemogram.themed(chart, ${theme_fn(s.theme)})")
+    if s.zoom_level > 0u64 || s.pan_step != 0i64 {
+        out.push("// + zoom_window / pan_window / view_chart")
+    }
+    out
+}
+
 priv fn view_state(s: Model) -> str {
     if s.zoom_level == 0u64 && s.pan_step == 0i64 { "base" }
     else { "zoom ${s.zoom_level} · pan ${s.pan_step}" }
@@ -504,6 +543,11 @@ impl ui.App<Msg> for Model {
         let week_label = if s.previous { "Ver esta semana" } else { "Ver semana anterior" }
         let labels_label = if s.labels { "Ocultar valores" } else { "Mostrar valores" }
         let theme_label = "Tema ${theme_name((s.theme + 1u64) % 4u64)}"
+        let code_label = if s.code { "Ocultar código" } else { "Ver código" }
+        let code_style = v.style(ui.Style {
+            font: ui.Font.sized(9.5, ui.FACE_MONO),
+            color: .Some(p.ink)
+        })
 
         v.col("root", ui.Box {
             style: root_style, gap: 10.0,
@@ -561,6 +605,19 @@ impl ui.App<Msg> for Model {
                 v.text("prims", "${frame.prims.len()} primitivas · ${frame.hits.len()} seleccionables", meta_style)
                 v.text("state", view_state(s), meta_style)
             })
+            if s.code {
+                v.col("code", ui.Box { gap: 1.0, pad: ui.Insets.all(8.0) }, |mut v| {
+                    for line in code_lines(s) {
+                        v.text("line", line, code_style)
+                    }
+                })
+                v.row("code_close", ui.Box { gap: 8.0 }, |mut v| {
+                    v.button_styled("code", code_label, primary, Msg.Code)
+                    v.button_styled("theme", theme_label, soft, Msg.Theme)
+                })
+                v.text("footer", "hemogram 0.0.19 · Canvas 2D${hint}", api_style)
+                return
+            }
             v.row("viewport_controls", ui.Box { gap: 6.0 }, |mut v| {
                 v.button_styled("zoom_in", "Zoom +", primary, Msg.ZoomIn)
                 v.button_styled("zoom_out", "Zoom -", primary, Msg.ZoomOut)
@@ -574,6 +631,7 @@ impl ui.App<Msg> for Model {
                     v.row("week_row", ui.Box { gap: 6.0 }, |mut v| {
                         v.button_styled("week", week_label, primary, Msg.Week)
                         v.button_styled("theme", theme_label, soft, Msg.Theme)
+                        v.button_styled("code", code_label, soft, Msg.Code)
                     })
                     v.row("labels_row", ui.Box { gap: 6.0 }, |mut v| {
                         v.button_styled("labels", labels_label, soft, Msg.Labels)
@@ -582,6 +640,7 @@ impl ui.App<Msg> for Model {
                 else {
                     v.row("theme_row", ui.Box { gap: 6.0 }, |mut v| {
                         v.button_styled("theme", theme_label, soft, Msg.Theme)
+                        v.button_styled("code", code_label, soft, Msg.Code)
                     })
                 }
             }
@@ -591,11 +650,13 @@ impl ui.App<Msg> for Model {
                         v.button_styled("week", week_label, primary, Msg.Week)
                         v.button_styled("labels", labels_label, soft, Msg.Labels)
                         v.button_styled("theme", theme_label, soft, Msg.Theme)
+                        v.button_styled("code", code_label, soft, Msg.Code)
                     })
                 }
                 else {
                     v.row("more", ui.Box { gap: 8.0 }, |mut v| {
                         v.button_styled("theme", theme_label, soft, Msg.Theme)
+                        v.button_styled("code", code_label, soft, Msg.Code)
                     })
                 }
             }
@@ -624,6 +685,7 @@ impl ui.App<Msg> for Model {
             Msg.Prev => s.kind = (s.kind + kind_count() - 1u64) % kind_count()
             Msg.Next => s.kind = (s.kind + 1u64) % kind_count()
             Msg.Week => s.previous = !s.previous
+            Msg.Code => s.code = !s.code
             Msg.Labels => s.labels = !s.labels
             Msg.Theme => s.theme = (s.theme + 1u64) % 4u64
             Msg.ZoomIn => s.zoom_level += 1
