@@ -101,3 +101,45 @@ test "negative category slots do not wrap" {
     assert r.ticks[0] == -2.0
     assert a.tick_text(r.ticks[0], r.step) == "-2"
 }
+
+test "explicit min equal max widens into a clean finite axis" {
+    let vals: Vec<f64> = [0.0, 0.3, 5.0, -2.5, 1e308]
+    for v in vals {
+        let a = Axis { min: .Some(v), max: .Some(v), pad: 0.0 }
+        let r = a.range(.Some((v, v)))
+        assert std.f64.is_finite(r.lo) && std.f64.is_finite(r.hi) && r.hi > r.lo
+        assert std.f64.is_finite(r.step) && r.step > 0.0
+        assert r.ticks.len() >= 2 && r.ticks.len() <= 20
+        let prev: f64 = -std.f64.INFINITY
+        let labels: Vec<str> = []
+        for t in r.ticks {
+            assert std.f64.is_finite(t) && t > prev && t >= r.lo && t <= r.hi
+            prev = t
+            labels.push(a.tick_text(t, r.step))
+        }
+        for i in 0..labels.len() {
+            for j in i + 1u64..labels.len() {
+                assert labels[i] != labels[j]
+            }
+        }
+    }
+}
+
+test "log sub-decade ranges keep distinct clean labels" {
+    let a = Axis { kind: .Log, pad: 0.0 }
+    let narrow = a.range(.Some((1.1, 1.9)))
+    assert narrow.ticks.len() == 2
+    assert a.tick_text(narrow.ticks[0], narrow.step) == "1.1"
+    assert a.tick_text(narrow.ticks[1], narrow.step) == "1.9"
+    let mid = a.range(.Some((2.0, 5.0)))
+    assert mid.ticks.len() == 2
+    assert a.tick_text(mid.ticks[0], mid.step) == "2"
+    assert a.tick_text(mid.ticks[1], mid.step) == "5"
+    // Default padding widens the sub-decade window; labels still differ.
+    let padded = Axis { kind: .Log }.range(.Some((1.1, 1.9)))
+    let first = a.tick_text(padded.ticks[0], padded.step)
+    let last = a.tick_text(padded.ticks[padded.ticks.len() - 1], padded.step)
+    assert first != last
+    assert !first.contains("e")
+    assert !last.contains("e")
+}

@@ -169,6 +169,33 @@ test "extreme finite domains never trap or emit non-finite geometry" {
     assert pw.lo > 0.0 && std.f64.is_finite(pw.lo) && std.f64.is_finite(pw.hi) && pw.hi > pw.lo
 }
 
+test "degenerate min equal max axis emits finite geometry" {
+    let a = Axis { min: .Some(0.3), max: .Some(0.3), pad: 0.0 }
+    let f = layout(Chart {
+        y: a
+        series: [Series { points: [Point { x: 0.0, y: 0.3 }, Point { x: 1.0, y: 0.3 }] }]
+    })
+    let .Some(ym) = f.y_map else { assert false; return }
+    assert std.f64.is_finite(ym.lo) && std.f64.is_finite(ym.hi) && ym.hi > ym.lo
+    assert f.hits.len() == 2
+    for p in f.prims {
+        match p {
+            .Circle { cx, cy, r, .. } => {
+                assert std.f64.is_finite(cx) && std.f64.is_finite(cy) && std.f64.is_finite(r)
+            }
+            .Line { x1, y1, x2, y2, .. } => {
+                assert std.f64.is_finite(x1) && std.f64.is_finite(y1)
+                assert std.f64.is_finite(x2) && std.f64.is_finite(y2)
+            }
+            .Rect { x, y, w, h, .. } => {
+                assert std.f64.is_finite(x) && std.f64.is_finite(y)
+                assert std.f64.is_finite(w) && std.f64.is_finite(h)
+            }
+            _ => ()
+        }
+    }
+}
+
 test "category axis honors explicit min and max windows" {
     let c = categories(["a", "b", "c", "d"], [1.0, 2.0, 3.0, 4.0])
     let base = layout(c)

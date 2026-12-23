@@ -64,7 +64,7 @@ priv fn collect_x(c: Chart) -> Vec<f64> {
     xs
 }
 
-priv fn collect_y(c: Chart, secondary: bool, kind: AxisType) -> Vec<f64> {
+priv fn collect_y(c: Chart, secondary: bool, kind: AxisType, bounds: Vec<Vec<(f64, f64)>>) -> Vec<f64> {
     let ys: Vec<f64> = []
     for j in 0..c.series.len() {
         let s = c.series[j]
@@ -76,7 +76,7 @@ priv fn collect_y(c: Chart, secondary: bool, kind: AxisType) -> Vec<f64> {
             let y = s.points[i].y
             if !std.f64.is_finite(y) { continue }
             if s.kind is .Bar && !s.stack.is_empty() {
-                let (_, end) = stack_bounds(c.series, j, i)
+                let (_, end) = bounds[j][i]
                 y = end
             }
             if !(kind is .Log) || y > 0.0 { ys.push(y) }
@@ -216,12 +216,14 @@ priv fn is_top_segment(c: Chart, j: u64, i: u64) -> bool {
     true
 }
 
-priv fn draw_bars(mut f: Frame, font_size: f64, c: Chart, j: u64, s: Series, b: Plot) {
-    let (slot, slots) = bar_slot(c.series, j)
+priv fn draw_bars(mut f: Frame, font_size: f64, c: Chart, j: u64, s: Series, b: Plot,
+    bounds: Vec<Vec<(f64, f64)>>, bar_slots: Vec<u64>, bar_slot_total: u64) {
+    let slot = bar_slots[j]
+    let slots = bar_slot_total
     let group = (b.right - b.left) * 0.8 / (b.xh - b.xl)
     let w = group / slots.to_f64()
     for i in 0..s.points.len() {
-        let (start, end) = stack_bounds(c.series, j, i)
+        let (start, end) = bounds[j][i]
         if b.y is .Log && end <= 0.0 { continue }
         let x = b.px(i.to_f64()) - group / 2.0 + slot.to_f64() * w
         let base = b.py(start).clamp(b.top, b.bottom)
@@ -312,14 +314,16 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
         if s.kind is .Bar { bar_series += 1 } else { other_series += 1 }
     }
     let auto_slots = bar_series > 0 && other_series == 0 && c.x.kind is .Linear && c.x.min is .None && c.x.max is .None
+    let bounds = stack_bounds_table(c.series)
+    let (bar_slots, bar_slot_total) = bar_slots_table(c.series)
     let xr = if auto_slots {
         let slot_axis = Axis { kind: .Category }
         slot_axis.range(extent(collect_x(c)))
     } else {
         c.x.range(extent(collect_x(c)))
     }
-    let yr = c.y.range(extent(collect_y(c, false, c.y.kind)))
-    let yr2 = if dual { c.y2.range(extent(collect_y(c, true, c.y2.kind))) }
+    let yr = c.y.range(extent(collect_y(c, false, c.y.kind, bounds)))
+    let yr2 = if dual { c.y2.range(extent(collect_y(c, true, c.y2.kind, bounds))) }
         else { AxisRange { lo: 0.0, hi: 1.0, step: 1.0, ticks: [] } }
     let x_lo = xr.lo
     let x_hi = xr.hi
@@ -389,7 +393,9 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
         let ym = if c.series[j].secondary { y2 } else { y1 }
         let b = Plot { x: x_kind, y: ym.kind, xl: x_lo, xh: x_hi, yl: ym.lo, yh: ym.hi, left, right, top, bottom }
         if c.series[j].kind is .Bar {
-            if x_hi > x_lo { draw_bars(mut frame, ink.font_size, c, j, c.series[j], b) }
+            if x_hi > x_lo {
+                draw_bars(mut frame, ink.font_size, c, j, c.series[j], b, bounds, bar_slots, bar_slot_total)
+            }
         } else {
             draw_series(mut frame, j, c.series[j], b)
         }

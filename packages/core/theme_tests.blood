@@ -96,6 +96,25 @@ test "themed assigns distinct palette colors to distinct series" {
     assert !strokes.contains("#b3001b")
 }
 
+test "themed does not skip palette entries for custom-colored series" {
+    let t = Theme { palette: ["#110000", "#220000", "#330000"], show_grid: false }
+    let f = themed(Chart {
+        series: [
+            Series { points: theme_two_points(), color: "#00aa00" },
+            Series { points: theme_two_points() },
+            Series { points: theme_two_points(), color: "#00bb00" },
+            Series { points: theme_two_points() },
+        ]
+    }, t)
+    let strokes = theme_line_strokes(f)
+    assert strokes.contains("#00aa00")
+    assert strokes.contains("#00bb00")
+    assert strokes.contains("#110000")
+    assert strokes.contains("#220000")
+    assert !strokes.contains("#330000")
+    assert !strokes.contains("#b3001b")
+}
+
 test "themed draws grid lines in the grid ink" {
     let f = themed(Chart {
         series: [Series { points: theme_two_points() }]

@@ -32,20 +32,65 @@ pub fn stack_bounds(series: Vec<Series>, index: u64, point: u64) -> (f64, f64) {
     if value >= 0.0 { (pos, pos + value) } else { (neg, neg + value) }
 }
 
-/// The bar slot `series[index]` occupies and the total number of bar slots.
-///
-/// Each bar with an empty `stack` key gets its own slot; bars sharing a
-/// non-empty key share the slot of the first bar with that key. A non-bar
-/// series, or an out-of-range index, has no slot and reports `(total, total)`.
-pub fn bar_slot(series: Vec<Series>, index: u64) -> (u64, u64) {
+// Bounds of every existing point of every series, laid out like a chart:
+// rows[j][i] equals stack_bounds(series, j, i). One pass over the series keeps
+// the running positive/negative totals per stack group and point, so drawing n
+// stacked series costs O(points) instead of rescanning earlier series per bar.
+priv fn stack_bounds_table(series: Vec<Series>) -> Vec<Vec<(f64, f64)>> {
+    // One group id per series: a shared (secondary, stack) key shares an
+    // accumulator, and everything else is standalone.
+    let groups: Vec<u64> = []
+    let ids: Map<(bool, str), u64> = Map.new()
+    let next: u64 = 0
+    for s in series {
+        if s.kind is .Bar && !s.stack.is_empty() {
+            let key = (s.secondary, s.stack.clone())
+            if ids.lookup(key) is .Some(g) {
+                groups.push(g)
+            } else {
+                ids.insert(key, next)
+                groups.push(next)
+                next += 1
+            }
+        } else {
+            groups.push(0)
+        }
+    }
+    let rows: Vec<Vec<(f64, f64)>> = []
+    let acc: Map<(u64, u64), (f64, f64)> = Map.new()
+    for j in 0..series.len() {
+        let s = series[j]
+        let row: Vec<(f64, f64)> = []
+        for i in 0..s.points.len() {
+            let value = s.points[i].y
+            if !(s.kind is .Bar) || s.stack.is_empty() {
+                row.push((0.0, value))
+                continue
+            }
+            let key = (groups[j], i)
+            let cell = acc.lookup(key) ?? (0.0, 0.0)
+            if value >= 0.0 {
+                row.push((cell.0, cell.0 + value))
+                acc.insert(key, (cell.0 + value, cell.1))
+            } else {
+                row.push((cell.1, cell.1 + value))
+                acc.insert(key, (cell.0, cell.1 + value))
+            }
+        }
+        rows.push(move row)
+    }
+    rows
+}
+
+// Slot of every series and total number of bar slots, in one pass.
+// For non-bar series the assigned slot is unused by callers.
+priv fn bar_slots_table(series: Vec<Series>) -> (Vec<u64>, u64) {
     let slots: Map<(bool, str), u64> = Map.new()
     let total: u64 = 0
-    let slot: u64 = 0
-    let found = false
-    for i in 0..series.len() {
-        let s = series[i]
+    let assigned: Vec<u64> = []
+    for s in series {
+        let at: u64 = total
         if s.kind is .Bar {
-            let at: u64 = 0
             if s.stack.is_empty() {
                 at = total
                 total += 1
@@ -56,11 +101,19 @@ pub fn bar_slot(series: Vec<Series>, index: u64) -> (u64, u64) {
                 slots.insert((s.secondary, s.stack.clone()), total)
                 total += 1
             }
-            if i == index {
-                slot = at
-                found = true
-            }
         }
+        assigned.push(at)
     }
-    if found { (slot, total) } else { (total, total) }
+    (assigned, total)
+}
+
+/// The bar slot `series[index]` occupies and the total number of bar slots.
+///
+/// Each bar with an empty `stack` key gets its own slot; bars sharing a
+/// non-empty key share the slot of the first bar with that key. A non-bar
+/// series, or an out-of-range index, has no slot and reports `(total, total)`.
+pub fn bar_slot(series: Vec<Series>, index: u64) -> (u64, u64) {
+    let (assigned, total) = bar_slots_table(series)
+    if index >= series.len() || !(series[index].kind is .Bar) { return (total, total) }
+    (assigned[index], total)
 }

@@ -86,7 +86,9 @@ priv fn log_domain(a: Axis, data: Option<(f64, f64)>) -> (f64, f64) {
     }
     if !log_ok(lo) { lo = 1e-300 }
     if !log_ok(hi) { hi = 1e300 }
-    if hi == lo { hi = lo * 10.0 }
+    if hi == lo {
+        if lo <= 1e307 { hi = lo * 10.0 } else { lo = lo / 10.0 }
+    }
     (lo, hi)
 }
 

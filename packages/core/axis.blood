@@ -8,6 +8,19 @@ pub struct AxisRange {
     pub ticks: Vec<f64>
 }
 
+// A non-degenerate interval around a single value, used whenever an axis
+// collapses to min == max. Steps inward for magnitudes near f64::MAX so the
+// result stays finite and division by (hi - lo) is never zero.
+priv fn widen_point(v: f64) -> (f64, f64) {
+    if !std.f64.is_finite(v) || v == 0.0 { return (0.0, 1.0) }
+    let d = v.abs() * 0.5
+    let lo = v - d
+    let hi = v + d
+    if std.f64.is_finite(lo) && std.f64.is_finite(hi) && hi > lo { return (lo, hi) }
+    if std.f64.is_finite(lo) && lo < v { return (lo, v) }
+    (0.0, 1.0)
+}
+
 /// The padded data domain of an axis, before rounding to ticks.
 pub fn Axis.domain(a: Axis, data: Option<(f64, f64)>) -> (f64, f64) {
     if a.kind is .Log { return log_domain(a, data) }
@@ -35,20 +48,23 @@ pub fn Axis.domain(a: Axis, data: Option<(f64, f64)>) -> (f64, f64) {
         hi = t
     }
     if hi == lo {
-        if lo == 0.0 {
-            hi = 1.0
-        } else {
-            let d = lo.abs() * 0.5
-            lo -= d
-            hi += d
-        }
+        let (wl, wh) = widen_point(lo)
+        lo = wl
+        hi = wh
     }
-    if a.min is .Some(v) { lo = v }
-    if a.max is .Some(v) { hi = v }
+    if a.min is .Some(v) { if std.f64.is_finite(v) { lo = v } }
+    if a.max is .Some(v) { if std.f64.is_finite(v) { hi = v } }
     if hi < lo {
         let t = lo
         lo = hi
         hi = t
+    }
+    if hi == lo {
+        // Equal explicit bounds would collapse the axis. Widen like the
+        // data-driven case above so projection and ticks stay usable.
+        let (wl, wh) = widen_point(lo)
+        lo = wl
+        hi = wh
     }
     let span = hi - lo
     if std.f64.is_finite(span) && span > 0.0 {
@@ -83,12 +99,19 @@ pub fn Axis.range(a: Axis, data: Option<(f64, f64)>) -> AxisRange {
         return AxisRange { lo: lo, hi: hi, step: 1.0, ticks: out }
     }
     let (nlo0, nhi0, step) = nice_domain(lo, hi, a.tick_target)
-    let nlo = if a.min is .Some(v) { v } else { nlo0 }
-    let nhi = if a.max is .Some(v) { v } else { nhi0 }
+    let nlo = if a.min is .Some(v) && std.f64.is_finite(v) { v } else { nlo0 }
+    let nhi = if a.max is .Some(v) && std.f64.is_finite(v) { v } else { nhi0 }
     if nhi < nlo {
         let t = nlo
         nlo = nhi
         nhi = t
+    }
+    if nhi == nlo {
+        // Explicit min == max: round the widened interval to nice ticks so
+        // the domain never collapses and label spacing stays clean.
+        let (wl, wh) = widen_point(nlo)
+        let (rl, rh, rs) = nice_domain(wl, wh, a.tick_target)
+        return AxisRange { lo: rl, hi: rh, step: rs, ticks: ticks(rl, rh, rs) }
     }
     let ts = ticks(nlo, nhi, step)
     let eps = step * 1e-9
@@ -102,7 +125,11 @@ pub fn Axis.range(a: Axis, data: Option<(f64, f64)>) -> AxisRange {
 /// A tick's label: category name when available, otherwise a clean number.
 pub fn Axis.tick_text(a: Axis, v: f64, step: f64) -> str {
     if a.kind is .Time { return time_label(v, step) }
-    if a.kind is .Log { return tick_label(v, std.num.min(step, v)) }
+    if a.kind is .Log {
+        // Sub-decade ticks are finer than the decade step: keep enough
+        // decimals from the value itself so labels stay distinct (1.1, 1.9).
+        return tick_label(v, std.num.min(step, v.abs() * 1e-6))
+    }
     if a.kind is .Category {
         let i = v.round().to_i64()
         if i >= 0 {

@@ -77,10 +77,12 @@ pub fn themed(c: Chart, theme: Theme) -> Frame {
     let n = theme.palette.len()
     let i: u64 = 0
     for s in mut chart.series {
+        // Only a series that actually takes a palette color advances the
+        // counter, so custom colors never skip an entry.
         if s.color == DEFAULT_SERIES_COLOR && n > 0 {
             s.color = theme.palette[i % n].clone()
+            i += 1
         }
-        i += 1
     }
     if chart.background == DEFAULT_BACKGROUND {
         chart.background = theme.background.clone()

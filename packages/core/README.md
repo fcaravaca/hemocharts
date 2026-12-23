@@ -132,7 +132,8 @@ let zoomed = layout(view_chart(chart, win, Window { lo: y_lo, hi: y_hi }))
 ```
 
 - `select_rect(frame, x0, y0, x1, y1)` devuelve los `Hit` cuyas primitivas
-  intersecan la caja, en orden de pintado inverso y deduplicados por `(series, point)`.
+  intersecan la caja, en orden de pintado (el mismo orden que `frame.hits`) y
+  deduplicados por `(series, point)`, conservando el primer `Hit` de cada par.
   Admite arrastre inverso y no selecciona texto ni ejes.
 - `interpolate(from, to, t)` e `interpolate_eased(from, to, t, easing)` interpolan
   geometrías de topología compatible, conservan la identidad de `hits` y
