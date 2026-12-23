@@ -43,12 +43,10 @@ pub fn Axis.domain(a: Axis, data: Option<(f64, f64)>) -> (f64, f64) {
     }
     let span = hi - lo
     if span > 0.0 {
-        if lo == 0.0 && hi > 0.0 {
-            hi += span * a.pad
-        } else if hi == 0.0 && lo < 0.0 {
+        if a.min is .None && !(lo == 0.0 && hi > 0.0) {
             lo -= span * a.pad
-        } else {
-            lo -= span * a.pad
+        }
+        if a.max is .None && !(hi == 0.0 && lo < 0.0) {
             hi += span * a.pad
         }
     }
@@ -60,22 +58,41 @@ pub fn Axis.range(a: Axis, data: Option<(f64, f64)>) -> AxisRange {
     let (lo, hi) = a.domain(data)
     if a.kind is .Category {
         let out: Vec<f64> = []
-        let n = (hi - lo).round().to_u64()
-        for i in 0..n {
-            out.push(i.to_f64())
+        let i0 = lo.ceil().to_i64()
+        let i1 = hi.floor().to_i64()
+        if i1 >= i0 {
+            for i in i0..=i1 {
+                out.push(i.to_f64())
+            }
         }
         return AxisRange { lo: lo, hi: hi, step: 1.0, ticks: out }
     }
-    let (nlo, nhi, step) = nice_domain(lo, hi, a.tick_target)
-    AxisRange { lo: nlo, hi: nhi, step: step, ticks: ticks(nlo, nhi, step) }
+    let (nlo0, nhi0, step) = nice_domain(lo, hi, a.tick_target)
+    let nlo = if a.min is .Some(v) { v } else { nlo0 }
+    let nhi = if a.max is .Some(v) { v } else { nhi0 }
+    if nhi < nlo {
+        let t = nlo
+        nlo = nhi
+        nhi = t
+    }
+    let ts = ticks(nlo, nhi, step)
+    let eps = step * 1e-9
+    let kept: Vec<f64> = []
+    for t in ts {
+        if t >= nlo - eps && t <= nhi + eps { kept.push(t) }
+    }
+    AxisRange { lo: nlo, hi: nhi, step: step, ticks: kept }
 }
 
 /// A tick's label: category name when available, otherwise a clean number.
 pub fn Axis.tick_text(a: Axis, v: f64, step: f64) -> str {
     if a.kind is .Category {
-        let i = v.round().to_u64()
-        if i < a.categories.len() {
-            return a.categories[i].clone()
+        let i = v.round().to_i64()
+        if i >= 0 {
+            let idx = i.to_u64()
+            if idx < a.categories.len() {
+                return a.categories[idx].clone()
+            }
         }
         return tick_label(v, 1.0)
     }

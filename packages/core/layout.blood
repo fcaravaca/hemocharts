@@ -79,7 +79,7 @@ priv fn layout_bars(mut prims: Vec<Prim>, s: Series, slot: u64, slots: u64, x_lo
     for p in s.points {
         let cx = scale(i.to_f64(), x_lo, x_hi, left, right)
         let x0 = cx - group_w / 2.0 + slot.to_f64() * bar_w
-        let y = scale(p.y, y_lo, y_hi, bottom, top)
+        let y = scale(p.y, y_lo, y_hi, bottom, top).clamp(top, bottom)
         let y_top = if y < base { y } else { base }
         let h = if y < base { base - y } else { y - base }
         prims.push(Prim.Rect { x: x0 + bar_w * 0.1, y: y_top, w: bar_w * 0.8, h: h, fill: color.clone() })
@@ -106,7 +106,18 @@ pub fn layout(c: Chart) -> Frame {
     let bottom = height.to_f64() - pad - 22.0
     if right <= left + 1.0 { right = left + 40.0 }
     if bottom <= top + 1.0 { bottom = top + 40.0 }
-    let xr = c.x.range(extent(collect_x(c)))
+    let bar_series: u64 = 0
+    let other_series: u64 = 0
+    for s in c.series {
+        if s.kind is .Bar { bar_series += 1 } else { other_series += 1 }
+    }
+    let auto_slots = bar_series > 0 && other_series == 0 && c.x.kind is .Linear && c.x.min is .None && c.x.max is .None
+    let xr = if auto_slots {
+        let slot_axis = Axis { kind: .Category }
+        slot_axis.range(extent(collect_x(c)))
+    } else {
+        c.x.range(extent(collect_x(c)))
+    }
     let yr = c.y.range(extent(collect_y(c)))
     let x_lo = xr.lo
     let x_hi = xr.hi

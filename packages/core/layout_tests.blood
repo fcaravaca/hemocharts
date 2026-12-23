@@ -184,3 +184,98 @@ test "axis labels are emitted" {
     assert labels.contains("mes")
     assert labels.contains("total")
 }
+
+test "auto slots keep every bar inside the plot area" {
+    let pts: Vec<Point> = [
+        Point { x: 0.0, y: 1.0 },
+        Point { x: 1.0, y: 2.0 },
+        Point { x: 2.0, y: 3.0 },
+    ]
+    let f = layout(Chart {
+        series: [Series { points: pts, kind: .Bar, color: "#778899" }]
+        options: Options { width: 400, height: 300 }
+    })
+    let n: u64 = 0
+    for p in f.prims {
+        if p is .Rect { x, w, fill, .. } {
+            if fill == "#778899" {
+                assert x >= 64.0
+                assert x + w <= 368.0
+                n += 1
+            }
+        }
+    }
+    assert n == 3
+}
+
+test "single bar stays inside the plot area" {
+    let pts: Vec<Point> = [Point { x: 0.0, y: 5.0 }]
+    let f = layout(Chart {
+        series: [Series { points: pts, kind: .Bar, color: "#445566" }]
+        options: Options { width: 400, height: 300 }
+    })
+    let n: u64 = 0
+    for p in f.prims {
+        if p is .Rect { x, w, fill, .. } {
+            if fill == "#445566" {
+                assert x >= 64.0
+                assert x + w <= 368.0
+                n += 1
+            }
+        }
+    }
+    assert n == 1
+}
+
+test "bars clip to explicit y limits" {
+    let pts: Vec<Point> = [
+        Point { x: 0.0, y: 50.0 },
+        Point { x: 1.0, y: 200.0 },
+    ]
+    let f = layout(Chart {
+        series: [Series { points: pts, kind: .Bar, color: "#abcdef" }]
+        x: Axis { kind: .Category }
+        y: Axis { min: .Some(0.0), max: .Some(100.0) }
+        options: Options { width: 400, height: 300 }
+    })
+    let height = f.height.to_f64()
+    let n: u64 = 0
+    for p in f.prims {
+        if p is .Rect { y, h, fill, .. } {
+            if fill == "#abcdef" {
+                assert y >= 0.0
+                assert y + h <= height
+                n += 1
+            }
+        }
+    }
+    assert n == 2
+}
+
+test "negative and mixed bars stay in bounds" {
+    let pts: Vec<Point> = [
+        Point { x: 0.0, y: -5.0 },
+        Point { x: 1.0, y: 5.0 },
+    ]
+    let f = layout(Chart {
+        series: [Series { points: pts, kind: .Bar, color: "#123123" }]
+        x: Axis { kind: .Category }
+        options: Options { width: 400, height: 300 }
+    })
+    let height = f.height.to_f64()
+    let neg_y: f64 = -1.0
+    let pos_y: f64 = -1.0
+    let n: u64 = 0
+    for p in f.prims {
+        if p is .Rect { y, h, fill, .. } {
+            if fill == "#123123" {
+                assert y >= 0.0
+                assert y + h <= height
+                if n == 0 { neg_y = y } else { pos_y = y }
+                n += 1
+            }
+        }
+    }
+    assert n == 2
+    assert neg_y > pos_y
+}

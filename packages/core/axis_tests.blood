@@ -67,3 +67,37 @@ test "category labels come from names" {
     let r = a.range(.Some((0.0, 2.0)))
     assert a.tick_text(r.ticks[1], r.step) == "feb"
 }
+
+test "explicit bounds stay exact through range" {
+    let a = Axis { min: .Some(0.3), max: .Some(2.7), pad: 0.5 }
+    let r = a.range(.Some((1.0, 2.0)))
+    assert r.lo == 0.3
+    assert r.hi == 2.7
+    let lo = r.lo
+    let hi = r.hi
+    assert r.ticks.len() > 0
+    for t in r.ticks { assert t >= lo && t <= hi }
+}
+
+test "explicit min stays exact under padding" {
+    let a = Axis { min: .Some(1.0) }
+    let (lo, hi) = a.domain(.Some((1.0, 5.0)))
+    assert lo == 1.0
+    assert hi > 5.0
+}
+
+test "category ticks start at a non-zero slot" {
+    let a = Axis { kind: .Category }
+    let r = a.range(.Some((5.0, 7.0)))
+    assert r.ticks.len() == 3
+    assert r.ticks[0] == 5.0
+    assert r.ticks[2] == 7.0
+}
+
+test "negative category slots do not wrap" {
+    let a = Axis { kind: .Category }
+    let r = a.range(.Some((-2.0, 0.0)))
+    assert r.ticks.len() == 3
+    assert r.ticks[0] == -2.0
+    assert a.tick_text(r.ticks[0], r.step) == "-2"
+}
