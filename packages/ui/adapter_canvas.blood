@@ -29,15 +29,52 @@ priv fn hex_byte(hi: u8, lo: u8) -> f32 {
     (hex_digit(hi) * 16 + hex_digit(lo)).to_f32()
 }
 
-/// One round stroke mark: a square with `radius = sz / 2` is a capsule head
-/// on both the Canvas 2D roundRect fallback and WebGPU.
-priv fn paint_capsule<Msg>(mut v: ui.View<Msg>, px: f32, py: f32, sz: f32, ink: ui.Color) {
-    let half = sz / 2.0
-    let _ = v.paint_rect(ui.PaintRect {
-        at: ui.Rect.new(px - half, py - half, sz, sz),
-        fill: ink,
-        radius: half
-    })
+/// Triangulate an annular sector (`inner == 0` for pie, `inner > 0` for doughnut)
+/// into vector `TriInst` triangles so Canvas 2D and WebGPU render crisp edges.
+priv fn paint_sector<Msg>(mut v: ui.View<Msg>, cx: f64, cy: f64, inner: f64, outer: f64, start: f64, end: f64, fill: str) {
+    if !std.f64.is_finite(cx) || !std.f64.is_finite(cy)
+        || !std.f64.is_finite(inner) || !std.f64.is_finite(outer)
+        || !std.f64.is_finite(start) || !std.f64.is_finite(end) { return }
+    let lo = std.num.min(start, end)
+    let hi = std.num.max(start, end)
+    let span = hi - lo
+    let r_in = std.num.max(inner, 0.0)
+    if outer <= 0.0 || span <= 1e-9 || r_in >= outer { return }
+    let tau = 6.283185307179586f64
+    let segs: u64 = std.num.max(6.0f64, (span * (64.0f64 / tau)).ceil()).to_u64()
+    let ink = parse_color(fill)
+    if r_in <= 0.0 {
+        let cxf = cx.to_f32()
+        let cyf = cy.to_f32()
+        for k in 0..segs {
+            let a0 = lo + span * (k.to_f64() / segs.to_f64())
+            let a1 = lo + span * ((k + 1).to_f64() / segs.to_f64())
+            let ox0 = (cx + outer * a0.cos()).to_f32()
+            let oy0 = (cy + outer * a0.sin()).to_f32()
+            let ox1 = (cx + outer * a1.cos()).to_f32()
+            let oy1 = (cy + outer * a1.sin()).to_f32()
+            v.tri(ui.engine.tri_solid(cxf, cyf, ox0, oy0, ox1, oy1, ink, 1.0, ui.engine.NO_CLIP, 0u32))
+        }
+    } else {
+        for k in 0..segs {
+            let a0 = lo + span * (k.to_f64() / segs.to_f64())
+            let a1 = lo + span * ((k + 1).to_f64() / segs.to_f64())
+            let c0 = a0.cos()
+            let s0 = a0.sin()
+            let c1 = a1.cos()
+            let s1 = a1.sin()
+            let ix0 = (cx + r_in * c0).to_f32()
+            let iy0 = (cy + r_in * s0).to_f32()
+            let ox0 = (cx + outer * c0).to_f32()
+            let oy0 = (cy + outer * s0).to_f32()
+            let ix1 = (cx + r_in * c1).to_f32()
+            let iy1 = (cy + r_in * s1).to_f32()
+            let ox1 = (cx + outer * c1).to_f32()
+            let oy1 = (cy + outer * s1).to_f32()
+            v.tri(ui.engine.tri_solid(ix0, iy0, ox0, oy0, ox1, oy1, ink, 1.0, ui.engine.NO_CLIP, 0u32))
+            v.tri(ui.engine.tri_solid(ix0, iy0, ox1, oy1, ix1, iy1, ink, 1.0, ui.engine.NO_CLIP, 0u32))
+        }
+    }
 }
 
 priv fn paint_shape<Msg>(mut v: ui.View<Msg>, p: hemogram.Prim) {
@@ -85,15 +122,13 @@ priv fn paint_shape<Msg>(mut v: ui.View<Msg>, p: hemogram.Prim) {
             })
         }
         .Sector { cx, cy, inner, outer, start, end, fill } => {
-            let one: Vec<SectorFill> = [sector_fill(cx, cy, inner, outer, start, end, fill)]
-            paint_sector_run(mut v, one)
+            paint_sector(mut v, cx, cy, inner, outer, start, end, fill)
         }
         .Line { x1, y1, x2, y2, stroke, width } => {
             if !std.f64.is_finite(x1) || !std.f64.is_finite(y1) || !std.f64.is_finite(x2) || !std.f64.is_finite(y2) { return }
             if !std.f64.is_finite(width) { return }
             let dx = x2 - x1
             let dy = y2 - y1
-            let len = (dx * dx + dy * dy).sqrt()
             let sz = std.num.max(width, 2.0).to_f32()
             let ink = parse_color(stroke)
             let half = (sz / 2.0).to_f64()
@@ -112,23 +147,29 @@ priv fn paint_shape<Msg>(mut v: ui.View<Msg>, p: hemogram.Prim) {
                 return
             }
 
-            // Overlapping capsule marks along the segment. Step <= sz/2 keeps a
-            // solid stroke; the step widens only for very long segments so a
-            // 400 px diagonal never exceeds the 600-mark budget.
-            let ideal = (sz * 0.45).to_f64()
-            let step = std.num.max(ideal, len / 599.0)
-            let steps = if len <= 0.0 { 0u64 } else { std.num.min(599.0, (len / step).ceil()).to_u64() }
-            for k in 0..=steps {
-                let t = if steps == 0 { 0.0 } else { k.to_f64() / steps.to_f64() }
-                paint_capsule(mut v, (x1 + dx * t).to_f32(), (y1 + dy * t).to_f32(), sz, ink)
-            }
+            // Diagonal strokes emit one oriented quad (2 vector triangles).
+            let len = (dx * dx + dy * dy).sqrt()
+            let ux = (dx / len) * half
+            let uy = (dy / len) * half
+            let nx = (-dy / len) * half
+            let ny = (dx / len) * half
+            let p0x = (x1 - ux + nx).to_f32()
+            let p0y = (y1 - uy + ny).to_f32()
+            let p1x = (x1 - ux - nx).to_f32()
+            let p1y = (y1 - uy - ny).to_f32()
+            let p2x = (x2 + ux - nx).to_f32()
+            let p2y = (y2 + uy - ny).to_f32()
+            let p3x = (x2 + ux + nx).to_f32()
+            let p3y = (y2 + uy + ny).to_f32()
+            v.tri(ui.engine.tri_solid(p0x, p0y, p1x, p1y, p2x, p2y, ink, 1.0, ui.engine.NO_CLIP, 0u32))
+            v.tri(ui.engine.tri_solid(p0x, p0y, p2x, p2y, p3x, p3y, ink, 1.0, ui.engine.NO_CLIP, 0u32))
         }
         .Text { .. } => ()
     }
 }
 
-/// Paint one primitive with exact colors: rounded Rects, Circles, capsule
-/// Lines, rasterized Sectors and Text at `font_scale`. It paints into the
+/// Paint one primitive with exact colors: rounded Rects, Circles, vector
+/// Lines, triangulated Sectors and Text at `font_scale`. It paints into the
 /// current stack without opening a group, so callers can overpaint a shape
 /// (a hover highlight, for example) inside their own stack.
 pub fn paint_prim<Msg>(mut v: ui.View<Msg>, prim: hemogram.Prim, font_scale: f32) {
@@ -149,307 +190,14 @@ pub fn paint_prim<Msg>(mut v: ui.View<Msg>, prim: hemogram.Prim, font_scale: f32
     paint_shape(mut v, prim)
 }
 
-// ---- sector rasterization ---------------------------------------------------
-
-/// Sector cell pitch in points. Whole pixels keep every cell edge on the
-/// device grid; 8x8 samples resolve a boundary cell to a 64th of its area.
-const SECTOR_CELL: f64 = 2.0
-const SECTOR_GRID: u64 = 8
-const SECTOR_NONE: u64 = 18446744073709551615
-
-/// One annular sector ready to rasterize: min/max angles, cached edge
-/// directions and the fill parsed to linear ink.
-struct SectorFill {
-    cx: f64
-    cy: f64
-    inner: f64
-    outer: f64
-    lo: f64
-    hi: f64
-    ax: f64
-    ay: f64
-    bx: f64
-    by: f64
-    full: bool
-    ink: ui.Color
-}
-
-/// One painted grid cell: a rect and the color that exactly covers it.
-@derive(Copy)
-struct CellMark {
-    x: f64
-    y: f64
-    w: f64
-    h: f64
-    ink: ui.Color
-}
-
-fn sector_fill(cx: f64, cy: f64, inner: f64, outer: f64, start: f64, end: f64, fill: str) -> SectorFill {
-    let lo = std.num.min(start, end)
-    let hi = std.num.max(start, end)
-    SectorFill {
-        cx,
-        cy,
-        inner: std.num.max(inner, 0.0),
-        outer,
-        lo,
-        hi,
-        ax: lo.cos(),
-        ay: lo.sin(),
-        bx: hi.cos(),
-        by: hi.sin(),
-        full: hi - lo >= 6.283185307179586 - 1e-9,
-        ink: parse_color(fill)
-    }
-}
-
-/// Point membership: annulus range plus the angular wedge via cross products,
-/// so no atan2 is needed per sample. A span wider than PI is the complement.
-fn sector_holds(s: SectorFill, px: f64, py: f64) -> bool {
-    let dx = px - s.cx
-    let dy = py - s.cy
-    let d2 = dx * dx + dy * dy
-    if d2 > s.outer * s.outer { return false }
-    if d2 < s.inner * s.inner { return false }
-    if s.full { return true }
-    let ca = s.ax * dy - s.ay * dx
-    let cb = dx * s.by - dy * s.bx
-    if s.hi - s.lo > std.f64.PI { return ca >= 0.0 || cb >= 0.0 }
-    ca >= 0.0 && cb >= 0.0
-}
-
-fn cell_min_d2(s: SectorFill, x0: f64, y0: f64, x1: f64, y1: f64) -> f64 {
-    let dx = s.cx - std.num.clamp(s.cx, x0, x1)
-    let dy = s.cy - std.num.clamp(s.cy, y0, y1)
-    dx * dx + dy * dy
-}
-
-fn cell_max_d2(s: SectorFill, x0: f64, y0: f64, x1: f64, y1: f64) -> f64 {
-    let dx = std.num.max((s.cx - x0).abs(), (s.cx - x1).abs())
-    let dy = std.num.max((s.cy - y0).abs(), (s.cy - y1).abs())
-    dx * dx + dy * dy
-}
-
-/// Conservative overlap: false only when the cell is provably outside, by
-/// exact radial range or by a corner half-plane of the wedge.
-fn sector_may_touch(s: SectorFill, x0: f64, y0: f64, x1: f64, y1: f64) -> bool {
-    if cell_min_d2(s, x0, y0, x1, y1) > s.outer * s.outer { return false }
-    if cell_max_d2(s, x0, y0, x1, y1) < s.inner * s.inner { return false }
-    if s.full { return true }
-    let xs = [x0, x1, x1, x0]
-    let ys = [y0, y0, y1, y1]
-    let any_a = false
-    let any_b = false
-    let all_out = true
-    for i in 0..4u64 {
-        let dx = xs[i] - s.cx
-        let dy = ys[i] - s.cy
-        let ca = s.ax * dy - s.ay * dx
-        let cb = dx * s.by - dy * s.bx
-        if ca >= 0.0 { any_a = true }
-        if cb >= 0.0 { any_b = true }
-        if ca >= 0.0 || cb >= 0.0 { all_out = false }
-    }
-    if s.hi - s.lo > std.f64.PI { return !all_out }
-    any_a && any_b
-}
-
-/// Exact full containment. The radial range uses the nearest and farthest
-/// cell points; for a convex wedge (span at most PI) the four corners bound
-/// the whole cell.
-fn sector_holds_cell(s: SectorFill, x0: f64, y0: f64, x1: f64, y1: f64) -> bool {
-    if s.hi - s.lo > std.f64.PI { return false }
-    if cell_min_d2(s, x0, y0, x1, y1) < s.inner * s.inner { return false }
-    if cell_max_d2(s, x0, y0, x1, y1) > s.outer * s.outer { return false }
-    sector_holds(s, x0, y0) && sector_holds(s, x1, y0)
-        && sector_holds(s, x0, y1) && sector_holds(s, x1, y1)
-}
-
-/// Fraction of the cell inside the sector, from an 8x8 grid of point samples.
-fn sector_cover(s: SectorFill, x0: f64, y0: f64, x1: f64, y1: f64) -> f64 {
-    let n = SECTOR_GRID
-    let sx = (x1 - x0) / n.to_f64()
-    let sy = (y1 - y0) / n.to_f64()
-    let inside: u64 = 0
-    for j in 0..n {
-        let py = y0 + (j.to_f64() + 0.5) * sy
-        for i in 0..n {
-            let px = x0 + (i.to_f64() + 0.5) * sx
-            if sector_holds(s, px, py) { inside += 1 }
-        }
-    }
-    inside.to_f64() / (n * n).to_f64()
-}
-
-fn push_cell(mut marks: Vec<CellMark>, x: f64, y: f64, w: f64, h: f64, ink: ui.Color) {
-    if w <= 0.0 || h <= 0.0 { return }
-    marks.push(CellMark { x, y, w, h, ink })
-}
-
-/// True when `[from, to)` lies inside one interval of the row above.
-fn row_covered(iv: Vec<(u64, u64)>, from: u64, to: u64) -> bool {
-    for span in iv {
-        if span.0 <= from && to <= span.1 { return true }
-    }
-    false
-}
-
-/// Merge in-order intervals, so adjacent runs and cells read as one span.
-fn merge_spans(spans: Vec<(u64, u64)>) -> Vec<(u64, u64)> {
-    let out: Vec<(u64, u64)> = []
-    for span in spans {
-        let n = out.len()
-        if n > 0 && span.0 <= out[n - 1].1 {
-            out[n - 1] = (out[n - 1].0, std.num.max(out[n - 1].1, span.1))
-        } else {
-            out.push(span)
-        }
-    }
-    out
-}
-
-/// Paint one full run, reaching one pixel up when the row above covers it:
-/// the shared pixel is then fully inside this rect, so tiled rows never
-/// leave a hairline seam, and rows over empty space stay exact.
-fn paint_sector_run_at(mut marks: Vec<CellMark>, prev: Vec<(u64, u64)>, gx: f64, y0: f64, pitch: f64, from: u64, to: u64, ink: ui.Color) {
-    if to <= from { return }
-    let x = gx + from.to_f64() * pitch
-    let w = (to - from).to_f64() * pitch
-    if row_covered(prev, from, to) {
-        push_cell(mut marks, x, y0 - 1.0, w, pitch + 1.0, ink)
-    } else {
-        push_cell(mut marks, x, y0, w, pitch, ink)
-    }
-}
-
-/// Rasterize a run of sectors on one shared pixel-aligned grid. Cells fully
-/// covered by a single sector merge into horizontal runs; boundary cells keep
-/// their exact sampled coverage and a coverage-weighted color, so adjacent
-/// slices blend once instead of double-painting a seam.
-fn sector_marks(sectors: Vec<SectorFill>) -> Vec<CellMark> {
-    let marks: Vec<CellMark> = []
-    if sectors.is_empty() { return marks }
-    let minx = sectors[0].cx - sectors[0].outer
-    let maxx = sectors[0].cx + sectors[0].outer
-    let miny = sectors[0].cy - sectors[0].outer
-    let maxy = sectors[0].cy + sectors[0].outer
-    for k in 1..sectors.len() {
-        let s = sectors[k]
-        minx = std.num.min(minx, s.cx - s.outer)
-        maxx = std.num.max(maxx, s.cx + s.outer)
-        miny = std.num.min(miny, s.cy - s.outer)
-        maxy = std.num.max(maxy, s.cy + s.outer)
-    }
-    let pitch = SECTOR_CELL
-    let gx = (minx / pitch).floor() * pitch
-    let gy = (miny / pitch).floor() * pitch
-    let cols = std.num.max(1.0, ((maxx - gx) / pitch).ceil()).to_u64()
-    let rows = std.num.max(1.0, ((maxy - gy) / pitch).ceil()).to_u64()
-    // Guard against absurd geometry: 2048 cells per axis is far past any chart.
-    if cols > 2048u64 || rows > 2048u64 { return marks }
-    let prev: Vec<(u64, u64)> = []
-    for j in 0..rows {
-        let y0 = gy + j.to_f64() * pitch
-        let y1 = y0 + pitch
-        let cur_spans: Vec<(u64, u64)> = []
-        let parts: Vec<CellMark> = []
-        let run_at: u64 = 0
-        let run_owner = SECTOR_NONE
-        for i in 0..cols {
-            let x0 = gx + i.to_f64() * pitch
-            let x1 = x0 + pitch
-            let cover: f64 = 0.0
-            let red: f64 = 0.0
-            let green: f64 = 0.0
-            let blue: f64 = 0.0
-            let owner = SECTOR_NONE
-            let owners: u64 = 0
-            for k in 0..sectors.len() {
-                let s = sectors[k]
-                if !sector_may_touch(s, x0, y0, x1, y1) { continue }
-                let c = if sector_holds_cell(s, x0, y0, x1, y1) { 1.0 } else { sector_cover(s, x0, y0, x1, y1) }
-                if c <= 0.0 { continue }
-                cover += c
-                red += c * s.ink.r.to_f64()
-                green += c * s.ink.g.to_f64()
-                blue += c * s.ink.b.to_f64()
-                owner = k
-                owners += 1
-            }
-            let full = owners == 1u64 && cover >= 1.0 - 1e-9
-            if full && owner == run_owner { continue }
-            if run_owner != SECTOR_NONE {
-                paint_sector_run_at(mut marks, prev, gx, y0, pitch, run_at, i, sectors[run_owner].ink)
-                cur_spans.push((run_at, i))
-                run_at = 0
-                run_owner = SECTOR_NONE
-            }
-            if cover <= 0.0 { continue }
-            if full {
-                run_at = i
-                run_owner = owner
-            } else {
-                cur_spans.push((i, i + 1))
-                let inv = 1.0 / cover
-                push_cell(mut parts, x0, y0, pitch, pitch, ui.Color {
-                    r: (red * inv).to_f32(),
-                    g: (green * inv).to_f32(),
-                    b: (blue * inv).to_f32(),
-                    a: std.num.min(cover, 1.0).to_f32()
-                })
-            }
-        }
-        if run_owner != SECTOR_NONE {
-            paint_sector_run_at(mut marks, prev, gx, y0, pitch, run_at, cols, sectors[run_owner].ink)
-            cur_spans.push((run_at, cols))
-        }
-        for m in parts { marks.push(m) }
-        prev = merge_spans(cur_spans)
-    }
-    marks
-}
-
-fn paint_sector_run<Msg>(mut v: ui.View<Msg>, sectors: Vec<SectorFill>) {
-    for m in sector_marks(sectors) {
-        let _ = v.paint_rect(ui.PaintRect {
-            at: ui.Rect.new(m.x.to_f32(), m.y.to_f32(), m.w.to_f32(), m.h.to_f32()),
-            fill: m.ink
-        })
-    }
-}
-
-/// Paint a frame with exact per-primitive colors and text, using paint marks
-/// that work on both the Canvas 2D and WebGPU backends. Diagonal lines are
-/// continuous overlapping capsule marks; circles are full-radius rounded marks.
+/// Paint a frame with exact per-primitive colors and text, using vector
+/// triangles and paint marks on both the Canvas 2D and WebGPU backends.
 pub fn paint_colored<Msg>(mut v: ui.View<Msg>, frame: hemogram.Frame, font_scale: f32) {
     let w = frame.width.to_f32()
     let h = frame.height.to_f32()
     v.stack("shapes", ui.Box.fixed(w, h), |mut v| {
-        // Consecutive sectors share one coverage grid: slice boundaries blend
-        // once instead of each side double-painting a seam.
-        let i: u64 = 0
-        while i < frame.prims.len() {
-            match frame.prims[i] {
-                .Sector { .. } => {
-                    let run: Vec<SectorFill> = []
-                    let j = i
-                    while j < frame.prims.len() {
-                        match frame.prims[j] {
-                            .Sector { cx, cy, inner, outer, start, end, fill } => {
-                                run.push(sector_fill(cx, cy, inner, outer, start, end, fill))
-                                j += 1
-                            }
-                            _ => { break }
-                        }
-                    }
-                    paint_sector_run(mut v, run)
-                    i = j
-                }
-                _ => {
-                    paint_shape(mut v, frame.prims[i])
-                    i += 1
-                }
-            }
+        for i in 0..frame.prims.len() {
+            paint_shape(mut v, frame.prims[i])
         }
     })
     for i in 0..frame.prims.len() {

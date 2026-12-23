@@ -470,6 +470,205 @@ export function drawQuads2d(ctx, frame, width, height, scale, layer = 'all', cle
   }
 }
 
+const TRI = Object.freeze({
+  a: 0,
+  b: 8,
+  c: 16,
+  inkA: 24,
+  inkB: 32,
+  inkC: 40,
+  clipIx: 48,
+  flags: 52,
+})
+
+const STROKE = Object.freeze({
+  ctrl: 0,
+  endW: 16,
+  arc: 32,
+  ink: 40,
+  clipIx: 48,
+  duty: 52,
+  caps: 56,
+  kind: 60,
+})
+
+function decodePremulSrgb(data, off) {
+  const rawA = decodeHalf(data.getUint16(off + 6, true))
+  if (!(rawA > 0) || !Number.isFinite(rawA)) return null
+  const a = Math.min(1, rawA)
+  const r = linToSrgbByte(decodeHalf(data.getUint16(off, true)) / rawA)
+  const g = linToSrgbByte(decodeHalf(data.getUint16(off + 2, true)) / rawA)
+  const b = linToSrgbByte(decodeHalf(data.getUint16(off + 4, true)) / rawA)
+  return `rgba(${r},${g},${b},${a})`
+}
+
+// Vector triangles (`TriInst`, 64 bytes) for Canvas 2D fallback. Consecutive triangles with
+// matching clip slot and color are batched into a single path fill so shared edges have zero seams.
+export function drawTris2d(ctx, frame, width, height, scale, layer = 'all', clear = true, band = -1) {
+  ctx.setTransform(scale, 0, 0, scale, 0, 0)
+  if (clear) ctx.clearRect(0, 0, width, height)
+  const wantBand = parseBandFilter(band)
+  if (wantBand === -2) return
+  const count = validCount(frame.tris, frame.triCount, STRIDE.tri)
+  if (!count) return
+  const fbClipCount = validCount(frame.clips, frame.clipCount, STRIDE.clip)
+  const data = new DataView(frame.tris.buffer, frame.tris.byteOffset, count * STRIDE.tri)
+  const passes = layer === 'base' ? [false] : layer === 'overlay' ? [true] : [false, true]
+  for (const wantOverlay of passes) {
+    let batchClipIx = -1
+    let batchStyle = null
+    let batchOpen = false
+    const flush = () => {
+      if (!batchOpen) return
+      try {
+        ctx.fill()
+      } finally {
+        ctx.restore()
+        batchOpen = false
+      }
+    }
+    try {
+      for (let i = 0; i < count; i++) {
+        const p = STRIDE.tri * i
+        const flags = data.getUint32(p + TRI.flags, true)
+        if (((flags & QUAD_OVERLAY) !== 0) !== wantOverlay) continue
+        if (wantBand >= 0 && quadBand(flags) !== wantBand) continue
+        const clipIx = data.getUint32(p + TRI.clipIx, true)
+        if (clipIx !== NO_CLIP && clipIx >= fbClipCount) continue
+        const ax = data.getFloat32(p + TRI.a, true)
+        const ay = data.getFloat32(p + TRI.a + 4, true)
+        const bx = data.getFloat32(p + TRI.b, true)
+        const by = data.getFloat32(p + TRI.b + 4, true)
+        const cx = data.getFloat32(p + TRI.c, true)
+        const cy = data.getFloat32(p + TRI.c + 4, true)
+        if (!Number.isFinite(ax) || !Number.isFinite(ay)
+            || !Number.isFinite(bx) || !Number.isFinite(by)
+            || !Number.isFinite(cx) || !Number.isFinite(cy)) continue
+        const style = decodePremulSrgb(data, p + TRI.inkA)
+        if (!style) continue
+        if (!batchOpen || clipIx !== batchClipIx || style !== batchStyle) {
+          flush()
+          ctx.save()
+          reset2dPaintState(ctx)
+          if (clipIx !== NO_CLIP) {
+            const c = readClipSlot(frame.clips, fbClipCount, clipIx)
+            clip(ctx, c.rect, c.radii)
+          }
+          ctx.fillStyle = style
+          ctx.beginPath()
+          batchClipIx = clipIx
+          batchStyle = style
+          batchOpen = true
+        }
+        ctx.moveTo(ax, ay)
+        ctx.lineTo(bx, by)
+        ctx.lineTo(cx, cy)
+        ctx.closePath()
+      }
+    } finally {
+      flush()
+    }
+  }
+}
+
+// Vector strokes (`StrokeInst`, 64 bytes) for Canvas 2D fallback (lines and quadratic Beziers).
+export function drawStrokes2d(ctx, frame, width, height, scale, layer = 'all', clear = true, band = -1) {
+  ctx.setTransform(scale, 0, 0, scale, 0, 0)
+  if (clear) ctx.clearRect(0, 0, width, height)
+  const wantBand = parseBandFilter(band)
+  if (wantBand === -2) return
+  const count = validCount(frame.strokes, frame.strokeCount, STRIDE.stroke)
+  if (!count) return
+  const fbClipCount = validCount(frame.clips, frame.clipCount, STRIDE.clip)
+  const data = new DataView(frame.strokes.buffer, frame.strokes.byteOffset, count * STRIDE.stroke)
+  const passes = layer === 'base' ? [false] : layer === 'overlay' ? [true] : [false, true]
+  for (const wantOverlay of passes) {
+    for (let i = 0; i < count; i++) {
+      const p = STRIDE.stroke * i
+      const caps = data.getUint32(p + STROKE.caps, true)
+      if (((caps & QUAD_OVERLAY) !== 0) !== wantOverlay) continue
+      if (wantBand >= 0 && quadBand(caps) !== wantBand) continue
+      const clipIx = data.getUint32(p + STROKE.clipIx, true)
+      if (clipIx !== NO_CLIP && clipIx >= fbClipCount) continue
+      const kind = data.getUint32(p + STROKE.kind, true)
+      if (kind !== 0 && kind !== 1) continue
+      const x0 = data.getFloat32(p + STROKE.ctrl, true)
+      const y0 = data.getFloat32(p + STROKE.ctrl + 4, true)
+      const cx = data.getFloat32(p + STROKE.ctrl + 8, true)
+      const cy = data.getFloat32(p + STROKE.ctrl + 12, true)
+      const x2 = data.getFloat32(p + STROKE.endW, true)
+      const y2 = data.getFloat32(p + STROKE.endW + 4, true)
+      const halfW = data.getFloat32(p + STROKE.endW + 8, true)
+      if (!Number.isFinite(x0) || !Number.isFinite(y0)
+          || !Number.isFinite(x2) || !Number.isFinite(y2)
+          || !Number.isFinite(halfW) || !(halfW > 0)) continue
+      if (kind === 1 && (!Number.isFinite(cx) || !Number.isFinite(cy))) continue
+      const style = decodePremulSrgb(data, p + STROKE.ink)
+      if (!style) continue
+      ctx.save()
+      try {
+        reset2dPaintState(ctx)
+        if (clipIx !== NO_CLIP) {
+          const c = readClipSlot(frame.clips, fbClipCount, clipIx)
+          clip(ctx, c.rect, c.radii)
+        }
+        ctx.strokeStyle = style
+        ctx.lineWidth = halfW * 2
+        ctx.lineCap = (caps & 1) ? 'round' : 'butt'
+        ctx.beginPath()
+        ctx.moveTo(x0, y0)
+        if (kind === 1) ctx.quadraticCurveTo(cx, cy, x2, y2)
+        else ctx.lineTo(x2, y2)
+        ctx.stroke()
+      } finally {
+        ctx.restore()
+      }
+    }
+  }
+}
+
+function scanVectorCounts(frame, clipCount) {
+  let baseTris = 0, ovTris = 0, baseMaxTriBand = 0, ovMaxTriBand = 0
+  const triCount = validCount(frame.tris, frame.triCount, STRIDE.tri)
+  if (triCount > 0) {
+    const td = new DataView(frame.tris.buffer, frame.tris.byteOffset, triCount * STRIDE.tri)
+    for (let i = 0; i < triCount; i++) {
+      const p = i * STRIDE.tri
+      const clipIx = td.getUint32(p + TRI.clipIx, true)
+      if (clipIx !== NO_CLIP && clipIx >= clipCount) continue
+      const flags = td.getUint32(p + TRI.flags, true)
+      const b = quadBand(flags)
+      if (flags & QUAD_OVERLAY) {
+        ovTris++
+        if (b > ovMaxTriBand) ovMaxTriBand = b
+      } else {
+        baseTris++
+        if (b > baseMaxTriBand) baseMaxTriBand = b
+      }
+    }
+  }
+  let baseStrokes = 0, ovStrokes = 0, baseMaxStrokeBand = 0, ovMaxStrokeBand = 0
+  const strokeCount = validCount(frame.strokes, frame.strokeCount, STRIDE.stroke)
+  if (strokeCount > 0) {
+    const sd = new DataView(frame.strokes.buffer, frame.strokes.byteOffset, strokeCount * STRIDE.stroke)
+    for (let i = 0; i < strokeCount; i++) {
+      const p = i * STRIDE.stroke
+      const clipIx = sd.getUint32(p + STROKE.clipIx, true)
+      if (clipIx !== NO_CLIP && clipIx >= clipCount) continue
+      const caps = sd.getUint32(p + STROKE.caps, true)
+      const b = quadBand(caps)
+      if (caps & QUAD_OVERLAY) {
+        ovStrokes++
+        if (b > ovMaxStrokeBand) ovMaxStrokeBand = b
+      } else {
+        baseStrokes++
+        if (b > baseMaxStrokeBand) baseMaxStrokeBand = b
+      }
+    }
+  }
+  return { baseTris, ovTris, baseMaxTriBand, ovMaxTriBand, baseStrokes, ovStrokes, baseMaxStrokeBand, ovMaxStrokeBand }
+}
+
 function buildQuadOffsets(part) {
   const baseFirst = part.baseCounts && part.baseMaxBand > 0
     ? buildBandOffsets(part.baseCounts, part.baseMaxBand, 0)
@@ -690,14 +889,24 @@ export async function renderer(back, fail, overlay = null) {
     const fbClipCount = validCount(frame.clips, frame.clipCount, STRIDE.clip)
     const [field, pointerFocus] = suppressionTargets(frame)
     const part = scanQuads(frame.quads, count, fbClipCount, field, pointerFocus)
+    const vec = scanVectorCounts(frame, fbClipCount)
+    const baseShapeCount = part.baseCount + vec.baseTris + vec.baseStrokes
+    const ovShapeCount = part.overlayCount + vec.ovTris + vec.ovStrokes
+    const baseMaxShapeBand = Math.max(part.baseMaxBand, vec.baseMaxTriBand, vec.baseMaxStrokeBand)
+    const ovMaxShapeBand = Math.max(part.ovMaxBand, vec.ovMaxTriBand, vec.ovMaxStrokeBand)
     const data = count > 0 ? new DataView(frame.quads.buffer, frame.quads.byteOffset, count * STRIDE.quad) : null
     let quadBuckets = null
     const ensureQuadBuckets = () => {
       if (!quadBuckets && data) quadBuckets = buildQuadBuckets(data, count, fbClipCount, field, pointerFocus, part)
       return quadBuckets
     }
-    const composite2dLayer = (inkCtx, layerBase, firstArr, qCounts, totalQ, maxQ, runsInfo, runBuckets) => {
-      const top = Math.max(maxQ, runsInfo.maxBand)
+    const drawLayer2d = (targetCtx, layerName, clearFirst) => {
+      drawQuads2d(targetCtx, frame, w, h, scale, layerName, clearFirst)
+      if (vec.baseTris > 0 || vec.ovTris > 0) drawTris2d(targetCtx, frame, w, h, scale, layerName, false)
+      if (vec.baseStrokes > 0 || vec.ovStrokes > 0) drawStrokes2d(targetCtx, frame, w, h, scale, layerName, false)
+    }
+    const composite2dLayer = (inkCtx, layerName, layerBase, firstArr, qCounts, totalQ, maxBand, runsInfo, runBuckets, hasTris, hasStrokes) => {
+      const top = Math.max(maxBand, runsInfo.maxBand)
       const drawOne = data ? createQuadPainter(inkCtx, frame, data, fbClipCount, field, pointerFocus, scale) : null
       const order = quadBuckets?.order
       for (let b = 0; b <= top; b++) {
@@ -709,14 +918,16 @@ export async function renderer(back, fail, overlay = null) {
             drawOne(p, data.getUint32(p + QUAD.flags, true))
           }
         }
+        if (hasTris) drawTris2d(inkCtx, frame, w, h, scale, layerName, false, b)
+        if (hasStrokes) drawStrokes2d(inkCtx, frame, w, h, scale, layerName, false, b)
         if (hasRunBand(runsInfo, b)) paintRunBand(inkCtx, runBuckets?.[b], scale)
       }
     }
     if (ovCtx) {
       const baseRuns = baseInk ? scanRuns(frame.runs, false) : null
       const ovRuns = overlayInk ? scanRuns(frame.runs, true) : null
-      const baseInterleave = needsInterleave(part.baseCount, part.baseMaxBand, baseRuns)
-      const ovInterleave = needsInterleave(part.overlayCount, part.ovMaxBand, ovRuns)
+      const baseInterleave = needsInterleave(baseShapeCount, baseMaxShapeBand, baseRuns)
+      const ovInterleave = needsInterleave(ovShapeCount, ovMaxShapeBand, ovRuns)
       if (showShapes && showLabels && baseInterleave) {
         if (baseDirty) {
           ctx.setTransform(scale, 0, 0, scale, 0, 0)
@@ -727,10 +938,10 @@ export async function renderer(back, fail, overlay = null) {
         baseInk.clearRect(0, 0, w, h)
         const qb = ensureQuadBuckets()
         const baseRunBuckets = bucketRunsByBand(frame.runs, false, baseRuns)
-        composite2dLayer(baseInk, 0, qb?.baseFirst ?? null, part.baseCounts, part.baseCount, part.baseMaxBand, baseRuns, baseRunBuckets)
+        composite2dLayer(baseInk, 'base', 0, qb?.baseFirst ?? null, part.baseCounts, part.baseCount, baseMaxShapeBand, baseRuns, baseRunBuckets, vec.baseTris > 0, vec.baseStrokes > 0)
       } else {
-        drawQuads2d(ctx, frame, w, h, scale, 'base', true)
-        baseDirty = part.baseCount > 0
+        drawLayer2d(ctx, 'base', true)
+        baseDirty = baseShapeCount > 0
         if (baseInk) labels(baseInk, frame.runs, w, h, scale, 'base', true)
       }
       if (showShapes && showLabels && ovInterleave) {
@@ -743,11 +954,11 @@ export async function renderer(back, fail, overlay = null) {
         overlayInk.clearRect(0, 0, w, h)
         const qb = ensureQuadBuckets()
         const ovRunBuckets = bucketRunsByBand(frame.runs, true, ovRuns)
-        composite2dLayer(overlayInk, part.baseCount, qb?.ovFirst ?? null, part.ovCounts, part.overlayCount, part.ovMaxBand, ovRuns, ovRunBuckets)
+        composite2dLayer(overlayInk, 'overlay', part.baseCount, qb?.ovFirst ?? null, part.ovCounts, part.overlayCount, ovMaxShapeBand, ovRuns, ovRunBuckets, vec.ovTris > 0, vec.ovStrokes > 0)
       } else {
-        const hasOv = part.overlayCount > 0
+        const hasOv = ovShapeCount > 0
         if (hasOv || overlayDirty) {
-          drawQuads2d(ovCtx, frame, w, h, scale, 'overlay', true)
+          drawLayer2d(ovCtx, 'overlay', true)
           overlayDirty = hasOv
         }
         if (overlayInk) labels(overlayInk, frame.runs, w, h, scale, 'overlay', true)
@@ -756,12 +967,16 @@ export async function renderer(back, fail, overlay = null) {
     }
     const baseRuns = baseInk ? scanRuns(frame.runs, false) : null
     const ovRuns = baseInk ? scanRuns(frame.runs, true) : null
-    const baseInterleave = needsInterleave(part.baseCount, part.baseMaxBand, baseRuns)
-    const ovInterleave = needsInterleave(part.overlayCount, part.ovMaxBand, ovRuns)
-    const crossLayer = crossesLayer(baseRuns, part.overlayCount)
+    const baseInterleave = needsInterleave(baseShapeCount, baseMaxShapeBand, baseRuns)
+    const ovInterleave = needsInterleave(ovShapeCount, ovMaxShapeBand, ovRuns)
+    const crossLayer = crossesLayer(baseRuns, ovShapeCount)
+    const drawAll2d = () => {
+      drawLayer2d(ctx, 'base', true)
+      if (ovShapeCount > 0) drawLayer2d(ctx, 'overlay', false)
+    }
     if (!baseInk) {
-      drawQuads2d(ctx, frame, w, h, scale, 'all', true)
-      baseDirty = (part.baseCount + part.overlayCount) > 0
+      drawAll2d()
+      baseDirty = (baseShapeCount + ovShapeCount) > 0
       return false
     }
     if (showShapes && showLabels && (baseInterleave || ovInterleave || crossLayer)) {
@@ -775,11 +990,11 @@ export async function renderer(back, fail, overlay = null) {
       const qb = ensureQuadBuckets()
       const baseRunBuckets = bucketRunsByBand(frame.runs, false, baseRuns)
       const ovRunBuckets = bucketRunsByBand(frame.runs, true, ovRuns)
-      composite2dLayer(baseInk, 0, qb?.baseFirst ?? null, part.baseCounts, part.baseCount, part.baseMaxBand, baseRuns, baseRunBuckets)
-      composite2dLayer(baseInk, part.baseCount, qb?.ovFirst ?? null, part.ovCounts, part.overlayCount, part.ovMaxBand, ovRuns, ovRunBuckets)
+      composite2dLayer(baseInk, 'base', 0, qb?.baseFirst ?? null, part.baseCounts, part.baseCount, baseMaxShapeBand, baseRuns, baseRunBuckets, vec.baseTris > 0, vec.baseStrokes > 0)
+      composite2dLayer(baseInk, 'overlay', part.baseCount, qb?.ovFirst ?? null, part.ovCounts, part.overlayCount, ovMaxShapeBand, ovRuns, ovRunBuckets, vec.ovTris > 0, vec.ovStrokes > 0)
     } else {
-      drawQuads2d(ctx, frame, w, h, scale, 'all', true)
-      baseDirty = (part.baseCount + part.overlayCount) > 0
+      drawAll2d()
+      baseDirty = (baseShapeCount + ovShapeCount) > 0
       labels(baseInk, frame.runs, w, h, scale, 'all', true)
     }
     return baseInterleave || ovInterleave || crossLayer

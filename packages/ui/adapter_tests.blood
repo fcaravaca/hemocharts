@@ -24,3 +24,29 @@ test "parse_color falls back on invalid strings" {
     let ink = parse_color("not-a-color")
     assert (ink.r - 0.74).abs() < 0.001 && (ink.g - 0.82).abs() < 0.001 && (ink.b - 0.90).abs() < 0.001 && ink.a == 1.0
 }
+
+test "paint_colored emits vector TriInsts for Sector and diagonal Line" {
+    let frame = hemogram.doughnut(
+        [
+            hemogram.Slice { value: 30.0, color: "#ff8000" },
+            hemogram.Slice { value: 70.0, color: "#4080ff" },
+        ],
+        hemogram.Options { width: 400u64, height: 224u64 },
+        0.55
+    )
+    let w = ui.Scene.open<u64>(64, 400.0, 224.0)
+    w.prefer(.Instant)
+    let sh = ui.Window.headless(.Dark)
+    let text = ui.OutlineText {}
+    let _ = w.step_with(0u64, mut sh, text, |_, mut v| {
+        paint_colored(mut v, frame, 1.0)
+    })
+    assert sh.core.fb.tris.len() > 2u64
+    let st = sh.core.fb.tris[0u64]
+    let sa = std.simd.f32x2.to_array(st.a)
+    let si = std.simd.f16x4.to_array(st.ink_a)
+    let sm = std.simd.u32x4.to_array(st.meta)
+    assert sa[0u64] > 0.0 && sa[1u64] > 0.0
+    assert si[3u64].to_f32() > 0.9
+    assert sm[0u64] == ui.engine.NO_CLIP || sm[0u64] < sh.core.fb.clips.len().to_u32()
+}
