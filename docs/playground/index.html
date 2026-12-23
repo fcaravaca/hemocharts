@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hemogram · Playground</title>
+<style>
+  html, body { margin: 0; min-height: 100%; background: #090909; color: #e3e1dd; font: 13px/1.5 ui-monospace, "OpenMono", SFMono-Regular, Menlo, Consolas, monospace; }
+  body { display: grid; place-items: center; min-height: 100vh; overflow: auto; box-sizing: border-box; }
+  #surface {
+    position: relative; box-sizing: border-box; width: min(100%, 960px); min-height: 700px; height: 740px; margin: auto; overflow: hidden;
+    border-radius: 0; background: #090909; border: 1px solid #23211e;
+  }
+  #surface canvas, #access { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #chrome { display: none; }
+</style>
+</head>
+<body>
+<div id="surface" data-height="740">
+  <canvas id="back" aria-hidden="true"></canvas>
+  <div id="access"></div>
+  <canvas id="labels" aria-hidden="true"></canvas>
+</div>
+<div id="chrome" aria-hidden="true">
+  <span id="status"></span>
+  <span id="counter"></span>
+  <span id="stats"></span>
+</div>
+<div id="error" hidden></div>
+<script type="module" src="./js/host.js"></script>
+</body>
+</html>

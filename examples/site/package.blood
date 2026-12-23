@@ -1,0 +1,9 @@
+Package {
+    name: "site"
+    version: "0.1.0"
+    entry: "site.main"
+    deps: [
+        Dep { name: "hemogram", source: .Path { path: "../../packages/core" } }
+        Dep { name: "hemogram.svg", source: .Path { path: "../../packages/svg" } }
+    ]
+}

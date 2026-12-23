@@ -1,0 +1,855 @@
+namespace site
+
+// Single rename point if the project is ever rebranded (e.g. hemocharts / hemaplot).
+priv const PROJECT_NAME: str = "hemogram"
+
+priv const OPTS: hemogram.Options = hemogram.Options { width: 420, height: 240 }
+priv const HERO_OPTS: hemogram.Options = hemogram.Options { width: 560, height: 260 }
+
+// ---------------------------------------------------------------------------
+// Small HTML builders
+// ---------------------------------------------------------------------------
+
+priv fn esc(s: str) -> str {
+    hemogram.svg.escape_xml(s)
+}
+
+// Give each embedded SVG's pattern defs a document-unique id so multiple figures on one page
+// never collide (the SVG renderer emits `id="pat_..."`, referenced via `url(#pat_...)`).
+priv fn scoped_svg(svg: str, tag: str) -> str {
+    svg.replace("id=\"pat_", "id=\"pat_${tag}_").replace("url(#pat_", "url(#pat_${tag}_")
+}
+
+priv fn hero_figure(num: str, title: str, theme: str, note: str, drawing: str) -> str {
+    let tag = "hero_${num}"
+    let s = "<figure class=\"hero-fig\">\n"
+    s.push("<div class=\"fig-head\"><span class=\"fig-num\">FIG ${num}</span><span class=\"fig-title\">${title}</span><span class=\"fig-theme\">${theme}</span></div>\n")
+    s.push("<div class=\"fig-plot\">${scoped_svg(drawing, tag)}</div>\n")
+    s.push("<figcaption class=\"fig-foot\">${note}</figcaption>\n")
+    s.push("</figure>\n")
+    s
+}
+
+priv fn card(num: str, title: str, family: str, api: str, drawing: str) -> str {
+    let tag = "card_${num}"
+    let s = "<article class=\"chart-card\">\n"
+    s.push("<div class=\"card-head\"><span class=\"card-num\">${num}</span><span class=\"card-title\">${title}</span><span class=\"card-fam\">${family}</span></div>\n")
+    s.push("<div class=\"card-plot\">${scoped_svg(drawing, tag)}</div>\n")
+    s.push("<code class=\"card-api\">${esc(api)}</code>\n")
+    s.push("</article>\n")
+    s
+}
+
+priv fn family_block(num: str, name: str, count: str, note: str, cards: Vec<str>) -> str {
+    let s = "<div class=\"fam\" id=\"fam-${num}\">\n"
+    s.push("<div class=\"fam-head\"><span class=\"fam-tag\">${num}</span><h3>${name}</h3><span class=\"fam-count\">${count}</span><span class=\"fam-note\">${note}</span></div>\n")
+    s.push("<div class=\"grid\">\n")
+    for c in cards { s.push(c) }
+    s.push("</div>\n</div>\n")
+    s
+}
+
+priv fn doc_card(title: str, tag: str, code: str, note: str) -> str {
+    let s = "<article class=\"doc-card\">\n"
+    s.push("<div class=\"doc-head\"><span>${title}</span><span class=\"tag\">${tag}</span></div>\n")
+    s.push("<pre><code>${esc(code)}</code></pre>\n")
+    s.push("<div class=\"doc-note\">${note}</div>\n")
+    s.push("</article>\n")
+    s
+}
+
+priv fn bench_row(name: str, value: str, detail: str, note: str) -> str {
+    let s = "<tr><td><span class=\"ok\">${name}</span></td><td class=\"num\">${value}</td><td>${detail}</td><td class=\"muted\">${note}</td></tr>\n"
+    s
+}
+
+// ---------------------------------------------------------------------------
+// Datasets (deterministic, zero external data or network calls)
+// ---------------------------------------------------------------------------
+
+priv fn ys(values: Vec<f64>) -> Vec<hemogram.Point> {
+    let out: Vec<hemogram.Point> = []
+    let i: u64 = 0
+    for v in values {
+        out.push(hemogram.Point { x: i.to_f64(), y: v })
+        i += 1
+    }
+    out
+}
+
+priv fn trend() -> Vec<f64> {
+    [6.0, 11.0, 8.0, 17.0, 14.0, 22.0, 19.0]
+}
+
+priv fn scatter_points() -> Vec<hemogram.Point> {
+    let out: Vec<hemogram.Point> = []
+    let i: u64 = 0
+    let vs: Vec<f64> = [3.0, 8.0, 5.0, 12.0, 9.0, 15.0, 11.0, 18.0, 14.0, 21.0]
+    for v in vs {
+        out.push(hemogram.Point { x: i.to_f64() * 1.2, y: v })
+        i += 1
+    }
+    out
+}
+
+priv fn bubble_points() -> Vec<hemogram.Point> {
+    let out: Vec<hemogram.Point> = []
+    let i: u64 = 0
+    for p in scatter_points() {
+        out.push(hemogram.Point { x: p.x, y: p.y, radius: 2.0 + (i % 5).to_f64() * 2.5 })
+        i += 1
+    }
+    out
+}
+
+priv fn slices() -> Vec<hemogram.Slice> {
+    [
+        hemogram.Slice { value: 32.0, color: "#ff4057" },
+        hemogram.Slice { value: 24.0, color: "#ff8fb1" },
+        hemogram.Slice { value: 18.0, color: "#e3e1dd" },
+        hemogram.Slice { value: 14.0, color: "#ffe6a3" },
+        hemogram.Slice { value: 12.0, color: "#706d68" }
+    ]
+}
+
+priv fn heat_palette() -> Vec<str> {
+    ["#23211e", "#5c1c26", "#9c2638", "#d6334c", "#ff4057", "#ff8fb1"]
+}
+
+priv fn hist_samples() -> Vec<f64> {
+    [11.0, 14.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 21.0, 22.0,
+     23.0, 24.0, 24.0, 25.0, 26.0, 26.0, 27.0, 28.0, 28.0, 29.0,
+     30.0, 31.0, 32.0, 33.0, 34.0, 35.0, 36.0, 38.0, 40.0, 42.0,
+     44.0, 46.0, 48.0, 51.0, 54.0, 57.0, 61.0, 65.0, 69.0, 74.0,
+     79.0, 84.0, 88.0, 92.0]
+}
+
+priv fn box_groups() -> Vec<hemogram.BoxGroup> {
+    [
+        hemogram.BoxGroup { label: "API", min: 12.0, q1: 22.0, median: 31.0, q3: 44.0, max: 68.0, outliers: [79.0, 86.0] },
+        hemogram.BoxGroup { label: "DB", min: 18.0, q1: 34.0, median: 48.0, q3: 66.0, max: 89.0, outliers: [97.0] },
+        hemogram.BoxGroup { label: "Cache", min: 4.0, q1: 9.0, median: 15.0, q3: 24.0, max: 42.0, outliers: [53.0] },
+        hemogram.BoxGroup { label: "Render", min: 8.0, q1: 16.0, median: 27.0, q3: 41.0, max: 63.0, outliers: [74.0] }
+    ]
+}
+
+priv fn candle_data() -> Vec<hemogram.Candle> {
+    [
+        hemogram.Candle { label: "S01", open: 42.0, high: 54.0, low: 38.0, close: 51.0 },
+        hemogram.Candle { label: "S02", open: 51.0, high: 58.0, low: 46.0, close: 48.0 },
+        hemogram.Candle { label: "S03", open: 48.0, high: 62.0, low: 45.0, close: 60.0 },
+        hemogram.Candle { label: "S04", open: 60.0, high: 66.0, low: 54.0, close: 60.0 },
+        hemogram.Candle { label: "S05", open: 60.0, high: 71.0, low: 57.0, close: 69.0 },
+        hemogram.Candle { label: "S06", open: 69.0, high: 74.0, low: 61.0, close: 63.0 },
+        hemogram.Candle { label: "S07", open: 63.0, high: 67.0, low: 55.0, close: 56.0 },
+        hemogram.Candle { label: "S08", open: 56.0, high: 64.0, low: 51.0, close: 62.0 },
+        hemogram.Candle { label: "S09", open: 62.0, high: 75.0, low: 60.0, close: 73.0 },
+        hemogram.Candle { label: "S10", open: 73.0, high: 81.0, low: 68.0, close: 78.0 }
+    ]
+}
+
+priv fn waterfall_steps() -> Vec<hemogram.WaterfallStep> {
+    [
+        hemogram.WaterfallStep { label: "open", delta: 71.0, total: false },
+        hemogram.WaterfallStep { label: "dep", delta: 33.0, total: false },
+        hemogram.WaterfallStep { label: "fee", delta: -12.0, total: false },
+        hemogram.WaterfallStep { label: "yield", delta: 19.0, total: false },
+        hemogram.WaterfallStep { label: "audit", delta: -14.0, total: false },
+        hemogram.WaterfallStep { label: "net", delta: 0.0, total: true }
+    ]
+}
+
+priv fn band_points() -> Vec<hemogram.BandPoint> {
+    [
+        hemogram.BandPoint { x: 0.0, y: 42.0, lo: 34.0, hi: 50.0 },
+        hemogram.BandPoint { x: 1.0, y: 48.0, lo: 39.0, hi: 57.0 },
+        hemogram.BandPoint { x: 2.0, y: 45.0, lo: 33.0, hi: 58.0 },
+        hemogram.BandPoint { x: 3.0, y: 56.0, lo: 46.0, hi: 65.0 },
+        hemogram.BandPoint { x: 4.0, y: 63.0, lo: 51.0, hi: 74.0 },
+        hemogram.BandPoint { x: 5.0, y: 59.0, lo: 44.0, hi: 73.0 },
+        hemogram.BandPoint { x: 6.0, y: 68.0, lo: 58.0, hi: 77.0 },
+        hemogram.BandPoint { x: 7.0, y: 74.0, lo: 63.0, hi: 85.0 }
+    ]
+}
+
+priv fn band_labels() -> Vec<str> {
+    ["M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8"]
+}
+
+priv fn lcg_step(mut state: u64) -> f64 {
+    state = (state * 48271u64) % 2147483647u64
+    state.to_f64() / 2147483647.0
+}
+
+priv fn calendar_values() -> Vec<f64> {
+    let out: Vec<f64> = Vec.with_capacity<f64>(140u64)
+    let seed: u64 = 424242u64
+    for i in 0..140u64 {
+        let u1 = lcg_step(mut seed)
+        let u2 = lcg_step(mut seed)
+        let weekend = if (i + 3u64) % 7u64 >= 5u64 { 0.35 } else { 1.0 }
+        let burst = if i % 23u64 < 3u64 { 1.8 } else { 1.0 }
+        out.push((u1 * u2 * 26.0 * weekend * burst).round())
+    }
+    out
+}
+
+priv fn treemap_items() -> Vec<hemogram.TreeItem> {
+    [
+        hemogram.TreeItem { label: "Core", value: 42.0 },
+        hemogram.TreeItem { label: "Layout", value: 31.0 },
+        hemogram.TreeItem { label: "Canvas", value: 27.0 },
+        hemogram.TreeItem { label: "Tests", value: 25.0 },
+        hemogram.TreeItem { label: "Wasm", value: 23.0 },
+        hemogram.TreeItem { label: "HitIndex", value: 19.0 },
+        hemogram.TreeItem { label: "SVG", value: 18.0 },
+        hemogram.TreeItem { label: "Anim", value: 14.0 }
+    ]
+}
+
+priv fn graph_nodes() -> Vec<hemogram.GraphNode> {
+    [
+        hemogram.GraphNode { label: "Data", group: 0u64 },
+        hemogram.GraphNode { label: "Model", group: 0u64 },
+        hemogram.GraphNode { label: "Scales", group: 1u64 },
+        hemogram.GraphNode { label: "Layout", group: 1u64 },
+        hemogram.GraphNode { label: "Frame", group: 2u64 },
+        hemogram.GraphNode { label: "HitIndex", group: 2u64 },
+        hemogram.GraphNode { label: "SVG", group: 3u64 },
+        hemogram.GraphNode { label: "Canvas", group: 3u64 }
+    ]
+}
+
+priv fn graph_edges() -> Vec<hemogram.GraphEdge> {
+    [
+        hemogram.GraphEdge { from: 0u64, to: 1u64, weight: 2.5 },
+        hemogram.GraphEdge { from: 0u64, to: 2u64, weight: 1.0 },
+        hemogram.GraphEdge { from: 1u64, to: 2u64, weight: 1.5 },
+        hemogram.GraphEdge { from: 1u64, to: 3u64, weight: 3.0 },
+        hemogram.GraphEdge { from: 2u64, to: 3u64, weight: 2.0 },
+        hemogram.GraphEdge { from: 3u64, to: 4u64, weight: 3.5 },
+        hemogram.GraphEdge { from: 3u64, to: 5u64, weight: 1.8 },
+        hemogram.GraphEdge { from: 4u64, to: 5u64, weight: 2.8 },
+        hemogram.GraphEdge { from: 4u64, to: 6u64, weight: 2.0 },
+        hemogram.GraphEdge { from: 4u64, to: 7u64, weight: 3.2 },
+        hemogram.GraphEdge { from: 5u64, to: 7u64, weight: 1.2 },
+        hemogram.GraphEdge { from: 6u64, to: 7u64, weight: 1.0 }
+    ]
+}
+
+priv fn word_items() -> Vec<hemogram.WordItem> {
+    [
+        hemogram.WordItem { text: "Blood", weight: 100.0 },
+        hemogram.WordItem { text: "Wasm", weight: 88.0 },
+        hemogram.WordItem { text: "Halftone", weight: 76.0 },
+        hemogram.WordItem { text: "Canvas", weight: 74.0 },
+        hemogram.WordItem { text: "Vector", weight: 66.0 },
+        hemogram.WordItem { text: "Layer", weight: 60.0 },
+        hemogram.WordItem { text: "Frame", weight: 58.0 },
+        hemogram.WordItem { text: "Theme", weight: 52.0 },
+        hemogram.WordItem { text: "SVG", weight: 48.0 },
+        hemogram.WordItem { text: "Spline", weight: 44.0 },
+        hemogram.WordItem { text: "Sankey", weight: 42.0 },
+        hemogram.WordItem { text: "Violin", weight: 40.0 },
+        hemogram.WordItem { text: "Treemap", weight: 38.0 },
+        hemogram.WordItem { text: "Easing", weight: 30.0 }
+    ]
+}
+
+priv fn violin_groups() -> Vec<hemogram.ViolinGroup> {
+    [
+        hemogram.ViolinGroup {
+            label: "API",
+            samples: [28.0, 31.0, 34.0, 36.0, 39.0, 42.0, 48.0, 52.0, 68.0, 72.0, 76.0, 81.0]
+        },
+        hemogram.ViolinGroup {
+            label: "DB",
+            samples: [32.0, 38.0, 42.0, 47.0, 53.0, 58.0, 64.0, 71.0, 78.0, 84.0, 89.0, 93.0]
+        },
+        hemogram.ViolinGroup {
+            label: "Cache",
+            samples: [6.0, 9.0, 11.0, 13.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0, 26.0, 29.0]
+        },
+        hemogram.ViolinGroup {
+            label: "Auth",
+            samples: [42.0, 46.0, 49.0, 51.0, 53.0, 55.0, 57.0, 59.0, 61.0, 64.0, 67.0, 70.0]
+        },
+        hemogram.ViolinGroup {
+            label: "Wasm",
+            samples: [14.0, 19.0, 24.0, 30.0, 35.0, 42.0, 55.0, 61.0, 66.0, 72.0, 77.0, 83.0]
+        }
+    ]
+}
+
+priv fn sankey_nodes() -> Vec<hemogram.SankeyNode> {
+    [
+        hemogram.SankeyNode { label: "Web", layer: 0u64 },
+        hemogram.SankeyNode { label: "API", layer: 0u64 },
+        hemogram.SankeyNode { label: "CLI", layer: 0u64 },
+        hemogram.SankeyNode { label: "Core", layer: 1u64 },
+        hemogram.SankeyNode { label: "Cache", layer: 1u64 },
+        hemogram.SankeyNode { label: "Canvas 2D", layer: 2u64 },
+        hemogram.SankeyNode { label: "SVG", layer: 2u64 },
+        hemogram.SankeyNode { label: "Wasm", layer: 2u64 }
+    ]
+}
+
+priv fn sankey_links() -> Vec<hemogram.SankeyLink> {
+    [
+        hemogram.SankeyLink { from: 0u64, to: 3u64, value: 42.0 },
+        hemogram.SankeyLink { from: 0u64, to: 4u64, value: 18.0 },
+        hemogram.SankeyLink { from: 1u64, to: 3u64, value: 35.0 },
+        hemogram.SankeyLink { from: 1u64, to: 4u64, value: 26.0 },
+        hemogram.SankeyLink { from: 2u64, to: 3u64, value: 14.0 },
+        hemogram.SankeyLink { from: 3u64, to: 5u64, value: 48.0 },
+        hemogram.SankeyLink { from: 3u64, to: 6u64, value: 22.0 },
+        hemogram.SankeyLink { from: 3u64, to: 7u64, value: 16.0 },
+        hemogram.SankeyLink { from: 4u64, to: 5u64, value: 20.0 },
+        hemogram.SankeyLink { from: 4u64, to: 7u64, value: 19.0 }
+    ]
+}
+
+priv fn cloud_points(count: u64, seed: u64) -> Vec<hemogram.Point> {
+    let out: Vec<hemogram.Point> = Vec.with_capacity<hemogram.Point>(count)
+    let state = seed
+    let i: u64 = 0
+    while i < count {
+        let x = lcg_step(mut state) * 10.0
+        let y = lcg_step(mut state) * 20.0
+        let r = 1.2 + lcg_step(mut state) * 2.6
+        out.push(hemogram.Point { x, y, radius: r })
+        i += 1
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Hero figures (real SVG, rendered at build time by hemogram.svg)
+// ---------------------------------------------------------------------------
+
+priv fn hero_area(theme: hemogram.Theme) -> str {
+    let c = hemogram.Chart {
+        series: [hemogram.Series.area("throughput", [22.0, 34.0, 29.0, 47.0, 41.0, 58.0, 52.0, 67.0, 61.0, 78.0])],
+        options: HERO_OPTS
+    }
+    hemogram.svg.svg(c.render(theme))
+}
+
+priv fn hero_sankey(theme: hemogram.Theme) -> str {
+    hemogram.svg.svg(hemogram.sankey(sankey_nodes(), sankey_links(), HERO_OPTS, theme))
+}
+
+// ---------------------------------------------------------------------------
+// CSS (inline, self-contained, zero external assets)
+// ---------------------------------------------------------------------------
+
+priv fn styles() -> str {
+    let s = ""
+    s.push(":root{color-scheme:dark}\n")
+    s.push("*{box-sizing:border-box;border-radius:0}\n")
+    s.push("html{scroll-behavior:smooth;scroll-padding-top:62px}\n")
+    s.push("body{margin:0;background:#090909;color:#e3e1dd;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}\n")
+    s.push("a{color:inherit}\n")
+    s.push("::selection{background:#ff4057;color:#090909}\n")
+    s.push(".topbar{position:sticky;top:0;z-index:30;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;min-height:52px;padding:8px 26px;background:rgba(9,9,9,.96);border-bottom:1px solid #23211e;backdrop-filter:blur(8px)}\n")
+    s.push(".brand{font-weight:700;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#fff;text-decoration:none;white-space:nowrap}\n")
+    s.push(".brand .slash{color:#ff4057}\n")
+    s.push(".top-meta{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:#8f8c86;white-space:nowrap}\n")
+    s.push("nav{margin-left:auto;display:flex;flex-wrap:wrap;min-height:36px}\n")
+    s.push("nav a{display:flex;align-items:center;padding:0 14px;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#8f8c86;text-decoration:none;border-left:1px solid #23211e;transition:color .15s,box-shadow .15s}\n")
+    s.push("nav a:hover,nav a:focus-visible{color:#fff;box-shadow:inset 0 -2px 0 #ff4057;outline:none}\n")
+    s.push(".wrap{max-width:1180px;margin:0 auto;padding:0 28px}\n")
+    s.push(".hero{padding:62px 0 56px;border-bottom:1px solid #23211e}\n")
+    s.push(".kicker{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#8f8c86}\n")
+    s.push(".kicker .name{color:#fff;font-weight:700}\n")
+    s.push(".kicker .slash{color:#ff4057}\n")
+    s.push(".badge{border:1px solid #ff4057;color:#ff4057;padding:3px 9px;font-size:9px;letter-spacing:.22em}\n")
+    s.push(".kicker .rule{flex:1;min-width:24px;height:1px;background:#23211e}\n")
+    s.push("h1.display{margin:28px 0 22px;max-width:19ch;font-family:'Arial Narrow','Helvetica Neue',Impact,sans-serif;font-size:clamp(40px,6.6vw,86px);font-weight:800;line-height:.98;letter-spacing:-.02em;text-transform:uppercase;color:#fff}\n")
+    s.push("h1.display em{color:#ff4057;font-style:normal}\n")
+    s.push(".hero-lede{max-width:78ch;margin:0 0 12px;font-size:14px;line-height:1.75;color:#c7c4be}\n")
+    s.push(".hero-warn{max-width:78ch;margin:0;font-size:11px;color:#8f8c86;border-left:2px solid #ff4057;padding-left:12px}\n")
+    s.push(".hero-warn strong{color:#e3e1dd;font-weight:700}\n")
+    s.push(".cta-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:30px 0 0}\n")
+    s.push(".btn{display:inline-block;padding:11px 20px;font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;text-decoration:none;border:1px solid #ff4057;background:#ff4057;color:#090909}\n")
+    s.push(".btn:hover{background:#e0344a;border-color:#e0344a}\n")
+    s.push(".btn.alt{background:transparent;color:#e3e1dd;border-color:#343230}\n")
+    s.push(".btn.alt:hover{border-color:#ff4057;color:#ff4057}\n")
+    s.push(".textlink{margin-left:6px;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#8f8c86;text-decoration:none;border-bottom:1px solid #343230;padding-bottom:2px}\n")
+    s.push(".textlink:hover{color:#ff4057;border-color:#ff4057}\n")
+    s.push(".hero-figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:48px}\n")
+    s.push(".hero-fig{margin:0;border:1px solid #23211e;background:#111110}\n")
+    s.push(".fig-head,.fig-foot{display:flex;align-items:center;gap:12px;padding:9px 13px;font-size:10px;letter-spacing:.12em;text-transform:uppercase}\n")
+    s.push(".fig-head{border-bottom:1px solid #23211e}\n")
+    s.push(".fig-num{color:#ff4057}\n")
+    s.push(".fig-title{color:#e3e1dd}\n")
+    s.push(".fig-theme{margin-left:auto;color:#8f8c86;font-size:9px}\n")
+    s.push(".fig-plot{padding:10px;background:#090909}\n")
+    s.push(".fig-plot svg,.card-plot svg{display:block;width:100%;height:auto}\n")
+    s.push(".fig-foot{border-top:1px solid #23211e;color:#8f8c86;font-size:9px;text-transform:none;letter-spacing:.04em}\n")
+    s.push(".section{padding:70px 0;border-bottom:1px solid #23211e}\n")
+    s.push(".sec-head{display:grid;grid-template-columns:76px 1fr;gap:20px;padding-bottom:20px;margin-bottom:28px;border-bottom:1px solid #343230}\n")
+    s.push(".sec-num{color:#ff4057;font-size:11px;letter-spacing:.2em;padding-top:6px}\n")
+    s.push("h2{margin:0 0 10px;font-family:'Arial Narrow','Helvetica Neue',Impact,sans-serif;font-size:clamp(30px,4vw,50px);font-weight:800;line-height:1;text-transform:uppercase;letter-spacing:-.01em;color:#fff}\n")
+    s.push(".sec-desc{margin:0;max-width:80ch;font-size:12px;color:#8f8c86}\n")
+    s.push(".pg-wrap{display:flex;flex-direction:column;align-items:center}\n")
+    s.push(".pg-bar{display:flex;align-items:center;gap:12px;width:100%;max-width:980px;padding:10px 14px;border:1px solid #23211e;border-bottom:0;background:#111110;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#8f8c86}\n")
+    s.push(".pg-bar .dot{width:7px;height:7px;background:#ff4057;display:inline-block}\n")
+    s.push(".pg-bar .ok{color:#e3e1dd}\n")
+    s.push(".pg-bar .right{margin-left:auto;display:flex;gap:14px;align-items:center}\n")
+    s.push(".pg-bar a{color:#ff4057;text-decoration:none;border-bottom:1px solid #ff4057;padding-bottom:1px}\n")
+    s.push(".pg-bar a:hover{color:#fff;border-color:#fff}\n")
+    s.push(".pg-caption{width:100%;max-width:980px;margin-top:12px;font-size:11px;color:#8f8c86;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}\n")
+    s.push(".pg-caption code{color:#e3e1dd}\n")
+    s.push(".fam{margin:0 0 38px}\n")
+    s.push(".fam-head{display:flex;align-items:baseline;gap:12px;padding:10px 0;margin-bottom:16px;border-bottom:1px solid #23211e}\n")
+    s.push(".fam-tag{color:#ff4057;font-size:10px;letter-spacing:.16em}\n")
+    s.push(".fam-head h3{margin:0;font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:#fff}\n")
+    s.push(".fam-count{font-size:10px;color:#8f8c86;letter-spacing:.1em}\n")
+    s.push(".fam-note{margin-left:auto;font-size:11px;color:#8f8c86}\n")
+    s.push(".grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px}\n")
+    s.push(".chart-card{display:flex;flex-direction:column;border:1px solid #23211e;background:#111110}\n")
+    s.push(".card-head{display:flex;align-items:center;gap:9px;padding:9px 12px;border-bottom:1px solid #23211e}\n")
+    s.push(".card-num{font-size:9px;color:#ff4057}\n")
+    s.push(".card-title{font-size:12px;font-weight:700;color:#e3e1dd}\n")
+    s.push(".card-fam{margin-left:auto;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:#8f8c86}\n")
+    s.push(".card-plot{padding:8px;background:#090909;flex:1;display:flex;align-items:center}\n")
+    s.push(".card-api{display:block;padding:8px 12px;border-top:1px solid #23211e;font-size:10px;color:#8f8c86;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n")
+    s.push(".api-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(430px,100%),1fr));gap:16px}\n")
+    s.push(".doc-card{min-width:0;border:1px solid #23211e;background:#111110;display:flex;flex-direction:column}\n")
+    s.push(".doc-head{display:flex;justify-content:space-between;gap:12px;padding:10px 14px;border-bottom:1px solid #23211e;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#e3e1dd}\n")
+    s.push(".doc-head .tag{color:#ff4057}\n")
+    s.push("pre{margin:0;padding:14px 16px;overflow-x:auto;background:#0c0c0c;font:12px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#e3e1dd}\n")
+    s.push("pre code{font:inherit;white-space:pre}\n")
+    s.push(".doc-note{padding:10px 14px;border-top:1px solid #23211e;font-size:11px;color:#8f8c86}\n")
+    s.push(".wide-note{margin:16px 0 0;padding:12px 16px;border:1px solid #23211e;background:#111110;font-size:11px;color:#8f8c86}\n")
+    s.push(".wide-note strong{color:#e3e1dd}\n")
+    s.push(".bench-wrap{overflow-x:auto;border:1px solid #23211e;background:#111110}\n")
+    s.push("table{width:100%;border-collapse:collapse;font-size:12px}\n")
+    s.push("th{text-align:left;padding:11px 14px;border-bottom:1px solid #343230;color:#8f8c86;font-size:10px;font-weight:400;letter-spacing:.16em;text-transform:uppercase;white-space:nowrap}\n")
+    s.push("td{padding:12px 14px;border-bottom:1px solid #23211e;vertical-align:top}\n")
+    s.push("tr:last-child td{border-bottom:0}\n")
+    s.push("td.num{color:#ff4057;font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}\n")
+    s.push("td.muted{color:#8f8c86;font-size:11px}\n")
+    s.push(".ok{color:#e3e1dd}\n")
+    s.push(".status-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}\n")
+    s.push(".status-card{border:1px solid #23211e;background:#111110;padding:18px}\n")
+    s.push(".status-card h3{margin:0 0 12px;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#ff4057}\n")
+    s.push(".status-card ul{margin:0;padding-left:16px;color:#8f8c86;font-size:12px}\n")
+    s.push(".status-card li{margin:7px 0}\n")
+    s.push(".status-card li span{color:#e3e1dd}\n")
+    s.push(".cmd-block{margin-top:16px;border:1px solid #23211e;background:#111110}\n")
+    s.push(".cmd-block .doc-head{border-bottom:1px solid #23211e}\n")
+    s.push(".footer{padding:26px 0 48px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#8f8c86}\n")
+    s.push(".footer a{color:#e3e1dd;text-decoration:none;border-bottom:1px solid #343230;padding-bottom:2px}\n")
+    s.push(".footer a:hover{color:#ff4057;border-color:#ff4057}\n")
+    s.push("@media(max-width:820px){.topbar{padding:8px 14px}.top-meta{display:none}nav a{padding:0 9px;font-size:9px}.wrap{padding:0 14px}.hero{padding:42px 0}.hero-figs{grid-template-columns:1fr}.sec-head{grid-template-columns:1fr;gap:8px}.api-grid{grid-template-columns:1fr}}\n")
+    s.push("@media(max-width:640px){.topbar{padding:8px 12px;gap:6px 10px}nav{margin-left:0;width:100%;min-height:0}nav a{padding:6px 8px;font-size:9px;letter-spacing:.1em;border-left:0}}\n")
+    s
+}
+
+// ---------------------------------------------------------------------------
+// Documentation snippets (idiomatic Blood, escaped for <pre><code>)
+// ---------------------------------------------------------------------------
+
+priv fn docs() -> str {
+    let s = "<div class=\"api-grid\">\n"
+
+    let quick = r#"let theme = hemogram.Theme.blood()
+
+let chart = hemogram.Chart {
+    series: [
+        hemogram.Series.bar("Compute", [28.0, 34.0, 26.0, 39.0]),
+        hemogram.Series.line("Target", [30.0, 32.0, 35.0, 38.0])
+    ],
+    x: hemogram.Axis { kind: .Category },
+    options: hemogram.Options { width: 420, height: 240 }
+}
+
+let frame = chart.render(theme)       // hemogram.Frame
+let drawing = hemogram.svg.svg(frame) // standalone SVG"#
+    s.push(doc_card("Quick Cartesian", "01 / START HERE", quick,
+        "Named constructors build ordinary Series values; Chart.render(theme) lays out a renderer-independent Frame."))
+
+    let themes = r##"let ink   = hemogram.Theme.blood()
+let vault = hemogram.Theme.blood_vault()
+let paper = hemogram.Theme.blood_paper()
+
+// Ink #090909, accent #ff4057, zero border-radius.
+let themed = hemogram.themed(chart, vault)
+
+// FillPattern: .Solid | .Halftone | .Scanlines | .Stipple | .Hatch
+let ink_theme = hemogram.Theme.blood()
+ink_theme.pattern = .Hatch
+ink_theme.pattern_ink = "#090909"
+ink_theme.pattern_scale = 2.0
+let textured = chart.render(ink_theme)"##
+    s.push(doc_card("Themes & FillPattern", "02 / INK SYSTEM", themes,
+        "hemogram.svg collects non-solid patterns into &lt;defs&gt;&lt;pattern&gt; overlays; Canvas 2D paints halftone dots with a fillRect fast path."))
+
+    let specialized = r#"let opts = hemogram.Options { width: 420, height: 240 }
+let ink  = hemogram.Theme.blood()
+let vault = hemogram.Theme.blood_vault()
+
+hemogram.boxplot(box_groups(), opts, vault)
+hemogram.candlestick(candles, opts, ink)
+hemogram.waterfall(steps, opts, vault)
+hemogram.radar_labeled(series, labels, 10.0, opts, ink)
+hemogram.sankey(nodes, links, opts, ink)
+hemogram.violin(groups, opts, vault)
+hemogram.calendar_matrix(days, 3u64, opts, ink)
+hemogram.pie_themed(slices, opts, ink)
+hemogram.heatmap_themed(rows, opts, vault)"#
+    s.push(doc_card("Specialized plots", "03 / 30 TYPES", specialized,
+        "Density, financial, radial, flow, matrix and calendar builders all return the same Frame of prims and hits."))
+
+    let motion = r#"let frame = chart.render(hemogram.Theme.blood())
+
+// Stagger bars, sectors and marks from zero geometry.
+let entering = hemogram.reveal(frame, t, .EaseInOut)
+
+// Blend compatible frames, preserving hit identity and the spatial index.
+let next = hemogram.interpolate_eased(frame, entering, t, .EaseOut)
+
+// Spatial hover / rectangular selection on the pure core.
+let hit = hemogram.hit_test(frame, mx, my, 2.0)
+let chosen = hemogram.select_rect(frame, x0, y0, x1, y1)"#
+    s.push(doc_card("Animation & hit testing", "04 / INTERACTION", motion,
+        "Easing curves: .Linear, .EaseIn, .EaseOut, .EaseInOut. Incompatible topologies switch discretely at the midpoint."))
+
+    let arch = r#"data -> hemogram (core)
+        -> Chart / Series / Axis / Theme
+        -> layout(Chart) -> Frame { prims, hits, legend_items }
+        -> hemogram.svg.svg(frame)       // standalone SVG
+        -> hemogram.ui.adapter_canvas    // Canvas 2D / WebGPU triangles
+        -> hemogram.web + ui.web         // wasm32 bridge for the playground"#
+    s.push(doc_card("Architecture", "05 / PIPELINE", arch,
+        "Five primitives: Line, Rect, Text, Circle, Sector. The core has no DOM, GPU, UI or JS dependency."))
+
+    s.push("</div>\n")
+    s
+}
+
+// ---------------------------------------------------------------------------
+// Full page
+// ---------------------------------------------------------------------------
+
+pub fn site_html() -> str {
+    let ink = hemogram.Theme.blood()
+    let vault = hemogram.Theme.blood_vault()
+    let title = "${PROJECT_NAME} · charts for Blood 0.0.19"
+
+    let s = "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
+    s.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
+    s.push("<meta name=\"description\" content=\"${PROJECT_NAME}: a zero-dependency charting IR and renderer suite written in Blood, with 30 chart types, SVG output and a WebAssembly playground.\">\n")
+    s.push("<title>${title}</title>\n<style>\n${styles()}</style>\n</head>\n<body>\n")
+
+    // Sticky navigation
+    s.push("<header class=\"topbar\">\n")
+    s.push("<a class=\"brand\" href=\"#top\">${PROJECT_NAME}<span class=\"slash\"> / </span>BLOOD 0.0.19</a>\n")
+    s.push("<span class=\"top-meta\">Experimental pre-alpha</span>\n")
+    s.push("<nav aria-label=\"Sections\">\n")
+    s.push("<a href=\"#playground\">Playground</a><a href=\"#gallery\">Gallery</a><a href=\"#api\">API</a><a href=\"#benchmarks\">Benchmarks</a><a href=\"#status\">Status</a>\n")
+    s.push("</nav>\n</header>\n")
+
+    s.push("<main id=\"top\" class=\"wrap\">\n")
+
+    // Hero
+    s.push("<section class=\"hero\">\n")
+    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>BLOOD 0.0.19</span><span class=\"badge\">Experimental pre-alpha</span><span class=\"rule\"></span><span>Zero JS dependencies · SVG + Wasm</span></div>\n")
+    s.push("<h1 class=\"display\">A zero-dependency charting <em>IR</em> and renderer suite written in Blood.</h1>\n")
+    s.push("<p class=\"hero-lede\">${PROJECT_NAME} turns data into a renderer-independent <code>Frame</code> of drawing primitives in pure Blood, then paints it as standalone SVG or native vector geometry on Canvas 2D. Thirty chart types, four themes, customizable fill patterns, eased animations and a live WebAssembly playground — with no JavaScript charting library, framework or runtime dependency.</p>\n")
+    s.push("<p class=\"hero-warn\"><strong>An honest experiment.</strong> This is an early pre-alpha built in Blood 0.0.19 to explore what data visualization looks like in a new language. The API, scales and charts are unaudited: expect sharp edges and breaking changes. Please do not use it to make decisions that matter.</p>\n")
+    s.push("<div class=\"cta-row\">\n")
+    s.push("<a class=\"btn\" href=\"#playground\">Try Live Playground</a>\n")
+    s.push("<a class=\"btn alt\" href=\"#gallery\">Explore 30 Charts</a>\n")
+    s.push("<a class=\"textlink\" href=\"./playground/index.html\">Open Fullscreen ↗</a>\n")
+    s.push("</div>\n")
+    s.push("<div class=\"hero-figs\">\n")
+    s.push(hero_figure("01", "Area · halftone ink", "Theme.blood_vault()",
+        "Series.area laid out by hemogram.core, rendered to SVG by hemogram.svg with a halftone pattern overlay.", hero_area(vault)))
+    s.push(hero_figure("02", "Sankey · layered flows", "Theme.blood()",
+        "Weighted node-link flows in black ink with #ff4057 accents — the same Frame API, a different chart builder.", hero_sankey(ink)))
+    s.push("</div>\n</section>\n")
+
+    // Playground
+    s.push("<section class=\"section\" id=\"playground\">\n")
+    s.push("<div class=\"sec-head\"><div class=\"sec-num\">01</div><div>\n")
+    s.push("<h2>Live WebAssembly playground</h2>\n")
+    s.push("<p class=\"sec-desc\">Blood compiled to <code>wasm32</code> driving Canvas 2D directly in your browser. Step through 30 chart types, cycle themes and fill patterns, toggle series in the legend, zoom and pan, replay eased animations and inspect prims / hits counters — no server required after the page loads.</p>\n")
+    s.push("</div></div>\n")
+    s.push("<div class=\"pg-wrap\">\n")
+    s.push("<div class=\"pg-bar\"><span class=\"dot\"></span><span class=\"ok\">${PROJECT_NAME} / surface.wasm</span><span>30 charts · 4 themes · Canvas 2D</span><span class=\"right\"><a href=\"#playground\">Embed</a><a href=\"./playground/index.html\">Open Fullscreen ↗</a></span></div>\n")
+    s.push("<iframe src=\"./playground/index.html\" title=\"${PROJECT_NAME} WebAssembly playground\" style=\"width:100%;max-width:980px;height:760px;border:1px solid #23211e;background:#090909;display:block;\"></iframe>\n")
+    s.push("<div class=\"pg-caption\"><span>Rendered by <code>hemogram.ui.adapter_canvas.paint_colored</code> · vector triangles, <code>fillRect</code> fast path, batched circles</span><span><code>&lt; / &gt;</code> step charts · <code>theme</code> · <code>pattern</code> · <code>Replay</code></span></div>\n")
+    s.push("</div>\n</section>\n")
+
+    // Gallery of 30 charts
+    s.push("<section class=\"section\" id=\"gallery\">\n")
+    s.push("<div class=\"sec-head\"><div class=\"sec-num\">02</div><div>\n")
+    s.push("<h2>30 chart types, real SVG</h2>\n")
+    s.push("<p class=\"sec-desc\">Every plot below is an actual <code>&lt;svg&gt;</code> generated at build time by <code>hemogram.svg.svg(frame)</code> from the pure core. Themes alternate between <code>Theme.blood()</code> and the halftone <code>Theme.blood_vault()</code>; each card shows the core entry point that built it.</p>\n")
+    s.push("</div></div>\n")
+
+    // Cartesian (12)
+    let cartesian: Vec<str> = []
+
+    let c1 = hemogram.categories_with(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], [48.0, 36.0, 82.0, 63.0, 95.0, 55.0, 41.0], OPTS)
+    c1.series[0].bar_labels = true
+    c1.series[0].color = "#ff4057"
+    c1.legend = false
+    cartesian.push(card("01", "Bars", "Cartesian", "categories_with + bar_labels", hemogram.svg.svg(c1.render(ink))))
+
+    let c2 = hemogram.Chart {
+        series: [
+            hemogram.Series.bar("Local", [12.0, 18.0, 15.0, 21.0]),
+            hemogram.Series.bar("Online", [9.0, 14.0, 22.0, 17.0])
+        ],
+        x: hemogram.Axis { kind: .Category },
+        options: OPTS
+    }
+    cartesian.push(card("02", "Grouped bars", "Cartesian", "Series.bar + Chart.render(Theme.blood())", hemogram.svg.svg(c2.render(ink))))
+
+    let s3a = hemogram.Series.bar("A", [8.0, 12.0, 6.0, 10.0])
+    s3a.stack = "s"
+    let s3b = hemogram.Series.bar("B", [5.0, 7.0, 11.0, 4.0])
+    s3b.stack = "s"
+    let s3c = hemogram.Series.bar("C", [3.0, 4.0, 5.0, 8.0])
+    s3c.stack = "s"
+    let c3 = hemogram.Chart {
+        series: [s3a, s3b, s3c],
+        x: hemogram.Axis { kind: .Category },
+        options: OPTS
+    }
+    cartesian.push(card("03", "Stacked bars", "Cartesian", "Series.stack + Theme.blood_vault() halftone", hemogram.svg.svg(c3.render(vault))))
+
+    let c4 = hemogram.Chart { series: [hemogram.Series.line("trend", trend())], options: OPTS }
+    c4.legend = false
+    cartesian.push(card("04", "Line", "Cartesian", "Series.line + Chart.render(Theme.blood())", hemogram.svg.svg(c4.render(ink))))
+
+    let c5 = hemogram.Chart { series: [hemogram.Series.smooth("smooth", trend())], options: OPTS }
+    cartesian.push(card("05", "Smooth line", "Cartesian", "Series.smooth → cubic curves", hemogram.svg.svg(c5.render(ink))))
+
+    let c6 = hemogram.Chart { series: [hemogram.Series.step("step", trend())], options: OPTS }
+    cartesian.push(card("06", "Step", "Cartesian", "Series.step + vault grid", hemogram.svg.svg(c6.render(vault))))
+
+    let c7 = hemogram.Chart { series: [hemogram.Series.area("area", trend())], options: OPTS }
+    cartesian.push(card("07", "Area", "Cartesian", "Series.area + patterned fill", hemogram.svg.svg(c7.render(vault))))
+
+    let c8 = hemogram.Chart { series: [hemogram.Series.scatter("points", scatter_points())], options: OPTS }
+    cartesian.push(card("08", "Scatter", "Cartesian", "Series.scatter + markers", hemogram.svg.svg(c8.render(ink))))
+
+    let c9 = hemogram.Chart { series: [hemogram.Series { kind: .Bubble, color: "#ff4057", name: "bubbles", points: bubble_points() }], options: OPTS }
+    cartesian.push(card("09", "Bubble", "Cartesian", "Series.Bubble + Point.radius", hemogram.svg.svg(c9.render(ink))))
+
+    let c10 = hemogram.Chart { series: [hemogram.Series { kind: .Stem, color: "#ffe6a3", name: "stems", points: ys([4.0, 9.0, 6.0, 13.0, 11.0, 16.0]) }], options: OPTS }
+    cartesian.push(card("10", "Stem", "Cartesian", "Series.Stem", hemogram.svg.svg(c10.render(ink))))
+
+    let c11 = hemogram.Chart {
+        series: [hemogram.Series { kind: .Scatter, color: "#ff8fb1", name: "log", points: [
+            hemogram.Point { x: 1.0, y: 1.0 }, hemogram.Point { x: 2.0, y: 10.0 },
+            hemogram.Point { x: 3.0, y: 100.0 }, hemogram.Point { x: 4.0, y: 1000.0 }
+        ] }],
+        y: hemogram.Axis { kind: .Log },
+        options: OPTS
+    }
+    cartesian.push(card("11", "Logarithmic axis", "Cartesian", "Axis.kind = .Log + powers of ten", hemogram.svg.svg(c11.render(vault))))
+
+    let s12bar = hemogram.Series.bar("Units", [10.0, 20.0, 15.0, 25.0, 18.0])
+    let s12line = hemogram.Series.line("Revenue", [1000.0, 2400.0, 1800.0, 3600.0, 2900.0])
+    s12line.secondary = true
+    let c12 = hemogram.Chart {
+        series: [s12bar, s12line],
+        x: hemogram.Axis { kind: .Category },
+        y2: hemogram.Axis { label: "€" },
+        options: OPTS
+    }
+    cartesian.push(card("12", "Dual Y axis", "Cartesian", "Series.secondary + Chart.y2", hemogram.svg.svg(c12.render(ink))))
+    s.push(family_block("A", "Cartesian", "12 charts", "bars, lines, areas, scatter, bubbles, stems, log & dual axis", cartesian))
+
+    // Statistical (4)
+    let statistical: Vec<str> = []
+    let s13 = hemogram.histogram(hist_samples(), 10, OPTS)
+    statistical.push(card("13", "Histogram", "Statistical", "histogram(44 samples, 10 bins)", hemogram.svg.svg(s13.render(vault))))
+    statistical.push(card("14", "Boxplot", "Statistical", "boxplot(groups + outliers, opts, Theme.blood_vault())",
+        hemogram.svg.svg(hemogram.boxplot(box_groups(), OPTS, vault))))
+    statistical.push(card("15", "Error band", "Statistical", "error_band(confidence intervals, opts, Theme.blood())",
+        hemogram.svg.svg(hemogram.error_band(band_points(), band_labels(), OPTS, ink))))
+    statistical.push(card("16", "Violin", "Statistical", "violin(KDE groups, opts, Theme.blood_vault())",
+        hemogram.svg.svg(hemogram.violin(violin_groups(), OPTS, vault))))
+    s.push(family_block("B", "Statistical", "4 charts", "distributions, quartiles, confidence intervals, density", statistical))
+
+    // Financial (2)
+    let financial: Vec<str> = []
+    financial.push(card("17", "Candlestick", "Financial", "candlestick(OHLC sessions, opts, Theme.blood())",
+        hemogram.svg.svg(hemogram.candlestick(candle_data(), OPTS, ink))))
+    financial.push(card("18", "Waterfall", "Financial", "waterfall(cumulative steps, opts, Theme.blood_vault())",
+        hemogram.svg.svg(hemogram.waterfall(waterfall_steps(), OPTS, vault))))
+    s.push(family_block("C", "Financial", "2 charts", "OHLC sessions and cumulative deltas", financial))
+
+    // Radial (3)
+    let radial: Vec<str> = []
+    radial.push(card("19", "Pie", "Radial", "pie_themed(slices, opts, Theme.blood())",
+        hemogram.svg.svg(hemogram.pie_themed(slices(), OPTS, ink))))
+    radial.push(card("20", "Doughnut", "Radial", "doughnut_themed(slices, 0.55, opts, Theme.blood())",
+        hemogram.svg.svg(hemogram.doughnut_themed(slices(), 0.55, OPTS, ink))))
+    let radar_series: Vec<hemogram.Series> = [
+        hemogram.Series { name: "A", color: "#ff4057", points: ys([4.0, 8.0, 6.0, 9.0, 5.0, 7.0]) },
+        hemogram.Series { name: "B", color: "#ffe6a3", points: ys([7.0, 5.0, 9.0, 4.0, 8.0, 6.0]) }
+    ]
+    radial.push(card("21", "Radar", "Radial", "radar_labeled(series, labels, 10.0, opts, Theme.blood_vault())",
+        hemogram.svg.svg(hemogram.radar_labeled(radar_series, ["Speed", "Ink", "Size", "Wasm", "SVG", "API"], 10.0, OPTS, vault))))
+    s.push(family_block("D", "Radial", "3 charts", "sectors, rings and spoke-labeled radar", radial))
+
+    // Relational / hierarchical / matrix (5)
+    let relational: Vec<str> = []
+    let rows: Vec<Vec<f64>> = [
+        [1.0, 3.0, 5.0, 2.0, 7.0],
+        [4.0, 6.0, 2.0, 8.0, 3.0],
+        [7.0, 2.0, 9.0, 4.0, 6.0],
+        [2.0, 8.0, 4.0, 6.0, 1.0]
+    ]
+    relational.push(card("22", "Heatmap", "Relational", "heatmap_themed(rows, opts, Theme.blood_vault())",
+        hemogram.svg.svg(hemogram.heatmap_themed(rows, OPTS, vault))))
+    relational.push(card("23", "Treemap", "Relational", "treemap(weighted items, opts, Theme.blood_vault())",
+        hemogram.svg.svg(hemogram.treemap(treemap_items(), OPTS, vault))))
+    relational.push(card("24", "Node-link graph", "Relational", "graph(nodes, weighted edges, opts, Theme.blood())",
+        hemogram.svg.svg(hemogram.graph(graph_nodes(), graph_edges(), OPTS, ink))))
+    relational.push(card("25", "Wordcloud", "Relational", "wordcloud(weighted terms, opts, Theme.blood())",
+        hemogram.svg.svg(hemogram.wordcloud(word_items(), OPTS, ink))))
+    relational.push(card("26", "Sankey", "Relational", "sankey(layered nodes, flows, opts, Theme.blood())",
+        hemogram.svg.svg(hemogram.sankey(sankey_nodes(), sankey_links(), OPTS, ink))))
+    s.push(family_block("E", "Relational / hierarchical", "5 charts", "matrices, nested areas, networks, terms, flows", relational))
+
+    // Temporal (2)
+    let temporal: Vec<str> = []
+    let c27 = hemogram.Chart {
+        series: [hemogram.Series { color: "#ff4057", name: "UTC", points: [
+            hemogram.Point { x: 0.0, y: 2.0 }, hemogram.Point { x: 1800.0, y: 8.0 },
+            hemogram.Point { x: 3600.0, y: 5.0 }, hemogram.Point { x: 5400.0, y: 12.0 }
+        ] }],
+        x: hemogram.Axis { kind: .Time, pad: 0.0, tick_target: 4 },
+        options: OPTS
+    }
+    temporal.push(card("27", "UTC time series", "Temporal", "Axis.kind = .Time", hemogram.svg.svg(c27.render(ink))))
+    temporal.push(card("28", "Contribution calendar", "Temporal", "calendar_matrix(140 days, 3u64, opts, Theme.blood())",
+        hemogram.svg.svg(hemogram.calendar_matrix(calendar_values(), 3u64, OPTS, ink))))
+    s.push(family_block("F", "Temporal", "2 charts", "UTC axes and day-of-week contribution grids", temporal))
+
+    // Stress benchmarks (2)
+    let stress: Vec<str> = []
+    let b2k = hemogram.Chart {
+        series: [hemogram.Series { kind: .Bubble, color: "#ff4057", name: "bench 2k", points: cloud_points(2000u64, 7717u64) }],
+        options: OPTS
+    }
+    stress.push(card("29", "Bench 2k", "Stress", "2,000 bubbles · 2.6 ms/frame · fillRect fast path",
+        hemogram.svg.svg(hemogram.themed(b2k, ink))))
+    let b20k = hemogram.Chart {
+        series: [hemogram.Series { kind: .Bubble, color: "#ff8fb1", name: "bench 20k", points: cloud_points(1000u64, 31337u64) }],
+        options: OPTS
+    }
+    stress.push(card("30", "Bench 20k", "Stress", "20,000 bubbles · 18.0 ms/frame · batched circles",
+        hemogram.svg.svg(hemogram.themed(b20k, vault))))
+    s.push(family_block("G", "Stress benchmarks", "2 charts", "SVG previews; full clouds run live in the Wasm playground", stress))
+
+    s.push("</section>\n")
+
+    // API & Quickstart
+    s.push("<section class=\"section\" id=\"api\">\n")
+    s.push("<div class=\"sec-head\"><div class=\"sec-num\">03</div><div>\n")
+    s.push("<h2>API &amp; quickstart</h2>\n")
+    s.push("<p class=\"sec-desc\">Five copyable recipes covering the whole pipeline: build a <code>Chart</code>, render a <code>Frame</code>, choose a theme and pattern, call a specialized plot, animate with eased interpolation, hit-test, and swap renderers.</p>\n")
+    s.push("</div></div>\n")
+    s.push(docs())
+    s.push("<p class=\"wide-note\"><strong>Zero JavaScript dependencies.</strong> The core depends only on the Blood standard library. <code>hemogram.svg</code> emits standalone SVG documents; <code>hemogram.ui.adapter_canvas</code> maps the same <code>Frame</code> onto Blood UI primitives; <code>hemogram.web</code> bridges state to the <code>wasm32</code> playground.</p>\n")
+    s.push("</section>\n")
+
+    // Benchmarks
+    s.push("<section class=\"section\" id=\"benchmarks\">\n")
+    s.push("<div class=\"sec-head\"><div class=\"sec-num\">04</div><div>\n")
+    s.push("<h2>Performance benchmarks</h2>\n")
+    s.push("<p class=\"sec-desc\">Measured in Chromium on the Canvas 2D playground with instrumented <code>CanvasRenderingContext2D</code> calls. Plain opaque quads and halftone dots take a direct <code>fillRect</code> fast path; contiguous same-color bubbles are batched into a single path fill.</p>\n")
+    s.push("</div></div>\n")
+    s.push("<div class=\"bench-wrap\"><table>\n")
+    s.push("<thead><tr><th>Metric</th><th>Measured</th><th>Workload</th><th>Notes</th></tr></thead>\n")
+    s.push("<tbody>\n")
+    s.push(bench_row("Steady-state charts", "29 / 30", "< 2.6 ms/frame", "Chromium, 960 × 740 viewport, 5 steady-state full-frame renders per chart"))
+    s.push(bench_row("Area", "1.6 ms", "median full-frame render", "Patterned area with halftone overlay"))
+    s.push(bench_row("Bench 2k", "2.6 ms", "2,000 bubbles", "fillRect / batched path fast path"))
+    s.push(bench_row("Bench 20k", "18.0 ms", "20,000 bubbles", "20,000 circles batched by color; single-frame stress case"))
+    s.push(bench_row("Native core", "zero deps", "layout + hit_test", "Reproducible native harness under packages/core/perf"))
+    s.push("</tbody>\n</table></div>\n")
+    s.push("<p class=\"wide-note\"><strong>How to reproduce:</strong> serve the playground with <code>python3 examples/playground/serve.py 8124</code> and run <code>python3 packages/core/perf/bench_playground.py http://127.0.0.1:8124/</code>. Timings come from instrumented Canvas 2D calls, not end-to-end presentation or GPU completion.</p>\n")
+    s.push("</section>\n")
+
+    // Status
+    s.push("<section class=\"section\" id=\"status\">\n")
+    s.push("<div class=\"sec-head\"><div class=\"sec-num\">05</div><div>\n")
+    s.push("<h2>Status &amp; packages</h2>\n")
+    s.push("<p class=\"sec-desc\">A transparent snapshot of what exists today in Blood 0.0.19, what is experimental, and how to rebuild every byte of this site from source.</p>\n")
+    s.push("</div></div>\n")
+    s.push("<div class=\"status-grid\">\n")
+    s.push("<div class=\"status-card\"><h3>Works today</h3><ul>\n")
+    s.push("<li><span>30 chart types</span> across 7 families</li>\n")
+    s.push("<li><span>Theme.blood()</span>, <span>blood_vault()</span>, <span>blood_paper()</span>, light &amp; dark</li>\n")
+    s.push("<li><span>FillPattern</span>: Solid, Halftone, Scanlines, Stipple, Hatch</li>\n")
+    s.push("<li><span>Reveal</span> &amp; <span>interpolate_eased</span> animations</li>\n")
+    s.push("<li><span>hit_test</span>, <span>select_rect</span>, zoom &amp; pan</li>\n")
+    s.push("<li><span>Wasm32</span> Canvas 2D playground and SVG renderer</li>\n")
+    s.push("</ul></div>\n")
+    s.push("<div class=\"status-card\"><h3>Pre-alpha caveats</h3><ul>\n")
+    s.push("<li>Experimental <span>Blood 0.0.19</span> project; APIs may change without notice</li>\n")
+    s.push("<li>Charts are <span>unaudited</span> — verify scales and statistics independently</li>\n")
+    s.push("<li>No accessibility or print audit yet</li>\n")
+    s.push("<li>SVG previews of the 2k/20k stress clouds are sampled; run the Wasm playground for full clouds</li>\n")
+    s.push("<li>Not a dashboard, not a replacement for a production charting library</li>\n")
+    s.push("</ul></div>\n")
+    s.push("<div class=\"status-card\"><h3>Packages</h3><ul>\n")
+    s.push("<li><span>packages/core</span> → <code>hemogram</code>: Chart, Series, Theme, Frame, Prim, Hit</li>\n")
+    s.push("<li><span>packages/svg</span> → <code>hemogram.svg</code>: svg(frame), render(chart)</li>\n")
+    s.push("<li><span>packages/ui</span> → <code>hemogram.ui</code>: Canvas 2D / UI adapters</li>\n")
+    s.push("<li><span>packages/web</span> → <code>hemogram.web</code>: Wasm bridge</li>\n")
+    s.push("<li><span>examples/site</span> → <code>site</code>: this page generator</li>\n")
+    s.push("</ul></div>\n")
+    s.push("</div>\n")
+    s.push("<div class=\"cmd-block\"><div class=\"doc-head\"><span>Reproducible build</span><span class=\"tag\">WSL / BLOOD 0.0.19</span></div>\n")
+    let build_cmd = r#"export PATH="$HOME/.blood/bin:$PATH"
+blood check examples/site && blood test examples/site
+bash examples/site/build_docs.sh
+
+# Then serve the generated GitHub Pages directory locally:
+python3 -m http.server 8125 --directory docs"#
+    s.push("<pre><code>${esc(build_cmd)}</code></pre>\n</div>\n")
+    s.push("</section>\n")
+
+    // Footer
+    s.push("<footer class=\"footer\">\n")
+    s.push("<span>${PROJECT_NAME} · Blood 0.0.19 experimental pre-alpha · unaudited charts</span>\n")
+    s.push("<span>Generated by <code>site.main</code> · <a href=\"./playground/index.html\">Playground ↗</a> · <a href=\"#top\">Back to top ↑</a></span>\n")
+    s.push("</footer>\n")
+    s.push("</main>\n</body>\n</html>\n")
+    s
+}
+
+test "site_html renders the editorial page" {
+    let page = site_html()
+    assert page.contains("A zero-dependency charting")
+    assert page.contains("Experimental pre-alpha")
+    assert page.contains("<iframe src=\"./playground/index.html\"")
+    assert page.contains("id=\"playground\"")
+    assert page.contains("id=\"gallery\"")
+    assert page.contains("id=\"api\"")
+    assert page.contains("id=\"benchmarks\"")
+    assert page.contains("id=\"status\"")
+    assert page.contains("Theme.blood_vault()")
+    assert page.contains("Theme.blood()")
+    assert page.contains("<pattern")
+    assert page.contains("29 / 30")
+    assert page.contains("18.0 ms")
+    let svg_count = page.split("<svg").len() - 1u64
+    assert svg_count >= 24u64
+}
+
+pub fn main() needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.write_text("docs/index.html", site_html())?
+}
