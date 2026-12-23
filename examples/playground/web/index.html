@@ -5,10 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Playground</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #090909; color: #efeff1; font: 13px system-ui; }
-  #surface { position: relative; width: min(100%, 560px); height: 600px; margin: auto; overflow: hidden; }
-  body { display: grid; background: #101416; overflow: auto; }
-  #surface { border-radius: 20px; background: #090909; }
+  html, body { margin: 0; min-height: 100%; background: #101416; color: #eaf4f2; font: 13px system-ui; }
+  body { display: grid; place-items: center; min-height: 100vh; overflow: auto; }
+  #surface {
+    position: relative; width: min(100%, 560px); height: 600px; margin: auto; overflow: hidden;
+    border-radius: 20px; background: #0d1214;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(94, 235, 206, 0.10);
+  }
   #surface canvas, #access { position: absolute; inset: 0; width: 100%; height: 100%; }
   #chrome { display: none; }
 </style>

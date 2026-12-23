@@ -65,6 +65,6 @@ priv fn paint_legend(mut f: Frame, c: Chart, ink: Theme) {
         let s = c.series[item.series]
         let label = legend_text(s.name, ink.font_size, item.width - 18.0)
         f.prims.push(.Rect { x: item.x, y: item.y, w: 10.0, h: 10.0, fill: s.color.clone() })
-        f.prims.push(.Text { size: ink.font_size, fill: ink.text.clone(), x: item.x+14.0, y: item.y+ink.font_size, text: move label })
+        f.prims.push(.Text { size: ink.font_size, fill: ink.text.clone(), x: item.x+14.0, y: item.y+ink.font_size*0.85, text: move label })
     }
 }

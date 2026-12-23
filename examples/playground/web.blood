@@ -191,47 +191,203 @@ priv fn frame_for(s: Model, width: u64) -> hemogram.Frame {
     hemogram.themed(view, theme)
 }
 
+priv struct Palette {
+    bg: ui.Color
+    frame: ui.Color
+    frame_border: ui.Color
+    ink: ui.Color
+    muted: ui.Color
+    accent: ui.Color
+    primary: ui.Color
+    primary_ink: ui.Color
+    primary_hover: ui.Color
+    soft: ui.Color
+    soft_border: ui.Color
+    soft_ink: ui.Color
+}
+
+priv fn ink(hex: str) -> ui.Color { hemogram.ui.parse_color(hex) }
+
+priv fn palette(dark: bool) -> Palette {
+    if dark {
+        return Palette {
+            bg: ink("#0d1214"),
+            frame: ink("#1e1e1e"),
+            frame_border: ink("#2e383b"),
+            ink: ink("#eaf4f2"),
+            muted: ink("#90a4a6"),
+            accent: ink("#5eebce"),
+            primary: ink("#5eebce"),
+            primary_ink: ink("#071513"),
+            primary_hover: ink("#8af7df"),
+            soft: ink("#182124"),
+            soft_border: ink("#2b383b"),
+            soft_ink: ink("#d8e7e5")
+        }
+    }
+    Palette {
+        bg: ink("#f2f6f6"),
+        frame: ink("#ffffff"),
+        frame_border: ink("#d6e0e2"),
+        ink: ink("#172326"),
+        muted: ink("#54686d"),
+        accent: ink("#0c7d66"),
+        primary: ink("#0c7d66"),
+        primary_ink: ink("#ffffff"),
+        primary_hover: ink("#0e977b"),
+        soft: ink("#ffffff"),
+        soft_border: ink("#cfdbde"),
+        soft_ink: ink("#1d2c30")
+    }
+}
+
+priv fn point_hint(f: hemogram.Frame) -> str {
+    if f.hits.len() == 0u64 { return "" }
+    let first = f.hits[0]
+    if first.prim >= f.prims.len() { return "" }
+    let px: f64 = 0.0
+    let py: f64 = 0.0
+    let usable = true
+    match f.prims[first.prim] {
+        .Rect { x, y, w, h, .. } => { px = x + w / 2.0; py = y + h / 2.0 }
+        .Circle { cx, cy, .. } => { px = cx; py = cy }
+        .Line { x1, y1, x2, y2, .. } => { px = (x1 + x2) / 2.0; py = (y1 + y2) / 2.0 }
+        .Text { .. } => usable = false
+    }
+    if !usable { return "" }
+    let .Some(hit) = hemogram.hit_test(f, px, py, 2.0) else { return "" }
+    " · punto #${hit.point + 1u64}"
+}
+
+priv fn view_state(s: Model) -> str {
+    if s.zoom_level == 0u64 && s.pan_step == 0i64 { "base" }
+    else { "zoom ${s.zoom_level} · pan ${s.pan_step}" }
+}
+
 impl ui.App<Msg> for Model {
     fn draw(s: Model, mut v: ui.View<Msg>) {
-        let width = std.num.max(280.0, v.width() - 40.0).to_u64()
+        let p = palette(s.dark)
+        let compact = v.width() < 440.0
+        let width = std.num.max(260.0, v.width() - 40.0).to_u64()
         let frame = frame_for(s, width)
-        let accent = ui.Color { r: 0.12, g: 0.84, b: 0.62, a: 1.0 }
-        let big = v.style(ui.Style { font: ui.Font { size_pt: 30.0, face: ui.FACE_BOLD } })
-        let label = v.style(ui.Style { color: .Some(accent) })
-        let action = v.style(ui.Style {
-            pad: ui.Insets.all(10.0), bg: .Some(accent),
-            color: .Some(ui.Color { r: 0.01, g: 0.02, b: 0.03, a: 1.0 }), radius: 9.0,
-            hover_bg: .Some(ui.Color { r: 0.40, g: 1.0, b: 0.8, a: 1.0 })
+        let hint = point_hint(frame)
+
+        let root_style = v.style(ui.Style { bg: .Some(p.bg) })
+        let card_style = v.style(ui.Style {
+            bg: .Some(p.frame),
+            border_w: 1.0,
+            border: .Some(p.frame_border),
+            radius: 10.0,
+            clip_children: true
+        })
+        let brand_style = v.style(ui.Style {
+            font: ui.Font.sized(10.0, ui.FACE_BOLD),
+            color: .Some(p.accent)
+        })
+        let title_style = v.style(ui.Style {
+            font: ui.Font.sized(27.0, ui.FACE_BOLD),
+            color: .Some(p.ink)
+        })
+        let name_style = v.style(ui.Style {
+            font: ui.Font.sized(15.0, ui.FACE_SEMIBOLD),
+            color: .Some(p.ink)
+        })
+        let api_style = v.style(ui.Style {
+            font: ui.Font.sized(10.0, ui.FACE_MONO),
+            color: .Some(p.muted)
+        })
+        let meta_style = v.style(ui.Style {
+            font: ui.Font.sized(10.0, ui.FACE_MEDIUM),
+            color: .Some(p.muted)
+        })
+        let primary = v.style(ui.Style {
+            font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD),
+            pad: ui.Insets.xy(10.0, 8.0),
+            bg: .Some(p.primary),
+            color: .Some(p.primary_ink),
+            hover_bg: .Some(p.primary_hover),
+            border_w: 1.0,
+            border: .Some(p.primary),
+            radius: 8.0
         })
         let soft = v.style(ui.Style {
-            pad: ui.Insets.all(10.0), bg: .Some(ui.Color { r: 0.13, g: 0.18, b: 0.20, a: 1.0 }),
-            color: .Some(accent), radius: 9.0
+            font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD),
+            pad: ui.Insets.xy(10.0, 8.0),
+            bg: .Some(p.soft),
+            color: .Some(p.soft_ink),
+            hover_bg: .Some(p.frame_border),
+            border_w: 1.0,
+            border: .Some(p.soft_border),
+            radius: 8.0
         })
-        v.col("root", ui.Box { gap: 12.0, pad: ui.Insets.all(20.0) }, |mut v| {
-            v.text("brand", "HEMOGRAM   /   NÚCLEO", label)
-            v.text("title", "Playground", big)
-            v.row("nav", ui.Box { gap: 10.0 }, |mut v| {
-                v.button_styled("prev", "<", soft, Msg.Prev)
-                v.text("name", kind_name(s.kind), label)
-                v.button_styled("next", ">", soft, Msg.Next)
+        let week_label = if s.previous { "Ver esta semana" } else { "Ver semana anterior" }
+        let labels_label = if s.labels { "Ocultar valores" } else { "Mostrar valores" }
+        let theme_label = if s.dark { "Tema claro" } else { "Tema oscuro" }
+
+        v.col("root", ui.Box {
+            style: root_style, gap: 10.0,
+            pad: ui.Insets { left: 18.0, top: 18.0, right: 18.0, bottom: 14.0 }
+        }, |mut v| {
+            v.text("brand", "HEMOGRAM  /  NÚCLEO", brand_style)
+            v.text("title", "Playground", title_style)
+            v.row("nav", ui.Box { gap: 8.0, align: .Center }, |mut v| {
+                v.button_box("prev", "<", ui.Sizing.fixed(34.0), ui.Sizing.fixed(34.0), soft, Msg.Prev)
+                v.col("name_box", ui.Box { w: .Fill, align: ui.Align.Center, style: soft, pad: ui.Insets.xy(6.0, 7.0) }, |mut v| {
+                    v.text("name", kind_name(s.kind), name_style)
+                })
+                v.button_box("next", ">", ui.Sizing.fixed(34.0), ui.Sizing.fixed(34.0), soft, Msg.Next)
+                v.text("counter", "${s.kind + 1u64} / 12", api_style)
             })
-            v.text("api", kind_api(s.kind), ui.StyleId.none())
-            v.stack("chart_area", ui.Box.fixed(frame.width.to_f32(), frame.height.to_f32()), |mut v| {
-                hemogram.ui.paint_colored(mut v, frame, 1.0)
+            v.text("api", "API · ${kind_api(s.kind)}", api_style)
+            v.spacer("chart_lead", ui.Sizing.fixed(1.0), ui.Sizing.fixed(18.0))
+            v.col("chart_card", ui.Box { style: card_style, pad: ui.Insets.all(2.0) }, |mut v| {
+                v.stack("chart_area", ui.Box.fixed(frame.width.to_f32(), frame.height.to_f32()), |mut v| {
+                    hemogram.ui.paint_colored(mut v, frame, 1.0)
+                })
             })
-            v.text("stats", "${frame.prims.len()} primitivas · ${frame.hits.len()} seleccionables · zoom ${s.zoom_level}", ui.StyleId.none())
-            v.row("controls", ui.Box { gap: 8.0 }, |mut v| {
-                v.button_styled("zoom_in", "Zoom +", action, Msg.ZoomIn)
-                v.button_styled("zoom_out", "Zoom -", action, Msg.ZoomOut)
+            v.row("stats", ui.Box { gap: 6.0, justify: ui.Justify.SpaceBetween }, |mut v| {
+                v.text("prims", "${frame.prims.len()} primitivas · ${frame.hits.len()} seleccionables", meta_style)
+                v.text("state", view_state(s), meta_style)
+            })
+            v.row("viewport_controls", ui.Box { gap: 6.0 }, |mut v| {
+                v.button_styled("zoom_in", "Zoom +", primary, Msg.ZoomIn)
+                v.button_styled("zoom_out", "Zoom -", primary, Msg.ZoomOut)
                 v.button_styled("pan_l", "Pan <", soft, Msg.PanLeft)
                 v.button_styled("pan_r", "Pan >", soft, Msg.PanRight)
                 v.button_styled("reset", "Reset", soft, Msg.Reset)
             })
-            v.row("more", ui.Box { gap: 8.0 }, |mut v| {
-                v.button_styled("week", if s.previous { "Esta semana" } else { "Semana anterior" }, action, Msg.Week)
-                v.button_styled("labels", if s.labels { "Ocultar valores" } else { "Mostrar valores" }, soft, Msg.Labels)
-                v.button_styled("theme", if s.dark { "Tema claro" } else { "Tema oscuro" }, soft, Msg.Theme)
-            })
+            let bar_only = s.kind == 0u64
+            if compact {
+                if bar_only {
+                    v.row("week_row", ui.Box { gap: 6.0 }, |mut v| {
+                        v.button_styled("week", week_label, primary, Msg.Week)
+                        v.button_styled("theme", theme_label, soft, Msg.Theme)
+                    })
+                    v.row("labels_row", ui.Box { gap: 6.0 }, |mut v| {
+                        v.button_styled("labels", labels_label, soft, Msg.Labels)
+                    })
+                }
+                else {
+                    v.row("theme_row", ui.Box { gap: 6.0 }, |mut v| {
+                        v.button_styled("theme", theme_label, soft, Msg.Theme)
+                    })
+                }
+            }
+            else {
+                if bar_only {
+                    v.row("more", ui.Box { gap: 8.0 }, |mut v| {
+                        v.button_styled("week", week_label, primary, Msg.Week)
+                        v.button_styled("labels", labels_label, soft, Msg.Labels)
+                        v.button_styled("theme", theme_label, soft, Msg.Theme)
+                    })
+                }
+                else {
+                    v.row("more", ui.Box { gap: 8.0 }, |mut v| {
+                        v.button_styled("theme", theme_label, soft, Msg.Theme)
+                    })
+                }
+            }
+            v.text("footer", "hemogram 0.0.19 · Canvas 2D${hint}", api_style)
         })
     }
 

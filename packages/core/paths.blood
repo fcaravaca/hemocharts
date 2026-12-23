@@ -12,6 +12,9 @@ priv const FILL_STRIP_H: f64 = 1.0
 /// Upper bound on fill strips per shape.
 priv const MAX_FILL_ROWS: u64 = 256
 
+/// Overlap on each side of a fill strip (in pixels) to hide raster seams.
+priv const FILL_SEAM: f64 = 0.65
+
 /// Default outline color for paths without a fill.
 priv const OUTLINE: str = "#333333"
 
@@ -79,24 +82,50 @@ priv fn arc_outline(c: Point, inner: f64, outer: f64, start: f64, end: f64) -> V
 }
 
 /// One `Line` primitive from `a` to `b`.
-priv fn line_prim(a: Point, b: Point, stroke: str) -> Prim {
-    Prim.Line { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: stroke.clone() }
+priv fn line_prim(a: Point, b: Point, stroke: str, width: f64) -> Prim {
+    Prim.Line { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: stroke.clone(), width }
 }
 
 /// Append the segments of a polyline, closing it when `closed`.
 priv fn push_polyline(mut out: Vec<Prim>, pts: Vec<Point>, closed: bool, stroke: str) {
+    push_polyline_width(mut out, pts, closed, stroke, 1.0)
+}
+
+/// Append the segments of a polyline with an explicit stroke width.
+priv fn push_polyline_width(mut out: Vec<Prim>, pts: Vec<Point>, closed: bool, stroke: str, width: f64) {
     if pts.len() < 2 { return }
     for i in 0..(pts.len() - 1) {
-        out.push(line_prim(pts[i], pts[i + 1], stroke))
+        out.push(line_prim(pts[i], pts[i + 1], stroke, width))
     }
     if closed {
-        out.push(line_prim(pts[pts.len() - 1], pts[0], stroke))
+        out.push(line_prim(pts[pts.len() - 1], pts[0], stroke, width))
     }
+}
+
+/// Sorted intersections of a polygon with the scan line `at` perpendicular
+/// to `vertical`: x = `at` when vertical, y = `at` otherwise.
+priv fn scan_crossings(poly: Vec<Point>, vertical: bool, at: f64) -> Vec<f64> {
+    let xs: Vec<f64> = []
+    for i in 0..poly.len() {
+        let a = poly[i]
+        let b = poly[(i + 1) % poly.len()]
+        let u = if vertical { a.x } else { a.y }
+        let v = if vertical { b.x } else { b.y }
+        if (u <= at && v > at) || (v <= at && u > at) {
+            let t = (at - u) / (v - u)
+            xs.push(if vertical { a.y + t * (b.y - a.y) } else { a.x + t * (b.x - a.x) })
+        }
+    }
+    xs.sort()
+    xs
 }
 
 /// Orthogonal contours change only at vertices. For sloped contours,
 /// scan across the shorter extent, keeping each sample at pixel scale.
-priv fn fill_polygon(mut out: Vec<Prim>, poly: Vec<Point>, fill: str) {
+/// `seam == 0.0` preserves exact coverage; a positive `seam` overlaps
+/// adjacent strips and covers sloped edges across the whole strip so
+/// rasterizers do not leave hairline gaps between strips.
+priv fn fill_polygon_sealed(mut out: Vec<Prim>, poly: Vec<Point>, fill: str, seam: f64) {
     if poly.len() < 3 || fill.is_empty() { return }
     let xmin = poly[0].x
     let xmax = xmin
@@ -116,6 +145,8 @@ priv fn fill_polygon(mut out: Vec<Prim>, poly: Vec<Point>, fill: str) {
     let vertical = xmax - xmin < ymax - ymin
     let lo = if vertical { xmin } else { ymin }
     let hi = if vertical { xmax } else { ymax }
+    let span_lo = if vertical { ymin } else { xmin }
+    let span_hi = if vertical { ymax } else { xmax }
     let cuts: Vec<f64> = []
     if orthogonal {
         for p in poly { cuts.push(if vertical { p.x } else { p.y }) }
@@ -129,54 +160,91 @@ priv fn fill_polygon(mut out: Vec<Prim>, poly: Vec<Point>, fill: str) {
         let start = cuts[row-1]
         let end = cuts[row]
         if start == end { continue }
+        let s0 = if seam > 0.0 { std.num.max(start - seam, lo) } else { start }
+        let s1 = if seam > 0.0 { std.num.min(end + seam, hi) } else { end }
+        if s1 <= s0 { continue }
         let mid = (start + end) / 2.0
-        xs.clear()
-        for i in 0..poly.len() {
-            let a = poly[i]
-            let b = poly[(i + 1) % poly.len()]
-            let u = if vertical { a.x } else { a.y }
-            let v = if vertical { b.x } else { b.y }
-            if (u <= mid && v > mid) || (v <= mid && u > mid) {
-                let t = (mid-u) / (v-u)
-                xs.push(if vertical { a.y + t*(b.y-a.y) } else { a.x + t*(b.x-a.x) })
+        let pairs: Vec<(f64, f64)> = []
+        if seam > 0.0 && !orthogonal {
+            // The true span changes linearly across the strip. Sampling both
+            // ends and taking the envelope removes the staircase gaps where
+            // steep arc/radial edges cross adjacent strips.
+            let eps = (end - start) * 1e-4
+            let c0 = scan_crossings(poly, vertical, start + eps)
+            let cm = scan_crossings(poly, vertical, mid)
+            let c1 = scan_crossings(poly, vertical, end - eps)
+            let aligned = c0.len() == cm.len() && c1.len() == cm.len()
+            let k: u64 = 0
+            while k + 1 < cm.len() {
+                let a = cm[k]
+                let b = cm[k+1]
+                if aligned {
+                    a = std.num.min(a, c0[k])
+                    a = std.num.min(a, c1[k])
+                    b = std.num.max(b, c0[k+1])
+                    b = std.num.max(b, c1[k+1])
+                }
+                pairs.push((a, b))
+                k += 2
             }
-        }
-        xs.sort()
-        let k: u64 = 0
-        while k + 1 < xs.len() {
-            let a = xs[k]
-            let b = xs[k+1]
-            if b > a {
-                if vertical {
-                    out.push(.Rect { x: start, y: a, w: end-start, h: b-a, fill: fill.clone() })
-                } else {
-                    out.push(.Rect { x: a, y: start, w: b-a, h: end-start, fill: fill.clone() })
+        } else {
+            xs.clear()
+            for i in 0..poly.len() {
+                let a = poly[i]
+                let b = poly[(i + 1) % poly.len()]
+                let u = if vertical { a.x } else { a.y }
+                let v = if vertical { b.x } else { b.y }
+                if (u <= mid && v > mid) || (v <= mid && u > mid) {
+                    let t = (mid-u) / (v-u)
+                    xs.push(if vertical { a.y + t*(b.y-a.y) } else { a.x + t*(b.x-a.x) })
                 }
             }
-            k += 2
+            xs.sort()
+            let k: u64 = 0
+            while k + 1 < xs.len() {
+                pairs.push((xs[k], xs[k+1]))
+                k += 2
+            }
+        }
+        for pair in pairs {
+            let a = if seam > 0.0 { std.num.max(pair.0 - seam, span_lo) } else { pair.0 }
+            let b = if seam > 0.0 { std.num.min(pair.1 + seam, span_hi) } else { pair.1 }
+            if b <= a { continue }
+            if vertical {
+                out.push(.Rect { x: s0, y: a, w: s1 - s0, h: b - a, fill: fill.clone() })
+            } else {
+                out.push(.Rect { x: a, y: s0, w: b - a, h: s1 - s0, fill: fill.clone() })
+            }
         }
     }
 }
 
+/// Exact fill strips for general polygons and area bands.
+priv fn fill_polygon(mut out: Vec<Prim>, poly: Vec<Point>, fill: str) {
+    fill_polygon_sealed(mut out, poly, fill, 0.0)
+}
+
 /// Fill (when requested) and then outline one open or closed shape.
-priv fn flatten_shape(outline: Vec<Point>, closed: bool, fill: str) -> Vec<Prim> {
+/// `seam > 0` enables sealed fill strips and a wider outline (used by arcs).
+priv fn flatten_shape(outline: Vec<Point>, closed: bool, fill: str, seam: f64) -> Vec<Prim> {
     let out: Vec<Prim> = []
     if !fill.is_empty() {
-        fill_polygon(mut out, outline, fill)
+        fill_polygon_sealed(mut out, outline, fill, seam)
     }
     let stroke = if fill.is_empty() { OUTLINE } else { fill }
-    push_polyline(mut out, outline, closed, stroke)
+    let width = if seam > 0.0 && !fill.is_empty() { 2.0 } else { 1.0 }
+    push_polyline_width(mut out, outline, closed, stroke, width)
     out
 }
 
 /// Convert a path to the existing primitives: fill strips first, then the outline.
 pub fn flatten(path: Path) -> Vec<Prim> {
     match path {
-        .Curve { start, c1, c2, end, fill } => flatten_shape(curve_points(start, c1, c2, end), false, fill),
-        .Polygon { points, fill } => flatten_shape(points, true, fill),
+        .Curve { start, c1, c2, end, fill } => flatten_shape(curve_points(start, c1, c2, end), false, fill, 0.0),
+        .Polygon { points, fill } => flatten_shape(points, true, fill, 0.0),
         .Arc { center, inner, outer, start, end, fill } => {
             if inner < 0.0 || outer <= inner || start == end { return [] }
-            flatten_shape(arc_outline(center, inner, outer, start, end), true, fill)
+            flatten_shape(arc_outline(center, inner, outer, start, end), true, fill, FILL_SEAM)
         }
     }
 }
