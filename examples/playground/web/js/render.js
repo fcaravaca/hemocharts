@@ -523,8 +523,8 @@ export function drawQuads2d(ctx, frame, width, height, scale, layer = 'all', cle
         if (quadBand(flags) !== wantBand || !instClipOk(flags, fbClipCount)) continue
         drawOne(p, flags)
       }
+      drawOne.flush()
     }
-    drawOne.flush()
     return
   }
   const part = scanQuads(frame.quads, count, fbClipCount, field, pointerFocus)
@@ -550,6 +550,7 @@ export function drawQuads2d(ctx, frame, width, height, scale, layer = 'all', cle
     }
     drawOne.flush()
   }
+  drawOne.flush()
 }
 
 const TRI = Object.freeze({
@@ -1009,11 +1010,12 @@ export async function renderer(back, fail, overlay = null) {
             drawOne(p, data.getUint32(p + QUAD.flags, true))
           }
         }
+        if (drawOne) drawOne.flush()
         if (hasTris) drawTris2d(inkCtx, frame, w, h, scale, layerName, false, b)
         if (hasStrokes) drawStrokes2d(inkCtx, frame, w, h, scale, layerName, false, b)
         if (hasRunBand(runsInfo, b)) paintRunBand(inkCtx, runBuckets?.[b], scale)
-        if (drawOne) drawOne.flush()
       }
+      if (drawOne) drawOne.flush()
     }
     if (ovCtx) {
       const baseRuns = baseInk ? scanRuns(frame.runs, false) : null

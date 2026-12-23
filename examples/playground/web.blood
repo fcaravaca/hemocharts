@@ -1900,7 +1900,7 @@ impl ui.App<Msg> for Model {
                 v.text("version", "v0.0.19", brand_style)
             })
             v.text("title", "playground", title_style)
-            v.text("subtitle", "twenty-one charts. ink, vault, paper and blood red.", sub_style)
+            v.text("subtitle", "thirty charts. ink, vault, paper and blood red.", sub_style)
             v.row("warn_row", ui.Box { gap: 4.0, align: .Center }, |mut v| {
                 v.text("warn", "early pre-alpha ·", micro_style)
                 v.text("warn_bad", "unaudited charts", warn_bad_style)
