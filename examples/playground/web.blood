@@ -7,16 +7,18 @@ pub enum Msg {
     HoverOut,
     Legend { series: u64 },
     Code,
-    Ink, Paper, Light, Json, Pattern
+    Ink, Vault, Paper, Light, Json, Pattern,
+    AnimTick { gen: u64 }
 }
 
 pub struct Model {
     kind: u64 = 0
     previous: bool = false
     labels: bool = true
-    /// 0 = ink (Blood), 1 = paper (Blood paper), 2 = light, 3 = dark.
+    /// 0 = ink (Blood), 1 = vault (Blood vault), 2 = paper (Blood paper), 3 = light.
     theme: u64 = 0
     json: bool = false
+    /// 0 = halftone, 1 = scanlines, 2 = stipple, 3 = hatch, 4 = solid.
     pattern: u64 = 0
     zoom_level: u64 = 0
     pan_step: i64 = 0
@@ -27,11 +29,24 @@ pub struct Model {
     hover_point: u64 = 0
     hover_prim: u64 = 0
     code: bool = false
+    animating: bool = false
+    anim_step: u64 = 0
+    anim_gen: u64 = 0
+    anim_prev_previous: bool = false
+    anim_prev_zoom: u64 = 0
+    anim_prev_pan: i64 = 0
 }
 
 priv fn week(previous: bool) -> Vec<u64> {
     if previous { [32, 58, 46, 74, 51, 24, 35] }
     else { [48, 36, 82, 63, 95, 55, 41] }
+}
+
+priv fn week_f(previous: bool) -> Vec<f64> {
+    let vals = week(previous)
+    let out: Vec<f64> = []
+    for v in vals { out.push(v.to_f64()) }
+    out
 }
 
 priv fn total(values: Vec<u64>) -> u64 {
@@ -62,7 +77,40 @@ priv fn cloud() -> Vec<hemogram.Point> {
     out
 }
 
-priv fn kind_count() -> u64 { 12 }
+priv fn hist_samples() -> Vec<f64> {
+    [12.0, 18.0, 22.0, 25.0, 27.0, 31.0, 34.0, 36.0, 38.0, 42.0, 45.0, 48.0, 51.0, 55.0, 62.0, 68.0, 74.0]
+}
+
+priv fn box_groups() -> Vec<hemogram.BoxGroup> {
+    [
+        hemogram.BoxGroup { label: "Alpha", min: 14.0, q1: 26.0, median: 38.0, q3: 54.0, max: 72.0 },
+        hemogram.BoxGroup { label: "Beta", min: 22.0, q1: 35.0, median: 49.0, q3: 66.0, max: 88.0 },
+        hemogram.BoxGroup { label: "Gamma", min: 10.0, q1: 20.0, median: 31.0, q3: 44.0, max: 60.0 },
+        hemogram.BoxGroup { label: "Delta", min: 28.0, q1: 42.0, median: 58.0, q3: 74.0, max: 94.0 }
+    ]
+}
+
+priv fn candle_data() -> Vec<hemogram.Candle> {
+    [
+        hemogram.Candle { label: "Mon", open: 42.0, high: 58.0, low: 36.0, close: 54.0 },
+        hemogram.Candle { label: "Tue", open: 54.0, high: 61.0, low: 44.0, close: 47.0 },
+        hemogram.Candle { label: "Wed", open: 47.0, high: 68.0, low: 45.0, close: 65.0 },
+        hemogram.Candle { label: "Thu", open: 65.0, high: 76.0, low: 59.0, close: 62.0 },
+        hemogram.Candle { label: "Fri", open: 62.0, high: 84.0, low: 60.0, close: 81.0 }
+    ]
+}
+
+priv fn radar_series(t: u64) -> Vec<hemogram.Series> {
+    let th = core_theme(t)
+    let c0 = th.palette[0].clone()
+    let c1 = th.palette[1 % th.palette.len()].clone()
+    [
+        hemogram.Series { kind: .Line, name: "Core", color: c0, points: ys([84.0, 68.0, 92.0, 75.0, 88.0]) },
+        hemogram.Series { kind: .Line, name: "Edge", color: c1, points: ys([56.0, 82.0, 64.0, 90.0, 62.0]) }
+    ]
+}
+
+priv fn kind_count() -> u64 { 19 }
 
 /// Slice values and inks: the same data drives the frame, the strip and JSON.
 priv fn slices(t: u64) -> Vec<hemogram.Slice> {
@@ -70,13 +118,13 @@ priv fn slices(t: u64) -> Vec<hemogram.Slice> {
         ["#ff4057", "#ff8fb1", "#e3e1dd", "#ffe6a3", "#a2a2a2"]
     }
     else if t == 1u64 {
-        ["#ff4057", "#e84c61", "#090909", "#3a3835", "#8f8c86"]
+        ["#e3e1dd", "#ff4057", "#a2a2a2", "#ffe6a3", "#706d68"]
     }
     else if t == 2u64 {
-        ["#b3001b", "#1f77b4", "#2ca02c", "#d62728", "#9467bd"]
+        ["#ff4057", "#e84c61", "#090909", "#3a3835", "#8f8c86"]
     }
     else {
-        ["#ff6b6b", "#4dabf7", "#69db7c", "#ffd43b", "#b197fc"]
+        ["#b3001b", "#1f77b4", "#2ca02c", "#d62728", "#9467bd"]
     }
     let values: Vec<f64> = [32.0, 24.0, 18.0, 14.0, 12.0]
     let out: Vec<hemogram.Slice> = []
@@ -100,14 +148,21 @@ priv fn kind_name(k: u64) -> str {
         0 => "Bars"
         1 => "Grouped"
         2 => "Stacked"
-        3 => "Line"
-        4 => "Smooth"
-        5 => "Step"
-        6 => "Area"
-        7 => "Scatter"
-        8 => "Bubble"
-        9 => "Dual Y"
-        10 => "Doughnut"
+        3 => "Horizontal"
+        4 => "Histogram"
+        5 => "Line"
+        6 => "Smooth"
+        7 => "Step"
+        8 => "Area"
+        9 => "Stem"
+        10 => "Scatter"
+        11 => "Bubble"
+        12 => "Dual Y"
+        13 => "Boxplot"
+        14 => "Candlestick"
+        15 => "Pie"
+        16 => "Doughnut"
+        17 => "Radar"
         _ => "Heatmap"
     }
 }
@@ -115,33 +170,36 @@ priv fn kind_name(k: u64) -> str {
 priv fn kind_api(k: u64) -> str {
     match k {
         0 => "categories_with + bar_labels"
-        1 => "Series.Bar grouped + legend"
-        2 => "Series.stack stacked"
-        3 => "Series.Line + zoom/pan"
-        4 => "Series.Smooth (cubic curves)"
-        5 => "Series.Step"
-        6 => "Series.Area (adaptive fill)"
-        7 => "Series.Scatter + hit_test"
-        8 => "Series.Bubble + Point.radius"
-        9 => "Series.secondary + Chart.y2"
-        10 => "doughnut(slices, opts, 0.55)"
+        1 => "Series.bar grouped + legend"
+        2 => "Series.stack (top-rounded)"
+        3 => "hbar(categories, values, opts, theme)"
+        4 => "histogram(values, bins, opts)"
+        5 => "Series.line + zoom/pan"
+        6 => "Series.smooth (cubic curves)"
+        7 => "Series.step"
+        8 => "Series.area (native FillPattern)"
+        9 => "SeriesKind.Stem"
+        10 => "Series.scatter + hit_test"
+        11 => "SeriesKind.Bubble + Point.radius"
+        12 => "Series.secondary + Chart.y2"
+        13 => "boxplot(groups, opts, theme)"
+        14 => "candlestick(candles, opts, theme)"
+        15 => "pie(slices, opts)"
+        16 => "doughnut(slices, opts, 0.55)"
+        17 => "radar(series, max, opts)"
         _ => "heatmap(rows, palette, opts)"
     }
 }
 
 priv fn base_chart(s: Model, width: u64) -> hemogram.Chart {
     let opts = hemogram.Options { width, height: 224 }
-    let vals = week(s.previous)
-    let pts: Vec<hemogram.Point> = []
-    for i in 0..vals.len() {
-        pts.push(hemogram.Point { x: i.to_f64(), y: vals[i].to_f64() })
-    }
+    let vals_f = week_f(s.previous)
+    let pts = ys(vals_f)
     let chart = match s.kind {
         0 => {
             let c = hemogram.categories_with(
                 ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-                [vals[0].to_f64(), vals[1].to_f64(), vals[2].to_f64(), vals[3].to_f64(),
-                 vals[4].to_f64(), vals[5].to_f64(), vals[6].to_f64()],
+                vals_f,
                 opts
             )
             c.series[0].bar_labels = s.labels
@@ -151,36 +209,45 @@ priv fn base_chart(s: Model, width: u64) -> hemogram.Chart {
         }
         1 => hemogram.Chart {
             series: [
-                hemogram.Series { kind: .Bar, name: "Local", color: "#5eebce", points: pts },
-                hemogram.Series { kind: .Bar, name: "Web", color: "#ff8fa3", points: ys([34.0, 47.0, 39.0, 55.0, 42.0, 61.0, 48.0]) }
+                hemogram.Series.bar("Local", vals_f),
+                hemogram.Series.bar("Web", [34.0, 47.0, 39.0, 55.0, 42.0, 61.0, 48.0])
             ],
-            x: hemogram.Axis { kind: .Category },
+            x: hemogram.Axis { kind: .Category, categories: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] },
             options: opts
         }
-        2 => hemogram.Chart {
-            series: [
-                hemogram.Series { kind: .Bar, stack: "s", name: "A", color: "#5eebce", points: pts },
-                hemogram.Series { kind: .Bar, stack: "s", name: "B", color: "#ffd43b", points: ys([20.0, 28.0, 24.0, 31.0, 26.0, 35.0, 29.0]) },
-                hemogram.Series { kind: .Bar, stack: "s", name: "C", color: "#ff8fa3", points: ys([12.0, 16.0, 14.0, 19.0, 15.0, 22.0, 17.0]) }
-            ],
-            x: hemogram.Axis { kind: .Category },
-            options: opts
+        2 => {
+            let s0 = hemogram.Series.bar("A", vals_f)
+            s0.stack = "s"
+            let s1 = hemogram.Series.bar("B", [20.0, 28.0, 24.0, 31.0, 26.0, 35.0, 29.0])
+            s1.stack = "s"
+            let s2 = hemogram.Series.bar("C", [12.0, 16.0, 14.0, 19.0, 15.0, 22.0, 17.0])
+            s2.stack = "s"
+            hemogram.Chart {
+                series: [s0, s1, s2],
+                x: hemogram.Axis { kind: .Category, categories: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] },
+                options: opts
+            }
         }
-        3 => hemogram.Chart { series: [hemogram.Series { kind: .Line, name: "line", color: "#5eebce", points: pts }], options: opts }
-        4 => hemogram.Chart { series: [hemogram.Series { kind: .Smooth, name: "smooth", color: "#ff8fa3", points: pts }], options: opts }
-        5 => hemogram.Chart { series: [hemogram.Series { kind: .Step, name: "step", color: "#ffd43b", points: pts }], options: opts }
-        6 => hemogram.Chart { series: [hemogram.Series { kind: .Area, name: "area", color: "#9775fa", points: pts }], options: opts }
-        7 => hemogram.Chart { series: [hemogram.Series { kind: .Scatter, name: "cloud", color: "#5eebce", points: cloud() }], options: opts }
-        8 => hemogram.Chart { series: [hemogram.Series { kind: .Bubble, name: "bubbles", color: "#4dabf7", points: cloud() }], options: opts }
-        _ => hemogram.Chart {
-            series: [
-                hemogram.Series { kind: .Bar, name: "Units", color: "#5eebce", points: ys([10.0, 20.0, 15.0, 25.0, 18.0, 22.0, 14.0]) },
-                hemogram.Series { kind: .Line, name: "Revenue", color: "#ff8fa3", secondary: true,
-                    points: ys([1000.0, 2400.0, 1800.0, 3600.0, 2900.0, 3300.0, 2100.0]) }
-            ],
-            x: hemogram.Axis { kind: .Category },
-            y2: hemogram.Axis { label: "€" },
-            options: opts
+        4 => hemogram.histogram(hist_samples(), 6u64, opts)
+        5 => hemogram.Chart { series: [hemogram.Series.line("line", vals_f)], options: opts }
+        6 => hemogram.Chart { series: [hemogram.Series.smooth("smooth", vals_f)], options: opts }
+        7 => hemogram.Chart { series: [hemogram.Series.step("step", vals_f)], options: opts }
+        8 => hemogram.Chart { series: [hemogram.Series.area("area", vals_f)], options: opts }
+        9 => hemogram.Chart { series: [hemogram.Series { kind: .Stem, name: "stem", points: pts }], options: opts }
+        10 => hemogram.Chart { series: [hemogram.Series.scatter("cloud", cloud())], options: opts }
+        11 => hemogram.Chart { series: [hemogram.Series { kind: .Bubble, name: "bubbles", points: cloud() }], options: opts }
+        _ => {
+            let rev = hemogram.Series.line("Revenue", [1000.0, 2400.0, 1800.0, 3600.0, 2900.0, 3300.0, 2100.0])
+            rev.secondary = true
+            hemogram.Chart {
+                series: [
+                    hemogram.Series.bar("Units", [10.0, 20.0, 15.0, 25.0, 18.0, 22.0, 14.0]),
+                    rev
+                ],
+                x: hemogram.Axis { kind: .Category, categories: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] },
+                y2: hemogram.Axis { label: "EUR" },
+                options: opts
+            }
         }
     }
     for i in 0..chart.series.len() {
@@ -189,48 +256,85 @@ priv fn base_chart(s: Model, width: u64) -> hemogram.Chart {
     chart
 }
 
+priv fn pattern_enum(mode: u64) -> hemogram.FillPattern {
+    match mode {
+        0 => .Halftone
+        1 => .Scanlines
+        2 => .Stipple
+        3 => .Hatch
+        _ => .Solid
+    }
+}
+
+priv fn pattern_name(mode: u64) -> str {
+    match mode {
+        0 => "halftone"
+        1 => "scanlines"
+        2 => "stipple"
+        3 => "hatch"
+        _ => "solid"
+    }
+}
+
 priv fn core_theme(t: u64) -> hemogram.Theme {
-    if t == 1u64 { return hemogram.Theme.blood_paper() }
-    if t == 2u64 { return hemogram.Theme.light() }
-    if t == 3u64 { return hemogram.Theme.dark() }
+    if t == 1u64 { return hemogram.Theme.blood_vault() }
+    if t == 2u64 { return hemogram.Theme.blood_paper() }
+    if t == 3u64 { return hemogram.Theme.light() }
     hemogram.Theme.blood()
 }
 
+priv fn theme_with_pattern(s: Model) -> hemogram.Theme {
+    let th = core_theme(s.theme)
+    th.pattern = pattern_enum(s.pattern)
+    th
+}
+
 priv fn theme_name(t: u64) -> str {
-    if t == 1u64 { return "blood paper" }
-    if t == 2u64 { return "light" }
-    if t == 3u64 { return "dark" }
+    if t == 1u64 { return "blood vault" }
+    if t == 2u64 { return "blood paper" }
+    if t == 3u64 { return "light" }
     "blood ink"
 }
 
 priv fn theme_fn(t: u64) -> str {
-    if t == 1u64 { return "hemogram.Theme.blood_paper()" }
-    if t == 2u64 { return "hemogram.Theme.light()" }
-    if t == 3u64 { return "hemogram.Theme.dark()" }
+    if t == 1u64 { return "hemogram.Theme.blood_vault()" }
+    if t == 2u64 { return "hemogram.Theme.blood_paper()" }
+    if t == 3u64 { return "hemogram.Theme.light()" }
     "hemogram.Theme.blood()"
 }
 
 priv fn frame_for(s: Model, width: u64) -> hemogram.Frame {
-    let theme = core_theme(s.theme)
-    if s.kind == 10u64 {
-        return hemogram.doughnut(slices(s.theme), hemogram.Options { width, height: 224 }, 0.55)
+    let theme = theme_with_pattern(s)
+    let opts = hemogram.Options { width, height: 224 }
+    if s.kind == 3u64 {
+        return hemogram.hbar(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], week_f(s.previous), opts, theme)
     }
-    if s.kind == 11u64 {
-        return hemogram.heatmap(heat_rows(), theme.palette, hemogram.Options { width, height: 224 })
+    if s.kind == 13u64 {
+        return hemogram.boxplot(box_groups(), opts, theme)
+    }
+    if s.kind == 14u64 {
+        return hemogram.candlestick(candle_data(), opts, theme)
+    }
+    if s.kind == 15u64 {
+        return hemogram.pie(slices(s.theme), opts)
+    }
+    if s.kind == 16u64 {
+        return hemogram.doughnut(slices(s.theme), opts, 0.55)
+    }
+    if s.kind == 17u64 {
+        return hemogram.radar(radar_series(s.theme), 100.0, opts)
+    }
+    if s.kind == 18u64 {
+        return hemogram.heatmap(heat_rows(), theme.palette, opts)
     }
     let chart = base_chart(s, width)
-    let chart = if s.theme < 2u64 {
-        let tinted = chart.clone()
-        for ser in mut tinted.series { ser.color = hemogram.DEFAULT_SERIES_COLOR }
-        tinted
-    } else { chart }
     if s.zoom_level == 0 && s.pan_step == 0 {
-        return hemogram.themed(chart, theme)
+        return chart.render(theme)
     }
     let probe = chart.clone()
     let base = hemogram.layout(hemogram.Chart { index_hits: false, ..probe })
-    let .Some(xm) = base.x_map else { return hemogram.themed(chart, theme) }
-    let .Some(ym) = base.y_map else { return hemogram.themed(chart, theme) }
+    let .Some(xm) = base.x_map else { return chart.render(theme) }
+    let .Some(ym) = base.y_map else { return chart.render(theme) }
     let xw0 = hemogram.Window { lo: xm.lo, hi: xm.hi }
     let yw0 = hemogram.Window { lo: ym.lo, hi: ym.hi }
     let anchor_x = (xm.lo + xm.hi) / 2.0
@@ -243,14 +347,14 @@ priv fn frame_for(s: Model, width: u64) -> hemogram.Frame {
     let xw = hemogram.pan_window(xm.kind, xw1, shift)
     let yw = yw1
     let view = hemogram.view_chart(chart, xw, yw)
-    if s.kind == 9u64 {
-        let .Some(ym2) = base.y2_map else { return hemogram.themed(view, theme) }
+    if s.kind == 12u64 {
+        let .Some(ym2) = base.y2_map else { return view.render(theme) }
         let y2w0 = hemogram.Window { lo: ym2.lo, hi: ym2.hi }
         let y2w = hemogram.zoom_window(ym2.kind, y2w0, (ym2.lo + ym2.hi) / 2.0, factor)
         view.y2.min = .Some(y2w.lo)
         view.y2.max = .Some(y2w.hi)
     }
-    hemogram.themed(view, theme)
+    view.render(theme)
 }
 
 priv struct Palette {
@@ -273,6 +377,22 @@ priv fn ink(hex: str) -> ui.Color { hemogram.ui.parse_color(hex) }
 priv fn palette(t: u64) -> Palette {
     if t == 1u64 {
         return Palette {
+            bg: ink("#090909"),
+            frame: ink("#0c0c0c"),
+            frame_border: ink("#2a2826"),
+            ink: ink("#e3e1dd"),
+            muted: ink("#8f8c86"),
+            accent: ink("#ff4057"),
+            primary: ink("#ff4057"),
+            primary_ink: ink("#090909"),
+            primary_hover: ink("#ff5a6e"),
+            soft: ink("#161514"),
+            soft_border: ink("#343230"),
+            soft_ink: ink("#e3e1dd")
+        }
+    }
+    if t == 2u64 {
+        return Palette {
             bg: ink("#eae8e2"),
             frame: ink("#f2f0ea"),
             frame_border: ink("#cbc7bf"),
@@ -287,7 +407,7 @@ priv fn palette(t: u64) -> Palette {
             soft_ink: ink("#090909")
         }
     }
-    if t == 2u64 {
+    if t == 3u64 {
         return Palette {
             bg: ink("#f2f6f6"),
             frame: ink("#ffffff"),
@@ -301,22 +421,6 @@ priv fn palette(t: u64) -> Palette {
             soft: ink("#ffffff"),
             soft_border: ink("#cfdbde"),
             soft_ink: ink("#1d2c30")
-        }
-    }
-    if t == 3u64 {
-        return Palette {
-            bg: ink("#0d1214"),
-            frame: ink("#1e1e1e"),
-            frame_border: ink("#2e383b"),
-            ink: ink("#eaf4f2"),
-            muted: ink("#90a4a6"),
-            accent: ink("#5eebce"),
-            primary: ink("#5eebce"),
-            primary_ink: ink("#071513"),
-            primary_hover: ink("#8af7df"),
-            soft: ink("#182124"),
-            soft_border: ink("#2b383b"),
-            soft_ink: ink("#d8e7e5")
         }
     }
     Palette {
@@ -335,129 +439,26 @@ priv fn palette(t: u64) -> Palette {
     }
 }
 
-/// Clean, regular pattern overlays for bar/area fills.
-priv struct PatternSpec {
-    mode: u64 = 0
-    pitch: f64 = 4.0
-    cap: u64 = 240
-    gap: str = "#090909"
-}
-
-priv fn pattern_name(mode: u64) -> str {
-    match mode {
-        0 => "lines"
-        1 => "dots"
-        2 => "cross"
-        _ => "solid"
-    }
-}
-
-priv fn pattern_for(t: u64, mode: u64) -> PatternSpec {
-    let pitch = if mode == 0u64 { 4.0 } else { 5.0 }
-    if t == 0u64 { PatternSpec { mode, pitch, cap: 240, gap: "#090909" } }
-    else if t == 1u64 { PatternSpec { mode, pitch, cap: 240, gap: "#eae8e2" } }
-    else if t == 2u64 { PatternSpec { mode, pitch, cap: 240, gap: "#ffffff" } }
-    else { PatternSpec { mode, pitch, cap: 240, gap: "#1e1e1e" } }
-}
-
-priv fn halftone_marks(x: f64, y: f64, w: f64, h: f64, t: PatternSpec, top_inset: f64) -> Vec<hemogram.Prim> {
-    let out: Vec<hemogram.Prim> = []
-    let step = t.pitch
-    let dot = 1.5
-    let y0 = y + std.num.max(2.0, top_inset)
-    let avail_h = (y + h - 1.0) - y0
-    if avail_h < dot { return out }
-    let rows = (avail_h / step).floor().to_u64() + 1u64
-    let r: u64 = 0
-    while r < rows && out.len() < t.cap {
-        let dy = y0 + r.to_f64() * step
-        if dy + dot > y + h - 1.0 { break }
-        let stagger = if r % 2u64 == 1u64 { step / 2.0 } else { 0.0 }
-        let dx = x + 2.0 + stagger
-        while dx + dot <= x + w - 1.5 && out.len() < t.cap {
-            out.push(.Rect { x: dx, y: dy, w: dot, h: dot, fill: t.gap.clone() })
-            dx += step
-        }
-        r += 1
-    }
-    out
-}
-
-/// Clean, regular pattern marks inside a block, never outside it.
-priv fn pattern_marks(x: f64, y: f64, w: f64, h: f64, t: PatternSpec, radius: f64) -> Vec<hemogram.Prim> {
-    let out: Vec<hemogram.Prim> = []
-    if t.mode >= 3u64 || w < 4.0 || h < 5.0 { return out }
-    if t.mode == 1u64 { return halftone_marks(x, y, w, h, t, radius) }
-    let step = t.pitch
-    let y0 = y + std.num.max(2.0, radius)
-    let ly = y0
-    while ly + 1.0 <= y + h - 1.0 && out.len() < t.cap {
-        out.push(.Rect { x, y: ly, w, h: 1.0, fill: t.gap.clone() })
-        ly += step
-    }
-    if t.mode == 2u64 {
-        let x_pad = if radius > 0.0 { std.num.max(2.0, radius * 0.5) } else { 2.0 }
-        let lx = x + x_pad
-        while lx + 1.0 <= x + w - x_pad && out.len() < t.cap {
-            out.push(.Rect { x: lx, y: y0, w: 1.0, h: std.num.max(0.0, y + h - 1.0 - y0), fill: t.gap.clone() })
-            lx += step
-        }
-    }
-    out
-}
-
-priv fn is_legend_swatch(items: Vec<hemogram.LegendItem>, x: f64, y: f64, w: f64, h: f64) -> bool {
-    if w > 12.0 || h > 12.0 { return false }
-    for item in items {
-        if (x - item.x).abs() < 0.5 && (y - item.y).abs() < 0.5 {
-            return true
-        }
-    }
-    false
-}
-
-priv fn supports_pattern(kind: u64) -> bool {
-    kind == 0u64 || kind == 1u64 || kind == 2u64 || kind == 6u64 || kind == 9u64
-}
-
-/// Replace solid series fills with the same block plus a clean pattern overlay.
-/// Structural rects (background, grid, axis) and legend swatches are left untouched,
-/// and `radius` is preserved on all rects.
-priv fn texturize(move frame: hemogram.Frame, t: u64, mode: u64) -> hemogram.Frame {
-    if mode >= 3u64 { return frame }
-    let tr = pattern_for(t, mode)
-    let th = core_theme(t)
-    let out: Vec<hemogram.Prim> = []
-    let budget: u64 = 4000
-    for i in 0..frame.prims.len() {
-        match frame.prims[i] {
-            .Rect { x, y, w, h, fill, stroke, width, radius } => {
-                out.push(.Rect { x, y, w, h, fill: fill.clone(), stroke: stroke.clone(), width, radius })
-                if budget == 0u64 || w < 4.0 || h < 5.0 { continue }
-                if fill == th.background || fill == th.grid || fill == th.axis { continue }
-                if is_legend_swatch(frame.legend_items, x, y, w, h) { continue }
-                let marks = pattern_marks(x, y, w, h, tr, radius)
-                for m in marks {
-                    if budget == 0u64 { break }
-                    out.push(m.clone())
-                    budget -= 1
-                }
-            }
-            other => out.push(other.clone())
-        }
-    }
-    frame.prims = out
-    frame
-}
-
 /// Data behind the strip under the tabs: the current chart, not decoration.
 priv fn strip_values(s: Model) -> Vec<u64> {
     let out: Vec<u64> = []
-    if s.kind == 10u64 {
+    if s.kind == 13u64 {
+        for g in box_groups() { out.push(g.median.to_u64()) }
+        return out
+    }
+    if s.kind == 14u64 {
+        for c in candle_data() { out.push(c.close.to_u64()) }
+        return out
+    }
+    if s.kind == 15u64 || s.kind == 16u64 {
         for sl in slices(s.theme) { out.push(sl.value.to_u64()) }
         return out
     }
-    if s.kind == 11u64 {
+    if s.kind == 17u64 {
+        for pt in radar_series(s.theme)[0].points { out.push(pt.y.to_u64()) }
+        return out
+    }
+    if s.kind == 18u64 {
         for row in heat_rows() {
             let sum: f64 = 0.0
             for cell in row { sum += cell }
@@ -469,8 +470,11 @@ priv fn strip_values(s: Model) -> Vec<u64> {
 }
 
 priv fn strip_label(s: Model) -> str {
-    if s.kind == 10u64 { return "slices" }
-    if s.kind == 11u64 { return "rows" }
+    if s.kind == 13u64 { return "medians" }
+    if s.kind == 14u64 { return "closes" }
+    if s.kind == 15u64 || s.kind == 16u64 { return "slices" }
+    if s.kind == 17u64 { return "spokes" }
+    if s.kind == 18u64 { return "rows" }
     "week"
 }
 
@@ -592,14 +596,46 @@ priv fn fmt_value(v: f64) -> str {
 }
 
 priv fn hover_label(s: Model, hit: hemogram.Hit) -> str {
-    if s.kind == 10u64 {
+    if s.kind == 3u64 {
+        let cats = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        let vals = week_f(s.previous)
+        if hit.point < vals.len() {
+            return "${cats[hit.point]} · ${fmt_value(vals[hit.point])}"
+        }
+        return "Bar #${hit.point + 1u64}"
+    }
+    if s.kind == 13u64 {
+        let gs = box_groups()
+        if hit.point < gs.len() {
+            let g = gs[hit.point]
+            return "${g.label} · med ${fmt_value(g.median)}"
+        }
+        return "Group #${hit.point + 1u64}"
+    }
+    if s.kind == 14u64 {
+        let cs = candle_data()
+        if hit.point < cs.len() {
+            let c = cs[hit.point]
+            return "${c.label} · close ${fmt_value(c.close)}"
+        }
+        return "Candle #${hit.point + 1u64}"
+    }
+    if s.kind == 15u64 || s.kind == 16u64 {
         let parts = slices(s.theme)
         if hit.point < parts.len() {
             return "Slice #${hit.point + 1u64} · ${fmt_value(parts[hit.point].value)}"
         }
         return "Slice #${hit.point + 1u64}"
     }
-    if s.kind == 11u64 {
+    if s.kind == 17u64 {
+        let rs = radar_series(s.theme)
+        if hit.series < rs.len() && hit.point < rs[hit.series].points.len() {
+            let ser = rs[hit.series]
+            return "${ser.name} · spoke #${hit.point + 1u64} · ${fmt_value(ser.points[hit.point].y)}"
+        }
+        return "Spoke #${hit.point + 1u64}"
+    }
+    if s.kind == 18u64 {
         let rows = heat_rows()
         if hit.series < rows.len() {
             let row = rows[hit.series]
@@ -704,32 +740,49 @@ priv fn paint_hover<Msg>(mut v: ui.View<Msg>, frame: hemogram.Frame, hit: hemogr
 
 priv fn code_lines(s: Model) -> Vec<str> {
     let out: Vec<str> = []
-    if s.kind == 10u64 {
-        out.push("let slices = [ /* 5 slices */ ]")
-        out.push("let opts = hemogram.Options { width: 520, height: 224 }")
-        out.push("let frame = hemogram.doughnut(slices, opts, 0.55)")
-        return out
-    }
-    if s.kind == 11u64 {
-        out.push("let rows = [ /* 4 x 5 values */ ]")
-        out.push("let theme = ${theme_fn(s.theme)}")
-        out.push("let opts = hemogram.Options { width: 520, height: 224 }")
-        out.push("let frame = hemogram.heatmap(rows, theme.palette, opts)")
-        return out
-    }
-    let kinds: Vec<str> = [".Bar", ".Bar", ".Bar", ".Line", ".Smooth", ".Step", ".Area", ".Scatter", ".Bubble"]
-    let k: str = if s.kind < kinds.len() { kinds[s.kind] } else { ".Bar + .Line(secondary)" }
+    let th = theme_fn(s.theme)
     out.push("let opts = hemogram.Options { width: 520, height: 224 }")
-    out.push("let chart = hemogram.Chart {")
-    out.push("    series: [hemogram.Series { kind: ${k}, points: pts }],")
-    if s.kind <= 2u64 || s.kind == 9u64 {
-        out.push("    x: hemogram.Axis { kind: .Category },")
-    }
-    out.push("    options: opts")
-    out.push("}")
-    out.push("let frame = hemogram.themed(chart, ${theme_fn(s.theme)})")
-    if s.pattern != 3u64 && supports_pattern(s.kind) {
-        out.push("let marks = texturize(frame, theme, \"${pattern_name(s.pattern)}\")")
+    out.push("let theme = ${th}")
+    match s.kind {
+        0 => {
+            out.push("let chart = hemogram.categories_with(days, values, opts)")
+            out.push("chart.series[0].bar_labels = true")
+            out.push("let frame = chart.render(theme)")
+        }
+        1 => {
+            out.push("let chart = hemogram.Chart {")
+            out.push("    series: [Series.bar(\"Local\", a), Series.bar(\"Web\", b)],")
+            out.push("    x: Axis { kind: .Category }, options: opts")
+            out.push("}")
+            out.push("let frame = chart.render(theme)")
+        }
+        2 => {
+            out.push("let s0 = Series.bar(\"A\", a); s0.stack = \"s\"")
+            out.push("let s1 = Series.bar(\"B\", b); s1.stack = \"s\"")
+            out.push("let frame = Chart { series: [s0, s1], options: opts }.render(theme)")
+        }
+        3 => out.push("let frame = hemogram.hbar(days, values, opts, theme)")
+        4 => {
+            out.push("let chart = hemogram.histogram(samples, 6, opts)")
+            out.push("let frame = chart.render(theme)")
+        }
+        5 => out.push("let frame = Chart { series: [Series.line(\"line\", ys)], options: opts }.render(theme)")
+        6 => out.push("let frame = Chart { series: [Series.smooth(\"smooth\", ys)], options: opts }.render(theme)")
+        7 => out.push("let frame = Chart { series: [Series.step(\"step\", ys)], options: opts }.render(theme)")
+        8 => out.push("let frame = Chart { series: [Series.area(\"area\", ys)], options: opts }.render(theme)")
+        9 => out.push("let frame = Chart { series: [Series { kind: .Stem, points }], options: opts }.render(theme)")
+        10 => out.push("let frame = Chart { series: [Series.scatter(\"cloud\", pts)], options: opts }.render(theme)")
+        11 => out.push("let frame = Chart { series: [Series { kind: .Bubble, points }], options: opts }.render(theme)")
+        12 => {
+            out.push("let rev = Series.line(\"Revenue\", r); rev.secondary = true")
+            out.push("let frame = Chart { series: [Series.bar(\"Units\", u), rev], y2: Axis { label: \"EUR\" }, options: opts }.render(theme)")
+        }
+        13 => out.push("let frame = hemogram.boxplot(groups, opts, theme)")
+        14 => out.push("let frame = hemogram.candlestick(candles, opts, theme)")
+        15 => out.push("let frame = hemogram.pie(slices, opts)")
+        16 => out.push("let frame = hemogram.doughnut(slices, opts, 0.55)")
+        17 => out.push("let frame = hemogram.radar(series, 100.0, opts)")
+        _ => out.push("let frame = hemogram.heatmap(rows, theme.palette, opts)")
     }
     if s.zoom_level > 0u64 || s.pan_step != 0i64 {
         out.push("// + zoom_window / pan_window / view_chart")
@@ -747,7 +800,21 @@ impl ui.App<Msg> for Model {
         let p = palette(s.theme)
         let compact = v.width() < 440.0
         let width = std.num.max(200.0, v.width() - 44.0).to_u64()
-        let frame = frame_for(s, width)
+        let next_frame = frame_for(s, width)
+        let frame = if s.animating {
+            let prev_s = Model {
+                previous: s.anim_prev_previous,
+                zoom_level: s.anim_prev_zoom,
+                pan_step: s.anim_prev_pan,
+                animating: false,
+                ..s
+            }
+            let prev_frame = frame_for(prev_s, width)
+            let t = s.anim_step.to_f64() / 14.0
+            hemogram.interpolate_eased(prev_frame, next_frame, t, .EaseOut)
+        } else {
+            next_frame
+        }
         let hint = point_hint(frame)
         let hover = hover_hit(s)
         let hover_text = match hover {
@@ -862,12 +929,14 @@ impl ui.App<Msg> for Model {
         let pattern_label = if compact { "pattern" } else { "pattern · ${pattern_name(s.pattern)}" }
         let code_label = if s.code { "Hide code" } else { "View code" }
         let ink_btn = if s.theme == 0u64 { tab_btn_on } else { tab_btn }
-        let paper_btn = if s.theme == 1u64 { tab_btn_on } else { tab_btn }
-        let light_btn = if s.theme == 2u64 { tab_btn_on } else { tab_btn }
+        let vault_btn = if s.theme == 1u64 { tab_btn_on } else { tab_btn }
+        let paper_btn = if s.theme == 2u64 { tab_btn_on } else { tab_btn }
+        let light_btn = if s.theme == 3u64 { tab_btn_on } else { tab_btn }
         let json_btn = if s.json { tab_btn_on } else { tab_btn }
         let ink_bar = if s.theme == 0u64 { bar_style } else { bar_off }
-        let paper_bar = if s.theme == 1u64 { bar_style } else { bar_off }
-        let light_bar = if s.theme == 2u64 { bar_style } else { bar_off }
+        let vault_bar = if s.theme == 1u64 { bar_style } else { bar_off }
+        let paper_bar = if s.theme == 2u64 { bar_style } else { bar_off }
+        let light_bar = if s.theme == 3u64 { bar_style } else { bar_off }
         let json_bar = if s.json { bar_style } else { bar_off }
 
         v.col("root", ui.Box {
@@ -882,31 +951,36 @@ impl ui.App<Msg> for Model {
                 v.text("version", "v0.0.19", brand_style)
             })
             v.text("title", "playground", title_style)
-            v.text("subtitle", "twelve series. ink, paper and blood red.", sub_style)
+            v.text("subtitle", "nineteen series. ink, vault, paper and blood red.", sub_style)
             v.row("warn_row", ui.Box { gap: 4.0, align: .Center }, |mut v| {
                 v.text("warn", "early pre-alpha ·", micro_style)
                 v.text("warn_bad", "unaudited charts", warn_bad_style)
             })
             v.col("tabs_block", ui.Box { gap: 0.0 }, |mut v| {
-                v.row("tabs", ui.Box { gap: 2.0, align: .End }, |mut v| {
-                    v.col("tab_ink", ui.Box { align: ui.Align.Center, ..ui.Box.fixed(44.0, 22.0) }, |mut v| {
+                v.row("tabs", ui.Box { gap: 1.0, align: .End }, |mut v| {
+                    v.col("tab_ink", ui.Box { align: ui.Align.Center, ..ui.Box.fixed(36.0, 22.0) }, |mut v| {
                         v.button_styled("b_ink", "ink", ink_btn, Msg.Ink)
-                        v.rect("u_ink", ui.Box { style: ink_bar, ..ui.Box.fixed(44.0, 3.0) })
+                        v.rect("u_ink", ui.Box { style: ink_bar, ..ui.Box.fixed(36.0, 3.0) })
                     })
                     v.text("sep1", "|", sep_style)
-                    v.col("tab_paper", ui.Box { align: ui.Align.Center, ..ui.Box.fixed(56.0, 22.0) }, |mut v| {
-                        v.button_styled("b_paper", "paper", paper_btn, Msg.Paper)
-                        v.rect("u_paper", ui.Box { style: paper_bar, ..ui.Box.fixed(56.0, 3.0) })
+                    v.col("tab_vault", ui.Box { align: ui.Align.Center, ..ui.Box.fixed(48.0, 22.0) }, |mut v| {
+                        v.button_styled("b_vault", "vault", vault_btn, Msg.Vault)
+                        v.rect("u_vault", ui.Box { style: vault_bar, ..ui.Box.fixed(48.0, 3.0) })
                     })
                     v.text("sep2", "|", sep_style)
-                    v.col("tab_light", ui.Box { align: ui.Align.Center, ..ui.Box.fixed(54.0, 22.0) }, |mut v| {
-                        v.button_styled("b_light", "light", light_btn, Msg.Light)
-                        v.rect("u_light", ui.Box { style: light_bar, ..ui.Box.fixed(54.0, 3.0) })
+                    v.col("tab_paper", ui.Box { align: ui.Align.Center, ..ui.Box.fixed(48.0, 22.0) }, |mut v| {
+                        v.button_styled("b_paper", "paper", paper_btn, Msg.Paper)
+                        v.rect("u_paper", ui.Box { style: paper_bar, ..ui.Box.fixed(48.0, 3.0) })
                     })
                     v.text("sep3", "|", sep_style)
-                    v.col("tab_json", ui.Box { align: ui.Align.Center, ..ui.Box.fixed(48.0, 22.0) }, |mut v| {
+                    v.col("tab_light", ui.Box { align: ui.Align.Center, ..ui.Box.fixed(48.0, 22.0) }, |mut v| {
+                        v.button_styled("b_light", "light", light_btn, Msg.Light)
+                        v.rect("u_light", ui.Box { style: light_bar, ..ui.Box.fixed(48.0, 3.0) })
+                    })
+                    v.text("sep4", "|", sep_style)
+                    v.col("tab_json", ui.Box { align: ui.Align.Center, ..ui.Box.fixed(44.0, 22.0) }, |mut v| {
                         v.button_styled("b_json", "JSON", json_btn, Msg.Json)
-                        v.rect("u_json", ui.Box { style: json_bar, ..ui.Box.fixed(48.0, 3.0) })
+                        v.rect("u_json", ui.Box { style: json_bar, ..ui.Box.fixed(44.0, 3.0) })
                     })
                 })
                 v.rect("tab_rule", ui.Box { style: rule_style, ..ui.Box.fixed(v.width(), 1.0) })
@@ -936,7 +1010,7 @@ impl ui.App<Msg> for Model {
             v.rect("rule_band", ui.Box { style: rule_style, ..ui.Box.fixed(v.width(), 1.0) })
             v.row("fig_row", ui.Box { justify: ui.Justify.SpaceBetween, align: .Center }, |mut v| {
                 v.row("fig_left", ui.Box { gap: 8.0, align: .Center }, |mut v| {
-                    v.text("fig", "FIG. ${n} / 12", fig_style)
+                    v.text("fig", "FIG. ${n} / 19", fig_style)
                     v.text("kind", kind_name(s.kind), name_style)
                 })
                 if !compact {
@@ -981,12 +1055,7 @@ impl ui.App<Msg> for Model {
             else {
                 v.col("chart_card", ui.Box { gap: 0.0 }, |mut v| {
                     v.stack("chart_area", ui.Box.fixed(frame_w.to_f32(), frame_h.to_f32()), |mut v| {
-                        let rendered = if supports_pattern(s.kind) && s.pattern != 3u64 {
-                            texturize(frame.clone(), s.theme, s.pattern)
-                        } else {
-                            frame.clone()
-                        }
-                        hemogram.ui.paint_colored(mut v, rendered, 1.0)
+                        hemogram.ui.paint_colored(mut v, frame.clone(), 1.0)
                         if hover is .Some(hit) {
                             v.stack("hover_layer", ui.Box.fill(), |mut v| {
                                 paint_hover(mut v, frame, hit, hover_text, p)
@@ -1058,8 +1127,10 @@ impl ui.App<Msg> for Model {
             v.row("nav", ui.Box { gap: 2.0, align: .Center }, |mut v| {
                 v.button_styled("prev", "<", square, Msg.Prev)
                 v.button_styled("next", ">", square, Msg.Next)
-                if s.kind == 0u64 {
+                if s.kind == 0u64 || s.kind == 3u64 {
                     v.button_styled("week", week_label, flat, Msg.Week)
+                }
+                if s.kind == 0u64 {
                     v.button_styled("labels", labels_label, flat, Msg.Labels)
                 }
                 v.button_styled("theme", "theme", flat, Msg.Theme)
@@ -1105,28 +1176,52 @@ impl ui.App<Msg> for Model {
                 s.hover_on = false
                 return
             }
+            Msg.AnimTick { gen } => {
+                if !s.animating || gen != s.anim_gen { return }
+                s.anim_step += 1u64
+                if s.anim_step >= 14u64 {
+                    s.animating = false
+                } else {
+                    cmds.after(std.time.nanos(16000000), Msg.AnimTick { gen: s.anim_gen })
+                }
+                return
+            }
             _ => ()
         }
         s.hover_on = false
+        let animate = false
+        let prev_previous = s.previous
+        let prev_zoom = s.zoom_level
+        let prev_pan = s.pan_step
         match msg {
             Msg.Legend { series } => if series < 12u64 { s.hidden = s.hidden ^ (1u64 << series) }
-            Msg.Prev => s.kind = (s.kind + kind_count() - 1u64) % kind_count()
-            Msg.Next => s.kind = (s.kind + 1u64) % kind_count()
-            Msg.Week => s.previous = !s.previous
+            Msg.Prev => { s.kind = (s.kind + kind_count() - 1u64) % kind_count(); s.animating = false; s.anim_gen += 1u64 }
+            Msg.Next => { s.kind = (s.kind + 1u64) % kind_count(); s.animating = false; s.anim_gen += 1u64 }
+            Msg.Week => { s.previous = !s.previous; animate = true }
             Msg.Labels => s.labels = !s.labels
             Msg.Theme => s.theme = (s.theme + 1u64) % 4u64
             Msg.Ink => s.theme = 0u64
-            Msg.Paper => s.theme = 1u64
-            Msg.Light => s.theme = 2u64
+            Msg.Vault => s.theme = 1u64
+            Msg.Paper => s.theme = 2u64
+            Msg.Light => s.theme = 3u64
             Msg.Json => { s.json = !s.json; s.code = false }
-            Msg.Pattern => s.pattern = (s.pattern + 1u64) % 4u64
+            Msg.Pattern => s.pattern = (s.pattern + 1u64) % 5u64
             Msg.Code => { s.code = !s.code; s.json = false }
-            Msg.ZoomIn => s.zoom_level += 1
-            Msg.ZoomOut => if s.zoom_level > 0 { s.zoom_level -= 1 }
-            Msg.PanLeft => s.pan_step -= 1
-            Msg.PanRight => s.pan_step += 1
-            Msg.Reset => { s.zoom_level = 0; s.pan_step = 0; s.hidden = 0 }
+            Msg.ZoomIn => { s.zoom_level += 1; animate = true }
+            Msg.ZoomOut => if s.zoom_level > 0 { s.zoom_level -= 1; animate = true }
+            Msg.PanLeft => { s.pan_step -= 1; animate = true }
+            Msg.PanRight => { s.pan_step += 1; animate = true }
+            Msg.Reset => { s.zoom_level = 0; s.pan_step = 0; s.hidden = 0; animate = true }
             _ => ()
+        }
+        if animate {
+            s.anim_prev_previous = prev_previous
+            s.anim_prev_zoom = prev_zoom
+            s.anim_prev_pan = prev_pan
+            s.animating = true
+            s.anim_step = 0u64
+            s.anim_gen += 1u64
+            cmds.after(std.time.nanos(16000000), Msg.AnimTick { gen: s.anim_gen })
         }
     }
 }
@@ -1145,8 +1240,8 @@ test "every chart kind produces selectable geometry" {
 }
 
 test "zoom changes geometry and reset restores it" {
-    let a = frame_for(Model { kind: 3 }, 320)
-    let z = frame_for(Model { kind: 3, zoom_level: 2 }, 320)
+    let a = frame_for(Model { kind: 5 }, 320)
+    let z = frame_for(Model { kind: 5, zoom_level: 2 }, 320)
     assert z.prims.len() > 4
     let .Some(xa) = a.x_map else { assert false; return }
     let .Some(xz) = z.x_map else { assert false; return }
@@ -1177,39 +1272,23 @@ test "hover label covers every chart kind" {
     }
 }
 
-test "pattern marks stay inside the block and solid emits none" {
-    for mode in 0..3u64 {
-        let t = pattern_for(0, mode)
-        let marks = pattern_marks(10.0, 20.0, 40.0, 190.0, t, 3.0)
-        assert marks.len() <= 240
-        assert marks.len() >= 20
-        for m in marks {
-            let .Rect { x, y, w, h, .. } = m else { assert false; return }
-            assert x >= 9.999 && x + w <= 50.001
-            assert y >= 19.999 && y + h <= 210.001
+test "native FillPattern applies to bars and area while keeping legend swatches solid" {
+    let bars = frame_for(Model { kind: 0, pattern: 0u64 }, 320)
+    let bar_pat_count: u64 = 0
+    for p in bars.prims {
+        if p is .Rect { pattern, .. } {
+            if pattern is .Halftone { bar_pat_count += 1 }
         }
     }
-    let solid = pattern_marks(10.0, 20.0, 40.0, 190.0, pattern_for(0, 3), 3.0)
-    assert solid.len() == 0u64
-}
+    assert bar_pat_count == 7u64
 
-test "texturize hatches fills, preserves radius, and skips legend swatches" {
-    let f = frame_for(Model { kind: 0 }, 320)
-    let before = f.prims.len()
-    let tex = texturize(move f, 0, 0)
-    assert tex.prims.len() > before
-    let .Rect { x, y, w, fill, .. } = tex.prims[0] else { assert false; return }
-    assert x == 0.0 && y == 0.0 && w == 320.0
-    assert fill == "#090909"
-
-    let grouped = frame_for(Model { kind: 1 }, 320)
+    let grouped = frame_for(Model { kind: 2, pattern: 1u64 }, 320)
     let item = grouped.legend_items[0]
-    let tex_g = texturize(move grouped, 0, 0)
     let legend_hits: u64 = 0
-    for p in tex_g.prims {
-        if p is .Rect { x: rx, y: ry, w: rw, h: rh, radius: rr, .. } {
+    for p in grouped.prims {
+        if p is .Rect { x: rx, y: ry, w: rw, h: rh, pattern, .. } {
             if (rx - item.x).abs() < 0.5 && (ry - item.y).abs() < 0.5 && rw == 10.0 && rh == 10.0 {
-                assert rr == 2.5
+                assert pattern is .Solid
                 legend_hits += 1
             }
         }
@@ -1219,14 +1298,14 @@ test "texturize hatches fills, preserves radius, and skips legend swatches" {
 
 test "strip mirrors the current chart data" {
     assert total(strip_values(Model {})) == 420
-    assert total(strip_values(Model { kind: 10 })) == 100
-    assert total(strip_values(Model { kind: 11 })) == 90
+    assert total(strip_values(Model { kind: 15 })) == 100
+    assert total(strip_values(Model { kind: 18 })) == 90
     assert values_max(strip_values(Model {})) == 95
 }
 
 test "json view mirrors the current chart" {
-    let f = frame_for(Model { kind: 3 }, 320)
-    let lines = json_lines(Model { kind: 3 }, 320, f)
+    let f = frame_for(Model { kind: 5 }, 320)
+    let lines = json_lines(Model { kind: 5 }, 320, f)
     assert lines.len() >= 8
     assert lines[0] == "{"
     assert lines[1] == "  \"kind\": \"Line\","

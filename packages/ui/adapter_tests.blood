@@ -50,3 +50,46 @@ test "paint_colored emits vector TriInsts for Sector and diagonal Line" {
     assert si[3u64].to_f32() > 0.9
     assert sm[0u64] == ui.engine.NO_CLIP || sm[0u64] < sh.core.fb.clips.len().to_u32()
 }
+
+test "paint_sector triangles have consistent clockwise winding" {
+    let frame = hemogram.doughnut(
+        [
+            hemogram.Slice { value: 32.0, color: "#ff4057" },
+            hemogram.Slice { value: 68.0, color: "#4080ff" },
+        ],
+        hemogram.Options { width: 400u64, height: 224u64 },
+        0.55
+    )
+    let w = ui.Scene.open<u64>(64, 400.0, 224.0)
+    w.prefer(.Instant)
+    let sh = ui.Window.headless(.Dark)
+    let text = ui.OutlineText {}
+    let _ = w.step_with(0u64, mut sh, text, |_, mut v| {
+        paint_colored(mut v, frame, 1.0)
+    })
+    assert sh.core.fb.tris.len() > 2u64
+    for i in 0..sh.core.fb.tris.len() {
+        let t = sh.core.fb.tris[i]
+        let a = std.simd.f32x2.to_array(t.a)
+        let b = std.simd.f32x2.to_array(t.b)
+        let c = std.simd.f32x2.to_array(t.c)
+        let cross = (b[0u64] - a[0u64]) * (c[1u64] - a[1u64]) - (b[1u64] - a[1u64]) * (c[0u64] - a[0u64])
+        assert cross > 0.0
+    }
+}
+
+test "short stacked bar segments keep square bottom corners" {
+    let frame = hemogram.Frame {
+        width: 100u64,
+        height: 100u64,
+        prims: [hemogram.Prim.Rect { x: 10.0, y: 20.0, w: 30.0, h: 6.0, fill: "#ff4057", radius: 6.0 }]
+    }
+    let w = ui.Scene.open<u64>(64, 100.0, 100.0)
+    w.prefer(.Instant)
+    let sh = ui.Window.headless(.Dark)
+    let text = ui.OutlineText {}
+    let _ = w.step_with(0u64, mut sh, text, |_, mut v| {
+        paint_colored(mut v, frame, 1.0)
+    })
+    assert sh.core.fb.quads.len() == 2u64
+}
