@@ -5,3 +5,22 @@ test "anchored text starts at the right edge" {
     assert text_left(100.0, 40.0, .Middle) == 80.0
     assert text_left(100.0, 40.0, .End) == 60.0
 }
+
+test "parse_color maps black and white to linear ink" {
+    let black = parse_color("#000000")
+    assert black.r == 0.0 && black.g == 0.0 && black.b == 0.0 && black.a == 1.0
+    let white = parse_color("#ffffff")
+    assert (white.r - 1.0).abs() < 0.001 && (white.g - 1.0).abs() < 0.001 && (white.b - 1.0).abs() < 0.001 && white.a == 1.0
+}
+
+test "parse_color linearizes arbitrary sRGB hex" {
+    let orange = parse_color("#ff8000")
+    assert (orange.r - 1.0).abs() < 0.001
+    assert (orange.g - 0.21586).abs() < 0.001
+    assert orange.b == 0.0 && orange.a == 1.0
+}
+
+test "parse_color falls back on invalid strings" {
+    let ink = parse_color("not-a-color")
+    assert (ink.r - 0.74).abs() < 0.001 && (ink.g - 0.82).abs() < 0.001 && (ink.b - 0.90).abs() < 0.001 && ink.a == 1.0
+}

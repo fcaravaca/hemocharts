@@ -29,40 +29,74 @@ priv fn hex_byte(hi: u8, lo: u8) -> f32 {
     (hex_digit(hi) * 16 + hex_digit(lo)).to_f32()
 }
 
+/// One round stroke mark: a square with `radius = sz / 2` is a capsule head
+/// on both the Canvas 2D roundRect fallback and WebGPU.
+priv fn paint_capsule<Msg>(mut v: ui.View<Msg>, px: f32, py: f32, sz: f32, ink: ui.Color) {
+    let half = sz / 2.0
+    let _ = v.paint_rect(ui.PaintRect {
+        at: ui.Rect.new(px - half, py - half, sz, sz),
+        fill: ink,
+        radius: half
+    })
+}
+
 priv fn paint_shape<Msg>(mut v: ui.View<Msg>, p: hemogram.Prim) {
     match p {
         .Rect { x, y, w, h, fill, .. } => {
             if w <= 0.0 || h <= 0.0 { return }
+            // A subtle corner on sizable panels only; axes, ticks and thin bars stay square.
+            let radius = if w > 6.0 && h > 6.0 { 1.5 } else { 0.0 }
             let _ = v.paint_rect(ui.PaintRect {
                 at: ui.Rect.new(x.to_f32(), y.to_f32(), w.to_f32(), h.to_f32()),
-                fill: parse_color(fill)
+                fill: parse_color(fill),
+                radius
             })
         }
         .Circle { cx, cy, r, fill } => {
-            if r <= 0.0 { return }
-            let rr = r.to_f32()
+            if !std.f64.is_finite(cx) || !std.f64.is_finite(cy) || !std.f64.is_finite(r) || r <= 0.0 { return }
+            // radius == half the side makes an exact circle; clamp subpixel dots to 1 px.
+            let rr = std.num.max(r.to_f32(), 0.5)
+            let d = rr * 2.0
+            if !std.f32.is_finite(d) || d > 65504.0 { return }
             let _ = v.paint_rect(ui.PaintRect {
-                at: ui.Rect.new((cx - r).to_f32(), (cy - r).to_f32(), rr * 2.0, rr * 2.0),
+                at: ui.Rect.new(cx.to_f32() - rr, cy.to_f32() - rr, d, d),
                 fill: parse_color(fill),
                 radius: rr
             })
         }
         .Line { x1, y1, x2, y2, stroke, width } => {
             if !std.f64.is_finite(x1) || !std.f64.is_finite(y1) || !std.f64.is_finite(x2) || !std.f64.is_finite(y2) { return }
+            if !std.f64.is_finite(width) { return }
             let dx = x2 - x1
             let dy = y2 - y1
             let len = (dx * dx + dy * dy).sqrt()
-            let steps = std.num.min(240.0, len.ceil()).to_u64()
-            let ink = parse_color(stroke)
             let sz = std.num.max(width, 2.0).to_f32()
-            for k in 0..=steps {
-                let t = if steps == 0 { 0.0 } else { k.to_f64() / steps.to_f64() }
-                let px = (x1 + dx * t).to_f32()
-                let py = (y1 + dy * t).to_f32()
+            let ink = parse_color(stroke)
+            let half = (sz / 2.0).to_f64()
+
+            // Axis-aligned strokes are one exact rectangle: crisp edges, no seams.
+            if dy.abs() < 1e-6 || dx.abs() < 1e-6 {
                 let _ = v.paint_rect(ui.PaintRect {
-                    at: ui.Rect.new(px - sz / 2.0, py - sz / 2.0, sz, sz),
+                    at: ui.Rect.new(
+                        (std.num.min(x1, x2) - half).to_f32(),
+                        (std.num.min(y1, y2) - half).to_f32(),
+                        (dx.abs() + sz.to_f64()).to_f32(),
+                        (dy.abs() + sz.to_f64()).to_f32()
+                    ),
                     fill: ink
                 })
+                return
+            }
+
+            // Overlapping capsule marks along the segment. Step <= sz/2 keeps a
+            // solid stroke; the step widens only for very long segments so a
+            // 400 px diagonal never exceeds the 600-mark budget.
+            let ideal = (sz * 0.45).to_f64()
+            let step = std.num.max(ideal, len / 599.0)
+            let steps = if len <= 0.0 { 0u64 } else { std.num.min(599.0, (len / step).ceil()).to_u64() }
+            for k in 0..=steps {
+                let t = if steps == 0 { 0.0 } else { k.to_f64() / steps.to_f64() }
+                paint_capsule(mut v, (x1 + dx * t).to_f32(), (y1 + dy * t).to_f32(), sz, ink)
             }
         }
         .Text { .. } => ()
@@ -71,7 +105,7 @@ priv fn paint_shape<Msg>(mut v: ui.View<Msg>, p: hemogram.Prim) {
 
 /// Paint a frame with exact per-primitive colors and text, using paint marks
 /// that work on both the Canvas 2D and WebGPU backends. Diagonal lines are
-/// approximated by small squares; circles use a full-radius rounded mark.
+/// continuous overlapping capsule marks; circles are full-radius rounded marks.
 pub fn paint_colored<Msg>(mut v: ui.View<Msg>, frame: hemogram.Frame, font_scale: f32) {
     let w = frame.width.to_f32()
     let h = frame.height.to_f32()
@@ -82,9 +116,10 @@ pub fn paint_colored<Msg>(mut v: ui.View<Msg>, frame: hemogram.Frame, font_scale
         match frame.prims[i] {
             .Text { x, y, text, size: fs, fill, anchor } => {
                 let font = ui.Font { size_pt: std.num.max(fs.to_f32() * font_scale, 1.0) }
-                let width = v.measure_text(text, font) + 6.0
-                let left = text_left(x, width.to_f64(), anchor).to_f32()
-                let box_w = std.num.max(width, 12.0)
+                let measured = v.measure_text(text, font)
+                let pad = 4.0
+                let left = text_left(x, measured.to_f64(), anchor).to_f32() - pad
+                let box_w = measured + pad * 2.0
                 let box_h = std.num.max(fs.to_f32() * font_scale * 1.6, 12.0)
                 v.stack("txt$i", ui.Box.fixed(w, h), |mut v| {
                     let _ = v.paint_text(text, ui.PaintText {
