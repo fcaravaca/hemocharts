@@ -468,24 +468,14 @@ priv fn advanced_values(s: Model) -> Vec<f64> {
 
 priv fn kind_count() -> u64 { 30 }
 
-/// Slice values and inks: the same data drives the frame, the strip and JSON.
-priv fn slices(t: u64) -> Vec<hemogram.Slice> {
-    let inks = if t == 0u64 {
-        ["#ff4057", "#ff8fb1", "#e3e1dd", "#ffe6a3", "#a2a2a2", "#595753"]
-    }
-    else if t == 1u64 {
-        ["#e3e1dd", "#ff4057", "#a2a2a2", "#ffe6a3", "#706d68", "#3a3835"]
-    }
-    else if t == 2u64 {
-        ["#ff4057", "#e84c61", "#090909", "#3a3835", "#8f8c86", "#cbc7bf"]
-    }
-    else {
-        ["#b3001b", "#1f77b4", "#2ca02c", "#d62728", "#9467bd", "#8c564b"]
-    }
+/// Slice values and labels: empty colors let the active theme pick palette inks.
+/// The same data drives the frame, the strip and JSON.
+priv fn slices() -> Vec<hemogram.Slice> {
     let values: Vec<f64> = [34.0, 24.0, 17.0, 12.0, 9.0, 4.0]
+    let labels: Vec<str> = ["Core", "Canvas", "Layout", "Theme", "SVG", "Anim"]
     let out: Vec<hemogram.Slice> = []
     for i in 0..values.len() {
-        out.push(hemogram.Slice { value: values[i], color: inks[i].clone() })
+        out.push(hemogram.Slice { value: values[i], label: labels[i].clone() })
     }
     out
 }
@@ -588,10 +578,10 @@ priv fn kind_api(k: u64) -> str {
         12 => "Series.secondary + Chart.y2 (12m)"
         13 => "boxplot(6 groups + outliers)"
         14 => "candlestick(16 sessions + OHLC)"
-        15 => "pie(6 slices, opts)"
-        16 => "doughnut(6 slices, opts, 0.55)"
+        15 => "pie_themed(6 slices, opts, theme)"
+        16 => "doughnut_themed(6 slices, opts, 0.55, theme)"
         17 => "radar_labeled(2x6, 4 rings)"
-        18 => "heatmap(8x6 matrix, opts)"
+        18 => "heatmap_themed(8x6 matrix, opts, theme)"
         19 => "waterfall(8 vault steps, opts)"
         20 => "error_band(12pt CI, opts, theme)"
         21 => "2,000 bubbles · spatial HitIndex + zoom/pan"
@@ -782,16 +772,16 @@ priv fn frame_for_sized(s: Model, width: u64, height: u64) -> hemogram.Frame {
         return hemogram.candlestick(candle_data(), opts, theme)
     }
     if s.kind == 15u64 {
-        return hemogram.pie(slices(s.theme), opts)
+        return hemogram.pie_themed(slices(), opts, theme)
     }
     if s.kind == 16u64 {
-        return hemogram.doughnut(slices(s.theme), opts, 0.55)
+        return hemogram.doughnut_themed(slices(), 0.55, opts, theme)
     }
     if s.kind == 17u64 {
         return hemogram.radar_labeled(radar_series(s.theme), radar_labels(), 100.0, opts, theme)
     }
     if s.kind == 18u64 {
-        return hemogram.heatmap(heat_rows(), theme.palette, opts)
+        return hemogram.heatmap_themed(heat_rows(), opts, theme)
     }
     if s.kind == 19u64 {
         return hemogram.waterfall(waterfall_steps(), opts, theme)
@@ -950,7 +940,7 @@ priv fn strip_values(s: Model) -> Vec<u64> {
         return out
     }
     if s.kind == 15u64 || s.kind == 16u64 {
-        for sl in slices(s.theme) { out.push(sl.value.to_u64()) }
+        for sl in slices() { out.push(sl.value.to_u64()) }
         return out
     }
     if s.kind == 17u64 {
@@ -1210,7 +1200,7 @@ priv fn hover_label(s: Model, hit: hemogram.Hit) -> str {
         return "Candle #${hit.point + 1u64}"
     }
     if s.kind == 15u64 || s.kind == 16u64 {
-        let parts = slices(s.theme)
+        let parts = slices()
         if hit.point < parts.len() {
             return "Slice #${hit.point + 1u64} · ${fmt_value(parts[hit.point].value)}"
         }
@@ -1437,67 +1427,280 @@ priv fn code_lines(s: Model) -> Vec<str> {
     out.push("let theme = ${th}")
     match s.kind {
         0 => {
+            out.push("let days = [\"Mon\", \"Tue\", \"Wed\", \"Thu\", \"Fri\", \"Sat\", \"Sun\"]")
+            out.push("let values = [48.0, 36.0, 82.0, 63.0, 95.0, 55.0, 41.0]")
             out.push("let chart = hemogram.categories_with(days, values, opts)")
             out.push("chart.series[0].bar_labels = true")
             out.push("let frame = chart.render(theme)")
         }
         1 => {
+            out.push("let x = Axis { kind: .Category, categories: [\"Q1\", \"Q2\", \"Q3\", \"Q4\", \"Q5\", \"Q6\"] }")
             out.push("let chart = hemogram.Chart {")
-            out.push("    series: [Series.bar(\"Core\", a), Series.bar(\"Edge\", b), Series.bar(\"Cloud\", c)],")
-            out.push("    x: Axis { kind: .Category, categories: [\"Q1\"..\"Q6\"] }, options: opts")
+            out.push("    series: [")
+            out.push("        Series.bar(\"Core\", [42.0, 58.0, 51.0, 69.0, 64.0, 81.0]),")
+            out.push("        Series.bar(\"Edge\", [31.0, 44.0, 48.0, 53.0, 72.0, 67.0]),")
+            out.push("        Series.bar(\"Cloud\", [24.0, 36.0, 41.0, 59.0, 55.0, 74.0])")
+            out.push("    ], x, options: opts")
             out.push("}")
             out.push("let frame = chart.render(theme)")
         }
         2 => {
-            out.push("let s0 = Series.bar(\"Compute\", a); s0.stack = \"s\"")
-            out.push("let s3 = Series.bar(\"Overhead\", d); s3.stack = \"s\"")
-            out.push("let frame = Chart { series: [s0, s1, s2, s3], options: opts }.render(theme)")
+            out.push("let s0 = Series { ..Series.bar(\"Compute\", [28.0, 34.0, 26.0, 39.0, 31.0, 42.0]), stack: \"s\" }")
+            out.push("let s1 = Series { ..Series.bar(\"Storage\", [18.0, 22.0, 25.0, 19.0, 27.0, 21.0]), stack: \"s\" }")
+            out.push("let s2 = Series { ..Series.bar(\"Network\", [14.0, 16.0, 19.0, 15.0, 18.0, 20.0]), stack: \"s\" }")
+            out.push("let s3 = Series { ..Series.bar(\"Overhead\", [5.0, 4.0, 7.0, 3.0, 6.0, 4.0]), stack: \"s\" }")
+            out.push("let x = Axis { kind: .Category, categories: [\"A\", \"B\", \"C\", \"D\", \"E\", \"F\"] }")
+            out.push("let frame = Chart { series: [s0, s1, s2, s3], x, options: opts }.render(theme)")
         }
-        3 => out.push("let frame = hemogram.hbar([\"Blood\", \"Rust\", \"Zig\", ..], scores, opts, theme)")
+        3 => {
+            out.push("// Benchmark scores for 7 languages (previous = false)")
+            out.push("let cats = [\"Blood\", \"Rust\", \"Zig\", \"Go\", \"C++\", \"OCaml\", \"Swift\"]")
+            out.push("let scores = [96.0, 94.0, 91.0, 78.0, 93.0, 72.0, 68.0]")
+            out.push("let frame = hemogram.hbar(cats, scores, opts, theme)")
+        }
         4 => {
-            out.push("let chart = hemogram.histogram(latency_samples, 10, opts)")
+            out.push("let samples = [")
+            out.push("    11.0, 14.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 21.0, 22.0, 23.0,")
+            out.push("    24.0, 24.0, 25.0, 26.0, 26.0, 27.0, 28.0, 28.0, 29.0, 30.0, 31.0,")
+            out.push("    32.0, 33.0, 34.0, 35.0, 36.0, 38.0, 40.0, 42.0, 44.0, 46.0, 48.0,")
+            out.push("    51.0, 54.0, 57.0, 61.0, 65.0, 69.0, 74.0, 79.0, 84.0, 88.0, 92.0")
+            out.push("]")
+            out.push("let chart = hemogram.histogram(samples, 10, opts)")
             out.push("let frame = chart.render(theme)")
         }
         5 => {
-            out.push("let primary = Series.line(\"Primary\", ys); primary.breaks = [10]")
-            out.push("let frame = Chart { series: [primary, Series.line(\"Baseline\", bs)], options: opts }.render(theme)")
+            out.push("let p = Series.line(\"Primary\", [24.0, 31.0, 29.0, 42.0, 48.0, 44.0, 57.0, 63.0, 59.0, 68.0,")
+            out.push("    52.0, 49.0, 58.0, 66.0, 74.0, 71.0, 82.0, 88.0, 84.0, 93.0])")
+            out.push("let b = Series.line(\"Baseline\", [58.0, 54.0, 61.0, 52.0, 47.0, 53.0, 45.0, 41.0, 49.0, 44.0,")
+            out.push("    51.0, 56.0, 48.0, 42.0, 39.0, 46.0, 41.0, 37.0, 44.0, 40.0])")
+            out.push("let frame = Chart { series: [p, b], options: opts }.render(theme)")
         }
-        6 => out.push("let frame = Chart { series: [Series.smooth(\"Signal A\", a), Series.smooth(\"Signal B\", b)], options: opts }.render(theme)")
-        7 => out.push("let frame = Chart { series: [Series.step(\"Target\", a), Series.step(\"Actual\", b)], options: opts }.render(theme)")
-        8 => out.push("let frame = Chart { series: [Series.area(\"Throughput\", ys)], options: opts }.render(theme)")
-        9 => out.push("let frame = Chart { series: [Series { kind: .Stem, name: \"Impulse\", points }], options: opts }.render(theme)")
-        10 => out.push("let frame = Chart { series: [Series.scatter(\"Cluster A\", a), Series.scatter(\"Cluster B\", b)], options: opts }.render(theme)")
-        11 => out.push("let frame = Chart { series: [Series { kind: .Bubble, name: \"Nodes\", points }], options: opts }.render(theme)")
+        6 => {
+            out.push("let a = Series.smooth(\"Signal A\", [22.0, 34.0, 48.0, 61.0, 55.0, 42.0, 38.0,")
+            out.push("    52.0, 68.0, 79.0, 72.0, 58.0, 49.0, 62.0, 76.0, 84.0])")
+            out.push("let b = Series.smooth(\"Signal B\", [74.0, 66.0, 54.0, 41.0, 36.0, 49.0, 64.0,")
+            out.push("    71.0, 58.0, 44.0, 39.0, 51.0, 67.0, 73.0, 61.0, 48.0])")
+            out.push("let frame = Chart { series: [a, b], options: opts }.render(theme)")
+        }
+        7 => {
+            out.push("let target = Series.step(\"Target\", [25.0, 25.0, 40.0, 40.0, 55.0, 55.0, 70.0,")
+            out.push("    70.0, 60.0, 60.0, 75.0, 75.0, 90.0, 90.0])")
+            out.push("let actual = Series.step(\"Actual\", [20.0, 28.0, 36.0, 44.0, 50.0, 58.0, 64.0,")
+            out.push("    67.0, 56.0, 63.0, 71.0, 79.0, 84.0, 88.0])")
+            out.push("let frame = Chart { series: [target, actual], options: opts }.render(theme)")
+        }
+        8 => {
+            out.push("// 20 throughput samples over 20 slots")
+            out.push("let ys = [18.0, 26.0, 31.0, 28.0, 42.0, 54.0, 49.0, 63.0, 71.0, 66.0,")
+            out.push("    58.0, 72.0, 81.0, 76.0, 84.0, 91.0, 86.0, 78.0, 89.0, 95.0]")
+            out.push("let frame = Chart { series: [Series.area(\"Throughput\", ys)], options: opts }.render(theme)")
+        }
+        9 => {
+            out.push("let pts = [48.0, -32.0, 64.0, -18.0, 38.0, -44.0, 72.0, -26.0,")
+            out.push("    54.0, -36.0, 29.0, -14.0, 61.0, -22.0, 42.0, -10.0]")
+            out.push("let s = Series { kind: .Stem, name: \"Impulse\", points: ys(pts) }")
+            out.push("let frame = Chart { series: [s], options: opts }.render(theme)")
+        }
+        10 => {
+            out.push("// 2 clusters x 18 points; first 6 shown")
+            out.push("let a = [Point { x: 0.8, y: 4.2 }, Point { x: 1.1, y: 5.8 }, Point { x: 1.4, y: 4.9 },")
+            out.push("    Point { x: 1.6, y: 6.4 }, Point { x: 1.9, y: 7.1 }, Point { x: 2.1, y: 5.5 }]")
+            out.push("let b = [Point { x: 5.2, y: 11.4 }, Point { x: 5.6, y: 12.8 }, Point { x: 5.9, y: 10.9 },")
+            out.push("    Point { x: 6.1, y: 13.5 }, Point { x: 6.4, y: 14.2 }, Point { x: 6.7, y: 12.1 }]")
+            out.push("let frame = Chart { series: [Series.scatter(\"Cluster A\", a),")
+            out.push("    Series.scatter(\"Cluster B\", b)], options: opts }.render(theme)")
+        }
+        11 => {
+            out.push("// 18 bubbles with explicit Point.radius; first 4 shown")
+            out.push("let pts = [Point { x: 0.6, y: 3.5, radius: 3.0 }, Point { x: 1.1, y: 6.2, radius: 5.5 },")
+            out.push("    Point { x: 1.6, y: 4.8, radius: 4.0 }, Point { x: 2.1, y: 9.1, radius: 8.0 }]")
+            out.push("let s = Series { kind: .Bubble, name: \"Nodes\", points: pts }")
+            out.push("let frame = Chart { series: [s], options: opts }.render(theme)")
+        }
         12 => {
-            out.push("let conv = Series.smooth(\"Conv %\", r); conv.secondary = true")
-            out.push("let frame = Chart { series: [Series.bar(\"Volume\", v), conv], y2: Axis { label: \"%\" }, options: opts }.render(theme)")
+            out.push("let vol = Series.bar(\"Volume\", [120.0, 145.0, 168.0, 152.0, 194.0, 218.0,")
+            out.push("    205.0, 236.0, 248.0, 272.0, 260.0, 295.0])")
+            out.push("let conv = Series { ..Series.smooth(\"Conv %\", [2.4, 2.9, 3.3, 3.1, 3.8, 4.2,")
+            out.push("    4.0, 4.6, 4.9, 5.3, 5.1, 5.8]), secondary: true }")
+            out.push("let months = [\"Jan\", \"Feb\", \"Mar\", \"Apr\", \"May\", \"Jun\",")
+            out.push("    \"Jul\", \"Aug\", \"Sep\", \"Oct\", \"Nov\", \"Dec\"]")
+            out.push("let frame = Chart { series: [vol, conv],")
+            out.push("    x: Axis { kind: .Category, categories: months }, y2: Axis { label: \"%\" },")
+            out.push("    options: opts }.render(theme)")
         }
-        13 => out.push("let frame = hemogram.boxplot(groups_with_outliers, opts, theme)")
-        14 => out.push("let frame = hemogram.candlestick(sessions_16, opts, theme)")
-        15 => out.push("let frame = hemogram.pie(slices_6, opts)")
-        16 => out.push("let frame = hemogram.doughnut(slices_6, opts, 0.55)")
-        17 => out.push("let frame = hemogram.radar_labeled(series_2x6, axes_6, 100.0, opts, theme)")
-        18 => out.push("let frame = hemogram.heatmap(matrix_8x6, theme.palette, opts)")
-        19 => out.push("let frame = hemogram.waterfall(vault_steps_8, opts, theme)")
-        20 => out.push("let frame = hemogram.error_band(band_12, [\"M1\"..\"M12\"], opts, theme)")
+        13 => {
+            out.push("let groups = [")
+            out.push("    BoxGroup { label: \"API\", min: 12.0, q1: 22.0, median: 31.0,")
+            out.push("        q3: 44.0, max: 68.0, outliers: [79.0, 86.0] },")
+            out.push("    BoxGroup { label: \"DB\", min: 18.0, q1: 34.0, median: 48.0,")
+            out.push("        q3: 66.0, max: 89.0, outliers: [97.0] },")
+            out.push("    BoxGroup { label: \"Cache\", min: 4.0, q1: 9.0, median: 15.0,")
+            out.push("        q3: 24.0, max: 42.0, outliers: [53.0, 61.0] }")
+            out.push("]")
+            out.push("let frame = hemogram.boxplot(groups, opts, theme)")
+        }
+        14 => {
+            out.push("// 16 OHLC sessions; first 4 shown")
+            out.push("let candles = [")
+            out.push("    Candle { label: \"S01\", open: 42.0, high: 54.0, low: 38.0, close: 51.0 },")
+            out.push("    Candle { label: \"S02\", open: 51.0, high: 58.0, low: 46.0, close: 48.0 },")
+            out.push("    Candle { label: \"S03\", open: 48.0, high: 62.0, low: 45.0, close: 60.0 },")
+            out.push("    Candle { label: \"S04\", open: 60.0, high: 66.0, low: 54.0, close: 60.0 }")
+            out.push("]")
+            out.push("let frame = hemogram.candlestick(candles, opts, theme)")
+        }
+        15 => {
+            out.push("// Empty color picks theme.palette[i % n] automatically")
+            out.push("let slices = [")
+            out.push("    Slice { value: 34.0, label: \"Core\" }, Slice { value: 24.0, label: \"Canvas\" },")
+            out.push("    Slice { value: 17.0, label: \"Layout\" }, Slice { value: 12.0, label: \"Theme\" },")
+            out.push("    Slice { value: 9.0, label: \"SVG\" }, Slice { value: 4.0, label: \"Anim\" }")
+            out.push("]")
+            out.push("let frame = hemogram.pie_themed(slices, opts, theme)")
+        }
+        16 => {
+            out.push("// Empty color picks theme.palette[i % n] automatically")
+            out.push("let slices = [")
+            out.push("    Slice { value: 34.0, label: \"Core\" }, Slice { value: 24.0, label: \"Canvas\" },")
+            out.push("    Slice { value: 17.0, label: \"Layout\" }, Slice { value: 12.0, label: \"Theme\" },")
+            out.push("    Slice { value: 9.0, label: \"SVG\" }, Slice { value: 4.0, label: \"Anim\" }")
+            out.push("]")
+            out.push("let frame = hemogram.doughnut_themed(slices, opts, 0.55, theme)")
+        }
+        17 => {
+            out.push("let axes = [\"Latency\", \"Memory\", \"Throughput\", \"Compile\", \"Safety\", \"Binary\"]")
+            out.push("let core = Series { kind: .Line, name: \"Core\", points: ys([88.0, 74.0, 94.0, 78.0, 92.0, 84.0]) }")
+            out.push("let edge = Series { kind: .Line, name: \"Edge\", points: ys([62.0, 88.0, 68.0, 91.0, 66.0, 79.0]) }")
+            out.push("let frame = hemogram.radar_labeled([core, edge], axes, 100.0, opts, theme)")
+        }
+        18 => {
+            out.push("let rows = [")
+            out.push("    [1.0, 3.0, 5.0, 2.0, 7.0, 4.0, 6.0, 2.0],")
+            out.push("    [4.0, 6.0, 2.0, 8.0, 3.0, 9.0, 5.0, 7.0],")
+            out.push("    [7.0, 2.0, 9.0, 4.0, 6.0, 3.0, 8.0, 5.0],")
+            out.push("    [2.0, 8.0, 4.0, 6.0, 1.0, 7.0, 3.0, 9.0],")
+            out.push("    [5.0, 4.0, 7.0, 3.0, 8.0, 2.0, 9.0, 6.0],")
+            out.push("    [8.0, 5.0, 3.0, 9.0, 4.0, 6.0, 2.0, 1.0]")
+            out.push("]")
+            out.push("let frame = hemogram.heatmap_themed(rows, opts, theme)")
+        }
+        19 => {
+            out.push("let steps = [")
+            out.push("    WaterfallStep { label: \"open\", delta: 71.0, total: false }, WaterfallStep { label: \"dep\", delta: 33.0, total: false },")
+            out.push("    WaterfallStep { label: \"fee\", delta: -12.0, total: false }, WaterfallStep { label: \"dep\", delta: 48.0, total: false },")
+            out.push("    WaterfallStep { label: \"wdr\", delta: -23.0, total: false }, WaterfallStep { label: \"yield\", delta: 19.0, total: false },")
+            out.push("    WaterfallStep { label: \"audit\", delta: -14.0, total: false }, WaterfallStep { label: \"net\", delta: 0.0, total: true }")
+            out.push("]")
+            out.push("let frame = hemogram.waterfall(steps, opts, theme)")
+        }
+        20 => {
+            out.push("let pts = [")
+            out.push("    BandPoint { x: 0.0, y: 42.0, lo: 34.0, hi: 50.0 }, BandPoint { x: 1.0, y: 48.0, lo: 39.0, hi: 57.0 },")
+            out.push("    BandPoint { x: 2.0, y: 45.0, lo: 33.0, hi: 58.0 }, BandPoint { x: 3.0, y: 56.0, lo: 46.0, hi: 65.0 },")
+            out.push("    BandPoint { x: 4.0, y: 63.0, lo: 51.0, hi: 74.0 }, BandPoint { x: 5.0, y: 59.0, lo: 44.0, hi: 73.0 },")
+            out.push("    BandPoint { x: 6.0, y: 68.0, lo: 58.0, hi: 77.0 }, BandPoint { x: 7.0, y: 74.0, lo: 63.0, hi: 85.0 },")
+            out.push("    BandPoint { x: 8.0, y: 71.0, lo: 56.0, hi: 86.0 }, BandPoint { x: 9.0, y: 79.0, lo: 69.0, hi: 88.0 },")
+            out.push("    BandPoint { x: 10.0, y: 84.0, lo: 75.0, hi: 93.0 }, BandPoint { x: 11.0, y: 89.0, lo: 81.0, hi: 96.0 }")
+            out.push("]")
+            out.push("let labels = [\"M1\", \"M2\", \"M3\", \"M4\", \"M5\", \"M6\", \"M7\", \"M8\", \"M9\", \"M10\", \"M11\", \"M12\"]")
+            out.push("let frame = hemogram.error_band(pts, labels, opts, theme)")
+        }
         21 => {
-            out.push("// 2,000 deterministic bubbles via Park-Miller LCG: 700 + 700 + 600")
-            out.push("let frame = Chart { series: [core_700, edge_700, cloud_600], options: opts }.render(theme)")
+            out.push("// Park-Miller LCG: 700 + 700 + 600 = 2,000 deterministic bubbles (seeds 12345 / 67891 / 24680)")
+            out.push("let pts: Vec<Point> = []")
+            out.push("let seed: u64 = 12345")
+            out.push("for _ in 0..700 {")
+            out.push("    seed = (seed * 48271u64) % 2147483647u64")
+            out.push("    let u = seed.to_f64() / 2147483647.0")
+            out.push("    pts.push(Point { x: 1.0 + (u - 0.5) * 1.7, y: 68.0 + (u - 0.5) * 32.0, radius: 2.0 + u * 3.5 })")
+            out.push("}")
+            out.push("let s = Series { kind: .Bubble, name: \"Core\", points: pts }")
+            out.push("let frame = Chart { series: [s], options: opts }.render(theme)")
         }
         22 => {
-            out.push("// 24 UTC days from 2025-01-01 (1735689600 + i * 86400)")
-            out.push("let frame = Chart { series: [requests_24, errors_24], x: Axis { kind: .Time }, options: opts }.render(theme)")
+            out.push("// 24 UTC days from 2025-01-01: x = 1735689600.0 + i * 86400.0 (12 shown)")
+            out.push("let req = [62.0, 68.0, 74.0, 81.0, 88.0, 96.0, 91.0, 84.0, 90.0, 97.0, 103.0, 110.0]")
+            out.push("let pts: Vec<Point> = []")
+            out.push("for i in 0..req.len() {")
+            out.push("    pts.push(Point { x: 1735689600.0 + i.to_f64() * 86400.0, y: req[i] })")
+            out.push("}")
+            out.push("let s = Series.line(\"Requests\", pts)")
+            out.push("let frame = Chart { series: [s], x: Axis { kind: .Time, label: \"UTC\" }, options: opts }.render(theme)")
         }
         23 => {
-            out.push("// 20,000 deterministic bubbles via Park-Miller LCG: 4 x 5,000")
-            out.push("let frame = Chart { series: [core_5k, edge_5k, cloud_5k, flux_5k], options: opts }.render(theme)")
+            out.push("// Park-Miller LCG: 4 x 5,000 = 20,000 bubbles (seeds 12345 / 67891 / 24680 / 13579)")
+            out.push("let pts: Vec<Point> = []")
+            out.push("let seed: u64 = 12345")
+            out.push("for _ in 0..5000 {")
+            out.push("    seed = (seed * 48271u64) % 2147483647u64")
+            out.push("    let u = seed.to_f64() / 2147483647.0")
+            out.push("    pts.push(Point { x: 1.0 + (u - 0.5) * 1.7, y: 70.0 + (u - 0.5) * 30.0, radius: 1.5 + u * 2.0 })")
+            out.push("}")
+            out.push("let s = Series { kind: .Bubble, name: \"Core\", points: pts }")
+            out.push("let frame = Chart { series: [s], options: opts }.render(theme)")
         }
-        24 => out.push("let frame = hemogram.calendar_matrix(commits_140, 0, opts, theme)")
-        25 => out.push("let frame = hemogram.treemap(modules_10, opts, theme)")
-        26 => out.push("let frame = hemogram.graph(nodes_8, edges_12, opts, theme)")
-        27 => out.push("let frame = hemogram.wordcloud(terms_18, opts, theme)")
-        28 => out.push("let frame = hemogram.violin(groups_5_with_samples, opts, theme)")
-        _ => out.push("let frame = hemogram.sankey(nodes_8, flows_10, opts, theme)")
+        24 => {
+            out.push("// 140 days (20 weeks) via Park-Miller LCG; weekend x 0.35, burst x 1.8")
+            out.push("let vals: Vec<f64> = []")
+            out.push("let seed: u64 = 424242")
+            out.push("for i in 0..140 {")
+            out.push("    seed = (seed * 48271u64) % 2147483647u64")
+            out.push("    let u1 = seed.to_f64() / 2147483647.0")
+            out.push("    seed = (seed * 48271u64) % 2147483647u64")
+            out.push("    vals.push((u1 * (seed.to_f64() / 2147483647.0) * 26.0 * (if (i + 3) % 7 >= 5 { 0.35 } else { 1.0 }) * (if i % 23 < 3 { 1.8 } else { 1.0 })).round())")
+            out.push("}")
+            out.push("let frame = hemogram.calendar_matrix(vals, 0, opts, theme)")
+        }
+        25 => {
+            out.push("let items = [")
+            out.push("    TreeItem { label: \"Core\", value: 42.0 }, TreeItem { label: \"Layout\", value: 31.0 },")
+            out.push("    TreeItem { label: \"Canvas\", value: 27.0 }, TreeItem { label: \"Tests\", value: 25.0 },")
+            out.push("    TreeItem { label: \"Wasm\", value: 23.0 }, TreeItem { label: \"HitIndex\", value: 19.0 },")
+            out.push("    TreeItem { label: \"SVG\", value: 18.0 }, TreeItem { label: \"Scales\", value: 16.0 },")
+            out.push("    TreeItem { label: \"Anim\", value: 14.0 }, TreeItem { label: \"Theme\", value: 11.0 }")
+            out.push("]")
+            out.push("let frame = hemogram.treemap(items, opts, theme)")
+        }
+        26 => {
+            out.push("let nodes = [GraphNode { label: \"Data\", group: 0 }, GraphNode { label: \"Model\", group: 0 },")
+            out.push("    GraphNode { label: \"Scales\", group: 1 }, GraphNode { label: \"Layout\", group: 1 },")
+            out.push("    GraphNode { label: \"Frame\", group: 2 }, GraphNode { label: \"HitIndex\", group: 2 },")
+            out.push("    GraphNode { label: \"SVG\", group: 3 }, GraphNode { label: \"Canvas\", group: 3 }]")
+            out.push("let edges = [GraphEdge { from: 0, to: 1, weight: 2.5 }, GraphEdge { from: 0, to: 2, weight: 1.0 },")
+            out.push("    GraphEdge { from: 1, to: 3, weight: 3.0 }, GraphEdge { from: 3, to: 4, weight: 3.5 }]")
+            out.push("let frame = hemogram.graph(nodes, edges, opts, theme)")
+        }
+        27 => {
+            out.push("// 18 weighted terms; top 8 shown")
+            out.push("let words = [")
+            out.push("    WordItem { text: \"Blood\", weight: 100.0 }, WordItem { text: \"Wasm\", weight: 88.0 },")
+            out.push("    WordItem { text: \"Halftone\", weight: 76.0 }, WordItem { text: \"Canvas\", weight: 74.0 },")
+            out.push("    WordItem { text: \"Vector\", weight: 66.0 }, WordItem { text: \"Spatial\", weight: 62.0 },")
+            out.push("    WordItem { text: \"Layout\", weight: 60.0 }, WordItem { text: \"Frame\", weight: 58.0 }")
+            out.push("]")
+            out.push("let frame = hemogram.wordcloud(words, opts, theme)")
+        }
+        28 => {
+            out.push("// 5 bimodal groups via Park-Miller LCG; API group shown (28 samples, modes 32/78)")
+            out.push("let samples: Vec<f64> = []")
+            out.push("let seed: u64 = 101")
+            out.push("for _ in 0..28 {")
+            out.push("    seed = (seed * 48271u64) % 2147483647u64")
+            out.push("    let u = seed.to_f64() / 2147483647.0")
+            out.push("    samples.push((if u < 0.65 { 32.0 } else { 78.0 }) + (u - 0.5) * 16.0)")
+            out.push("}")
+            out.push("let groups = [ViolinGroup { label: \"API\", samples }]")
+            out.push("let frame = hemogram.violin(groups, opts, theme)")
+        }
+        _ => {
+            out.push("let nodes = [SankeyNode { label: \"Web\", layer: 0 }, SankeyNode { label: \"API\", layer: 0 },")
+            out.push("    SankeyNode { label: \"CLI\", layer: 0 }, SankeyNode { label: \"Core\", layer: 1 },")
+            out.push("    SankeyNode { label: \"Cache\", layer: 1 }, SankeyNode { label: \"Canvas 2D\", layer: 2 },")
+            out.push("    SankeyNode { label: \"SVG\", layer: 2 }, SankeyNode { label: \"Wasm\", layer: 2 }]")
+            out.push("let links = [SankeyLink { from: 0, to: 3, value: 42.0 }, SankeyLink { from: 0, to: 4, value: 18.0 },")
+            out.push("    SankeyLink { from: 1, to: 3, value: 35.0 }, SankeyLink { from: 3, to: 5, value: 48.0 }]")
+            out.push("let frame = hemogram.sankey(nodes, links, opts, theme)")
+        }
     }
     if s.zoom_level > 0u64 || s.pan_step != 0i64 {
         out.push("// + zoom_window / pan_window / view_chart")

@@ -1,9 +1,11 @@
 namespace hemogram
 
 /// Slice indices are preserved even when zero or negative weights are skipped.
+/// An empty `color` selects the next color from `theme.palette` in themed calls.
 pub struct Slice {
     pub value: f64
-    pub color: str
+    pub label: str = ""
+    pub color: str = ""
 }
 
 priv fn radial_frame(slices: Vec<Slice>, opts: Options, hole: f64) -> Frame {
@@ -27,6 +29,38 @@ priv fn radial_frame(slices: Vec<Slice>, opts: Options, hole: f64) -> Frame {
         })
         f.hits.push(Hit { series: 0, point: i, prim: at })
         start = end
+    }
+    reindex(mut f)
+    f
+}
+
+/// Paint the themed background, resolve empty slice colors from the palette,
+/// then delegate to `radial_frame` and shift hit primitive indices past the
+/// background rectangle so hit-testing stays aligned.
+priv fn radial_frame_themed(slices: Vec<Slice>, opts: Options, hole: f64, theme: Theme) -> Frame {
+    let n = theme.palette.len()
+    let themed: Vec<Slice> = []
+    for i in 0..slices.len() {
+        let s = slices[i]
+        let color = if s.color.is_empty() && n > 0u64 {
+            theme.palette[i % n].clone()
+        } else {
+            s.color.clone()
+        }
+        themed.push(Slice { value: s.value, label: s.label.clone(), color })
+    }
+    let cells = radial_frame(themed, opts, hole)
+    let f = Frame { width: opts.width, height: opts.height, prims: [] }
+    let bg: u64 = if !theme.background.is_empty() {
+        f.prims.push(.Rect {
+            x: 0.0, y: 0.0, w: opts.width.to_f64(), h: opts.height.to_f64(),
+            fill: theme.background.clone()
+        })
+        1u64
+    } else { 0u64 }
+    for p in cells.prims { f.prims.push(p.clone()) }
+    for h in cells.hits {
+        f.hits.push(Hit { series: h.series, point: h.point, prim: h.prim + bg })
     }
     reindex(mut f)
     f
@@ -69,6 +103,17 @@ pub fn pie(slices: Vec<Slice>, opts: Options) -> Frame {
 /// Hole is a fraction of the available radius.
 pub fn doughnut(slices: Vec<Slice>, opts: Options, hole: f64) -> Frame {
     radial_frame(slices, opts, hole)
+}
+
+/// Themed pie chart: paints `theme.background` and assigns `theme.palette[i % n]`
+/// to slices without an explicit color, keeping hits and spatial index.
+pub fn pie_themed(slices: Vec<Slice>, opts: Options, theme: Theme) -> Frame {
+    radial_frame_themed(slices, opts, 0.0, theme)
+}
+
+/// Themed doughnut chart with `hole` as a fraction of the available radius.
+pub fn doughnut_themed(slices: Vec<Slice>, hole: f64, opts: Options, theme: Theme) -> Frame {
+    radial_frame_themed(slices, opts, hole, theme)
 }
 
 /// Spokes share a zero origin. Each point's y is clamped to [0, maximum].
