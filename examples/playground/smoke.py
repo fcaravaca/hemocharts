@@ -52,12 +52,12 @@ with sync_playwright() as pw:
         page = browser.new_page(viewport={"width": width, "height": 620})
         page.set_default_timeout(5000)
         page.goto(argv[1] if len(argv) > 1 else "http://localhost:8124/")
-        click(page, "valores off")
-        page.get_by_role("button", name="valores on").wait_for()
+        click(page, "labels off")
+        page.get_by_role("button", name="labels on").wait_for()
         assert bars(page) == 7, (width, "labels hidden")
-        click(page, "valores on")
-        page.get_by_role("button", name="valores off").wait_for()
-        for i, label in enumerate(["semana -", "semana +", "semana -"]):
+        click(page, "labels on")
+        page.get_by_role("button", name="labels off").wait_for()
+        for i, label in enumerate(["prev week", "this week", "prev week"]):
             button = page.get_by_role("button", name=label)
             button.wait_for()
             count = bars(page)

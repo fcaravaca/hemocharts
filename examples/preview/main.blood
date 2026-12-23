@@ -13,7 +13,7 @@ priv fn points(values: Vec<f64>) -> Vec<hemogram.Point> {
 priv fn bar_frame(width: u64) -> hemogram.Frame {
     let opts = hemogram.Options { width, height: 260 }
     let c = hemogram.categories_with(
-        ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"],
+        ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
         [48.0, 36.0, 82.0, 63.0, 95.0, 55.0, 41.0],
         opts
     )
@@ -25,8 +25,8 @@ priv fn bar_frame(width: u64) -> hemogram.Frame {
 priv fn line_frame(width: u64) -> hemogram.Frame {
     let chart = hemogram.Chart {
         series: [
-            hemogram.Series { kind: .Line, name: "serie", points: points([12.0, 18.0, 15.0, 24.0, 21.0, 30.0, 27.0]) },
-            hemogram.Series { kind: .Smooth, name: "suave", points: points([8.0, 14.0, 11.0, 19.0, 26.0, 22.0, 34.0]) }
+            hemogram.Series { kind: .Line, name: "series", points: points([12.0, 18.0, 15.0, 24.0, 21.0, 30.0, 27.0]) },
+            hemogram.Series { kind: .Smooth, name: "smooth", points: points([8.0, 14.0, 11.0, 19.0, 26.0, 22.0, 34.0]) }
         ],
         options: hemogram.Options { width, height: 220 }
     }
@@ -43,7 +43,7 @@ priv fn cloud_frame(width: u64) -> hemogram.Frame {
         i += 1
     }
     let chart = hemogram.Chart {
-        series: [hemogram.Series { kind: .Bubble, name: "nube", points: out }],
+        series: [hemogram.Series { kind: .Bubble, name: "cloud", points: out }],
         options: hemogram.Options { width, height: 220 }
     }
     hemogram.themed(chart, hemogram.Theme.blood())
@@ -64,7 +64,7 @@ priv fn ring_frame(width: u64) -> hemogram.Frame {
 priv fn paper_frame(width: u64) -> hemogram.Frame {
     let opts = hemogram.Options { width, height: 200 }
     let c = hemogram.categories_with(
-        ["Tinta", "Papel", "Sello", "Regla", "Aviso"],
+        ["Ink", "Paper", "Stamp", "Rule", "Note"],
         [24.0, 38.0, 31.0, 17.0, 9.0],
         opts
     )
@@ -72,7 +72,7 @@ priv fn paper_frame(width: u64) -> hemogram.Frame {
     hemogram.themed(c, hemogram.Theme.blood_paper())
 }
 
-// --- tinta: tonos trapeados a mano para el tramado de la banda ---
+// --- ink: hand-tuned tones for the band pattern ---
 
 priv fn grey_tone(i: u64) -> str {
     match i % 8u64 {
@@ -118,8 +118,8 @@ priv fn red_speck(i: u64) -> str {
     }
 }
 
-/// Banda de tinta de tres bloques: tramado de líneas, ruido de imprenta y rojo escupido.
-/// Todo son prims del core, dibujados por hemogram.svg.
+/// Three-block ink band: line hatching, print noise, and spattered red.
+/// Everything is core prims, drawn by hemogram.svg.
 priv fn vault_frame() -> hemogram.Frame {
     let prims: Vec<hemogram.Prim> = []
     let top: f64 = 34.0
@@ -223,7 +223,7 @@ priv fn bench_row(name: str, prims: u64, hits: u64, max: u64) -> str {
 
 priv fn html_head() -> str {
     let s = ""
-    s.push("<!doctype html>\n<html lang='es'>\n<head>\n<meta charset='utf-8'>\n")
+    s.push("<!doctype html>\n<html lang='en'>\n<head>\n<meta charset='utf-8'>\n")
     s.push("<meta name='viewport' content='width=device-width, initial-scale=1'>\n")
     s.push("<title>Hemogram · charts for blood</title>\n")
     s.push("<style>\n")
@@ -337,51 +337,51 @@ pub fn main() needs { std.sys.Fs } fails { std.sys.IoError } {
     let page = ""
     page.push(html_head())
     page.push("<header class='hero'>\n")
-    page.push("<div class='corner'><span class='brand'>HEMOGRAM / NÚCLEO</span><span class='corner-rule'></span><span>charts <span class='count'>12</span></span><span>svg</span><span class='groove'>v0.0.19</span></div>\n")
+    page.push("<div class='corner'><span class='brand'>HEMOGRAM / CORE</span><span class='corner-rule'></span><span>charts <span class='count'>12</span></span><span>svg</span><span class='groove'>v0.0.19</span></div>\n")
     page.push("<div class='lockup'><span class='word'>HEMOGRAM</span>")
     page.push("<svg class='drop' viewBox='0 0 64 70' fill='currentColor' aria-hidden='true'><path d='M 32 2 C 32 2 8 30 8 44 A 24 24 0 0 0 56 44 C 56 30 32 2 32 2 Z'/></svg></div>\n")
     page.push("<p class='lead'>charts for a <a class='stamp' href='#bench'>stupidly fast</a> language.<br>")
     page.push("<a class='stamp' href='#figs'>ink</a> and <a class='stamp' href='#figs'>paper</a>, one <a class='stamp' href='#figs'>blood red</a> series.<br>twelve charts. no dashboard.</p>\n")
-    page.push("<p class='warning'><span class='w-ink'>early pre-alpha.</span> charts <span class='w-bad'>sin auditar</span>. no los uses para decidir nada.</p>\n")
+    page.push("<p class='warning'><span class='w-ink'>early pre-alpha.</span> <span class='w-bad'>unaudited</span> charts. don't use them to decide anything.</p>\n")
     page.push("<div class='install'><div class='tabs'><span class='tab on'>ink</span><span class='tab'>paper</span><span class='tab'>JSON</span><span class='tail'>Theme.blood() / Theme.blood_paper()</span></div>")
-    page.push("<pre class='cmd'><span class='prompt'>$</span> blood run preview.main<span class='dim'>   # escribe preview.html</span></pre></div>\n")
+    page.push("<pre class='cmd'><span class='prompt'>$</span> blood run preview.main<span class='dim'>   # writes preview.html</span></pre></div>\n")
     page.push("</header>\n")
 
     page.push("<section class='band' id='bench'>\n<div class='rail'>\n")
     page.push("<h2>really fast</h2>\n")
-    page.push("<p>cada frame es una fila: etiqueta, barra Blood y cifra tabular. los números salen del frame, no de una diapositiva.</p>\n")
-    page.push("<p><span class='stamp'>${top} prims</span> en el frame más grande de esta página.</p>\n")
+    page.push("<p>each frame is one row: label, Blood bar, and tabular count. numbers come from the frame, not a slide deck.</p>\n")
+    page.push("<p><span class='stamp'>${top} prims</span> in the largest frame on this page.</p>\n")
     page.push("<span class='rail-link'>full results →</span>\n</div>\n")
     page.push("<div class='body'>\n<div class='bench'>\n")
     page.push("<div class='bench-tabs'><span class='on'>prims</span><span>hits</span><span>bytes</span><span>tests</span></div>\n")
     page.push("<div class='bench-colhead'><span>frame</span><span></span><span class='r'>prims</span><span class='r'>hits</span></div>\n")
-    page.push(bench_row("barras", pb, bar.hits.len(), top))
-    page.push(bench_row("línea", pl, line.hits.len(), top))
-    page.push(bench_row("burbujas", pc, cloud.hits.len(), top))
-    page.push(bench_row("anillo", pr, ring.hits.len(), top))
-    page.push(bench_row("papel", pp, paper.hits.len(), top))
+    page.push(bench_row("bars", pb, bar.hits.len(), top))
+    page.push(bench_row("line", pl, line.hits.len(), top))
+    page.push(bench_row("bubbles", pc, cloud.hits.len(), top))
+    page.push(bench_row("doughnut", pr, ring.hits.len(), top))
+    page.push(bench_row("paper", pp, paper.hits.len(), top))
     page.push("</div>\n</div>\n</section>\n")
 
     page.push("<section class='band' id='ink'>\n<div class='rail'>\n")
     page.push("<h2>ink</h2>\n")
-    page.push("<p>el tramado es tinta: líneas de 1 px, ruido de imprenta y un bloque rojo que no es un relleno plano.</p>\n")
-    page.push("<p><span class='stamp'>cada punto es un prim</span> dibujado por hemogram.svg.</p>\n")
+    page.push("<p>the weave is ink: 1 px lines, print noise, and a red block that is never a flat fill.</p>\n")
+    page.push("<p><span class='stamp'>every dot is a prim</span> drawn by hemogram.svg.</p>\n")
     page.push("</div>\n<div class='body'>\n")
     page.push("<div class='vault'>\n${hemogram.svg.svg(vault_frame())}</div>\n")
-    page.push("<p class='vault-note'>deposit / lock / withdraw · el rojo es <span class='red'>#ff4057</span> escupido, no pintado.</p>\n")
+    page.push("<p class='vault-note'>deposit / lock / withdraw · the red is <span class='red'>#ff4057</span> spattered, not painted.</p>\n")
     page.push("</div>\n</section>\n")
 
     page.push("<section class='band' id='figs'>\n<div class='rail'>\n")
     page.push("<h2>charts</h2>\n")
-    page.push("<p>cinco frames con la misma tinta. el papel es la misma página al revés.</p>\n")
-    page.push("<p><span class='stamp-mark'>charts sin auditar</span></p>\n")
+    page.push("<p>five frames with the same ink. paper is the same page inverted.</p>\n")
+    page.push("<p><span class='stamp-mark'>unaudited charts</span></p>\n")
     page.push("</div>\n<div class='body figs'>\n")
-    page.push(figure(Figure { num: "01", title: "barras", api: "categories_with + bar_labels", note: "ink · 640 px", svg: bar_svg }))
-    page.push(figure(Figure { num: "02", title: "línea + suave", api: "Series.Line + Series.Smooth", note: "ink · 640 px", svg: hemogram.svg.svg(line) }))
-    page.push(figure(Figure { num: "03", title: "burbujas", api: "Series.Bubble + Point.radius", note: "ink · 640 px", svg: hemogram.svg.svg(cloud) }))
-    page.push(figure(Figure { num: "04", title: "anillo", api: "doughnut(slices, opts, 0.55)", note: "ink · 640 px", svg: hemogram.svg.svg(ring) }))
+    page.push(figure(Figure { num: "01", title: "bars", api: "categories_with + bar_labels", note: "ink · 640 px", svg: bar_svg }))
+    page.push(figure(Figure { num: "02", title: "line + smooth", api: "Series.Line + Series.Smooth", note: "ink · 640 px", svg: hemogram.svg.svg(line) }))
+    page.push(figure(Figure { num: "03", title: "bubbles", api: "Series.Bubble + Point.radius", note: "ink · 640 px", svg: hemogram.svg.svg(cloud) }))
+    page.push(figure(Figure { num: "04", title: "doughnut", api: "doughnut(slices, opts, 0.55)", note: "ink · 640 px", svg: hemogram.svg.svg(ring) }))
     page.push("<div class='paper-sheet'>\n")
-    page.push(figure(Figure { num: "05", title: "papel", api: "Theme.blood_paper()", note: "paper · 640 px", svg: hemogram.svg.svg(paper) }))
+    page.push(figure(Figure { num: "05", title: "paper", api: "Theme.blood_paper()", note: "paper · 640 px", svg: hemogram.svg.svg(paper) }))
     page.push("</div>\n")
     page.push("<div class='figure'>\n<div class='figure-head'><span class='fig'>FIG. 06</span><span class='title'>API</span><span class='api'>hemogram.svg.svg + Theme</span></div>\n")
     page.push("<pre class='code'><span class='kw'>let</span> frame <span class='p'>=</span> hemogram.<span class='fn'>themed</span><span class='p'>(</span>chart<span class='p'>,</span> hemogram.Theme.<span class='ty'>blood</span><span class='p'>()</span>)\n")
