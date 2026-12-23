@@ -1,25 +1,115 @@
 # hemogram
 
-Charting library written in Blood: a pure core that turns data into a `Frame`
-of drawing primitives, pluggable renderers (SVG, Blood UI), and an interactive
-playground compiled to WebAssembly.
+A charting library written in Blood: a pure core turns data into a `Frame` of
+renderer-independent drawing primitives, pluggable renderers draw that frame as
+SVG or through Blood UI, and an interactive playground compiles to WebAssembly.
 
-Twelve chart types in the playground: bars, grouped, stacked, line, smooth,
-step, area, scatter, bubble, dual Y, doughnut, and heatmap. The core also
-includes stem, pie, radar, linear/categorical/logarithmic/time axes, and the
-`Theme.blood()` and `Theme.blood_paper()` themes (in addition to `light()` and
-`dark()`).
+The library ships **30 chart types** across Cartesian, statistical, financial,
+radial, hierarchical/relational, temporal and stress-benchmark families, with a
+themed palette system, customizable `FillPattern` textures, eased animations,
+and native vector rendering on Canvas 2D.
+
+## 30 chart types
+
+| Family | Chart types | Core entry points |
+| --- | --- | --- |
+| Cartesian (12) | Bars, grouped bars, stacked bars, horizontal bars, line, smooth, step, area, stem, scatter, bubble, dual Y | `categories_with`, `hbar`, `Series.bar`, `Series.line`, `Series.smooth`, `Series.step`, `Series.area`, `Series.scatter`, `.Stem`, `.Bubble`, `Series.secondary` + `Chart.y2` |
+| Statistical (4) | Histogram, boxplot, error band, violin | `histogram`, `boxplot`, `error_band`, `violin` |
+| Financial (2) | Candlestick, waterfall | `candlestick`, `waterfall` |
+| Radial (3) | Pie, doughnut, radar | `pie`, `doughnut`, `radar`, `radar_labeled` |
+| Hierarchical, relational & matrix (5) | Heatmap, treemap, node-link graph, wordcloud, Sankey | `heatmap`, `treemap`, `graph`, `wordcloud`, `sankey` |
+| Temporal (2) | UTC time series, contribution calendar | `Axis.kind = .Time`, `calendar_matrix` |
+| Stress benchmarks (2) | 2,000-bubble and 20,000-bubble clouds | Bubble series with spatial `HitIndex` and batched Canvas 2D |
+
+## Ergonomic API
+
+Named constructors build `Series` values from plain sequences, and
+`Chart.render(theme)` lays the chart out with a theme in one call:
+
+```blood
+let theme = hemogram.Theme.blood()
+
+let chart = hemogram.Chart {
+    series: [
+        hemogram.Series.bar("Compute", [28.0, 34.0, 26.0, 39.0]),
+        hemogram.Series.line("Target", [30.0, 32.0, 35.0, 38.0])
+    ],
+    x: hemogram.Axis { kind: .Category },
+    options: hemogram.Options { width: 420, height: 240 }
+}
+
+let frame = chart.render(theme)          // hemogram.Frame
+let svg = hemogram.svg.svg(frame)        // standalone SVG document
+```
+
+`Series.line`, `Series.bar`, `Series.area`, `Series.smooth`, `Series.step` and
+`Series.scatter` cover the common Cartesian cases; returned values are ordinary
+`Series` structs, so fields such as `name`, `color`, `stack`, `secondary`,
+`hidden`, `bar_labels` and `breaks` can be set directly. Lower-level helpers
+(`values`, `categories`, `xy`, `gapped_values`) and explicit `Series`/`Axis`
+construction remain available for custom axes, annotations and missing data.
+
+## Themes and fill patterns
+
+`Theme` configures the palette, background, axes, grid, text, line/bar widths
+and pattern texture. Built-in themes are `Theme.light()`, `Theme.dark()`,
+`Theme.blood()` (black ink canvas `#090909` with blood-red `#ff4057` accents),
+`Theme.blood_vault()` (dark editorial variant with halftone bars), and
+`Theme.blood_paper()` (inverted stamp-paper variant for light backgrounds and
+print).
+
+`FillPattern` supports `.Solid`, `.Halftone`, `.Scanlines`, `.Stipple` and
+`.Hatch`, with `pattern_ink` and `pattern_scale` to tune the texture:
+
+```blood
+let theme = hemogram.Theme.blood()
+theme.pattern = .Hatch
+theme.pattern_ink = "#090909"
+theme.pattern_scale = 2.0
+let frame = chart.render(theme)
+```
+
+## Animation
+
+`interpolate_eased(from, to, t, easing)` blends two compatible frames along an
+`Easing` curve (`.Linear`, `.EaseIn`, `.EaseOut`, `.EaseInOut`), preserving hit
+identity and rebuilding the spatial index; incompatible topologies switch
+discretely at the midpoint. `reveal(frame, t, easing)` animates a single frame
+from zero geometry, staggering bars, sectors and marks while keeping the
+background, axes, grid, legend and text static.
+
+```blood
+let frame = hemogram.reveal(chart.render(theme), t, .EaseInOut)
+let next = hemogram.interpolate_eased(previous_frame, frame, t, .EaseOut)
+```
+
+## Rendering
+
+The core has no DOM, GPU or UI dependency. `Frame.prims` uses five primitives
+(`Line`, `Rect`, `Text`, `Circle`, `Sector`) plus a `Hit` index for hover and
+rectangular selection:
+
+- **Canvas 2D / WebGPU**: `hemogram.ui.adapter_canvas.paint_colored` paints
+  rounded rects, circles, triangulated strokes and annular sectors as vector
+  triangles via `ui.engine.tri_solid`. In the playground's Canvas 2D renderer,
+  `drawTris2d` batches triangles sharing a clip slot and color into a single
+  path fill for seam-free edges. Plain opaque quads (including halftone dots)
+  take a direct `fillRect` fast path, and consecutive same-color circles
+  (bubbles) are batched into one path.
+- **SVG**: `hemogram.svg.svg(frame)` collects non-solid `FillPattern`s into
+  `<defs>` with `<pattern>` elements (`.Halftone`, `.Scanlines`, `.Stipple`,
+  `.Hatch`) and overlays them on the corresponding shapes.
 
 ## Structure
 
 | Path | Package | Contents |
 | --- | --- | --- |
-| `packages/core` | `hemogram` | Model (`Chart`, `Series`, `Axis`, `Annotation`), scales, ticks, themes, layout to `Frame`/`Prim`, `hit_test`, `select_rect`, zoom/pan, and interpolation. Zero dependencies or rendering. |
+| `packages/core` | `hemogram` | Model (`Chart`, `Series`, `Axis`, `Annotation`, `Theme`, `FillPattern`), scales, ticks, layout to `Frame`/`Prim`, all 30 chart builders, `hit_test`, `select_rect`, zoom/pan, patterns and interpolation. Zero dependencies or rendering. |
 | `packages/svg` | `hemogram.svg` | SVG renderer (`svg(Frame) -> str`) and helpers (`render`, `bar_chart`, `line_chart`). |
-| `packages/ui` | `hemogram.ui` | `Frame` -> `ui.View` adapters: `adapter_canvas` (`parse_color`, `paint_prim`, `paint_colored`) paints using the frame's colors, and `adapter` (`paint`) uses the app's own styles. |
+| `packages/ui` | `hemogram.ui` | `Frame` -> `ui.View` adapters: `adapter_canvas` (`parse_color`, `paint_prim`, `paint_colored`) paints using the frame's colors and vector triangles, and `adapter` (`paint`) uses the app's own styles. |
 | `packages/web` | `hemogram.web` | Reusable bridge over `ui.web`: state in `std.hot` boxes and `open`/`close`/`step`/`edit`/`read_*` helpers for wasm `@export` entry points. |
-| `examples/playground` | `playground` | Interactive web app over `adapter_canvas`: 12 charts, 4 themes, zoom/pan, pattern textures, hover, clickable legend, JSON/code views, and prims/hits benchmarks. |
-| `examples/gallery` | `gallery` | SVG gallery of core chart types (`html()`; `web.html` is the generated page). |
+| `examples/playground` | `playground` | Interactive web app over `adapter_canvas`: 30 chart types, 4 themes, zoom/pan, `FillPattern` textures, hover, clickable legend, JSON/code views, eased animations, and prims/hits benchmarks. |
+| `examples/gallery` | `gallery` | SVG gallery of all 30 chart types (`html()`; `web.html` is the generated page). |
 | `examples/preview` | `preview` | Showcase page in Blood ink/paper style (`preview.html`) with prims/hits metrics. |
 
 ## Dependencies
@@ -54,16 +144,17 @@ python3 examples/playground/serve.py 8124
 SVG examples (no UI or Wasm required):
 
 ```sh
-blood run gallery.main    # writes the HTML gallery to stdout (examples/gallery/web.html)
+blood run gallery.main    # writes the 30-chart HTML gallery to stdout (examples/gallery/web.html)
 blood run preview.main    # writes preview.html
 ```
 
 Playground:
 
-- `ink` / `paper` / `light` tabs and `JSON` view; `theme` button cycles through all four themes.
-- `<` / `>` step through the 12 chart types; `prev week` / `this week`,
-  `labels off` / `labels on`, `zoom +/-`, `pan </>`, `reset`, `pattern`, and
-  `View code` control the view.
+- `ink` / `vault` / `paper` / `light` themes and `JSON` view; `theme` button
+  cycles through all four themes, `pattern` cycles halftone / hatch / solid.
+- `<` / `>` step through the 30 chart types; `prev week` / `this week`,
+  `labels off` / `labels on`, `zoom +/-`, `pan </>`, `reset`, and `View code`
+  control the view; `Replay` animates the chart with `reveal` / `interpolate_eased`.
 - Hover over geometry and click legend items to toggle series; the bar strip
   and `prims`/`hits` counters reflect live frame data.
 
@@ -79,7 +170,7 @@ To compute geometry, you only need the `hemogram` package:
 
 ```blood
 let theme = hemogram.Theme.blood()
-let frame = hemogram.themed(chart, theme)
+let frame = chart.render(theme)          // or hemogram.themed(chart, theme)
 ```
 
 `hemogram.layout(chart)` returns a `Frame` with dimensions, `prims`, `hits`,
@@ -91,5 +182,5 @@ SVG output lives in `hemogram.svg`: `hemogram.svg.render(chart)` for a `Chart`
 or `hemogram.svg.svg(frame)` for an already computed frame. The Blood UI adapter
 (`hemogram.ui.adapter_canvas.paint_colored`) preserves frame colors and ink
 style; `hemogram.ui.adapter.paint` lets you supply your own styles. See
-`packages/core/README.md` for the API covering themes, scales, rectangular
-selection, and index ordering.
+`packages/core/README.md` for the API covering all chart builders, themes,
+patterns, scales, animation, rectangular selection, and index ordering.

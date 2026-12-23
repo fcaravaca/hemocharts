@@ -1,9 +1,10 @@
 # Hemogram core
 
 The `hemogram` package converts data into an environment-independent `Frame`.
-Coordinates are expressed in canvas units with the origin at the top-left.
-The screen Y axis grows downward. The package requires no DOM, GPU, SVG, or
-Blood UI.
+Coordinates are expressed in canvas units with the origin at the top-left; the
+screen Y axis grows downward. The package has no DOM, GPU, SVG or Blood UI
+dependency and provides all 30 chart builders, themes and `FillPattern`
+textures, hit testing, viewport math and frame animation.
 
 ## Quick construction and validation
 
@@ -27,30 +28,58 @@ series with breaks in `Series.breaks`. Hit indices refer to the compact point
 vector. The X field preserves the original sample index. A single-point segment
 draws no line segments.
 
+## Ergonomic series API
+
+Named `Series` constructors build sequence-indexed series from plain numbers;
+`Chart.render(theme)` applies a theme and produces a `Frame` in one step:
+
+```blood
+let ink = hemogram.Theme.blood()
+let chart = hemogram.Chart {
+    series: [
+        hemogram.Series.bar("Compute", [28.0, 34.0, 26.0, 39.0]),
+        hemogram.Series.line("Target", [30.0, 32.0, 35.0, 38.0])
+    ],
+    x: hemogram.Axis { kind: .Category },
+    options: hemogram.Options { width: 420, height: 240 }
+}
+let frame = chart.render(ink)
+```
+
+| Constructor | Input |
+| --- | --- |
+| `Series.line(name, ys)` | Y values at indices `0..n-1`, connected by straight segments. |
+| `Series.bar(name, ys)` | Y values at indices `0..n-1`, drawn as bars (grouped or stacked via `Series.stack`). |
+| `Series.area(name, ys)` | Y values filled down to the baseline. |
+| `Series.smooth(name, ys)` | Y values joined by cubic curves with horizontal tangents. |
+| `Series.step(name, ys)` | Y values joined by orthogonal steps. |
+| `Series.scatter(name, pts)` | Explicit `Vec<Point>` coordinates. |
+| `Chart.render(c, theme)` | Equivalent to `themed(c, theme)`: assigns palette colors, applies the background and returns a laid-out `Frame`. |
+
+Every constructor returns an ordinary `Series` struct, so `name`, `color`,
+`stack`, `secondary`, `hidden`, `bar_labels` and `breaks` can be adjusted before
+rendering. `layout(chart)` keeps the classic look; `themed(chart, theme)` is the
+function behind `Chart.render`.
+
 ## Bars and selection
 
 ```blood
 let chart = hemogram.Chart {
-    x: hemogram.Axis { kind: .Category, categories: ["Mon", "Tue"] }
+    x: hemogram.Axis { kind: .Category, categories: ["Mon", "Tue"] },
     series: [
-        hemogram.Series {
-            kind: .Bar, stack: "sales", name: "Local",
-            points: [hemogram.Point { x: 0.0, y: 3.0 }, hemogram.Point { x: 1.0, y: 5.0 }]
-        },
-        hemogram.Series {
-            kind: .Bar, stack: "sales", name: "Web",
-            points: [hemogram.Point { x: 0.0, y: 4.0 }, hemogram.Point { x: 1.0, y: 2.0 }]
-        }
+        hemogram.Series { kind: .Bar, stack: "sales", name: "Local",
+            points: [hemogram.Point { x: 0.0, y: 3.0 }, hemogram.Point { x: 1.0, y: 5.0 }] },
+        hemogram.Series { kind: .Bar, stack: "sales", name: "Web",
+            points: [hemogram.Point { x: 0.0, y: 4.0 }, hemogram.Point { x: 1.0, y: 2.0 }] }
     ]
 }
 let frame = hemogram.themed(chart, hemogram.Theme.dark())
 let selected = hemogram.hit_test(frame, 120.0, 100.0, 2.0)
 ```
 
-- `layout(chart)` keeps the classic look. `themed(chart, theme)` lets you
-  customize palette, background, axes, grid, and font size. The default colors
-  `#b3001b` and `#ffffff` are what the theme replaces. Use an empty background
-  for transparency.
+- The default colors `#b3001b` and `#ffffff` are replaced by the theme, unless
+  a series or chart sets a custom one. Use an empty `Theme.background` for
+  transparency.
 - Each bar occupies the category of its **index**. Align series data by
   position. Series without a stack key are grouped side by side. Each non-empty
   key reserves an independent column and sums positives and negatives separately.
@@ -61,25 +90,49 @@ let selected = hemogram.hit_test(frame, 120.0, 100.0, 2.0)
   and background do not participate. Keep `frame.prims` order intact so indices
   remain valid.
 
-## Themes
+## Themes and fill patterns
 
-In addition to `Theme.light()` and `Theme.dark()`, there are two themes
-inspired by the ink palette of [blood-lang.org](https://blood-lang.org):
+`Theme` configures `palette`, `background`, `axis`, `text`, `muted_text`,
+`grid`, `accent`, `font_size`, `show_grid`, `grid_width`, `axis_width`,
+`bar_radius`, `line_width`, `point_radius`, `pattern`, `pattern_ink` and
+`pattern_scale`:
 
+- `Theme.light()` and `Theme.dark()`: neutral light and charcoal variants.
 - `Theme.blood()`: black canvas `#090909`, fine grid `#23211e`, axes `#343230`,
-  text `#e3e1dd`, and a palette led by blood red `#ff4057` (`#ff8fb1`,
-  `#e3e1dd`, `#ffe6a3`, `#a2a2a2`, `#e84c61`). High contrast and generous
-  negative space.
+  text `#e3e1dd`, and a palette led by blood red `#ff4057`
+  (`#ff8fb1`, `#e3e1dd`, `#ffe6a3`, `#a2a2a2`, `#e84c61`).
+- `Theme.blood_vault()`: dark editorial variant with muted stone ink and
+  `.Halftone` bars (`pattern_ink = "#090909"`, `bar_radius = 0`).
 - `Theme.blood_paper()`: inverted "stamp paper" variant for light backgrounds or
   print: background `#eae8e2`, ink `#090909` on axes and text, grid `#cbc7bf`,
   and the same `#ff4057` accent.
 
+`FillPattern` textures filled rectangles (bars, areas, violin silhouettes,
+treemap tiles, error bands, Sankey nodes):
+
+| Variant | Texture |
+| --- | --- |
+| `.Solid` | Plain fill (default). |
+| `.Halftone` | Bayer 4x4 dot matrix fading from a bright ridge; negative `pattern_scale` flips the gradient for downward waterfall bars. |
+| `.Scanlines` | Horizontal rule lines. |
+| `.Stipple` | Staggered dot grid. |
+| `.Hatch` | Diagonal vector hatch lines. |
+
+Empty `pattern_ink` resolves from `theme.background` when rendering; zero
+`pattern_scale` uses the renderer's default spacing. Consumers can mix and
+match any theme with any pattern:
+
 ```blood
-let frame = hemogram.themed(chart, hemogram.Theme.blood())
-let printed = hemogram.themed(chart, hemogram.Theme.blood_paper())
+let theme = hemogram.Theme.blood()
+theme.pattern = .Hatch
+theme.pattern_ink = "#090909"
+theme.pattern_scale = 2.0
+let frame = chart.render(theme)
 ```
 
-## Chart types
+## Chart types (30)
+
+### Cartesian (12)
 
 | API | Data and behavior |
 | --- | --- |
@@ -87,12 +140,58 @@ let printed = hemogram.themed(chart, hemogram.Theme.blood_paper())
 | `.Area`, `.Stem` | Fill to baseline or individual stems with a marker. |
 | `.Scatter`, `.Bubble` | Fixed-radius markers or radius given by `Point.radius` in screen units. |
 | `.Bar` | Simple, grouped, stacked, or grouped-by-stack category bars. |
-| `pie(slices, opts)`, `doughnut(slices, opts, hole)` | Clockwise sectors from the top. `Slice { value, color }`. Non-positive weights are skipped. `hole` is a fraction of the radius. |
-| `radar(series, maximum, opts)` | Three or more axes with a common positive maximum. The first series sets the length. Series with a different length are skipped. |
-| `heatmap(rows, palette, opts)` | Numeric matrix by rows and discrete palette. Selection returns row and column. |
+| `hbar(categories, values, opts, theme)` | Horizontal bars with category labels, vertical grid, value labels, and 1 hit per bar. Returns `Frame`. |
+| `Series.secondary = true` + `Chart.y2` | Dual Y axis with an independent domain, ticks and stack keys. |
 
-Radial and matrix chart functions return a transparent frame with their own
-colors. `Chart` axes and themes apply to Cartesian charts.
+### Statistical (4)
+
+| API | Data and behavior |
+| --- | --- |
+| `histogram(values, bins, opts)` | Equal-width bin counts (clamped to 1..200) as a `.Bar` `Chart` with range labels. |
+| `boxplot(groups, opts, theme)` | Whiskers, caps, patterned IQR box, high-contrast median line and outlier markers from `BoxGroup` values (`min`, `q1`, `median`, `q3`, `max`, `outliers`). |
+| `error_band(points, labels, opts, theme)` | Patterned vertical `lo..hi` confidence strips, caps, center line and markers from `BandPoint` values. |
+| `violin(groups, opts, theme)` | Gaussian KDE density silhouettes with inner IQR whiskers, high-contrast median dot and 1 hit per `ViolinGroup`. |
+
+### Financial (2)
+
+| API | Data and behavior |
+| --- | --- |
+| `candlestick(candles, opts, theme)` | OHLC wicks and bullish/bearish bodies from `Candle` values (`open`, `high`, `low`, `close`), with 1 hit per candle. |
+| `waterfall(steps, opts, theme)` | Running cumulative total with positive, negative and total bars, horizontal connectors, value labels and 1 hit per `WaterfallStep`. |
+
+### Radial (3)
+
+| API | Data and behavior |
+| --- | --- |
+| `pie(slices, opts)`, `doughnut(slices, opts, hole)` | Clockwise sectors from the top. `Slice { value, color }`. Non-positive weights are skipped. `hole` is a fraction of the radius. |
+| `radar(series, maximum, opts)`, `radar_labeled(series, labels, maximum, opts, theme)` | Three or more axes with a common positive maximum; the labeled variant adds axis names and themed rings. |
+
+### Hierarchical, relational & matrix (5)
+
+| API | Data and behavior |
+| --- | --- |
+| `heatmap(rows, palette, opts)` | Numeric matrix by rows and discrete palette. Selection returns row and column. |
+| `treemap(items, opts, theme)` | Proportional balanced binary subdivision along the longer axis from `TreeItem { label, value, color }`. |
+| `graph(nodes, edges, opts, theme)` | Directed weighted node-link graph with deterministic circular layout and arrowheads from `GraphNode`/`GraphEdge`. |
+| `wordcloud(words, opts, theme)` | Spiral placement with bounding-box collision avoidance from `WordItem { text, weight, color }`. |
+| `sankey(nodes, links, opts, theme)` | Layered flow diagram with cubic Hermite ribbons and node bars from `SankeyNode`/`SankeyLink`. |
+
+### Temporal (2)
+
+| API | Data and behavior |
+| --- | --- |
+| `Axis { kind: .Time }` | Unix seconds in UTC; ticks align to fixed intervals and support anchored zoom/pan. |
+| `calendar_matrix(values, start_weekday, opts, theme)` | GitHub-style 7-row contribution calendar with a 5-level intensity ramp and 1 hit per day. |
+
+### Stress benchmarks (2)
+
+| API | Data and behavior |
+| --- | --- |
+| 2,000-bubble cloud | Three `.Bubble` series over a spatial `HitIndex` with zoom/pan. |
+| 20,000-bubble cloud | Four `.Bubble` series over a spatial `HitIndex`, rendered with batched Canvas 2D circles. |
+
+Radial, matrix and advanced chart functions return a `Frame` with their own
+colors; `Chart` axes and themes apply to Cartesian charts.
 
 ## Scales and geometry
 
@@ -140,9 +239,20 @@ let zoomed = layout(view_chart(chart, win, Window { lo: y_lo, hi: y_hi }))
   and deduplicated by `(series, point)`, keeping the first `Hit` for each pair.
   Supports reverse dragging and does not select text or axes.
 - `interpolate(from, to, t)` and `interpolate_eased(from, to, t, easing)`
-  interpolate geometries with compatible topology, preserve `hits` identity, and
-  rebuild the spatial index. Different topologies apply a discrete switch.
+  interpolate geometries with compatible topology, preserve `hits` identity,
+  and rebuild the spatial index. Different topologies apply a discrete switch.
   `Easing` provides `Linear`, `EaseIn`, `EaseOut`, and `EaseInOut`.
+- `reveal(frame, t, easing)` animates a frame from zero geometry up to its
+  final state: bars and stacks grow from their base, lines sweep in from the
+  left, sectors open clockwise, and marks stagger along hit order. Background,
+  grid, axes, legend swatches and text remain static.
+
+```blood
+let theme = hemogram.Theme.blood_vault()
+let frame = chart.render(theme)
+let entering = hemogram.reveal(frame, 0.4, .EaseInOut)
+let blended = hemogram.interpolate_eased(from_frame, frame, 0.5, .EaseOut)
+```
 
 ## Spatial index
 
@@ -157,6 +267,16 @@ manually or mutate its primitives or hit order, call `hemogram.reindex(mut frame
 before querying. Length changes automatically invalidate indexed lookup. An
 in-place edit keeping the same length requires rebuilding the index.
 
+## Rendering downstream
+
+`Frame` is renderer-independent: `hemogram.svg.svg(frame)` emits SVG with
+`<defs>` / `<pattern>` tiles for non-solid `FillPattern`s, while
+`hemogram.ui.adapter_canvas.paint_colored` emits vector triangles through
+`ui.engine.tri_solid`. The playground's Canvas 2D fallback draws those triangles
+with `drawTris2d` (batched by clip and color for seam-free edges) and uses a
+direct `fillRect` fast path for plain quads and halftone dots plus batched paths
+for circles.
+
 From the repository root run `blood check hemogram`, `blood test packages/core`,
-and `blood lint hemogram`. Consumers exhaustively matching `SeriesKind` or
-`AxisType` must handle all variants.
+and `blood lint hemogram`. Consumers exhaustively matching `SeriesKind`,
+`AxisType`, or `FillPattern` must handle all variants.
