@@ -1,0 +1,224 @@
+namespace hemogram
+
+fn sel_mixed_frame() -> Frame {
+    Frame {
+        width: 200
+        height: 200
+        prims: [
+            Prim.Rect { x: 10.0, y: 20.0, w: 30.0, h: 40.0, fill: "#111111" },
+            Prim.Rect { x: 60.0, y: 20.0, w: 30.0, h: 40.0, fill: "#222222" },
+            Prim.Circle { cx: 120.0, cy: 40.0, r: 10.0, fill: "#333333" },
+            Prim.Circle { cx: 160.0, cy: 40.0, r: 10.0, fill: "#444444" },
+        ]
+        hits: [
+            Hit { series: 1, point: 0, prim: 0 },
+            Hit { series: 1, point: 1, prim: 1 },
+            Hit { series: 2, point: 0, prim: 2 },
+            Hit { series: 2, point: 1, prim: 3 },
+        ]
+    }
+}
+
+test "box covers bars and circles in reverse paint order" {
+    let f = sel_mixed_frame()
+    let got = select_rect(f, 0.0, 0.0, 135.0, 60.0)
+    assert got.len() == 3
+    assert got[0].series == 2 && got[0].point == 0 && got[0].prim == 2
+    assert got[1].series == 1 && got[1].point == 1 && got[1].prim == 1
+    assert got[2].series == 1 && got[2].point == 0 && got[2].prim == 0
+}
+
+test "reverse drag normalizes the box" {
+    let f = sel_mixed_frame()
+    let expect = select_rect(f, 0.0, 0.0, 135.0, 60.0)
+    let rx = select_rect(f, 135.0, 60.0, 0.0, 0.0)
+    let ry = select_rect(f, 0.0, 60.0, 135.0, 0.0)
+    assert rx.len() == expect.len()
+    assert ry.len() == expect.len()
+    for i in 0..expect.len() {
+        assert rx[i].series == expect[i].series && rx[i].point == expect[i].point
+        assert ry[i].series == expect[i].series && ry[i].point == expect[i].point
+    }
+}
+
+test "dedupes by series and point keeping topmost first" {
+    let f = Frame {
+        width: 100
+        height: 100
+        prims: [
+            Prim.Rect { x: 10.0, y: 10.0, w: 30.0, h: 30.0, fill: "#111111" },
+            Prim.Circle { cx: 25.0, cy: 25.0, r: 20.0, fill: "#222222" },
+            Prim.Rect { x: 20.0, y: 20.0, w: 30.0, h: 30.0, fill: "#333333" },
+            Prim.Circle { cx: 35.0, cy: 35.0, r: 20.0, fill: "#444444" },
+        ]
+        hits: [
+            Hit { series: 1, point: 0, prim: 0 },
+            Hit { series: 2, point: 0, prim: 1 },
+            Hit { series: 1, point: 0, prim: 2 },
+            Hit { series: 2, point: 0, prim: 3 },
+        ]
+    }
+    let got = select_rect(f, 15.0, 15.0, 40.0, 40.0)
+    assert got.len() == 2
+    assert got[0].series == 2 && got[0].point == 0 && got[0].prim == 3
+    assert got[1].series == 1 && got[1].point == 0 && got[1].prim == 2
+}
+
+test "dedupe only considers intersecting prims" {
+    let f = Frame {
+        width: 100
+        height: 100
+        prims: [
+            Prim.Rect { x: 10.0, y: 10.0, w: 10.0, h: 10.0, fill: "#111111" },
+            Prim.Rect { x: 60.0, y: 60.0, w: 10.0, h: 10.0, fill: "#222222" },
+        ]
+        hits: [
+            Hit { series: 7, point: 3, prim: 0 },
+            Hit { series: 7, point: 3, prim: 1 },
+        ]
+    }
+    let got = select_rect(f, 8.0, 8.0, 25.0, 25.0)
+    assert got.len() == 1
+    assert got[0].prim == 0
+}
+
+test "diagonal line crossing box with endpoints outside" {
+    let f = Frame {
+        width: 100
+        height: 100
+        prims: [
+            Prim.Line { x1: 0.0, y1: 0.0, x2: 100.0, y2: 100.0, stroke: "#111111" },
+            Prim.Line { x1: 0.0, y1: 100.0, x2: 100.0, y2: 0.0, stroke: "#222222" },
+        ]
+        hits: [
+            Hit { series: 0, point: 0, prim: 0 },
+            Hit { series: 0, point: 1, prim: 1 },
+        ]
+    }
+    let got = select_rect(f, 40.0, 40.0, 60.0, 60.0)
+    assert got.len() == 2
+    assert got[0].point == 1
+    assert got[1].point == 0
+    assert select_rect(f, 40.0, 10.0, 60.0, 20.0).is_empty()
+    // A degenerate box touching the diagonal at a single point.
+    let point = select_rect(f, 50.0, 50.0, 50.0, 50.0)
+    assert point.len() == 2
+}
+
+test "axis-aligned and near-miss lines" {
+    let f = Frame {
+        width: 100
+        height: 100
+        prims: [
+            Prim.Line { x1: 50.0, y1: 0.0, x2: 50.0, y2: 100.0, stroke: "#111111" },
+            Prim.Line { x1: 0.0, y1: 0.0, x2: 39.0, y2: 39.0, stroke: "#222222" },
+        ]
+        hits: [
+            Hit { series: 0, point: 0, prim: 0 },
+            Hit { series: 0, point: 1, prim: 1 },
+        ]
+    }
+    let got = select_rect(f, 40.0, 40.0, 60.0, 60.0)
+    assert got.len() == 1
+    assert got[0].point == 0
+    let edge = select_rect(f, 40.0, 50.0, 60.0, 50.0)
+    assert edge.len() == 1
+    assert edge[0].point == 0
+}
+
+test "rect and circle partially outside the box" {
+    let f = Frame {
+        width: 200
+        height: 200
+        prims: [
+            Prim.Rect { x: 90.0, y: 90.0, w: 20.0, h: 20.0, fill: "#111111" },
+            Prim.Circle { cx: 100.0, cy: 100.0, r: 5.0, fill: "#222222" },
+        ]
+        hits: [
+            Hit { series: 0, point: 0, prim: 0 },
+            Hit { series: 1, point: 0, prim: 1 },
+        ]
+    }
+    let both = select_rect(f, 95.0, 95.0, 105.0, 105.0)
+    assert both.len() == 2
+    let rect_only = select_rect(f, 106.0, 95.0, 115.0, 105.0)
+    assert rect_only.len() == 1
+    assert rect_only[0].series == 0
+    assert select_rect(f, 100.0, 111.0, 105.0, 120.0).is_empty()
+    // Circle overlap at the exact tangent edge.
+    let tangent = select_rect(f, 105.0, 95.0, 115.0, 105.0)
+    assert tangent.len() == 2
+}
+
+test "text is not selectable" {
+    let f = Frame {
+        width: 100
+        height: 100
+        prims: [
+            Prim.Text { x: 10.0, y: 10.0, text: "hello", size: 20.0, fill: "#000000" },
+            Prim.Rect { x: 20.0, y: 20.0, w: 10.0, h: 10.0, fill: "#111111" },
+        ]
+        hits: [
+            Hit { series: 0, point: 0, prim: 0 },
+            Hit { series: 1, point: 0, prim: 1 },
+        ]
+    }
+    let got = select_rect(f, 0.0, 0.0, 100.0, 100.0)
+    assert got.len() == 1
+    assert got[0].series == 1
+    let text_only = Frame {
+        width: 100
+        height: 100
+        prims: [Prim.Text { x: 10.0, y: 10.0, text: "hello", fill: "#000000" }]
+        hits: [Hit { series: 0, point: 0, prim: 0 }]
+    }
+    assert select_rect(text_only, 0.0, 0.0, 100.0, 100.0).is_empty()
+}
+
+test "empty box, off-chart box, and degenerate edge" {
+    let f = sel_mixed_frame()
+    assert select_rect(f, 500.0, 500.0, 600.0, 600.0).is_empty()
+    assert select_rect(f, 0.0, 0.0, 5.0, 5.0).is_empty()
+    // Degenerate box at the top-left corner of the first rect.
+    let corner = select_rect(f, 10.0, 20.0, 10.0, 20.0)
+    assert corner.len() == 1
+    assert corner[0].series == 1 && corner[0].point == 0
+    assert select_rect(f, 9.0, 20.0, 9.0, 20.0).is_empty()
+}
+
+test "non-finite coordinates and invalid prim indices" {
+    let f = sel_mixed_frame()
+    let nan = std.num.parse_f64("NaN")?
+    assert !std.f64.is_finite(nan)
+    assert select_rect(f, nan, 0.0, 100.0, 100.0).is_empty()
+    assert select_rect(f, 0.0, nan, 100.0, 100.0).is_empty()
+    assert select_rect(f, 0.0, 0.0, nan, 100.0).is_empty()
+    assert select_rect(f, 0.0, 0.0, 100.0, nan).is_empty()
+    let inf = std.num.parse_f64("inf")?
+    assert !std.f64.is_finite(inf)
+    assert select_rect(f, 0.0, 0.0, inf, 100.0).is_empty()
+
+    let bad = Frame {
+        width: 100
+        height: 100
+        prims: [Prim.Rect { x: 10.0, y: 10.0, w: 20.0, h: 20.0, fill: "#111111" }]
+        hits: [
+            Hit { series: 0, point: 0, prim: 99 },
+            Hit { series: 1, point: 0, prim: 0 },
+        ]
+    }
+    let got = select_rect(bad, 0.0, 0.0, 100.0, 100.0)
+    assert got.len() == 1
+    assert got[0].series == 1
+}
+
+test "negative rect dimensions still overlap inclusively" {
+    let f = Frame {
+        width: 100
+        height: 100
+        prims: [Prim.Rect { x: 40.0, y: 40.0, w: -20.0, h: -20.0, fill: "#111111" }]
+        hits: [Hit { series: 0, point: 0, prim: 0 }]
+    }
+    assert select_rect(f, 25.0, 25.0, 35.0, 35.0).len() == 1
+    assert select_rect(f, 10.0, 10.0, 19.0, 19.0).is_empty()
+}

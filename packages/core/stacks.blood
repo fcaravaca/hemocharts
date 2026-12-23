@@ -22,7 +22,7 @@ pub fn stack_bounds(series: Vec<Series>, index: u64, point: u64) -> (f64, f64) {
     let neg: f64 = 0.0
     for j in 0..index {
         let other = series[j]
-        if other.kind is .Bar && other.stack == s.stack {
+        if other.kind is .Bar && other.stack == s.stack && other.secondary == s.secondary {
             if other.points.get_view(point) is .Some(p) {
                 if p.y > 0.0 { pos += p.y }
                 if p.y < 0.0 { neg += p.y }
@@ -38,7 +38,7 @@ pub fn stack_bounds(series: Vec<Series>, index: u64, point: u64) -> (f64, f64) {
 /// non-empty key share the slot of the first bar with that key. A non-bar
 /// series, or an out-of-range index, has no slot and reports `(total, total)`.
 pub fn bar_slot(series: Vec<Series>, index: u64) -> (u64, u64) {
-    let slots: Map<str, u64> = Map.new()
+    let slots: Map<(bool, str), u64> = Map.new()
     let total: u64 = 0
     let slot: u64 = 0
     let found = false
@@ -49,11 +49,11 @@ pub fn bar_slot(series: Vec<Series>, index: u64) -> (u64, u64) {
             if s.stack.is_empty() {
                 at = total
                 total += 1
-            } else if slots.lookup(s.stack) is .Some(existing) {
+            } else if slots.lookup((s.secondary, s.stack.clone())) is .Some(existing) {
                 at = existing
             } else {
                 at = total
-                slots.insert(s.stack.clone(), total)
+                slots.insert((s.secondary, s.stack.clone()), total)
                 total += 1
             }
             if i == index {

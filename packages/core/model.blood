@@ -23,6 +23,8 @@ pub struct Series {
     pub bar_labels: bool = false
     /// Nonempty keys stack bars in the same slot.
     pub stack: str = ""
+    /// Bind this series to Chart.y2, with a separate domain and stacks.
+    pub secondary: bool = false
     /// Sorted point indices that begin a new run for connected series.
     pub breaks: Vec<u64> = []
 }
@@ -62,6 +64,8 @@ pub struct Chart {
     pub series: Vec<Series> = []
     pub x: Axis = Axis {}
     pub y: Axis = Axis {}
+    /// Right scale appears when at least one series selects it.
+    pub y2: Axis = Axis {}
     pub annotations: Vec<Annotation> = []
     pub options: Options = Options {}
     pub legend: bool = true

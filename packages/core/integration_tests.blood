@@ -88,3 +88,58 @@ test "log ticks span decades and time ticks drive rendered UTC text" {
     }
     assert found
 }
+
+test "viewport zoom and pan round-trip through layout" {
+    let c = Chart { series: [Series { kind: .Scatter, points: [
+        Point { x: 0.0, y: 1.0 }, Point { x: 5.0, y: 5.0 }, Point { x: 10.0, y: 10.0 }
+    ] }] }
+    let f = layout(c)
+    let .Some(xm) = f.x_map else { assert false; return }
+    let .Some(ym) = f.y_map else { assert false; return }
+    let anchor = unproject(xm.kind, (xm.start + xm.end) / 2.0, xm.lo, xm.hi, xm.start, xm.end)
+    let xw = zoom_window(xm.kind, Window { lo: xm.lo, hi: xm.hi }, anchor, 2.0)
+    let yw = pan_window(ym.kind, Window { lo: ym.lo, hi: ym.hi }, 0.1)
+    assert xw.hi - xw.lo < (xm.hi - xm.lo) * 0.6
+    assert yw.lo > ym.lo
+    let zoomed = layout(view_chart(c, xw, yw))
+    let .Some(zx) = zoomed.x_map else { assert false; return }
+    assert zx.lo == xw.lo && zx.hi == xw.hi
+    assert (unproject(xm.kind, xm.start, xm.lo, xm.hi, xm.start, xm.end) - xm.lo).abs() < 1e-9
+}
+
+test "rectangular selection combines bars legend and hit identity" {
+    let c = Chart { series: [
+        Series { kind: .Bar, name: "A", points: [Point { x: 0.0, y: 2.0 }, Point { x: 1.0, y: 4.0 }] },
+        Series { kind: .Bar, name: "B", points: [Point { x: 0.0, y: 3.0 }, Point { x: 1.0, y: 6.0 }] }
+    ] }
+    let f = layout(c)
+    let first = f.legend_items[0]
+    assert legend_hit(f, first.x + 2.0, first.y + 2.0) == .Some(0)
+    let all = select_rect(f, 0.0, 0.0, f.width.to_f64(), f.height.to_f64())
+    assert all.len() == 4
+    let half = select_rect(f, f.width.to_f64(), f.height.to_f64(), 0.0, f.height.to_f64() / 2.0)
+    assert half.len() >= 1
+    assert half.len() <= 4
+    for hit in all {
+        assert hit.series < 2 && hit.point < 2
+    }
+}
+
+test "animation interpolates laid out frames and keeps hit identity" {
+    let a = layout(Chart { series: [Series { kind: .Bar, name: "A", points: [
+        Point { x: 0.0, y: 2.0 }, Point { x: 1.0, y: 4.0 }
+    ] }] })
+    let b = layout(Chart { series: [Series { kind: .Bar, name: "A", points: [
+        Point { x: 0.0, y: 4.0 }, Point { x: 1.0, y: 2.0 }
+    ] }] })
+    let mid = interpolate_eased(a, b, 0.5, .EaseInOut)
+    assert mid.prims.len() == a.prims.len()
+    assert mid.hits.len() == a.hits.len()
+    assert mid.legend_items.len() == a.legend_items.len()
+    let .Rect { y: ya, .. } = a.prims[a.hits[0].prim] else { assert false; return }
+    let .Rect { y: yb, .. } = b.prims[b.hits[0].prim] else { assert false; return }
+    let .Rect { y: ym, h, w, x, .. } = mid.prims[mid.hits[0].prim] else { assert false; return }
+    assert (ym - (ya + yb) / 2.0).abs() < 1e-9
+    let .Some(got) = hit_test(mid, x + w / 2.0, ym + h / 2.0, 0.0) else { assert false; return }
+    assert got.series == 0 && got.point == 0
+}

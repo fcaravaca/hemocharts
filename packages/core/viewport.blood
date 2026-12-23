@@ -1,0 +1,111 @@
+namespace hemogram
+
+/// A visible data interval [lo, hi] on one axis.
+@derive(Copy, Eq)
+pub struct Window {
+    pub lo: f64
+    pub hi: f64
+}
+
+// A window is usable when both ends are finite and lo < hi; log windows
+// additionally require a strictly positive lower bound.
+priv fn window_valid(kind: AxisType, w: Window) -> bool {
+    if !std.f64.is_finite(w.lo) || !std.f64.is_finite(w.hi) { return false }
+    if w.hi <= w.lo { return false }
+    if kind is .Log && w.lo <= 0.0 { return false }
+    true
+}
+
+/// Zoom around a data `anchor`, which stays at the same relative position in
+/// the window. `factor > 1` zooms in, `0 < factor < 1` zooms out.
+/// `.Log` zooms in log10 space; other axis kinds zoom linearly.
+/// Invalid input returns `w` unchanged.
+pub fn zoom_window(kind: AxisType, w: Window, anchor: f64, factor: f64) -> Window {
+    if !window_valid(kind, w) { return w }
+    if !std.f64.is_finite(anchor) || !std.f64.is_finite(factor) || factor <= 0.0 { return w }
+    if kind is .Log {
+        if anchor <= 0.0 { return w }
+        let ac = std.num.max(w.lo, std.num.min(anchor, w.hi))
+        let llo = w.lo.log10()
+        let lhi = w.hi.log10()
+        let la = ac.log10()
+        let nlo10 = la - (la - llo) / factor
+        let nhi10 = la + (lhi - la) / factor
+        if !std.f64.is_finite(nlo10) || !std.f64.is_finite(nhi10) { return w }
+        let ten: f64 = 10.0
+        let nlo = ten.pow(nlo10)
+        let nhi = ten.pow(nhi10)
+        if !std.f64.is_finite(nlo) || !std.f64.is_finite(nhi) || nlo <= 0.0 || nhi <= nlo { return w }
+        return Window { lo: nlo, hi: nhi }
+    }
+    let ac = std.num.max(w.lo, std.num.min(anchor, w.hi))
+    let nlo = ac - (ac - w.lo) / factor
+    let nhi = ac + (w.hi - ac) / factor
+    if !std.f64.is_finite(nlo) || !std.f64.is_finite(nhi) || nhi <= nlo { return w }
+    Window { lo: nlo, hi: nhi }
+}
+
+/// Pan by a `fraction` of the window width toward larger values when
+/// positive, toward smaller values when negative. `.Log` translates in
+/// log10 space (a multiplicative shift of both bounds).
+/// Invalid input returns `w` unchanged.
+pub fn pan_window(kind: AxisType, w: Window, fraction: f64) -> Window {
+    if !window_valid(kind, w) { return w }
+    if !std.f64.is_finite(fraction) { return w }
+    if kind is .Log {
+        let llo = w.lo.log10()
+        let lhi = w.hi.log10()
+        let shift = (lhi - llo) * fraction
+        let nlo10 = llo + shift
+        let nhi10 = lhi + shift
+        if !std.f64.is_finite(nlo10) || !std.f64.is_finite(nhi10) { return w }
+        let ten: f64 = 10.0
+        let nlo = ten.pow(nlo10)
+        let nhi = ten.pow(nhi10)
+        if !std.f64.is_finite(nlo) || !std.f64.is_finite(nhi) || nlo <= 0.0 || nhi <= nlo { return w }
+        return Window { lo: nlo, hi: nhi }
+    }
+    let shift = (w.hi - w.lo) * fraction
+    let nlo = w.lo + shift
+    let nhi = w.hi + shift
+    if !std.f64.is_finite(nlo) || !std.f64.is_finite(nhi) || nhi <= nlo { return w }
+    Window { lo: nlo, hi: nhi }
+}
+
+/// Inverse of `project`: map a pixel in [start, end] to a value in [lo, hi].
+/// `pixel` is clamped to the pixel bounds so extrapolation never happens.
+/// `.Log` interpolates in log10 space; other axis kinds interpolate linearly.
+/// Degenerate or non-finite input returns `lo` (or `0.0` if `lo` is not finite).
+pub fn unproject(kind: AxisType, pixel: f64, lo: f64, hi: f64, start: f64, end: f64) -> f64 {
+    let fallback = if std.f64.is_finite(lo) { lo } else { 0.0 }
+    if !std.f64.is_finite(pixel) || !std.f64.is_finite(hi) || !std.f64.is_finite(start) || !std.f64.is_finite(end) {
+        return fallback
+    }
+    if hi <= lo || start == end { return fallback }
+    let p0 = std.num.min(start, end)
+    let p1 = std.num.max(start, end)
+    let p = std.num.max(p0, std.num.min(pixel, p1))
+    let t = (p - start) / (end - start)
+    if kind is .Log {
+        if lo <= 0.0 { return fallback }
+        let x = lo.log10() + t * (hi.log10() - lo.log10())
+        let ten: f64 = 10.0
+        let v = ten.pow(x)
+        if !std.f64.is_finite(v) || v <= 0.0 { return fallback }
+        return v
+    }
+    let v = lo + t * (hi - lo)
+    if !std.f64.is_finite(v) { return fallback }
+    v
+}
+
+/// Copy a chart with its X and Y domains restricted to the given windows.
+/// Compose with `zoom_window` / `pan_window` and call `layout` to redraw.
+pub fn view_chart(c: Chart, x: Window, y: Window) -> Chart {
+    let out = c.clone()
+    out.x.min = .Some(x.lo)
+    out.x.max = .Some(x.hi)
+    out.y.min = .Some(y.lo)
+    out.y.max = .Some(y.hi)
+    out
+}

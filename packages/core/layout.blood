@@ -16,6 +16,16 @@ pub enum Prim {
     Circle { cx: f64, cy: f64, r: f64, fill: str }
 }
 
+/// Domain and pixel endpoints of one resolved axis.
+@derive(Copy)
+pub struct AxisMap {
+    pub kind: AxisType
+    pub lo: f64
+    pub hi: f64
+    pub start: f64
+    pub end: f64
+}
+
 /// A laid-out drawing: canvas size and primitives.
 pub struct Frame {
     pub width: u64
@@ -24,6 +34,12 @@ pub struct Frame {
     pub hits: Vec<Hit> = []
     /// Rebuild with reindex after editing geometry or hit order in place.
     pub index: HitIndex = HitIndex {}
+    /// Resolved domains and pixel ranges for interactive viewport math.
+    pub x_map: Option<AxisMap> = .None
+    pub y_map: Option<AxisMap> = .None
+    pub y2_map: Option<AxisMap> = .None
+    /// Clickable legend entries in frame coordinates.
+    pub legend_items: Vec<LegendItem> = []
 }
 
 priv fn collect_x(c: Chart) -> Vec<f64> {
@@ -42,11 +58,12 @@ priv fn collect_x(c: Chart) -> Vec<f64> {
     xs
 }
 
-priv fn collect_y(c: Chart) -> Vec<f64> {
+priv fn collect_y(c: Chart, secondary: bool, kind: AxisType) -> Vec<f64> {
     let ys: Vec<f64> = []
     for j in 0..c.series.len() {
         let s = c.series[j]
-        if !(c.y.kind is .Log) && (s.kind is .Bar || s.kind is .Stem || s.kind is .Area) {
+        if s.secondary != secondary { continue }
+        if !(kind is .Log) && (s.kind is .Bar || s.kind is .Stem || s.kind is .Area) {
             ys.push(0.0)
         }
         for i in 0..s.points.len() {
@@ -55,7 +72,7 @@ priv fn collect_y(c: Chart) -> Vec<f64> {
                 let (_, end) = stack_bounds(c.series, j, i)
                 y = end
             }
-            if !(c.y.kind is .Log) || y > 0.0 { ys.push(y) }
+            if !(kind is .Log) || y > 0.0 { ys.push(y) }
         }
     }
     ys
@@ -154,12 +171,15 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
     let width = c.options.width
     let height = c.options.height
     let pad = c.options.pad
-    let legend = c.legend && c.series.len() > 0
-    let legend_h: f64 = if legend { 18.0 } else { 0.0 }
-    let top = pad + legend_h
+    let dual = for s in c.series { if s.secondary { break true } } else { false }
+    let items = legend_rows(c, pad, ink.font_size, (height.to_f64() - pad * 2.0) * 0.4)
+    let top = pad
+    if !items.is_empty() { top = items[items.len()-1].y + ink.font_size + 8.0 }
+    if !c.y.label.is_empty() || (dual && !c.y2.label.is_empty()) { top += ink.font_size + 5.0 }
     let left = pad + 44.0
-    let right = width.to_f64() - pad - 12.0
+    let right = width.to_f64() - pad - (if dual { 44.0 } else { 12.0 })
     let bottom = height.to_f64() - pad - 22.0
+    if !c.x.label.is_empty() { bottom -= ink.font_size }
     if right <= left + 1.0 { right = left + 40.0 }
     if bottom <= top + 1.0 { bottom = top + 40.0 }
     let bar_series: u64 = 0
@@ -174,7 +194,9 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
     } else {
         c.x.range(extent(collect_x(c)))
     }
-    let yr = c.y.range(extent(collect_y(c)))
+    let yr = c.y.range(extent(collect_y(c, false, c.y.kind)))
+    let yr2 = if dual { c.y2.range(extent(collect_y(c, true, c.y2.kind))) }
+        else { AxisRange { lo: 0.0, hi: 1.0, step: 1.0, ticks: [] } }
     let x_lo = xr.lo
     let x_hi = xr.hi
     let x_step = xr.step
@@ -207,15 +229,40 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
         prims.push(Prim.Line { x1: left - 4.0, y1: ty, x2: left, y2: ty, stroke: ink.axis.clone() })
         prims.push(Prim.Text { size: ink.font_size, fill: ink.text.clone(), x: left - 6.0, y: ty + 3.0, text: c.y.tick_text(t, y_step), anchor: .End })
     }
+    if dual {
+        prims.push(.Line { x1: right, y1: top, x2: right, y2: bottom, stroke: ink.axis.clone() })
+        if ink.show_grid {
+            for t in yr2.ticks {
+                let ty = project(c.y2.kind, t, yr2.lo, yr2.hi, bottom, top)
+                prims.push(.Line { x1: left, y1: ty, x2: right, y2: ty, stroke: ink.grid.clone() })
+            }
+        }
+        for t in yr2.ticks {
+            let ty = project(c.y2.kind, t, yr2.lo, yr2.hi, bottom, top)
+            prims.push(.Line { x1: right, y1: ty, x2: right + 4.0, y2: ty, stroke: ink.axis.clone() })
+            prims.push(.Text { x: right + 6.0, y: ty + 3.0, text: c.y2.tick_text(t, yr2.step), size: ink.font_size, fill: ink.text.clone() })
+        }
+        if !c.y2.label.is_empty() {
+            prims.push(.Text { x: right, y: top - 5.0, text: c.y2.label.clone(), anchor: .End, size: ink.font_size, fill: ink.text.clone() })
+        }
+    }
     if c.x.label.len() > 0 {
         prims.push(Prim.Text { size: ink.font_size, fill: ink.text.clone(), x: (left + right) / 2.0, y: height.to_f64() - pad + 4.0, text: c.x.label.clone(), anchor: .Middle })
     }
     if c.y.label.len() > 0 {
         prims.push(Prim.Text { size: ink.font_size, fill: ink.text.clone(), x: pad, y: top - 5.0, text: c.y.label.clone() })
     }
-    let b = Plot { x: c.x.kind, y: c.y.kind, xl: x_lo, xh: x_hi, yl: y_lo, yh: y_hi, left, right, top, bottom }
-    let frame = Frame { width, height, prims: move prims }
+    let x_kind = if auto_slots { AxisType.Category } else { c.x.kind }
+    let y1 = AxisMap { kind: c.y.kind, lo: y_lo, hi: y_hi, start: bottom, end: top }
+    let y2 = AxisMap { kind: c.y2.kind, lo: yr2.lo, hi: yr2.hi, start: bottom, end: top }
+    let frame = Frame {
+        width, height, prims: move prims, legend_items: move items,
+        x_map: .Some(AxisMap { kind: x_kind, lo: x_lo, hi: x_hi, start: left, end: right }),
+        y_map: .Some(y1), y2_map: if dual { .Some(y2) } else { .None }
+    }
     for j in 0..c.series.len() {
+        let ym = if c.series[j].secondary { y2 } else { y1 }
+        let b = Plot { x: x_kind, y: ym.kind, xl: x_lo, xh: x_hi, yl: ym.lo, yh: ym.hi, left, right, top, bottom }
         if c.series[j].kind is .Bar {
             if x_hi > x_lo { draw_bars(mut frame, ink.font_size, c, j, c.series[j], b) }
         } else {
@@ -240,16 +287,7 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
             }
         }
     }
-    if legend {
-        let lx = left
-        for s in c.series {
-            if s.name.len() > 0 {
-                frame.prims.push(Prim.Rect { x: lx, y: pad, w: 10.0, h: 10.0, fill: s.color.clone() })
-                frame.prims.push(Prim.Text { size: ink.font_size, fill: ink.text.clone(), x: lx + 14.0, y: pad + 9.0, text: s.name.clone() })
-                lx += 100.0
-            }
-        }
-    }
+    paint_legend(mut frame, c, ink)
     if c.index_hits { reindex(mut frame) }
     frame
 }

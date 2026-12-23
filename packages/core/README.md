@@ -89,6 +89,39 @@ propios colores. Los ejes y temas de `Chart` corresponden a los gráficos cartes
   en figuras cóncavas. Los tramos de área de anchura inferior a un píxel se aproximan
   por su altura media, separando las partes a cada lado de la base.
 
+## Ejes duales y leyenda
+
+`Series.secondary = true` vincula una serie a `Chart.y2`, con dominio, marcas y
+claves de apilado independientes del eje izquierdo. El eje derecho aparece cuando
+al menos una serie lo selecciona. `Frame` expone `x_map`, `y_map` e `y2_map` como
+`AxisMap { kind, lo, hi, start, end }` para pasar entre dominio de datos y píxeles.
+
+La leyenda reserva su propio espacio antes de calcular el área de dibujo.
+`Frame.legend_items` guarda las zonas pulsables y `legend_hit(frame, x, y)`
+devuelve el índice de serie bajo el cursor (o `.None`). Los nombres demasiado
+largos se recortan a la anchura disponible.
+
+## Viewport, selección rectangular y animación
+
+`Window { lo, hi }`, `zoom_window`, `pan_window`, `unproject` y `view_chart`
+implementan zoom anclado, desplazamiento y proyección inversa para `.Linear`,
+`.Category`, `.Log` y `.Time`. Compón `view_chart` con `layout` para volver a
+dibujar la ventana resultante:
+
+```blood
+let .Some(xm) = frame.x_map else { return }
+let win = zoom_window(xm.kind, Window { lo: xm.lo, hi: xm.hi }, anchor, 2.0)
+let zoomed = layout(view_chart(chart, win, Window { lo: y_lo, hi: y_hi }))
+```
+
+- `select_rect(frame, x0, y0, x1, y1)` devuelve los `Hit` cuyas primitivas
+  intersecan la caja, en orden de pintado inverso y deduplicados por `(series, point)`.
+  Admite arrastre inverso y no selecciona texto ni ejes.
+- `interpolate(from, to, t)` e `interpolate_eased(from, to, t, easing)` interpolan
+  geometrías de topología compatible, conservan la identidad de `hits` y
+  reconstruyen el índice espacial. Con topologías distintas aplican un cambio discreto.
+  `Easing` ofrece `Linear`, `EaseIn`, `EaseOut` y `EaseInOut`.
+
 ## Índice espacial
 
 Con 64 o más elementos interactivos se construye un índice de rejillas de varias

@@ -1,0 +1,80 @@
+namespace hemogram
+
+fn texts_of(f: Frame) -> Vec<str> {
+    let out: Vec<str> = []
+    for p in f.prims {
+        if p is .Text { text, .. } { out.push(text.clone()) }
+    }
+    out
+}
+
+test "legend items are clickable and map to series" {
+    let f = layout(Chart { series: [
+        Series { points: [Point { x: 0.0, y: 1.0 }], name: "alpha", color: "#111111" },
+        Series { points: [Point { x: 0.0, y: 2.0 }], name: "beta", color: "#222222" }
+    ] })
+    assert f.legend_items.len() == 2
+    assert f.legend_items[0].series == 0
+    assert f.legend_items[1].series == 1
+    let a = f.legend_items[0]
+    let b = f.legend_items[1]
+    let .Some(sa) = legend_hit(f, a.x + a.width / 2.0, a.y + a.height / 2.0) else { assert false; return }
+    let .Some(sb) = legend_hit(f, b.x + b.width / 2.0, b.y + b.height / 2.0) else { assert false; return }
+    assert sa == 0 && sb == 1
+    assert legend_hit(f, 5.0, 190.0).is_none()
+    assert texts_of(f).contains("alpha")
+    assert texts_of(f).contains("beta")
+}
+
+test "legend can be disabled" {
+    let f = layout(Chart { legend: false, series: [
+        Series { points: [Point { x: 0.0, y: 1.0 }], name: "alpha" }
+    ] })
+    assert f.legend_items.is_empty()
+    assert !texts_of(f).contains("alpha")
+}
+
+test "long legend names are truncated to the item width" {
+    let f = layout(Chart { series: [
+        Series { points: [Point { x: 0.0, y: 1.0 }], name: "a very long series name that must be shortened" }
+    ] })
+    assert f.legend_items.len() == 1
+    let labels = texts_of(f)
+    assert !labels.contains("a very long series name that must be shortened")
+}
+
+test "secondary series use their own y2 domain" {
+    let f = layout(Chart { series: [
+        Series { points: [Point { x: 0.0, y: 10.0 }, Point { x: 1.0, y: 20.0 }], kind: .Bar, color: "#111111" },
+        Series { points: [Point { x: 0.0, y: 1000.0 }, Point { x: 1.0, y: 2000.0 }], kind: .Bar, color: "#222222", secondary: true }
+    ], y2: Axis { label: "derecha", min: .Some(0.0), max: .Some(10000.0) } })
+    let .Some(ym) = f.y_map else { assert false; return }
+    let .Some(y2m) = f.y2_map else { assert false; return }
+    assert ym.lo < 100.0 && ym.hi < 100.0
+    assert y2m.hi == 10000.0
+    assert y2m.start == ym.start && y2m.end == ym.end
+    assert texts_of(f).contains("derecha")
+    let primary: f64 = -1.0
+    let secondary: f64 = -1.0
+    for hit in f.hits {
+        if f.prims[hit.prim] is .Rect { y, fill, .. } {
+            if fill == "#111111" { primary = y }
+            if fill == "#222222" { secondary = y }
+        }
+    }
+    assert primary > 0.0 && secondary > 0.0
+    assert primary < secondary
+}
+
+test "axis maps record data and pixel endpoints" {
+    let f = layout(Chart { series: [
+        Series { points: [Point { x: 1.0, y: 2.0 }, Point { x: 5.0, y: 10.0 }] }
+    ], options: Options { width: 400, height: 300 } })
+    let .Some(xm) = f.x_map else { assert false; return }
+    let .Some(ym) = f.y_map else { assert false; return }
+    assert xm.kind is .Linear
+    assert xm.lo <= 1.0 && xm.hi >= 5.0
+    assert xm.end > xm.start
+    assert ym.end < ym.start
+    assert ym.lo <= 2.0 && ym.hi >= 10.0
+}

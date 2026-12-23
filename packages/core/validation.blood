@@ -139,6 +139,7 @@ pub fn validate(c: Chart) -> Vec<Issue> {
     validate_options(mut issues, c.options)
     validate_axis(mut issues, "x", c.x)
     validate_axis(mut issues, "y", c.y)
+    validate_axis(mut issues, "y2", c.y2)
     issues
 }
 

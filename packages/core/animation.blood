@@ -1,0 +1,129 @@
+namespace hemogram
+
+/// Curve shaping the animation progress.
+@derive(Copy, Eq)
+pub enum Easing {
+    Linear
+    EaseIn
+    EaseOut
+    EaseInOut
+}
+
+priv fn ease_progress(t: f64, easing: Easing) -> f64 {
+    match easing {
+        .Linear => t
+        .EaseIn => t * t
+        .EaseOut => {
+            let u = 1.0 - t
+            1.0 - u * u
+        }
+        .EaseInOut => {
+            if t < 0.5 {
+                2.0 * t * t
+            } else {
+                let u = -2.0 * t + 2.0
+                1.0 - u * u / 2.0
+            }
+        }
+    }
+}
+
+priv fn mix(a: f64, b: f64, t: f64) -> f64 {
+    a + (b - a) * t
+}
+
+priv fn same_prim_kind(a: Prim, b: Prim) -> bool {
+    match a {
+        .Line { .. } => b is .Line { .. },
+        .Rect { .. } => b is .Rect { .. },
+        .Text { .. } => b is .Text { .. },
+        .Circle { .. } => b is .Circle { .. },
+    }
+}
+
+priv fn compatible(a: Frame, b: Frame) -> bool {
+    if a.prims.len() != b.prims.len() { return false }
+    for i in 0..a.prims.len() {
+        if !same_prim_kind(a.prims[i], b.prims[i]) { return false }
+    }
+    true
+}
+
+priv fn blend_prim(a: Prim, b: Prim, t: f64) -> Prim {
+    let late = t >= 0.5
+    match a {
+        .Line { x1, y1, x2, y2, stroke, width } => {
+            if b is .Line { x1: bx1, y1: by1, x2: bx2, y2: by2, stroke: bstroke, width: bwidth } {
+                .Line {
+                    x1: mix(x1, bx1, t),
+                    y1: mix(y1, by1, t),
+                    x2: mix(x2, bx2, t),
+                    y2: mix(y2, by2, t),
+                    stroke: if late { bstroke.clone() } else { stroke.clone() },
+                    width: mix(width, bwidth, t)
+                }
+            } else { a.clone() }
+        }
+        .Rect { x, y, w, h, fill, stroke, width } => {
+            if b is .Rect { x: bx, y: by, w: bw, h: bh, fill: bfill, stroke: bstroke, width: bwidth } {
+                .Rect {
+                    x: mix(x, bx, t),
+                    y: mix(y, by, t),
+                    w: mix(w, bw, t),
+                    h: mix(h, bh, t),
+                    fill: if late { bfill.clone() } else { fill.clone() },
+                    stroke: if late { bstroke.clone() } else { stroke.clone() },
+                    width: mix(width, bwidth, t)
+                }
+            } else { a.clone() }
+        }
+        .Text { x, y, text, size, fill, anchor } => {
+            if b is .Text { x: bx, y: by, text: btext, size: bsize, fill: bfill, anchor: banchor } {
+                .Text {
+                    x: mix(x, bx, t),
+                    y: mix(y, by, t),
+                    text: if late { btext.clone() } else { text.clone() },
+                    size: mix(size, bsize, t),
+                    fill: if late { bfill.clone() } else { fill.clone() },
+                    anchor: if late { banchor } else { anchor }
+                }
+            } else { a.clone() }
+        }
+        .Circle { cx, cy, r, fill } => {
+            if b is .Circle { cx: bcx, cy: bcy, r: br, fill: bfill } {
+                .Circle {
+                    cx: mix(cx, bcx, t),
+                    cy: mix(cy, bcy, t),
+                    r: mix(r, br, t),
+                    fill: if late { bfill.clone() } else { fill.clone() }
+                }
+            } else { a.clone() }
+        }
+    }
+}
+
+/// Blend two frames along an easing curve.
+/// Compatible topologies interpolate primitive geometry; otherwise a discrete
+/// swap at t = 0.5 is used. Non-finite t is treated as 0.
+pub fn interpolate_eased(from: Frame, to: Frame, t: f64, easing: Easing) -> Frame {
+    if !std.f64.is_finite(t) || t <= 0.0 { return from.clone() }
+    if t >= 1.0 { return to.clone() }
+    let u = ease_progress(t, easing)
+    if !compatible(from, to) {
+        return if u < 0.5 { from.clone() } else { to.clone() }
+    }
+    let out = if u < 0.5 { from.clone() } else { to.clone() }
+    for i in 0..out.prims.len() {
+        out.prims[i] = blend_prim(from.prims[i], to.prims[i], u)
+    }
+    out.width = (mix(from.width.to_f64(), to.width.to_f64(), u) + 0.5).floor().to_u64()
+    out.height = (mix(from.height.to_f64(), to.height.to_f64(), u) + 0.5).floor().to_u64()
+    out.hits = if u < 0.5 { from.hits.clone() } else { to.hits.clone() }
+    reindex(mut out)
+    out
+}
+
+/// Linear interpolation between two frames.
+pub fn interpolate(from: Frame, to: Frame, t: f64) -> Frame {
+    interpolate_eased(from, to, t, .Linear)
+}

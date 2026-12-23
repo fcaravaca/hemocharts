@@ -1,0 +1,319 @@
+namespace hemogram
+
+fn anim_near(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-9
+}
+
+fn anim_pair() -> (Frame, Frame) {
+    let a = Frame {
+        width: 100
+        height: 100
+        prims: [
+            .Rect { x: 10.0, y: 20.0, w: 30.0, h: 40.0, fill: "#111111", stroke: "#222222", width: 2.0 }
+            .Line { x1: 0.0, y1: 0.0, x2: 10.0, y2: 10.0, stroke: "#333333", width: 1.0 }
+            .Circle { cx: 5.0, cy: 6.0, r: 2.0, fill: "#444444" }
+            .Text { x: 1.0, y: 2.0, text: "before", size: 10.0, fill: "#555555", anchor: .Start }
+        ]
+        hits: [
+            Hit { series: 0, point: 0, prim: 0 }
+            Hit { series: 1, point: 1, prim: 2 }
+        ]
+    }
+    let b = Frame {
+        width: 200
+        height: 300
+        prims: [
+            .Rect { x: 50.0, y: 60.0, w: 70.0, h: 80.0, fill: "#aaaaaa", stroke: "#bbbbbb", width: 4.0 }
+            .Line { x1: 20.0, y1: 30.0, x2: 40.0, y2: 50.0, stroke: "#cccccc", width: 3.0 }
+            .Circle { cx: 25.0, cy: 26.0, r: 8.0, fill: "#dddddd" }
+            .Text { x: 11.0, y: 12.0, text: "after", size: 20.0, fill: "#eeeeee", anchor: .End }
+        ]
+        hits: [
+            Hit { series: 0, point: 9, prim: 0 }
+            Hit { series: 1, point: 8, prim: 2 }
+        ]
+    }
+    (a, b)
+}
+
+fn anim_rect_shift(shift: f64, point_base: u64, fill: str) -> Frame {
+    let f = Frame { width: 400, height: 200, prims: [] }
+    for i in 0..80 {
+        f.prims.push(.Rect {
+            x: 10.0 + shift + i.to_f64() * 4.0
+            y: 20.0
+            w: 2.0
+            h: 30.0
+            fill: fill.clone()
+        })
+        f.hits.push(Hit { series: 0, point: point_base + i, prim: i })
+    }
+    f
+}
+
+test "endpoints return exact frames without reindexing" {
+    let (a, b) = anim_pair()
+    let at0 = interpolate(a, b, 0.0)
+    assert at0.width == 100
+    assert at0.height == 100
+    assert at0.hits.len() == 2
+    assert at0.hits[0].point == 0
+    assert at0.index.side == 0
+    match at0.prims[0] {
+        .Rect { x, y, w, h, fill, .. } => {
+            assert anim_near(x, 10.0)
+            assert anim_near(y, 20.0)
+            assert anim_near(w, 30.0)
+            assert anim_near(h, 40.0)
+            assert fill == "#111111"
+        }
+        _ => assert false,
+    }
+    let at1 = interpolate(a, b, 1.0)
+    assert at1.width == 200
+    assert at1.height == 300
+    assert at1.hits[1].point == 8
+    assert at1.index.side == 0
+    match at1.prims[3] {
+        .Text { text, anchor, .. } => {
+            assert text == "after"
+            assert anchor is .End
+        }
+        _ => assert false,
+    }
+    let big_a = anim_rect_shift(0.0, 0, "#111111")
+    let big_b = anim_rect_shift(40.0, 1000, "#eeeeee")
+    assert interpolate(big_a, big_b, 0.0).index.side == 0
+    assert interpolate(big_a, big_b, 1.0).index.side == 0
+    assert interpolate(big_a, big_b, 0.0).hits[0].point == 0
+    assert interpolate(big_a, big_b, 1.0).hits[0].point == 1000
+}
+
+test "midpoint interpolates Rect, Line, Circle, Text" {
+    let (a, b) = anim_pair()
+    let m = interpolate(a, b, 0.5)
+    assert m.width == 150
+    assert m.height == 200
+    match m.prims[0] {
+        .Rect { x, y, w, h, fill, stroke, width } => {
+            assert anim_near(x, 30.0)
+            assert anim_near(y, 40.0)
+            assert anim_near(w, 50.0)
+            assert anim_near(h, 60.0)
+            assert anim_near(width, 3.0)
+            assert fill == "#aaaaaa"
+            assert stroke == "#bbbbbb"
+        }
+        _ => assert false,
+    }
+    match m.prims[1] {
+        .Line { x1, y1, x2, y2, stroke, width } => {
+            assert anim_near(x1, 10.0)
+            assert anim_near(y1, 15.0)
+            assert anim_near(x2, 25.0)
+            assert anim_near(y2, 30.0)
+            assert anim_near(width, 2.0)
+            assert stroke == "#cccccc"
+        }
+        _ => assert false,
+    }
+    match m.prims[2] {
+        .Circle { cx, cy, r, fill } => {
+            assert anim_near(cx, 15.0)
+            assert anim_near(cy, 16.0)
+            assert anim_near(r, 5.0)
+            assert fill == "#dddddd"
+        }
+        _ => assert false,
+    }
+    match m.prims[3] {
+        .Text { x, y, text, size, fill, anchor } => {
+            assert anim_near(x, 6.0)
+            assert anim_near(y, 7.0)
+            assert anim_near(size, 15.0)
+            assert text == "after"
+            assert fill == "#eeeeee"
+            assert anchor is .End
+        }
+        _ => assert false,
+    }
+    let early = interpolate(a, b, 0.49)
+    match early.prims[3] {
+        .Text { text, fill, anchor, .. } => {
+            assert text == "before"
+            assert fill == "#555555"
+            assert anchor is .Start
+        }
+        _ => assert false,
+    }
+    match early.prims[0] {
+        .Rect { fill, stroke, .. } => {
+            assert fill == "#111111"
+            assert stroke == "#222222"
+        }
+        _ => assert false,
+    }
+}
+
+test "easings are monotonic and match their curves" {
+    let (a, b) = anim_pair()
+    let curves: Vec<Easing> = [.Linear, .EaseIn, .EaseOut, .EaseInOut]
+    for curve in curves {
+        let prev = -1.0
+        for i in 0..=20 {
+            let t = i.to_f64() / 20.0
+            let f = interpolate_eased(a, b, t, curve)
+            let x = match f.prims[0] {
+                .Rect { x, .. } => x,
+                _ => std.f64.NAN,
+            }
+            assert x >= prev
+            assert x >= 10.0 && x <= 50.0
+            prev = x
+            let expected = match curve {
+                .Linear => t
+                .EaseIn => t * t
+                .EaseOut => 1.0 - (1.0 - t) * (1.0 - t)
+                .EaseInOut => {
+                    if t < 0.5 { 2.0 * t * t } else {
+                        let u = -2.0 * t + 2.0
+                        1.0 - u * u / 2.0
+                    }
+                }
+            }
+            assert anim_near(x, 10.0 + 40.0 * expected)
+        }
+    }
+    let lin = interpolate(a, b, 0.25)
+    let eased = interpolate_eased(a, b, 0.25, .Linear)
+    match lin.prims[0] {
+        .Rect { x, .. } => {
+            match eased.prims[0] {
+                .Rect { x: ex, .. } => assert anim_near(x, ex),
+                _ => assert false,
+            }
+        }
+        _ => assert false,
+    }
+    let ease_in = interpolate_eased(a, b, 0.5, .EaseIn)
+    let ease_out = interpolate_eased(a, b, 0.5, .EaseOut)
+    match (ease_in.prims[0], ease_out.prims[0]) {
+        (.Rect { x: xi, .. }, .Rect { x: xo, .. }) => {
+            assert anim_near(xi, 20.0)
+            assert anim_near(xo, 40.0)
+        }
+        _ => assert false,
+    }
+}
+
+test "incompatible topology falls back to a discrete swap" {
+    let (a, b) = anim_pair()
+    let shorter = Frame {
+        width: 100
+        height: 100
+        prims: [a.prims[0].clone()]
+        hits: [Hit { series: 0, point: 7, prim: 0 }]
+    }
+    let early = interpolate(shorter, b, 0.4)
+    assert early.prims.len() == 1
+    assert early.hits[0].point == 7
+    assert early.index.side == 0
+    match early.prims[0] {
+        .Rect { x, .. } => assert anim_near(x, 10.0),
+        _ => assert false,
+    }
+    let late = interpolate(shorter, b, 0.6)
+    assert late.prims.len() == 4
+    assert late.hits[0].point == 9
+    assert late.index.side == 0
+    match late.prims[0] {
+        .Rect { x, .. } => assert anim_near(x, 50.0),
+        _ => assert false,
+    }
+    let swapped = Frame {
+        width: 100
+        height: 100
+        prims: [
+            .Circle { cx: 1.0, cy: 1.0, r: 1.0, fill: "red" }
+            a.prims[1].clone()
+            a.prims[2].clone()
+            a.prims[3].clone()
+        ]
+        hits: a.hits.clone()
+    }
+    match interpolate(swapped, b, 0.4).prims[0] {
+        .Circle { cx, .. } => assert anim_near(cx, 1.0),
+        _ => assert false,
+    }
+    match interpolate(swapped, b, 0.6).prims[0] {
+        .Rect { x, .. } => assert anim_near(x, 50.0),
+        _ => assert false,
+    }
+}
+
+test "hits survive interpolation and hit_test works on the rebuilt index" {
+    let a = anim_rect_shift(0.0, 0, "#111111")
+    let b = anim_rect_shift(40.0, 1000, "#eeeeee")
+    let early = interpolate(a, b, 0.25)
+    assert early.hits.len() == 80
+    assert early.hits[0].series == 0
+    assert early.hits[0].point == 0
+    assert early.hits[0].prim == 0
+    assert early.index.side > 0
+    let hit = hit_test(early, 21.0, 35.0, 0.0)
+    match hit {
+        .Some(h) => {
+            assert h.series == 0
+            assert h.point == 0
+            assert h.prim == 0
+        }
+        .None => assert false,
+    }
+    let late = interpolate(a, b, 0.75)
+    assert late.hits.len() == 80
+    assert late.hits[0].point == 1000
+    assert late.index.side > 0
+    match hit_test(late, 41.0, 35.0, 0.0) {
+        .Some(h) => {
+            assert h.series == 0
+            assert h.point == 1000
+            assert h.prim == 0
+        }
+        .None => assert false,
+    }
+    for i in 0..80 {
+        let x = 10.0 + 30.0 + i.to_f64() * 4.0 + 1.0
+        assert hit_test(late, x, 35.0, 0.0) == linear_hit(late, x, 35.0, 0.0)
+    }
+    assert hit_test(late, 100.0, 180.0, 0.0).is_none()
+}
+
+test "out of range and non-finite t clamp to endpoints" {
+    let (a, b) = anim_pair()
+    let low: Vec<f64> = [-10.0, -0.001, std.f64.NAN, std.f64.INFINITY, std.f64.NEG_INFINITY]
+    for t in low {
+        let f = interpolate(a, b, t)
+        assert f.width == 100
+        assert f.hits[0].point == 0
+        match f.prims[0] {
+            .Rect { x, fill, .. } => {
+                assert anim_near(x, 10.0)
+                assert fill == "#111111"
+            }
+            _ => assert false,
+        }
+    }
+    let high: Vec<f64> = [1.001, 2.0, 100.0]
+    for t in high {
+        let f = interpolate_eased(a, b, t, .EaseInOut)
+        assert f.width == 200
+        assert f.hits[0].point == 9
+        match f.prims[0] {
+            .Rect { x, fill, .. } => {
+                assert anim_near(x, 50.0)
+                assert fill == "#aaaaaa"
+            }
+            _ => assert false,
+        }
+    }
+}
