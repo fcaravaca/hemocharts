@@ -140,3 +140,41 @@ test "sector selection respects angles and the hole" {
     // crossing the outer arc band
     assert select_rect(f, 0.0, 140.0, 200.0, 150.0).len() == 1
 }
+
+test "polygon selection checks bbox, edges and containment" {
+    let f = Frame {
+        width: 100
+        height: 100
+        prims: [.Polygon {
+            points: [
+                Point { x: 20.0, y: 20.0 }, Point { x: 80.0, y: 20.0 },
+                Point { x: 80.0, y: 80.0 }, Point { x: 20.0, y: 80.0 }
+            ],
+            fill: "#123456"
+        }]
+        hits: [Hit { series: 0, point: 0, prim: 0 }]
+    }
+    assert select_rect(f, 40.0, 40.0, 60.0, 60.0).len() == 1
+    assert select_rect(f, 10.0, 40.0, 30.0, 60.0).len() == 1
+    assert select_rect(f, 20.0, 20.0, 20.0, 20.0).len() == 1
+    assert select_rect(f, 5.0, 5.0, 15.0, 15.0).is_empty()
+    assert select_rect(f, 90.0, 90.0, 95.0, 95.0).is_empty()
+
+    // Concave L: the notch lies inside the polygon bbox but outside the shape.
+    let g = Frame {
+        width: 100
+        height: 100
+        prims: [.Polygon {
+            points: [
+                Point { x: 10.0, y: 10.0 }, Point { x: 50.0, y: 10.0 },
+                Point { x: 50.0, y: 50.0 }, Point { x: 90.0, y: 50.0 },
+                Point { x: 90.0, y: 90.0 }, Point { x: 10.0, y: 90.0 }
+            ],
+            fill: "#654321"
+        }]
+        hits: [Hit { series: 1, point: 3, prim: 0 }]
+    }
+    assert select_rect(g, 60.0, 20.0, 80.0, 40.0).is_empty()
+    assert select_rect(g, 20.0, 60.0, 40.0, 80.0).len() == 1
+    assert select_rect(g, 45.0, 40.0, 55.0, 60.0).len() == 1
+}

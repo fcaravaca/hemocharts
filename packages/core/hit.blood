@@ -50,6 +50,56 @@ priv fn sector_hit(cx: f64, cy: f64, inner: f64, outer: f64, start: f64, end: f6
     rel <= span + slack || rel >= TAU - slack
 }
 
+// Even-odd ray-casting membership in a closed polygon.
+priv fn point_in_polygon(points: Vec<Point>, x: f64, y: f64) -> bool {
+    let n = points.len()
+    if n < 3 { return false }
+    let inside = false
+    let j = n - 1
+    for i in 0..n {
+        let xi = points[i].x
+        let yi = points[i].y
+        let xj = points[j].x
+        let yj = points[j].y
+        if (yi > y) != (yj > y) {
+            let cross = (xj - xi) * (y - yi) / (yj - yi) + xi
+            if x < cross { inside = !inside }
+        }
+        j = i
+    }
+    inside
+}
+
+// Bounding-box rejection followed by ray-casting, with edge proximity for
+// tolerance so points just outside the outline also register.
+priv fn polygon_hit(points: Vec<Point>, x: f64, y: f64, tolerance: f64) -> bool {
+    let n = points.len()
+    if n < 3 || !std.f64.is_finite(x) || !std.f64.is_finite(y) { return false }
+    let tol = std.num.max(tolerance, 0.0)
+    let minx = std.f64.INFINITY
+    let maxx = -std.f64.INFINITY
+    let miny = std.f64.INFINITY
+    let maxy = -std.f64.INFINITY
+    for p in points {
+        minx = std.num.min(minx, p.x)
+        maxx = std.num.max(maxx, p.x)
+        miny = std.num.min(miny, p.y)
+        maxy = std.num.max(maxy, p.y)
+    }
+    if x < minx - tol || x > maxx + tol || y < miny - tol || y > maxy + tol { return false }
+    if point_in_polygon(points, x, y) { return true }
+    if tol <= 0.0 { return false }
+    let reach2 = tol * tol
+    let j = n - 1
+    for i in 0..n {
+        if segment_dist2(x, y, points[j].x, points[j].y, points[i].x, points[i].y) <= reach2 {
+            return true
+        }
+        j = i
+    }
+    false
+}
+
 // Whether (x, y) lands on the primitive within tolerance.
 priv fn prim_hit(p: Prim, x: f64, y: f64, tolerance: f64) -> bool {
     match p {
@@ -63,6 +113,7 @@ priv fn prim_hit(p: Prim, x: f64, y: f64, tolerance: f64) -> bool {
             reach >= 0.0 && dx * dx + dy * dy <= reach * reach
         }
         .Sector { cx, cy, inner, outer, start, end, .. } => sector_hit(cx, cy, inner, outer, start, end, x, y, tolerance),
+        .Polygon { points, .. } => polygon_hit(points, x, y, tolerance),
         .Line { x1, y1, x2, y2, width, .. } => {
             let reach = tolerance + width / 2.0
             reach >= 0.0 && segment_dist2(x, y, x1, y1, x2, y2) <= reach * reach
@@ -120,6 +171,21 @@ priv fn bounds(p: Prim) -> Bounds {
         .Sector { cx, cy, outer, .. } => {
             let r = std.num.max(outer, 0.0)
             Bounds { left: cx-r, top: cy-r, right: cx+r, bottom: cy+r }
+        }
+        .Polygon { points, .. } => {
+            let minx = std.f64.INFINITY
+            let miny = std.f64.INFINITY
+            let maxx = -std.f64.INFINITY
+            let maxy = -std.f64.INFINITY
+            for p in points {
+                if !std.f64.is_finite(p.x) || !std.f64.is_finite(p.y) { continue }
+                minx = std.num.min(minx, p.x)
+                miny = std.num.min(miny, p.y)
+                maxx = std.num.max(maxx, p.x)
+                maxy = std.num.max(maxy, p.y)
+            }
+            if minx > maxx { Bounds { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 } }
+            else { Bounds { left: minx, top: miny, right: maxx, bottom: maxy } }
         }
         .Text { .. } => Bounds { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 }
     }

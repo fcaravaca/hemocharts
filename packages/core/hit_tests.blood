@@ -215,3 +215,55 @@ test "full sector hits every direction of the ring" {
     assert hit_test(f, 50.0, 50.0, 0.0).is_none()
     assert hit_test(f, 50.0, 15.0, 0.0).is_none()
 }
+
+fn hit_polygon_frame() -> Frame {
+    Frame {
+        width: 100
+        height: 100
+        prims: [.Polygon {
+            points: [
+                Point { x: 50.0, y: 10.0 }, Point { x: 90.0, y: 50.0 },
+                Point { x: 50.0, y: 90.0 }, Point { x: 10.0, y: 50.0 }
+            ],
+            fill: "#654321"
+        }]
+        hits: [Hit { series: 0, point: 5, prim: 0 }]
+    }
+}
+
+test "polygon hit uses bounding box, ray casting and edge tolerance" {
+    let f = hit_polygon_frame()
+    let .Some(h) = hit_test(f, 50.0, 50.0, 0.0) else { assert false; return }
+    assert h.point == 5
+    assert hit_test(f, 50.0, 15.0, 0.0).is_some()
+    assert hit_test(f, 20.0, 20.0, 0.0).is_none()
+    assert hit_test(f, 5.0, 50.0, 0.0).is_none()
+    assert hit_test(f, 5.0, 50.0, 5.0).is_some()
+    assert hit_test(f, 20.0, 20.0, 25.0).is_some()
+    assert hit_test(f, 200.0, 200.0, 5.0).is_none()
+}
+
+test "indexed polygon hits agree with reverse scan" {
+    let f = Frame { width: 256, height: 128, prims: [] }
+    for i in 0..96 {
+        let x = (i * 37 % 220).to_f64() + 8.0
+        let y = (i * 53 % 100).to_f64() + 8.0
+        f.prims.push(.Polygon {
+            points: [
+                Point { x, y: y - 10.0 }, Point { x: x + 12.0, y },
+                Point { x, y: y + 10.0 }, Point { x: x - 12.0, y }
+            ],
+            fill: "#abcdef"
+        })
+        f.hits.push(Hit { series: i % 4, point: i, prim: i })
+    }
+    reindex(mut f)
+    assert f.index.side > 0
+    for i in 0..200 {
+        let x = (i * 29 % 260).to_f64() - 2.0
+        let y = (i * 61 % 140).to_f64() - 2.0
+        for tol in [0.0f64, 1.0, 4.0] {
+            assert hit_test(f, x, y, tol) == linear_hit(f, x, y, tol)
+        }
+    }
+}

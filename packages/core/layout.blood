@@ -28,6 +28,8 @@ pub enum Prim {
     /// Angles are radians from the positive x axis, growing clockwise on
     /// screen (y grows downward), like `Path.Arc`.
     Sector { cx: f64, cy: f64, inner: f64, outer: f64, start: f64, end: f64, fill: str }
+    /// Closed filled polygon in screen coordinates.
+    Polygon { points: Vec<Point>, fill: str }
 }
 
 /// Domain and pixel endpoints of one resolved axis.
@@ -164,6 +166,44 @@ priv fn clip_segment(x1: f64, y1: f64, x2: f64, y2: f64, b: Plot) -> Option<(f64
     .Some((ax, ay, bx, by))
 }
 
+// Sutherland-Hodgman clip of a closed polygon against the plot rectangle.
+priv fn clip_polygon(points: Vec<Point>, b: Plot) -> Vec<Point> {
+    let out: Vec<Point> = []
+    for p in points {
+        if !std.f64.is_finite(p.x) || !std.f64.is_finite(p.y) { return [] }
+        out.push(Point { x: p.x, y: p.y })
+    }
+    if out.len() < 3 { return [] }
+    let planes: Vec<(f64, f64, f64)> = [
+        (1.0, 0.0, b.left), (-1.0, 0.0, -b.right),
+        (0.0, 1.0, b.top), (0.0, -1.0, -b.bottom)
+    ]
+    for plane in planes {
+        let (nx, ny, d) = plane
+        let input = out.clone()
+        out.clear()
+        if input.is_empty() { return [] }
+        let prev = input[input.len() - 1]
+        let prev_in = nx * prev.x + ny * prev.y >= d
+        for p in input {
+            let cur_in = nx * p.x + ny * p.y >= d
+            if cur_in != prev_in {
+                let dp = nx * prev.x + ny * prev.y - d
+                let dc = nx * p.x + ny * p.y - d
+                let t = dp / (dp - dc)
+                out.push(Point {
+                    x: prev.x + (p.x - prev.x) * t,
+                    y: prev.y + (p.y - prev.y) * t
+                })
+            }
+            if cur_in { out.push(Point { x: p.x, y: p.y }) }
+            prev = p
+            prev_in = cur_in
+        }
+    }
+    out
+}
+
 // Add one series primitive only where it lies inside the plot area, keeping
 // the hit index aligned with the emitted primitive. `selectable` marks data
 // primitives; decorative strokes pass false and get no hit.
@@ -204,6 +244,13 @@ priv fn push_visible(mut f: Frame, move prim: Prim, j: u64, i: u64, b: Plot, sel
             if inner < 0.0 || outer <= inner || outer <= 0.0 { return }
             let at = f.prims.len()
             f.prims.push(.Sector { cx, cy, inner, outer, start, end, fill: move fill })
+            if selectable { f.hits.push(Hit { series: j, point: i, prim: at }) }
+        }
+        .Polygon { points, fill } => {
+            let clipped = clip_polygon(points, b)
+            if clipped.len() < 3 { return }
+            let at = f.prims.len()
+            f.prims.push(.Polygon { points: move clipped, fill: move fill })
             if selectable { f.hits.push(Hit { series: j, point: i, prim: at }) }
         }
         .Text { x, y, text, size, fill, anchor } => {

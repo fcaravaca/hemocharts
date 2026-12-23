@@ -190,6 +190,15 @@ priv fn push_prim(mut s: str, p: hemogram.Prim, defs: Vec<PatternDef>) {
                 s.push("<path d=\"${d}\" fill=\"${escape_xml(fill)}\"/>\n")
             }
         }
+        .Polygon { points, fill } => {
+            if points.len() < 3 { return }
+            let coords = ""
+            for i in 0..points.len() {
+                if i > 0 { coords.push(" ") }
+                coords.push("${num(points[i].x)},${num(points[i].y)}")
+            }
+            s.push("<polygon points=\"${coords}\" fill=\"${escape_xml(fill)}\"/>\n")
+        }
     }
 }
 

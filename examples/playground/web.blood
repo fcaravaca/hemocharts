@@ -1157,6 +1157,9 @@ priv fn point_hint(f: hemogram.Frame) -> str {
         .Rect { x, y, w, h, .. } => { px = x + w / 2.0; py = y + h / 2.0 }
         .Circle { cx, cy, .. } => { px = cx; py = cy }
         .Sector { cx, cy, .. } => { px = cx; py = cy }
+        .Polygon { points, .. } => {
+            if points.len() > 0 { px = points[0].x; py = points[0].y } else { usable = false }
+        }
         .Line { x1, y1, x2, y2, .. } => { px = (x1 + x2) / 2.0; py = (y1 + y2) / 2.0 }
         .Text { .. } => usable = false
     }
@@ -1373,6 +1376,7 @@ priv fn paint_hover_shape<Msg>(mut v: ui.View<Msg>, prim: hemogram.Prim, hi_str:
         .Sector { cx, cy, inner: _, outer, start, end, .. } => {
             hemogram.ui.paint_prim(mut v, .Sector { cx, cy, inner: outer + 3.0, outer: outer + 7.0, start, end, fill: hi_str.clone() }, 1.0)
         }
+        .Polygon { .. } => ()
         .Text { .. } => ()
     }
 }
@@ -1386,6 +1390,13 @@ priv fn hover_anchor(prim: hemogram.Prim) -> (f64, f64) {
             let mid = (start + end) / 2.0
             let mr = (inner + outer) / 2.0
             (cx + mid.cos() * mr, cy + mid.sin() * mr)
+        }
+        .Polygon { points, .. } => {
+            if points.is_empty() { return (0.0, 0.0) }
+            let sx: f64 = 0.0
+            let sy: f64 = 0.0
+            for p in points { sx += p.x; sy += p.y }
+            (sx / points.len().to_f64(), sy / points.len().to_f64())
         }
         .Text { x, y, .. } => (x, y)
     }

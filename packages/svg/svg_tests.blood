@@ -154,3 +154,20 @@ test "themed blood_vault bar chart renders svg with halftone defs" {
     assert out.contains("url(#pat_halftone_0)")
     assert out.contains("#090909")
 }
+
+test "polygon renders as one polygon element with trimmed coordinates" {
+    let prims: Vec<hemogram.Prim> = [
+        hemogram.Prim.Polygon {
+            points: [
+                hemogram.Point { x: 1.5, y: 2.25 },
+                hemogram.Point { x: 10.0, y: 2.25 },
+                hemogram.Point { x: 5.0, y: 12.5 }
+            ],
+            fill: "#ff4057"
+        }
+    ]
+    let out = svg(hemogram.Frame { width: 20, height: 20, prims })
+    assert out.contains("<polygon points=\"1.5,2.25 10,2.25 5,12.5\" fill=\"#ff4057\"/>")
+    let empty = svg(hemogram.Frame { width: 20, height: 20, prims: [hemogram.Prim.Polygon { points: [], fill: "#000000" }] })
+    assert !empty.contains("<polygon")
+}

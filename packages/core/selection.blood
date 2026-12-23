@@ -157,6 +157,40 @@ priv fn line_in_box(x1: f64, y1: f64, x2: f64, y2: f64,
     true
 }
 
+// Closed-box overlap for a filled polygon: reject by bounding box, then test
+// each edge against the box and each box corner for containment.
+priv fn polygon_in_box(points: Vec<Point>,
+    left: f64, top: f64, right: f64, bottom: f64) -> bool {
+    let n = points.len()
+    if n < 3 { return false }
+    let minx = std.f64.INFINITY
+    let miny = std.f64.INFINITY
+    let maxx = -std.f64.INFINITY
+    let maxy = -std.f64.INFINITY
+    for p in points {
+        minx = std.num.min(minx, p.x)
+        miny = std.num.min(miny, p.y)
+        maxx = std.num.max(maxx, p.x)
+        maxy = std.num.max(maxy, p.y)
+    }
+    if !rect_in_box(minx, miny, maxx - minx, maxy - miny, left, top, right, bottom) {
+        return false
+    }
+    let j = n - 1
+    for i in 0..n {
+        if line_in_box(points[j].x, points[j].y, points[i].x, points[i].y,
+            left, top, right, bottom) { return true }
+        j = i
+    }
+    for p in [
+        Point { x: left, y: top }, Point { x: right, y: top },
+        Point { x: left, y: bottom }, Point { x: right, y: bottom }
+    ] {
+        if point_in_polygon(points, p.x, p.y) { return true }
+    }
+    false
+}
+
 // Whether an interactive primitive intersects the box. Text is never
 // interactive, even if a stale hit happens to reference one.
 priv fn prim_in_box(p: Prim, left: f64, top: f64, right: f64, bottom: f64) -> bool {
@@ -164,6 +198,7 @@ priv fn prim_in_box(p: Prim, left: f64, top: f64, right: f64, bottom: f64) -> bo
         .Rect { x, y, w, h, .. } => rect_in_box(x, y, w, h, left, top, right, bottom)
         .Circle { cx, cy, r, .. } => circle_in_box(cx, cy, r, left, top, right, bottom)
         .Sector { cx, cy, inner, outer, start, end, .. } => sector_in_box(cx, cy, inner, outer, start, end, left, top, right, bottom)
+        .Polygon { points, .. } => polygon_in_box(points, left, top, right, bottom)
         .Line { x1, y1, x2, y2, .. } => line_in_box(x1, y1, x2, y2, left, top, right, bottom)
         .Text { .. } => false
     }

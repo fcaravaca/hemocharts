@@ -81,6 +81,101 @@ priv fn paint_sector<Msg>(mut v: ui.View<Msg>, cx: f64, cy: f64, inner: f64, out
     }
 }
 
+// Twice the signed area of a closed polygon: positive for clockwise winding
+// in screen coordinates (y grows downward).
+priv fn poly_area2(points: Vec<hemogram.Point>) -> f64 {
+    let n = points.len()
+    let sum: f64 = 0.0
+    let j = n - 1
+    for i in 0..n {
+        sum += points[j].x * points[i].y - points[i].x * points[j].y
+        j = i
+    }
+    sum
+}
+
+// Cross product of (b - a) x (c - a): positive for a clockwise turn on screen.
+priv fn poly_cross(a: hemogram.Point, b: hemogram.Point, c: hemogram.Point) -> f64 {
+    (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+}
+
+// Strict interior of a clockwise-oriented triangle.
+priv fn poly_in_tri(a: hemogram.Point, b: hemogram.Point, c: hemogram.Point, p: hemogram.Point) -> bool {
+    poly_cross(a, b, p) > 0.0 && poly_cross(b, c, p) > 0.0 && poly_cross(c, a, p) > 0.0
+}
+
+priv fn poly_tri<Msg>(mut v: ui.View<Msg>, a: hemogram.Point, b: hemogram.Point, c: hemogram.Point, ink: ui.Color) {
+    v.tri(ui.engine.tri_solid(
+        a.x.to_f32(), a.y.to_f32(),
+        b.x.to_f32(), b.y.to_f32(),
+        c.x.to_f32(), c.y.to_f32(),
+        ink, 1.0, ui.engine.NO_CLIP, 0u32))
+}
+
+/// Triangulate a closed polygon with ear clipping. Vertex order is normalized
+/// to clockwise screen winding so every emitted triangle has positive cross
+/// product, matching `paint_sector` for drawTris2d's nonzero fill rule.
+priv fn paint_polygon<Msg>(mut v: ui.View<Msg>, points: Vec<hemogram.Point>, fill: str) {
+    let n = points.len()
+    if n < 3 { return }
+    for p in points {
+        if !std.f64.is_finite(p.x) || !std.f64.is_finite(p.y) { return }
+    }
+    let ink = parse_color(fill)
+    let verts: Vec<hemogram.Point> = []
+    if poly_area2(points) < 0.0 {
+        let i = n
+        while i > 0 {
+            i -= 1
+            verts.push(hemogram.Point { x: points[i].x, y: points[i].y })
+        }
+    } else {
+        for p in points { verts.push(hemogram.Point { x: p.x, y: p.y }) }
+    }
+    let ring: Vec<u64> = []
+    for i in 0..n { ring.push(i) }
+    let guard = n * n + 8u64
+    let steps: u64 = 0
+    while ring.len() > 3 && steps < guard {
+        let m = ring.len()
+        let ear: i64 = -1
+        for k in 0..m {
+            let ia = ring[(k + m - 1u64) % m]
+            let ib = ring[k]
+            let ic = ring[(k + 1u64) % m]
+            let a = verts[ia]
+            let b = verts[ib]
+            let c = verts[ic]
+            if poly_cross(a, b, c) <= 0.0 { continue }
+            let blocked = false
+            for q in 0..m {
+                let iv = ring[q]
+                if iv == ia || iv == ib || iv == ic { continue }
+                if poly_in_tri(a, b, c, verts[iv]) { blocked = true; break }
+            }
+            if !blocked { ear = k.to_i64(); break }
+        }
+        if ear < 0 { break }
+        let k = ear.to_u64()
+        let ia = ring[(k + m - 1u64) % m]
+        let ib = ring[k]
+        let ic = ring[(k + 1u64) % m]
+        poly_tri(mut v, verts[ia], verts[ib], verts[ic], ink)
+        let next: Vec<u64> = []
+        for q in 0..m {
+            if q != k { next.push(ring[q]) }
+        }
+        ring = next
+        steps += 1
+    }
+    if ring.len() == 3 {
+        let a = verts[ring[0]]
+        let b = verts[ring[1]]
+        let c = verts[ring[2]]
+        if poly_cross(a, b, c) > 0.0 { poly_tri(mut v, a, b, c, ink) }
+    }
+}
+
 priv fn paint_rect_solid<Msg>(mut v: ui.View<Msg>, x: f64, y: f64, w: f64, h: f64, ink: ui.Color, radius: f64) {
     if radius > 0.0 && h > 2.0 && w > 2.0 && w <= 12.0 && h <= 12.0 && (w - h).abs() < 0.5 {
         // Small square legend swatches round all four corners.
@@ -174,23 +269,30 @@ priv fn paint_halftone_rect<Msg>(
     let dot_budget = std.num.max(1u64, budget)
     let count: u64 = 0
     if w < 6.0 {
+        // Fixed global lattice for narrow Area/Band strips: step_x and step_y
+        // depend only on the frame-wide base_step, never on each strip's span_y,
+        // so the 4x4 Bayer matrix stays pixel-aligned across neighbours and no
+        // diagonal moiré appears. A global row stride (derived from the
+        // frame-wide budget, not span_y) spreads the dots over the full height.
         let step_x = base_step
-        let rows = std.num.max(1.0, 140.0 * dot_budget.to_f64() / 320.0)
-        let step_y = std.num.max(base_step, span_y / rows)
+        let step_y = base_step
+        let rows = std.num.max(1.0, dot_budget.to_f64() / 2.0)
+        let stride = std.num.max(1u64, (140.0 / (step_y * rows)).ceil().to_u64())
+        let row_step = step_y * stride.to_f64()
         let gx0 = (x / step_x).floor().to_i64()
         let gx1 = ((x + w) / step_x).ceil().to_i64()
-        let gy0 = (y0 / step_y).floor().to_i64()
-        let gy1 = (y1 / step_y).ceil().to_i64()
+        let gy0 = (y0 / row_step).floor().to_i64()
+        let gy1 = (y1 / row_step).ceil().to_i64()
         let gy = gy0
         while gy < gy1 && count < dot_budget {
-            let dy = gy.to_f64() * step_y
+            let dy = gy.to_f64() * row_step
             let ry0 = std.num.max(y0, dy)
             let t = halftone_t(ry0, y0, y1, span_y, flipped)
             let density = halftone_density(t)
             let dot = std.num.min(step_x * 0.82, 1.2 + (1.0 - t) * 0.6)
             let ry1 = std.num.min(y1, dy + dot)
             if ry1 - ry0 >= 0.4 {
-                let gyu = if gy < 0 { 0u64 } else { gy.to_u64() }
+                let gyu = if gy < 0 { 0u64 } else { (gy / stride.to_i64()).to_u64() }
                 let gx = gx0
                 while gx < gx1 && count < budget {
                     let dx = gx.to_f64() * step_x
@@ -375,6 +477,9 @@ priv fn paint_shape<Msg>(mut v: ui.View<Msg>, p: hemogram.Prim, halftone_budget:
         .Sector { cx, cy, inner, outer, start, end, fill } => {
             paint_sector(mut v, cx, cy, inner, outer, start, end, fill)
         }
+        .Polygon { points, fill } => {
+            paint_polygon(mut v, points, fill)
+        }
         .Line { x1, y1, x2, y2, stroke, width } => {
             if !std.f64.is_finite(x1) || !std.f64.is_finite(y1) || !std.f64.is_finite(x2) || !std.f64.is_finite(y2) { return }
             if !std.f64.is_finite(width) { return }
@@ -438,7 +543,7 @@ pub fn paint_prim<Msg>(mut v: ui.View<Msg>, prim: hemogram.Prim, font_scale: f32
         })
         return
     }
-    paint_shape(mut v, prim, 180u64)
+    paint_shape(mut v, prim, 450u64)
 }
 
 /// Paint a frame with exact per-primitive colors and text, using vector
@@ -454,7 +559,7 @@ pub fn paint_colored<Msg>(mut v: ui.View<Msg>, frame: hemogram.Frame, font_scale
             if pattern is .Halftone { ht_count += 1 }
         }
     }
-    let per_rect = if ht_count <= 12u64 { 180u64 } else { std.num.max(8u64, 1200u64 / ht_count) }
+    let per_rect = if ht_count <= 12u64 { 450u64 } else { std.num.max(8u64, 1200u64 / ht_count) }
     v.stack("shapes", ui.Box.fixed(w, h), |mut v| {
         for i in 0..frame.prims.len() {
             paint_shape(mut v, frame.prims[i], per_rect)

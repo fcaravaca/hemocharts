@@ -205,3 +205,97 @@ test "short stacked bar segments keep square bottom corners" {
     })
     assert sh.core.fb.quads.len() == 2u64
 }
+
+priv fn polygon_frame(move pts: Vec<hemogram.Point>) -> hemogram.Frame {
+    hemogram.Frame {
+        width: 100u64,
+        height: 100u64,
+        prims: [hemogram.Prim.Polygon { points: move pts, fill: "#ff4057" }]
+    }
+}
+
+priv fn assert_clockwise_tris(tris: [ui.engine.TriInst]) {
+    assert tris.len() >= 1u64
+    for i in 0..tris.len() {
+        let t = tris[i]
+        let a = std.simd.f32x2.to_array(t.a)
+        let b = std.simd.f32x2.to_array(t.b)
+        let c = std.simd.f32x2.to_array(t.c)
+        let cross = (b[0u64] - a[0u64]) * (c[1u64] - a[1u64]) - (b[1u64] - a[1u64]) * (c[0u64] - a[0u64])
+        assert cross > 0.0
+    }
+}
+
+test "polygon triangulates concave shapes with consistent clockwise winding" {
+    // Concave L-shape in counter-clockwise screen order: the adapter must
+    // normalize winding and clip ears without filling the notch.
+    let concave: Vec<hemogram.Point> = [
+        hemogram.Point { x: 10.0, y: 10.0 }, hemogram.Point { x: 10.0, y: 90.0 },
+        hemogram.Point { x: 90.0, y: 90.0 }, hemogram.Point { x: 90.0, y: 50.0 },
+        hemogram.Point { x: 50.0, y: 50.0 }, hemogram.Point { x: 50.0, y: 10.0 }
+    ]
+    let w = ui.Scene.open<u64>(80, 100.0, 100.0)
+    w.prefer(.Instant)
+    let sh = ui.Window.headless(.Dark)
+    let text = ui.OutlineText {}
+    let _ = w.step_with(0u64, mut sh, text, |_, mut v| {
+        paint_colored(mut v, polygon_frame(concave), 1.0)
+    })
+    assert_clockwise_tris(sh.core.fb.tris)
+    assert sh.core.fb.tris.len() == 4u64
+
+    let diamond: Vec<hemogram.Point> = [
+        hemogram.Point { x: 50.0, y: 10.0 }, hemogram.Point { x: 90.0, y: 50.0 },
+        hemogram.Point { x: 50.0, y: 90.0 }, hemogram.Point { x: 10.0, y: 50.0 }
+    ]
+    let w2 = ui.Scene.open<u64>(81, 100.0, 100.0)
+    w2.prefer(.Instant)
+    let sh2 = ui.Window.headless(.Dark)
+    let text2 = ui.OutlineText {}
+    let _ = w2.step_with(0u64, mut sh2, text2, |_, mut v| {
+        paint_colored(mut v, polygon_frame(diamond), 1.0)
+    })
+    assert_clockwise_tris(sh2.core.fb.tris)
+    assert sh2.core.fb.tris.len() == 2u64
+}
+
+test "narrow halftone strips share a global row phase without moire" {
+    // Adjacent 1px strips of slightly different heights must keep their dots
+    // on one global lattice instead of drifting with each strip's span_y.
+    let prims: Vec<hemogram.Prim> = []
+    for i in 0..64u64 {
+        let h = 40.0 + (i % 5).to_f64() * 6.0
+        prims.push(hemogram.Prim.Rect {
+            x: 10.0 + i.to_f64(), y: 20.0, w: 1.0, h,
+            fill: "#e3e1dd", pattern: .Halftone, pattern_ink: "#090909"
+        })
+    }
+    let frame = hemogram.Frame { width: 100u64, height: 100u64, prims }
+    let w = ui.Scene.open<u64>(82, 100.0, 100.0)
+    w.prefer(.Instant)
+    let sh = ui.Window.headless(.Dark)
+    let text = ui.OutlineText {}
+    let _ = w.step_with(0u64, mut sh, text, |_, mut v| {
+        paint_colored(mut v, frame, 1.0)
+    })
+    let fill = parse_color("#e3e1dd")
+    let ys: Vec<f64> = []
+    for q in sh.core.fb.quads {
+        let rect = std.simd.f32x4.to_array(q.rect)
+        let c = std.simd.f16x4.to_array(q.fill)
+        if (c[0u64].to_f32() - fill.r).abs() > 0.05 { continue }
+        if rect[3u64].to_f64() > 2.0 { continue }
+        // Skip the 1.8px bright ridge sitting at the top of every strip.
+        if rect[1u64].to_f64() < 21.0 { continue }
+        ys.push(rect[1u64].to_f64())
+    }
+    assert ys.len() > 80u64
+    assert ys.len() < 1200u64
+    // All dot rows across all strips lie on one global lattice (2.2 * stride),
+    // with only the first row of each strip clamped to its own y0.
+    let row_step = 8.0 * 2.2
+    for y in ys {
+        let k = (y / row_step).round()
+        assert (y - 22.4).abs() < 0.01 || (y - k * row_step).abs() < 0.01
+    }
+}
