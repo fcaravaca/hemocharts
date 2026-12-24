@@ -1078,8 +1078,6 @@ let frame = hemocharts.venn(sets, overlaps, opts, theme)"##
         34 => r##"let opts = hemocharts.Options { width: 420, height: 240 }
 let theme = hemocharts.Theme.blood()
 
-// The browser lazily fetches ./playground/europe-110m.geojson and passes the
-// UTF-8 bytes to Wasm, where hc_load_geojson parses them with from_geojson.
 let regions = hemocharts.from_geojson(raw)
 let frame = hemocharts.choropleth(regions, .Equirectangular, opts, theme)"##
         _ => r##"let opts = hemocharts.Options { width: 420, height: 240 }
@@ -1186,7 +1184,7 @@ pub fn examples_html() -> str {
 
     s.push("<main id=\"top\" class=\"wrap\">\n")
     s.push("<section class=\"cook-intro\">\n")
-    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>COOKBOOK</span><span class=\"badge\">35 CELLS</span><span class=\"rule\"></span><span>Blood 0.0.22 · 1 shared surface.wasm</span></div>\n")
+    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>COOKBOOK</span><span class=\"badge\">35 CELLS</span><span class=\"rule\"></span><span>Blood 0.0.22</span></div>\n")
     s.push("<h1 class=\"display\">The <em>cookbook</em>: 35 charts, each one a recipe.</h1>\n")
     s.push("<p class=\"cook-lede\">Every cell pairs the exact Blood code from <code>packages/core/gallery.blood</code> with its live interactive Canvas 2D output, rendered by a single shared <code>surface.wasm</code> instance. Hover for exact <code>hemocharts.hit_test</code> tooltips; click a legend entry to toggle a series; press <code>Copy</code> to take the snippet into your own project.</p>\n")
     s.push("<p class=\"cook-hint\"><strong>Showcase vs. Cookbook.</strong> For the visual gallery, charts and quickstart recipes, see the <a href=\"./index.html\">Showcase</a>. For fullscreen editing, open the <a href=\"./playground/index.html\">Playground</a>.</p>\n")
@@ -1665,7 +1663,7 @@ pub fn demos_html() -> str {
 
     s.push("<main id=\"top\" class=\"wrap\">\n")
     s.push("<section class=\"demos-intro\">\n")
-    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>DEMOS</span><span class=\"badge\">3 DEMOS</span><span class=\"rule\"></span><span>Blood 0.0.22 · 1 shared surface.wasm</span></div>\n")
+    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>DEMOS</span><span class=\"badge\">3 DEMOS</span><span class=\"rule\"></span><span>Blood 0.0.22</span></div>\n")
     s.push("<h1 class=\"display\">Three live <em>demos</em>, one Wasm core.</h1>\n")
     s.push("<p class=\"hero-lede\">Every demo runs in your browser against the pure <code>hemocharts</code> core compiled to WebAssembly: an interactive chart playground, a four-engine benchmark with a live streaming waveform, and a rectangular brush connected to a linked histogram. No JavaScript charting library or framework is used by the playground or the brush.</p>\n")
     s.push("<p class=\"hero-warn\"><strong>An honest experiment.</strong> These demos showcase an early pre-alpha built in Blood 0.0.22. Timings are measured locally in your browser, not on a calibrated leaderboard.</p>\n")
@@ -1679,7 +1677,7 @@ pub fn demos_html() -> str {
     s.push("<div class=\"demo-grid\">\n")
 
     s.push(demo_card("01 / PLAYGROUND", "Interactive Wasm Playground", "./playground/index.html",
-        "Explore 35 chart types plus two stress clouds, Bench 2k and Bench 20k, rendered by a single shared surface.wasm instance. Switch between 4 themes and FillPatterns (including Crosshatch and Vial), add data with + data, zoom and pan, toggle series from clickable legends, and watch eased animations.",
+        "Explore 35 chart types plus two stress clouds, Bench 2k and Bench 20k, rendered in WebAssembly. Switch between 4 themes and FillPatterns (including Halftone, Hatch, and Crosshatch), add data with + data, zoom and pan, toggle series from clickable legends, and watch eased animations.",
         ["35 chart types", "Bench 2k / Bench 20k", "4 themes", "<code>FillPattern</code>", "Crosshatch", "Vial", "+ data", "zoom / pan", "clickable legends", "eased animations"]))
 
     s.push(demo_card("02 / BENCHMARK & STREAMING", "4-Engine Benchmark + Live 60 fps ECG", "./benchmark.html",
