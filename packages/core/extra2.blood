@@ -514,6 +514,30 @@ priv fn e2_venn_zone_label(mut f: Frame, x: f64, y: f64, count: f64, font: f64, 
     })
 }
 
+// True visual center of the exclusive pairwise region (C_a ∩ C_b) \ C_k for
+// three equal-radius circles. Along the ray from c_k through the midpoint
+// m = (c_a + c_b) / 2, the region runs from C_k's outer boundary (distance r
+// from c_k, i.e. r - h past m where h = |m - c_k|) to the far lens tip of
+// C_a ∩ C_b (distance sqrt(r^2 - (d/2)^2) past m, where d = |c_a - c_b|).
+// Return the exact midpoint of that segment so the label clears all three rims.
+priv fn e2_venn_pair_center(ax: f64, ay: f64, bx: f64, by: f64,
+        kx: f64, ky: f64, r: f64) -> (f64, f64) {
+    let mx = (ax + bx) * 0.5
+    let my = (ay + by) * 0.5
+    let vx = mx - kx
+    let vy = my - ky
+    let h = (vx * vx + vy * vy).sqrt()
+    if h <= 1e-9 { return (mx, my) }
+    let ux = vx / h
+    let uy = vy / h
+    let dx = ax - bx
+    let dy = ay - by
+    let half = (dx * dx + dy * dy).sqrt() * 0.5
+    let tip = (std.num.max(r * r - half * half, 0.0)).sqrt()
+    let t = ((r - h) + tip) * 0.5
+    (mx + ux * t, my + uy * t)
+}
+
 /// Two or three large overlapping sets drawn with true-alpha disks and crisp
 /// full-opacity outline rings so intersections blend naturally. Exclusive
 /// counts sit near each outer lobe and intersection counts sit in their zones.
@@ -641,20 +665,18 @@ pub fn venn(sets: Vec<VennSet>, overlaps: Vec<VennOverlap>, opts: Options, theme
         e2_venn_lobe_label(mut f, centers[2u64].0 + r * 0.42, centers[2u64].1 + r * 0.45,
             labels[2u64].clone(), exclusive[2u64], font, ink.clone(), r * 1.1)
 
-        // Pairwise-only zones sit between two centers, nudged away from the
-        // third set; the three-way zone sits at the triangle centroid.
+        // Pairwise-only zones sit at the exact center of their exclusive
+        // crescent; the three-way zone sits at the centroid of the three centers.
         let pairs: Vec<(u64, u64, u64)> = [(0u64, 1u64, 2u64), (0u64, 2u64, 1u64), (1u64, 2u64, 0u64)]
         for (a, b, other) in pairs {
-            let mx = (centers[a].0 + centers[b].0) * 0.5
-            let my = (centers[a].1 + centers[b].1) * 0.5
-            let vx = mx - centers[other].0
-            let vy = my - centers[other].1
-            let len = (vx * vx + vy * vy).sqrt()
-            let shift = if len > 1e-9 { r * 0.2 / len } else { 0.0 }
+            let (zx, zy) = e2_venn_pair_center(
+                centers[a].0, centers[a].1, centers[b].0, centers[b].1,
+                centers[other].0, centers[other].1, r)
             let zone = std.num.max(pair[a * m + b] - triple, 0.0)
-            e2_venn_zone_label(mut f, mx + vx * shift, my + vy * shift, zone, font, ink.clone())
+            e2_venn_zone_label(mut f, zx, zy, zone, font, ink.clone())
         }
-        e2_venn_zone_label(mut f, cx, cy, triple, font, ink)
+        let mid_y = (centers[0u64].1 + centers[1u64].1 + centers[2u64].1) / 3.0
+        e2_venn_zone_label(mut f, cx, mid_y, triple, font, ink)
     }
 
     reindex(mut f)

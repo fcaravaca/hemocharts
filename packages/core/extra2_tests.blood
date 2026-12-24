@@ -386,6 +386,20 @@ priv fn e2_test_text_count(f: Frame, needle: str) -> u64 {
     k
 }
 
+priv fn e2_test_text_at(f: Frame, needle: str) -> (f64, f64) {
+    for p in f.prims {
+        if p is .Text { x, y, text, .. } && text == needle { return (x, y) }
+    }
+    assert false
+    (0.0, 0.0)
+}
+
+priv fn e2_test_dist_to_circle(x: f64, y: f64, c: (f64, f64, f64, str)) -> f64 {
+    let dx = x - c.0
+    let dy = y - c.1
+    (dx * dx + dy * dy).sqrt()
+}
+
 test "venn draws two alpha disks, crisp outline rings, counts and one rim hit per set" {
     let sets: Vec<VennSet> = [
         VennSet { label: "Core", size: 46.0 },
@@ -622,4 +636,76 @@ test "venn clamps an oversized triple overlap to the smallest set" {
     for p in f.prims {
         if p is .Text { text, .. } { assert !text.starts_with("-") }
     }
+}
+
+test "venn centers every three-circle label inside its exclusive region with generous rim clearance" {
+    let sets: Vec<VennSet> = [
+        VennSet { label: "Read", size: 40.0 },
+        VennSet { label: "Write", size: 35.0 },
+        VennSet { label: "Exec", size: 30.0 },
+    ]
+    // Pairwise-only 9 / 6 / 7, three-way 4, exclusive lobes 21 / 15 / 13.
+    let overlaps: Vec<VennOverlap> = [
+        VennOverlap { a: 0u64, b: 1u64, size: 13.0 },
+        VennOverlap { a: 0u64, b: 2u64, size: 10.0 },
+        VennOverlap { a: 1u64, b: 2u64, size: 11.0 },
+        VennOverlap { a: 0u64, b: 0u64, size: 4.0 },
+    ]
+    let f = venn(sets, overlaps, Options { width: 480u64, height: 300u64, pad: 16.0 }, Theme.blood())
+    assert e2_test_in_bounds(f)
+    let cs = e2_test_circles(f)
+    assert cs.len() == 3u64
+    let r = cs[0].2
+    assert r == cs[1].2 && r == cs[2].2
+    let margin = 8.0
+
+    // Each pairwise-only label is strictly inside both of its circles and
+    // strictly outside the third circle, never sitting on a rim.
+    let pairs: Vec<(str, u64, u64, u64)> = [
+        ("9", 0u64, 1u64, 2u64),
+        ("6", 0u64, 2u64, 1u64),
+        ("7", 1u64, 2u64, 0u64),
+    ]
+    for (needle, a, b, other) in pairs {
+        let (x, y) = e2_test_text_at(f, needle)
+        assert e2_test_dist_to_circle(x, y, cs[a]) < r - margin
+        assert e2_test_dist_to_circle(x, y, cs[b]) < r - margin
+        assert e2_test_dist_to_circle(x, y, cs[other]) > r + margin
+    }
+
+    // Both lines of each outer lobe stay inside their own circle and outside
+    // the other two.
+    let lobes: Vec<(str, str, u64, u64, u64)> = [
+        ("Read", "21", 0u64, 1u64, 2u64),
+        ("Write", "15", 1u64, 0u64, 2u64),
+        ("Exec", "13", 2u64, 0u64, 1u64),
+    ]
+    for (name, count, own, other_a, other_b) in lobes {
+        let (nx, ny) = e2_test_text_at(f, name)
+        let (qx, qy) = e2_test_text_at(f, count)
+        for pt in [(nx, ny), (qx, qy)] {
+            assert e2_test_dist_to_circle(pt.0, pt.1, cs[own]) < r - margin
+            assert e2_test_dist_to_circle(pt.0, pt.1, cs[other_a]) > r + margin
+            assert e2_test_dist_to_circle(pt.0, pt.1, cs[other_b]) > r + margin
+        }
+    }
+
+    // The three-way count sits inside all three circles with generous clearance.
+    let (tx, ty) = e2_test_text_at(f, "4")
+    assert e2_test_dist_to_circle(tx, ty, cs[0]) < r - margin
+    assert e2_test_dist_to_circle(tx, ty, cs[1]) < r - margin
+    assert e2_test_dist_to_circle(tx, ty, cs[2]) < r - margin
+
+    // A two-circle Venn keeps its pairwise count centered in the shared lens.
+    let two: Vec<VennSet> = [
+        VennSet { label: "Core", size: 46.0 },
+        VennSet { label: "Canvas", size: 38.0 },
+    ]
+    let g = venn(two, [VennOverlap { a: 0u64, b: 1u64, size: 16.0 }],
+        Options { width: 420u64, height: 240u64, pad: 20.0 }, Theme.light())
+    let gs = e2_test_circles(g)
+    assert gs.len() == 2u64
+    let (lx, ly) = e2_test_text_at(g, "16")
+    assert e2_test_dist_to_circle(lx, ly, gs[0]) < gs[0].2 - margin
+    assert e2_test_dist_to_circle(lx, ly, gs[1]) < gs[1].2 - margin
 }
