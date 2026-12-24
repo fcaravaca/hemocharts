@@ -1,5 +1,6 @@
 // Brush + Linked Views: drag a rectangle on the left scatter canvas and watch
-// the right histogram rebuild in Blood Wasm on every pointermove.
+// the right histogram rebuild in Blood Wasm on every pointermove; hover any
+// histogram bar for an exact hemocharts.hit_test tooltip.
 //
 // Wasm side: hemocharts.select_rect(frame, x0, y0, x1, y1) filters the 2,000
 // selectable point hits, then hemocharts.histogram + hemocharts.layout rebuild
@@ -138,6 +139,25 @@ async function start() {
     bufPtr = alloc(e, bufCap, 1)
   }
 
+  const tipEl = document.createElement('div')
+  tipEl.className = 'hc-tip'
+  document.body.appendChild(tipEl)
+
+  function hideTip() {
+    tipEl.style.display = 'none'
+  }
+
+  function moveTip(text, clientX, clientY) {
+    if (!text) {
+      hideTip()
+      return
+    }
+    if (tipEl.textContent !== text) tipEl.textContent = text
+    tipEl.style.display = 'block'
+    tipEl.style.left = Math.min(clientX + 12, window.innerWidth - tipEl.offsetWidth - 8) + 'px'
+    tipEl.style.top = Math.max(clientY - 28, 8) + 'px'
+  }
+
   const scatterCtx = scatter.getContext('2d', { alpha: false })
   const histCtx = hist.getContext('2d', { alpha: false })
   const scene = document.createElement('canvas')
@@ -194,6 +214,7 @@ async function start() {
   }
 
   function paintHistogram() {
+    hideTip()
     const [sx, sy] = resizeCanvas(hist)
     const len = e.brush_read_hist(handle, bufPtr, bufCap)
     if (!len) throw Error('brush_read_hist failed')
@@ -268,6 +289,26 @@ async function start() {
 
   scatter.addEventListener('pointerup', finishDrag)
   scatter.addEventListener('pointercancel', finishDrag)
+
+  function histLogicalPoint(ev) {
+    const rect = hist.getBoundingClientRect()
+    const x = Math.max(0, Math.min(LOGICAL_W, (ev.clientX - rect.left) * LOGICAL_W / rect.width))
+    const y = Math.max(0, Math.min(LOGICAL_H, (ev.clientY - rect.top) * LOGICAL_H / rect.height))
+    return { x, y }
+  }
+
+  hist.addEventListener('pointermove', ev => {
+    if (typeof e.brush_hist_pick !== 'function') return
+    const p = histLogicalPoint(ev)
+    const len = e.brush_hist_pick(handle, p.x, p.y, bufPtr, bufCap) >>> 0
+    const text = len > 0 && len <= bufCap
+      ? decoder.decode(new Uint8Array(e.memory.buffer, bufPtr, len))
+      : ''
+    moveTip(text, ev.clientX, ev.clientY)
+  })
+  hist.addEventListener('pointerleave', hideTip)
+  hist.addEventListener('pointercancel', hideTip)
+
   clearBtn.addEventListener('click', clearSelection)
   document.addEventListener('keydown', ev => {
     if (ev.key === 'Escape') clearSelection()
