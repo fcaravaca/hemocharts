@@ -132,12 +132,16 @@ function paintPacked(ctx, dv, base, primCount, strings, polyBase, sx, sy, batchL
   let pathStroke = ''
   let pathWidth = 0
   let hasPath = false
+  let lastX = NaN
+  let lastY = NaN
   const flushPath = () => {
     if (!hasPath) return
     ctx.strokeStyle = pathStroke
     ctx.lineWidth = Math.max(0.25, pathWidth)
     ctx.stroke()
     hasPath = false
+    lastX = NaN
+    lastY = NaN
   }
   for (let i = 0; i < primCount; i++) {
     base = 72 + i * 48
@@ -148,15 +152,20 @@ function paintPacked(ctx, dv, base, primCount, strings, polyBase, sx, sy, batchL
       if (batchLines) {
         // Consecutive segments of the same color share one Canvas path: the
         // 1,000-point ECG needs a handful of strokes per frame, not 2,000.
+        const x1 = f(1), y1 = f(2), x2 = f(3), y2 = f(4)
         if (hasPath && (stroke !== pathStroke || width !== pathWidth)) flushPath()
         if (!hasPath) {
           ctx.beginPath()
-          ctx.moveTo(f(1), f(2))
+          ctx.moveTo(x1, y1)
           pathStroke = stroke
           pathWidth = width
           hasPath = true
+        } else if (Math.abs(x1 - lastX) > 0.5 || Math.abs(y1 - lastY) > 0.5) {
+          ctx.moveTo(x1, y1)
         }
-        ctx.lineTo(f(3), f(4))
+        ctx.lineTo(x2, y2)
+        lastX = x2
+        lastY = y2
         continue
       }
       ctx.strokeStyle = stroke
