@@ -1,8 +1,13 @@
 namespace hemocharts.svg
 
-/// Lay out and render a chart as SVG.
+/// Lay out and render a chart as SVG using the default theme.
 pub fn render(c: hemocharts.Chart) -> str {
     svg(hemocharts.layout(c))
+}
+
+/// Lay out and render a chart as SVG using an explicit theme.
+pub fn render_themed(c: hemocharts.Chart, theme: hemocharts.Theme) -> str {
+    svg(c.render(theme))
 }
 
 /// A bar chart through `points`, rendered as SVG.
@@ -14,8 +19,8 @@ pub fn bar_chart(points: Vec<hemocharts.Point>, opts: hemocharts.Options) -> str
     })
 }
 
-/// El SVG completo de un gráfico de líneas.
-/// Legacy entry point with a fixed style; prefer `render(Chart)` for new code.
+/// Full SVG of a line chart.
+/// Legacy entry point with a fixed style; prefer `render_themed(Chart, Theme)` for new code.
 pub fn line_chart(points: Vec<hemocharts.Point>, opts: hemocharts.Options) -> str {
     let xs: Vec<f64> = []
     let ys: Vec<f64> = []

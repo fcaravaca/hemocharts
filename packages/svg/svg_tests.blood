@@ -202,3 +202,15 @@ test "polygon renders as one polygon element with trimmed coordinates" {
     let empty = svg(hemocharts.Frame { width: 20, height: 20, prims: [hemocharts.Prim.Polygon { points: [], fill: "#000000" }] })
     assert !empty.contains("<polygon")
 }
+
+test "render_themed applies the requested theme palette and background" {
+    let chart = hemocharts.Chart {
+        series: [hemocharts.Series.bar("Compute", [28.0, 34.0, 26.0, 39.0])]
+        x: hemocharts.Axis { kind: .Category }
+        options: hemocharts.Options { width: 320, height: 180 }
+    }
+    let out = render_themed(chart, hemocharts.Theme.blood())
+    assert out.contains("<svg")
+    assert out.contains("#090909")
+    assert out.contains("#ff4057")
+}

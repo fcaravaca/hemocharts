@@ -36,3 +36,24 @@ jobs:
 
       - name: Run test suite
         run: blood test
+
+      - name: Test external package consumption
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          blood new /tmp/consumer
+          cd /tmp/consumer
+          blood pkg add "https://github.com/${{ github.repository }}.git" --rev="${{ github.sha }}" --path=packages/core --name=hemocharts
+          blood pkg add "https://github.com/${{ github.repository }}.git" --rev="${{ github.sha }}" --path=packages/svg --name=hemocharts.svg
+          blood pkg lock
+          cat > main.blood <<'EOF'
+          namespace consumer
+          pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+              let chart = hemocharts.Chart {
+                  series: [hemocharts.Series.bar("Compute", [28.0, 34.0, 26.0, 39.0])],
+                  x: hemocharts.Axis { kind: .Category },
+                  options: hemocharts.Options { width: 420, height: 240 }
+              }
+              std.sys.Stdio.write_out("${hemocharts.svg.render_themed(chart, hemocharts.Theme.blood())}\n")?
+          }
+          EOF
+          blood check

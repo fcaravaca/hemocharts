@@ -23,18 +23,42 @@ rendering on Canvas 2D.
 ## Install
 
 ```sh
-# Core package (zero external dependencies)
-blood pkg add https://github.com/fcaravaca/hemocharts.git --branch=main --path=packages/core --name=hemocharts
+# 1. Create a Blood project and pin the tested toolchain
+blood new demo && cd demo
+blood toolchain use 0.0.22
 
-# Optional: standalone SVG renderer
-blood pkg add https://github.com/fcaravaca/hemocharts.git --branch=main --path=packages/svg --name=hemocharts.svg
+# 2. Add the core package (zero external dependencies)
+blood pkg add https://github.com/fcaravaca/hemocharts.git --tag=v0.2.1-blood0.0.22 --path=packages/core --name=hemocharts
 
-# Resolve and lock dependencies
+# 3. Optional: standalone SVG renderer
+blood pkg add https://github.com/fcaravaca/hemocharts.git --tag=v0.2.1-blood0.0.22 --path=packages/svg --name=hemocharts.svg
+
+# 4. Resolve and lock dependencies
 blood pkg lock
 ```
 
-`blood pkg add` requires `--branch=main`, `--tag` or `--rev` (verified with
-`blood pkg add --dry-run` on Blood 0.0.22).
+`blood pkg add` requires `--tag`, `--branch=main`, or `--rev` (verified on Blood `0.0.22`).
+
+### Minimal runnable `main.blood`
+
+```blood
+namespace demo
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let chart = hemocharts.Chart {
+        series: [
+            hemocharts.Series.bar("Compute", [28.0, 34.0, 26.0, 39.0]),
+            hemocharts.Series.line("Target", [30.0, 32.0, 35.0, 38.0])
+        ],
+        x: hemocharts.Axis { kind: .Category },
+        options: hemocharts.Options { width: 420, height: 240 }
+    }
+    let doc = hemocharts.svg.render_themed(chart, hemocharts.Theme.blood())
+    std.sys.Stdio.write_out("${doc}\n")?
+}
+```
+
+Run with `blood run > chart.svg`.
 
 ## 32 chart types
 
@@ -159,7 +183,8 @@ ECharts, and uPlot benchmark results — along with reproducible scripts — liv
 ## Dependencies
 
 - [Blood](https://github.com/anomalyco/blood) `0.0.22` (compiler and stdlib)
-- Clang 16+ and `lld` (native compilation; `wasm-ld` for the wasm32 target)
+- Native builds: `clang` 16+, `lld`, and `gcc` (for `crtbeginS.o` / `libgcc`)
+- WebAssembly (`--target wasm32`) builds: `clang` 19+ and `wasm-ld` 19 (`BLOOD_WASM_LD`)
 - Python 3 only to serve the playground and run the smoke test
 
 Blood packages are declared in each `package.blood`; `blood pkg lock` resolves
