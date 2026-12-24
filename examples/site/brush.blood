@@ -39,7 +39,7 @@ pub fn brush_html() -> str {
     s.push("<header class=\"topbar\">\n")
     s.push("${brand()}\n")
     s.push("<span class=\"top-meta\">Experimental pre-alpha</span>\n")
-    s.push(nav("brush"))
+    s.push(nav("demos"))
     s.push("</header>\n")
 
     s.push("<main id=\"top\" class=\"wrap\">\n")
@@ -109,7 +109,7 @@ test "brush_html renders the interactive linked-views demo" {
     let page = brush_html()
     assert page.contains("<link rel=\"icon\" type=\"image/svg+xml\" href=\"./favicon.svg\">")
     assert page.contains("<img src=\"./favicon.svg\" alt=\"\" width=\"22\" height=\"22\">")
-    assert page.contains("<a class=\"active\" href=\"./brush.html\" aria-current=\"page\">Brush + Linked Views</a>")
+    assert page.contains("<a class=\"active\" href=\"./demos.html\" aria-current=\"page\">Demos</a>")
     assert page.contains("id=\"brush-scatter\"") && page.contains("id=\"brush-hist\"")
     assert page.contains("data-brush-selected>Selected: 2,000 / 2,000 pts")
     assert page.contains("select_rect + histogram (µs)")
