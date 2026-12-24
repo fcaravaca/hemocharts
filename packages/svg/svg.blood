@@ -96,12 +96,15 @@ priv struct PatternDef {
     pattern: hemocharts.FillPattern
     ink: str
     scale: f64
+    horizontal: bool
+    origin_x: f64
+    span: f64
 }
 
-priv fn pattern_name(p: hemocharts.FillPattern) -> str {
+priv fn pattern_name(p: hemocharts.FillPattern, horizontal: bool) -> str {
     match p {
         .Solid => "solid"
-        .Halftone => "halftone"
+        .Halftone => if horizontal { "halftone_h" } else { "halftone" }
         .Scanlines => "scanlines"
         .Stipple => "stipple"
         .Hatch => "hatch"
@@ -117,12 +120,17 @@ priv fn resolve_pattern_scale(scale: f64) -> f64 {
     if scale <= 0.0 { 1.0 } else { scale }
 }
 
-priv fn find_pattern_id(defs: Vec<PatternDef>, p: hemocharts.FillPattern, raw_ink: str, raw_scale: f64) -> str {
+priv fn find_pattern_id(
+    defs: Vec<PatternDef>, p: hemocharts.FillPattern, raw_ink: str, raw_scale: f64,
+    horizontal: bool, origin_x: f64, span: f64
+) -> str {
     let ink = resolve_pattern_ink(raw_ink)
     let scale = resolve_pattern_scale(raw_scale)
     for d in defs {
-        if d.pattern == p && d.ink == ink && d.scale == scale {
-            return d.id.clone()
+        if d.pattern == p && d.ink == ink && d.scale == scale && d.horizontal == horizontal {
+            if !horizontal || (d.origin_x.round() == origin_x.round() && d.span.round() == span.round()) {
+                return d.id.clone()
+            }
         }
     }
     ""
@@ -131,14 +139,15 @@ priv fn find_pattern_id(defs: Vec<PatternDef>, p: hemocharts.FillPattern, raw_in
 priv fn collect_patterns(prims: Vec<hemocharts.Prim>) -> Vec<PatternDef> {
     let defs: Vec<PatternDef> = []
     for p in prims {
-        if p is .Rect { pattern, pattern_ink, pattern_scale, .. } {
+        if p is .Rect { x, w, pattern, pattern_ink, pattern_scale, pattern_horizontal, .. } {
             if pattern is .Solid { continue }
             let ink = resolve_pattern_ink(pattern_ink)
             let scale = resolve_pattern_scale(pattern_scale)
-            if find_pattern_id(defs, pattern, ink, scale).is_empty() {
+            let horizontal = pattern_horizontal && pattern is .Halftone
+            if find_pattern_id(defs, pattern, ink, scale, horizontal, x, w).is_empty() {
                 let idx = defs.len()
-                let id = "pat_${pattern_name(pattern)}_${idx}"
-                defs.push(PatternDef { id, pattern, ink, scale })
+                let id = "pat_${pattern_name(pattern, horizontal)}_${idx}"
+                defs.push(PatternDef { id, pattern, ink, scale, horizontal, origin_x: x, span: w })
             }
         }
     }
@@ -152,11 +161,31 @@ priv fn push_pattern_def(mut s: str, d: PatternDef) {
         .Solid => ()
         .Halftone => {
             let step = 5.0 * sc
-            let r = 1.0 * sc
-            let c = step * 0.5
-            s.push("  <pattern id=\"${d.id}\" width=\"${num(step)}\" height=\"${num(step)}\" patternUnits=\"userSpaceOnUse\">\n")
-            s.push("    <circle cx=\"${num(c)}\" cy=\"${num(c)}\" r=\"${num(r)}\" fill=\"${ink}\" fill-opacity=\"0.55\"/>\n")
-            s.push("  </pattern>\n")
+            if d.horizontal {
+                // Horizontal bars: one tile spans the full bar width with dot
+                // radius and opacity fading from the left base to the right tip
+                // (the 90° turn of the vertical bottom-to-top halftone).
+                let span = std.num.max(step, d.span)
+                let cols = std.num.min(48u64, std.num.max(4u64, (span / step).ceil().to_u64()))
+                let dx = span / cols.to_f64()
+                s.push("  <pattern id=\"${d.id}\" x=\"${num(d.origin_x)}\" y=\"0\" width=\"${num(span)}\" height=\"${num(step)}\" patternUnits=\"userSpaceOnUse\">\n")
+                let k: u64 = 0
+                while k < cols {
+                    let t = (k.to_f64() + 0.5) / cols.to_f64()
+                    let r = std.num.max(0.25 * sc, (1.55 - t * 1.1) * sc)
+                    let op = 0.82 - t * 0.56
+                    let cx = (k.to_f64() + 0.5) * dx
+                    s.push("    <circle cx=\"${num(cx)}\" cy=\"${num(step * 0.5)}\" r=\"${num(r)}\" fill=\"${ink}\" fill-opacity=\"${num(op)}\"/>\n")
+                    k += 1
+                }
+                s.push("  </pattern>\n")
+            } else {
+                let r = 1.0 * sc
+                let c = step * 0.5
+                s.push("  <pattern id=\"${d.id}\" width=\"${num(step)}\" height=\"${num(step)}\" patternUnits=\"userSpaceOnUse\">\n")
+                s.push("    <circle cx=\"${num(c)}\" cy=\"${num(c)}\" r=\"${num(r)}\" fill=\"${ink}\" fill-opacity=\"0.55\"/>\n")
+                s.push("  </pattern>\n")
+            }
         }
         .Scanlines => {
             let step = 4.0 * sc
@@ -292,7 +321,7 @@ priv fn push_prim(mut s: str, p: hemocharts.Prim, defs: Vec<PatternDef>) {
         .Line { x1, y1, x2, y2, stroke, width } => {
             s.push("<line x1=\"${num(x1)}\" y1=\"${num(y1)}\" x2=\"${num(x2)}\" y2=\"${num(y2)}\"${stroke_attrs(stroke)} stroke-width=\"${num(width)}\"/>\n")
         }
-        .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale } => {
+        .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale, pattern_horizontal } => {
             s.push("<rect x=\"${num(x)}\" y=\"${num(y)}\" width=\"${num(w)}\" height=\"${num(h)}\"${fill_attrs(fill)}")
             if radius > 0.0 {
                 s.push(" rx=\"${num(radius)}\"")
@@ -302,7 +331,7 @@ priv fn push_prim(mut s: str, p: hemocharts.Prim, defs: Vec<PatternDef>) {
             }
             s.push("/>\n")
             if !(pattern is .Solid) {
-                let id = find_pattern_id(defs, pattern, pattern_ink, pattern_scale)
+                let id = find_pattern_id(defs, pattern, pattern_ink, pattern_scale, pattern_horizontal, x, w)
                 if !id.is_empty() {
                     s.push("<rect x=\"${num(x)}\" y=\"${num(y)}\" width=\"${num(w)}\" height=\"${num(h)}\" fill=\"url(#${id})\"")
                     if radius > 0.0 {

@@ -242,117 +242,147 @@ priv fn halftone_density(t: f64) -> f64 {
 }
 
 // Normalized distance from the bright ridge: 0 at the ridge edge, 1 at the
-// opposite edge. A negative pattern_scale flips the gradient vertically.
-priv fn halftone_t(ry: f64, y0: f64, y1: f64, span_y: f64, flipped: bool) -> f64 {
-    let d = if flipped { y1 - ry } else { ry - y0 }
-    std.num.min(1.0, std.num.max(0.0, d / span_y))
+// opposite edge. A negative pattern_scale flips the gradient.
+priv fn halftone_t(rp: f64, p0: f64, p1: f64, span_p: f64, flipped: bool) -> f64 {
+    let d = if flipped { p1 - rp } else { rp - p0 }
+    std.num.min(1.0, std.num.max(0.0, d / span_p))
+}
+
+// Map a dot from gradient-axis (p) / cross-axis (c) coordinates to screen
+// space; horizontal halftone is the exact 90° rotation of the vertical one.
+priv fn halftone_dot_rect(horizontal: bool, p: f64, c: f64, dp: f64, dc: f64) -> ui.Rect {
+    if horizontal {
+        ui.Rect.new(p.to_f32(), c.to_f32(), dp.to_f32(), dc.to_f32())
+    } else {
+        ui.Rect.new(c.to_f32(), p.to_f32(), dc.to_f32(), dp.to_f32())
+    }
+}
+
+priv fn halftone_bayer(horizontal: bool, col: u64, row: u64) -> f64 {
+    if horizontal { bayer4(row, col) } else { bayer4(col, row) }
+}
+
+/// Bayer 4x4 fading dot matrix on the gradient axis `p0..p1` and cross axis
+/// `c0..c1` (with `cross0..cross1` the full cross extent for narrow strips).
+priv fn paint_halftone_grid<Msg>(
+    mut v: ui.View<Msg>, fill_ink: ui.Color,
+    p0: f64, p1: f64, cross0: f64, cross1: f64, c0: f64, c1: f64,
+    horizontal: bool, flipped: bool, abs_scale: f64, budget: u64, grid_step: f64
+) {
+    let span_p = p1 - p0
+    if span_p <= 0.5 { return }
+    let step_base = if abs_scale > 0.0 { std.num.max(2.0, abs_scale) } else { 2.2 }
+    let base_step = std.num.max(step_base, grid_step)
+    let dot_budget = std.num.max(1u64, budget)
+    let count: u64 = 0
+    let cross_len = cross1 - cross0
+    if cross_len < 6.0 {
+        // Uniform square lattice for narrow Area/Band strips: step_x and step_y
+        // share the frame-wide grid step and never stretch with a row stride,
+        // so dots stay round (no horizontal stripes) and the 4x4 Bayer matrix
+        // stays pixel-aligned across neighbours without diagonal moire.
+        let gp0 = (p0 / base_step).floor().to_i64()
+        let gp1 = (p1 / base_step).ceil().to_i64()
+        let gc0 = (cross0 / base_step).floor().to_i64()
+        let gc1 = (cross1 / base_step).ceil().to_i64()
+        let gp = gp0
+        while gp < gp1 && count < dot_budget {
+            let dp_raw = gp.to_f64() * base_step
+            let rp0 = std.num.max(p0, dp_raw)
+            let t = halftone_t(rp0, p0, p1, span_p, flipped)
+            let density = halftone_density(t)
+            let dot = std.num.min(base_step * 0.82, 1.2 + (1.0 - t) * 0.6)
+            let rp1 = std.num.min(p1, dp_raw + dot)
+            if rp1 - rp0 >= 0.4 {
+                let gpu = if gp < 0 { 0u64 } else { gp.to_u64() }
+                let gc = gc0
+                while gc < gc1 && count < dot_budget {
+                    let dc_raw = gc.to_f64() * base_step
+                    let rc0 = std.num.max(cross0, dc_raw)
+                    let rc1 = std.num.min(cross1, dc_raw + dot)
+                    if rc1 - rc0 >= 0.35 {
+                        let gcu = if gc < 0 { 0u64 } else { gc.to_u64() }
+                        if density > halftone_bayer(horizontal, gcu, gpu) {
+                            let _ = v.paint_rect(ui.PaintRect {
+                                at: halftone_dot_rect(horizontal, rp0, rc0, rp1 - rp0, rc1 - rc0),
+                                fill: fill_ink
+                            })
+                            count += 1
+                        }
+                    }
+                    gc += 1
+                }
+            }
+            gp += 1
+        }
+        return
+    }
+    let area = std.num.max(0.0, (cross_len - 1.0) * span_p)
+    // One uniform square step on both axes keeps wide Stacked bars and narrow
+    // Area strips equally dense, with round dots instead of horizontal stripes.
+    // Use a 0.72 average-density headroom over the real Bayer threshold so
+    // dot_budget never runs out before p reaches p1, leaving a black base.
+    let step = std.num.max(base_step, (0.72 * area / dot_budget.to_f64()).sqrt())
+    let scale_f = std.num.min(step / 2.2, 1.8)
+    let row: u64 = 0
+    let rp = p0
+    while rp + 0.6 <= p1 && count < dot_budget {
+        let t = halftone_t(rp, p0, p1, span_p, flipped)
+        let density = halftone_density(t)
+        let dot = std.num.min(step * 0.82, std.num.max(step * 0.72, (1.2 + (1.0 - t) * 0.6) * scale_f))
+        let dp = std.num.min(dot, p1 - rp)
+        if dp >= 0.5 {
+            let rc = c0
+            let col: u64 = 0
+            while rc + 0.6 <= c1 && count < dot_budget {
+                if density > halftone_bayer(horizontal, col, row) {
+                    let dc = std.num.min(dot, c1 - rc)
+                    if dc >= 0.5 {
+                        let _ = v.paint_rect(ui.PaintRect {
+                            at: halftone_dot_rect(horizontal, rp, rc, dp, dc),
+                            fill: fill_ink
+                        })
+                        count += 1
+                    }
+                }
+                rc += step
+                col += 1
+            }
+        }
+        rp += step
+        row += 1
+    }
 }
 
 /// Bank-vault inspired Bayer 4x4 halftone fill: dark base, crisp 1.8px ridge,
 /// and a smooth density-fading dot matrix in `fill` (works for both wide bars
 /// and narrow Area vertical strips via global-x/y Bayer quantization).
-/// A negative `pattern_scale` puts the ridge on the bottom edge and fades the
-/// density upward, for downward-growing negative waterfall bars.
+/// A negative `pattern_scale` flips the gradient; `horizontal` rotates it 90°
+/// so the ridge sits on the left edge and dots fade left-to-right.
 priv fn paint_halftone_rect<Msg>(
     mut v: ui.View<Msg>, x: f64, y: f64, w: f64, h: f64,
-    fill: str, radius: f64, pattern_ink: str, pattern_scale: f64, budget: u64, grid_step: f64
+    fill: str, radius: f64, pattern_ink: str, pattern_scale: f64,
+    horizontal: bool, budget: u64, grid_step: f64
 ) {
     let base_ink = resolve_pattern_ink(pattern_ink)
     let fill_ink = parse_color(fill)
     let flipped = pattern_scale < 0.0
     let abs_scale = pattern_scale.abs()
     paint_rect_solid(mut v, x, y, w, h, base_ink, radius)
-    let ridge_h = std.num.min(1.8, h)
+    let ridge = std.num.min(1.8, if horizontal { w } else { h })
     let ridge_r = if radius > 0.0 && w > 2.0 && h > 2.0 { std.num.min(radius, 1.0) } else { 0.0 }
-    let ridge_y = if flipped { y + h - ridge_h } else { y }
-    paint_rect_solid(mut v, x, ridge_y, w, ridge_h, fill_ink, ridge_r)
-    let y0 = if flipped { y + 0.4 } else { y + ridge_h + 0.6 }
-    let y1 = if flipped { y + h - ridge_h - 0.6 } else { y + h - 0.4 }
-    let span_y = y1 - y0
-    if span_y <= 0.5 { return }
-    let step_base = if abs_scale > 0.0 { std.num.max(2.0, abs_scale) } else { 2.2 }
-    let base_step = std.num.max(step_base, grid_step)
-    let dot_budget = std.num.max(1u64, budget)
-    let count: u64 = 0
-    if w < 6.0 {
-        // Uniform square lattice for narrow Area/Band strips: step_x and step_y
-        // share the frame-wide grid step and never stretch with a row stride,
-        // so dots stay round (no horizontal stripes) and the 4x4 Bayer matrix
-        // stays pixel-aligned across neighbours without diagonal moire.
-        let step_x = base_step
-        let step_y = base_step
-        let gx0 = (x / step_x).floor().to_i64()
-        let gx1 = ((x + w) / step_x).ceil().to_i64()
-        let gy0 = (y0 / step_y).floor().to_i64()
-        let gy1 = (y1 / step_y).ceil().to_i64()
-        let gy = gy0
-        while gy < gy1 && count < dot_budget {
-            let dy = gy.to_f64() * step_y
-            let ry0 = std.num.max(y0, dy)
-            let t = halftone_t(ry0, y0, y1, span_y, flipped)
-            let density = halftone_density(t)
-            let dot = std.num.min(step_x * 0.82, 1.2 + (1.0 - t) * 0.6)
-            let ry1 = std.num.min(y1, dy + dot)
-            if ry1 - ry0 >= 0.4 {
-                let gyu = if gy < 0 { 0u64 } else { gy.to_u64() }
-                let gx = gx0
-                while gx < gx1 && count < budget {
-                    let dx = gx.to_f64() * step_x
-                    let rx0 = std.num.max(x, dx)
-                    let rx1 = std.num.min(x + w, dx + dot)
-                    if rx1 - rx0 >= 0.35 {
-                        let gxu = if gx < 0 { 0u64 } else { gx.to_u64() }
-                        if density > bayer4(gxu, gyu) {
-                            let _ = v.paint_rect(ui.PaintRect {
-                                at: ui.Rect.new(rx0.to_f32(), ry0.to_f32(), (rx1 - rx0).to_f32(), (ry1 - ry0).to_f32()),
-                                fill: fill_ink
-                            })
-                            count += 1
-                        }
-                    }
-                    gx += 1
-                }
-            }
-            gy += 1
-        }
-        return
-    }
-    let area = std.num.max(0.0, (w - 1.0) * span_y)
-    // One uniform square step on both axes keeps wide Stacked bars and narrow
-    // Area strips equally dense, with round dots instead of horizontal stripes.
-    // Use a 0.72 average-density headroom over the real Bayer threshold so
-    // dot_budget never runs out before dy reaches y1, leaving a black base.
-    let step = std.num.max(base_step, (0.72 * area / dot_budget.to_f64()).sqrt())
-    let step_x = step
-    let step_y = step
-    let scale_f = std.num.min(step_x / 2.2, 1.8)
-    let r: u64 = 0
-    let dy = y0
-    while dy + 0.6 <= y1 && count < dot_budget {
-        let t = halftone_t(dy, y0, y1, span_y, flipped)
-        let density = halftone_density(t)
-        let dot = std.num.min(step_x * 0.82, std.num.max(step_x * 0.72, (1.2 + (1.0 - t) * 0.6) * scale_f))
-        let dh = std.num.min(dot, y1 - dy)
-        if dh >= 0.5 {
-            let dx = x + 0.8
-            let col: u64 = 0
-            while dx + 0.6 <= x + w - 0.6 && count < dot_budget {
-                if density > bayer4(col, r) {
-                    let dw = std.num.min(dot, (x + w - 0.6) - dx)
-                    if dw >= 0.5 {
-                        let _ = v.paint_rect(ui.PaintRect {
-                            at: ui.Rect.new(dx.to_f32(), dy.to_f32(), dw.to_f32(), dh.to_f32()),
-                            fill: fill_ink
-                        })
-                        count += 1
-                    }
-                }
-                dx += step_x
-                col += 1
-            }
-        }
-        dy += step_y
-        r += 1
+    if horizontal {
+        let ridge_x = if flipped { x + w - ridge } else { x }
+        paint_rect_solid(mut v, ridge_x, y, ridge, h, fill_ink, ridge_r)
+        let x0 = if flipped { x + 0.4 } else { x + ridge + 0.6 }
+        let x1 = if flipped { x + w - ridge - 0.6 } else { x + w - 0.4 }
+        paint_halftone_grid(mut v, fill_ink, x0, x1, y, y + h, y + 0.8, y + h - 0.6, true, flipped, abs_scale, budget, grid_step)
+    } else {
+        let ridge_y = if flipped { y + h - ridge } else { y }
+        paint_rect_solid(mut v, x, ridge_y, w, ridge, fill_ink, ridge_r)
+        let y0 = if flipped { y + 0.4 } else { y + ridge + 0.6 }
+        let y1 = if flipped { y + h - ridge - 0.6 } else { y + h - 0.4 }
+        paint_halftone_grid(mut v, fill_ink, y0, y1, x, x + w, x + 0.8, x + w - 0.6, false, flipped, abs_scale, budget, grid_step)
     }
 }
 
@@ -488,11 +518,11 @@ priv fn paint_crosshatch_rect<Msg>(
 
 priv fn paint_shape<Msg>(mut v: ui.View<Msg>, p: hemocharts.Prim, halftone_budget: u64, halftone_step: f64) {
     match p {
-        .Rect { x, y, w, h, fill, radius, pattern, pattern_ink, pattern_scale, .. } => {
+        .Rect { x, y, w, h, fill, radius, pattern, pattern_ink, pattern_scale, pattern_horizontal, .. } => {
             if w <= 0.0 || h <= 0.0 { return }
             match pattern {
                 .Solid => paint_rect_solid(mut v, x, y, w, h, parse_color(fill), radius)
-                .Halftone => paint_halftone_rect(mut v, x, y, w, h, fill, radius, pattern_ink, pattern_scale, halftone_budget, halftone_step)
+                .Halftone => paint_halftone_rect(mut v, x, y, w, h, fill, radius, pattern_ink, pattern_scale, pattern_horizontal, halftone_budget, halftone_step)
                 .Scanlines => paint_scanlines_rect(mut v, x, y, w, h, fill, radius, pattern_ink, pattern_scale)
                 .Stipple => paint_stipple_rect(mut v, x, y, w, h, fill, radius, pattern_ink, pattern_scale)
                 .Hatch => paint_hatch_rect(mut v, x, y, w, h, fill, radius, pattern_ink, pattern_scale)

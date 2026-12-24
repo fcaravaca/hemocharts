@@ -465,7 +465,7 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
                     fill: fill.clone(),
                 }
             }
-            .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale } => {
+            .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale, pattern_horizontal } => {
                 if wordcloud && is_hit {
                     // Word hit boxes stay as static placement anchors.
                     f.prims[i].clone()
@@ -484,6 +484,7 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
                         pattern,
                         pattern_ink: pattern_ink.clone(),
                         pattern_scale,
+                        pattern_horizontal,
                     }
                 } else if is_hit {
                     match (cols.lookup(reveal_col_key(x, w)), f.y_map is .Some(_) || w <= h * 1.5) {
@@ -508,6 +509,7 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
                                 pattern,
                                 pattern_ink: pattern_ink.clone(),
                                 pattern_scale,
+                                pattern_horizontal,
                             }
                         }
                         _ => .Rect {
@@ -522,6 +524,7 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
                             pattern,
                             pattern_ink: pattern_ink.clone(),
                             pattern_scale,
+                            pattern_horizontal,
                         },
                     }
                 } else if sweep && xm_opt is .Some(xm) && f.y_map is .Some(ym) &&
@@ -538,6 +541,7 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
                         pattern,
                         pattern_ink: pattern_ink.clone(),
                         pattern_scale,
+                        pattern_horizontal,
                     }
                 } else {
                     f.prims[i].clone()

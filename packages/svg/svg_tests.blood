@@ -172,6 +172,38 @@ test "themed blood_vault bar chart renders svg with halftone defs" {
     assert out.contains("#090909")
 }
 
+test "hbar Halftone renders a horizontal left-to-right graduated halftone def" {
+    let h = hemocharts.hbar(
+        ["Alpha", "Beta", "Gamma"], [10.0, 25.0, 15.0],
+        hemocharts.Options { width: 320, height: 200 }, hemocharts.Theme.blood_vault()
+    )
+    let out = svg(h)
+    assert out.contains("pat_halftone_h_")
+    assert out.contains("url(#pat_halftone_h_")
+    assert out.contains("y=\"0\" width=")
+
+    // Dot radius and opacity fade from the left base to the right tip.
+    let tile = out.split("patternUnits=\"userSpaceOnUse\">\n")[1].split("</pattern>")[0]
+    let circles = tile.split("<circle ")
+    assert circles.len() >= 5u64
+    let first_r = std.num.parse_f64(circles[1].split("r=\"")[1].split("\"")[0]) ?? 0.0
+    let last_r = std.num.parse_f64(circles[circles.len() - 1u64].split("r=\"")[1].split("\"")[0]) ?? 0.0
+    let first_op = std.num.parse_f64(circles[1].split("fill-opacity=\"")[1].split("\"")[0]) ?? 0.0
+    let last_op = std.num.parse_f64(circles[circles.len() - 1u64].split("fill-opacity=\"")[1].split("\"")[0]) ?? 0.0
+    assert first_r > last_r
+    assert first_op > last_op
+
+    // Vertical bars with the same theme still emit the uniform vertical tile.
+    let v = hemocharts.themed(hemocharts.Chart {
+        series: [hemocharts.Series.bar("Vault", [10.0, 25.0, 15.0])]
+        options: hemocharts.Options { width: 320, height: 200 }
+    }, hemocharts.Theme.blood_vault())
+    let vout = svg(v)
+    assert vout.contains("id=\"pat_halftone_0\"")
+    assert !vout.contains("pat_halftone_h_")
+    assert vout.contains("r=\"1\" fill=\"#090909\" fill-opacity=\"0.55\"")
+}
+
 test "svg has role img and escaped data-tip attributes from hits" {
     let f = hemocharts.themed(hemocharts.Chart {
         series: [hemocharts.Series.bar("A & B <C>", [12.0, 25.0])]

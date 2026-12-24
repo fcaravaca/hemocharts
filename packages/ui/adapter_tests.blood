@@ -213,6 +213,43 @@ test "negative pattern_scale flips halftone ridge to the bottom and fades upward
     assert down.lower > down.upper
 }
 
+test "horizontal halftone puts the ridge on the left and fades dots rightward" {
+    let frame = hemocharts.Frame {
+        width: 100u64,
+        height: 100u64,
+        prims: [hemocharts.Prim.Rect {
+            x: 10.0, y: 20.0, w: 60.0, h: 20.0, fill: "#ff4057",
+            pattern: .Halftone, pattern_ink: "#090909", pattern_horizontal: true
+        }]
+    }
+    let w = ui.Scene.open<u64>(66, 100.0, 100.0)
+    w.prefer(.Instant)
+    let sh = ui.Window.headless(.Dark)
+    let text = ui.OutlineText {}
+    let _ = w.step_with(0u64, mut sh, text, |_, mut v| {
+        paint_colored(mut v, frame, 1.0)
+    })
+    let bright = parse_color("#ff4057")
+    let ridge_x = -1.0
+    let left: u64 = 0
+    let right: u64 = 0
+    for q in sh.core.fb.quads {
+        let rect = std.simd.f32x4.to_array(q.rect)
+        let fill = std.simd.f16x4.to_array(q.fill)
+        if (fill[0u64].to_f32() - bright.r).abs() > 0.05 { continue }
+        let qx = rect[0u64].to_f64()
+        let qw = rect[2u64].to_f64()
+        let qh = rect[3u64].to_f64()
+        if qh > 19.0 && qw < 2.0 {
+            ridge_x = qx
+            continue
+        }
+        if qx < 40.0 { left += 1 } else { right += 1 }
+    }
+    assert (ridge_x - 10.0).abs() < 0.01
+    assert left > right
+}
+
 test "dense halftone area strips share an adaptive quad budget" {
     let vals: Vec<f64> = []
     for i in 0..40u64 {

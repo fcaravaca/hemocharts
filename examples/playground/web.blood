@@ -3730,7 +3730,7 @@ priv fn bench_encode(f: hemocharts.Frame) -> Vec<u8> {
                 s[5] = bench_intern(mut e, stroke)
                 s[6] = bench_fp(width)
             }
-            .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale } => {
+            .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale, pattern_horizontal } => {
                 s[0] = 1u32
                 s[1] = bench_fp(x)
                 s[2] = bench_fp(y)
@@ -3742,7 +3742,7 @@ priv fn bench_encode(f: hemocharts.Frame) -> Vec<u8> {
                 s[8] = bench_fp(radius)
                 s[9] = match pattern {
                     .Solid => 0u32
-                    .Halftone => 1u32
+                    .Halftone => if pattern_horizontal { 17u32 } else { 1u32 }
                     .Scanlines => 2u32
                     .Stipple => 3u32
                     .Hatch => 4u32
@@ -4063,16 +4063,19 @@ test "bench_hbar packs Blood vault halftone bars for the Canvas 2D painter" {
     assert bench_hbar_read(12.34, 45.67, 8.9, 23.45, width, height, mut buf) == n
     let count = std.bytes.load_u32_le(buf.view_of(), 12u64)
     let halftone: u64 = 0
+    let horizontal: u64 = 0
     let i: u64 = 0
     while i < count.to_u64() {
         let base = BENCH_HEADER_BYTES + i * 48u64
-        if std.bytes.load_u32_le(buf.view_of(), base) == 1u32
-            && std.bytes.load_u32_le(buf.view_of(), base + 36u64) == 1u32 {
+        let pat = std.bytes.load_u32_le(buf.view_of(), base + 36u64)
+        if std.bytes.load_u32_le(buf.view_of(), base) == 1u32 && (pat & 15u32) == 1u32 {
             halftone += 1u64
+            if (pat & 16u32) != 0u32 { horizontal += 1u64 }
         }
         i += 1u64
     }
     assert halftone >= 4u64
+    assert horizontal >= 4u64
     let f = hemocharts.hbar(
         ["hemocharts", "Chart.js", "ECharts", "uPlot"],
         [12.34, 45.67, 8.9, 23.45],

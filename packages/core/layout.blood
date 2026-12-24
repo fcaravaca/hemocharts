@@ -23,7 +23,7 @@ pub enum FillPattern {
 /// One renderer-independent drawing primitive.
 pub enum Prim {
     Line { x1: f64, y1: f64, x2: f64, y2: f64, stroke: str, width: f64 = 1.0 }
-    Rect { x: f64, y: f64, w: f64, h: f64, fill: str, stroke: str = "", width: f64 = 0.0, radius: f64 = 0.0, pattern: FillPattern = .Solid, pattern_ink: str = "", pattern_scale: f64 = 0.0 }
+    Rect { x: f64, y: f64, w: f64, h: f64, fill: str, stroke: str = "", width: f64 = 0.0, radius: f64 = 0.0, pattern: FillPattern = .Solid, pattern_ink: str = "", pattern_scale: f64 = 0.0, pattern_horizontal: bool = false }
     Text { x: f64, y: f64, text: str, size: f64 = 10.0, fill: str = "#333333", anchor: Anchor = .Start }
     Circle { cx: f64, cy: f64, r: f64, fill: str }
     /// Annular sector: `inner` is 0 for a pie slice, `outer > inner`.
@@ -211,10 +211,10 @@ priv fn clip_polygon(points: Vec<Point>, b: Plot) -> Vec<Point> {
 // primitives; decorative strokes pass false and get no hit.
 priv fn push_visible(mut f: Frame, move prim: Prim, j: u64, i: u64, b: Plot, selectable: bool) {
     match prim {
-        .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale } => {
+        .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale, pattern_horizontal } => {
             let .Some((cx, cy, cw, ch)) = clip_box(x, y, w, h, b) else { return }
             let at = f.prims.len()
-            f.prims.push(.Rect { x: cx, y: cy, w: cw, h: ch, fill: move fill, stroke: move stroke, width, radius, pattern, pattern_ink: move pattern_ink, pattern_scale })
+            f.prims.push(.Rect { x: cx, y: cy, w: cw, h: ch, fill: move fill, stroke: move stroke, width, radius, pattern, pattern_ink: move pattern_ink, pattern_scale, pattern_horizontal })
             if selectable { f.hits.push(Hit { series: j, point: i, prim: at }) }
         }
         .Circle { cx, cy, r, fill } => {
@@ -309,10 +309,10 @@ priv fn draw_bars(mut f: Frame, ink: Theme, c: Chart, j: u64, s: Series, b: Plot
 
 priv fn apply_rect_pattern(mut batch: Vec<Prim>, pattern: FillPattern, pattern_ink: str, pattern_scale: f64) {
     for k in 0..batch.len() {
-        if batch[k] is .Rect { x, y, w, h, fill, stroke, width, radius, .. } {
+        if batch[k] is .Rect { x, y, w, h, fill, stroke, width, radius, pattern_horizontal, .. } {
             batch[k] = .Rect {
                 x, y, w, h, fill: fill.clone(), stroke: stroke.clone(), width, radius,
-                pattern, pattern_ink: pattern_ink.clone(), pattern_scale
+                pattern, pattern_ink: pattern_ink.clone(), pattern_scale, pattern_horizontal
             }
         }
     }

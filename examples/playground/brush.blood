@@ -99,7 +99,7 @@ priv fn brush_encode(f: hemocharts.Frame) -> Vec<u8> {
                 s[5] = brush_intern(mut e, stroke)
                 s[6] = brush_fp(width)
             }
-            .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale } => {
+            .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale, pattern_horizontal } => {
                 s[0] = 1u32
                 s[1] = brush_fp(x)
                 s[2] = brush_fp(y)
@@ -111,7 +111,7 @@ priv fn brush_encode(f: hemocharts.Frame) -> Vec<u8> {
                 s[8] = brush_fp(radius)
                 s[9] = match pattern {
                     .Solid => 0u32
-                    .Halftone => 1u32
+                    .Halftone => if pattern_horizontal { 17u32 } else { 1u32 }
                     .Scanlines => 2u32
                     .Stipple => 3u32
                     .Hatch => 4u32

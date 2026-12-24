@@ -56,6 +56,51 @@ test "hbar renders bars, labels, and hits" {
     assert hit is .Some(h0) && h0.point == 0
 }
 
+test "hbar Halftone bars use horizontal orientation while vertical bars stay vertical" {
+    let f = hbar(
+        ["Alpha", "Beta", "Gamma"], [10.0, 25.0, 15.0],
+        Options { width: 320, height: 200 }, Theme.blood_vault()
+    )
+    assert f.hits.len() == 3
+    let bars: u64 = 0
+    for h in f.hits {
+        let .Rect { pattern, pattern_horizontal, .. } = f.prims[h.prim] else {
+            assert false
+            return
+        }
+        assert pattern is .Halftone
+        assert pattern_horizontal
+        bars += 1u64
+    }
+    assert bars == 3u64
+
+    // Vertical bars with the same vault theme keep the default vertical fade.
+    let v = themed(
+        Chart { series: [Series.bar("Vault", [10.0, 25.0, 15.0])] },
+        Theme.blood_vault()
+    )
+    let vbars: u64 = 0
+    for h in v.hits {
+        let .Rect { pattern, pattern_horizontal, .. } = v.prims[h.prim] else {
+            assert false
+            return
+        }
+        if pattern is .Halftone {
+            assert !pattern_horizontal
+            vbars += 1u64
+        }
+    }
+    assert vbars == 3u64
+
+    // Rect default leaves pattern_horizontal false for all existing callers.
+    let r = Prim.Rect { x: 0.0, y: 0.0, w: 10.0, h: 10.0, fill: "#e3e1dd", pattern: .Halftone }
+    let .Rect { pattern_horizontal: default_horizontal, .. } = r else {
+        assert false
+        return
+    }
+    assert !default_horizontal
+}
+
 test "hbar handles empty, fallback palette, and non-finite inputs" {
     let f_empty = hbar([], [], Options {}, Theme.light())
     assert f_empty.hits.is_empty()
