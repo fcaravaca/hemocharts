@@ -190,8 +190,8 @@ test "hbar Halftone renders a horizontal left-to-right graduated halftone def" {
     let last_r = std.num.parse_f64(circles[circles.len() - 1u64].split("r=\"")[1].split("\"")[0]) ?? 0.0
     let first_op = std.num.parse_f64(circles[1].split("fill-opacity=\"")[1].split("\"")[0]) ?? 0.0
     let last_op = std.num.parse_f64(circles[circles.len() - 1u64].split("fill-opacity=\"")[1].split("\"")[0]) ?? 0.0
-    assert first_r > last_r
-    assert first_op > last_op
+    assert first_r < last_r
+    assert first_op < last_op
 
     // Vertical bars with the same theme still emit the uniform vertical tile.
     let v = hemocharts.themed(hemocharts.Chart {

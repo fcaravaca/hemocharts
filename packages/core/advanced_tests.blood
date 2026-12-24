@@ -540,15 +540,19 @@ test "violin KDE is symmetric with its peak and median at the mean" {
     let peak_val = ym.lo + (peak_y - ym.start) * (ym.hi - ym.lo) / (ym.end - ym.start)
     assert (peak_val - mean).abs() < 0.5
 
-    // For symmetric data the median dot also lands exactly at the mean.
-    let circles: u64 = 0u64
+    // For symmetric data the median octagon also lands exactly at the mean.
+    let med_dots: u64 = 0u64
     for p in f.prims {
-        if p is .Circle { cy, .. } {
-            assert (cy - y_mean).abs() < 1e-9
-            circles += 1u64
+        if p is .Polygon { points: mp, .. } {
+            if mp.len() == 8u64 {
+                let sy: f64 = 0.0
+                for pt in mp { sy += pt.y }
+                assert (sy / 8.0 - y_mean).abs() < 1e-6
+                med_dots += 1u64
+            }
         }
     }
-    assert circles == 1u64
+    assert med_dots == 1u64
 }
 
 test "violin draws the IQR line and median dot at the quartile coordinates" {
@@ -564,31 +568,28 @@ test "violin draws the IQR line and median dot at the quartile coordinates" {
     let ymed = ym.start + (20.0 - ym.lo) * (ym.end - ym.start) / (ym.hi - ym.lo)
     let yq3 = ym.start + (25.0 - ym.lo) * (ym.end - ym.start) / (ym.hi - ym.lo)
 
-    let iqr_lines: u64 = 0u64
+    let iqr_bars: u64 = 0u64
     let dots: u64 = 0u64
     for i in 0..f.prims.len() {
         if i <= f.hits[0].prim { continue }
-        match f.prims[i] {
-            .Line { x1, y1, x2, y2, stroke, width } => {
-                if (x1 - cx).abs() < 1e-9 && (x2 - cx).abs() < 1e-9 && stroke == "#ffffff" {
-                    assert width < 3.0
-                    assert (std.num.min(y1, y2) - yq3).abs() < 1e-9
-                    assert (std.num.max(y1, y2) - yq1).abs() < 1e-9
-                    iqr_lines += 1u64
+        if f.prims[i] is .Polygon { points: mp, .. } {
+            if mp.len() == 4u64 {
+                let y_lo = std.num.min(mp[0].y, mp[2].y)
+                let y_hi = std.num.max(mp[0].y, mp[2].y)
+                if (y_lo - yq3).abs() < 1e-6 && (y_hi - yq1).abs() < 1e-6 {
+                    iqr_bars += 1u64
                 }
+            } else if mp.len() == 8u64 {
+                let sx: f64 = 0.0
+                let sy: f64 = 0.0
+                for pt in mp { sx += pt.x; sy += pt.y }
+                assert (sx / 8.0 - cx).abs() < 1e-6
+                assert (sy / 8.0 - ymed).abs() < 1e-6
+                dots += 1u64
             }
-            .Circle { cx: dot_x, cy, r, fill } => {
-                if fill == "#ffffff" {
-                    assert (dot_x - cx).abs() < 1e-9
-                    assert (cy - ymed).abs() < 1e-9
-                    assert r > 0.0 && r <= 4.0
-                    dots += 1u64
-                }
-            }
-            _ => ()
         }
     }
-    assert iqr_lines == 1u64
+    assert iqr_bars == 1u64
     assert dots == 1u64
 }
 

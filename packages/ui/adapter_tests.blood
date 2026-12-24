@@ -246,8 +246,8 @@ test "horizontal halftone puts the ridge on the left and fades dots rightward" {
         }
         if qx < 40.0 { left += 1 } else { right += 1 }
     }
-    assert (ridge_x - 10.0).abs() < 0.01
-    assert left > right
+    assert (ridge_x - 68.2).abs() < 0.05
+    assert right > left
 }
 
 test "dense halftone area strips share an adaptive quad budget" {

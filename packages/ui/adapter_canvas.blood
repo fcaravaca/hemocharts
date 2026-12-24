@@ -372,11 +372,12 @@ priv fn paint_halftone_rect<Msg>(
     let ridge = std.num.min(1.8, if horizontal { w } else { h })
     let ridge_r = if radius > 0.0 && w > 2.0 && h > 2.0 { std.num.min(radius, 1.0) } else { 0.0 }
     if horizontal {
-        let ridge_x = if flipped { x + w - ridge } else { x }
+        let h_flipped = !flipped
+        let ridge_x = if h_flipped { x + w - ridge } else { x }
         paint_rect_solid(mut v, ridge_x, y, ridge, h, fill_ink, ridge_r)
-        let x0 = if flipped { x + 0.4 } else { x + ridge + 0.6 }
-        let x1 = if flipped { x + w - ridge - 0.6 } else { x + w - 0.4 }
-        paint_halftone_grid(mut v, fill_ink, x0, x1, y, y + h, y + 0.8, y + h - 0.6, true, flipped, abs_scale, budget, grid_step)
+        let x0 = if h_flipped { x + 0.4 } else { x + ridge + 0.6 }
+        let x1 = if h_flipped { x + w - ridge - 0.6 } else { x + w - 0.4 }
+        paint_halftone_grid(mut v, fill_ink, x0, x1, y, y + h, y + 0.8, y + h - 0.6, true, h_flipped, abs_scale, budget, grid_step)
     } else {
         let ridge_y = if flipped { y + h - ridge } else { y }
         paint_rect_solid(mut v, x, ridge_y, w, ridge, fill_ink, ridge_r)

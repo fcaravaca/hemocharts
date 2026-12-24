@@ -171,7 +171,7 @@ priv fn push_pattern_def(mut s: str, d: PatternDef) {
                 s.push("  <pattern id=\"${d.id}\" x=\"${num(d.origin_x)}\" y=\"0\" width=\"${num(span)}\" height=\"${num(step)}\" patternUnits=\"userSpaceOnUse\">\n")
                 let k: u64 = 0
                 while k < cols {
-                    let t = (k.to_f64() + 0.5) / cols.to_f64()
+                    let t = 1.0 - (k.to_f64() + 0.5) / cols.to_f64()
                     let r = std.num.max(0.25 * sc, (1.55 - t * 1.1) * sc)
                     let op = 0.82 - t * 0.56
                     let cx = (k.to_f64() + 0.5) * dx

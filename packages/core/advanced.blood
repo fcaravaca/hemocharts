@@ -904,6 +904,7 @@ pub fn violin(groups: Vec<ViolinGroup>, opts: Options, theme: Theme) -> Frame {
         // and median dot read sharply against a full-color contour outline.
         let bg = if !theme.background.is_empty() { theme.background.clone() } else { "#ffffff" }
         let fill = adv_lerp_hex(color.clone(), bg.clone(), 0.40)
+        let marker_ink = adv_contrast_ink(fill.clone())
         let pts: Vec<Point> = []
         for b in 0..=bins {
             pts.push(Point { x: cx + half_w[b], y: ys_kde[b] })
@@ -935,9 +936,30 @@ pub fn violin(groups: Vec<ViolinGroup>, opts: Options, theme: Theme) -> Frame {
         let y_q3 = scale(q3, yr.lo, yr.hi, bottom, top)
         let y_med = scale(med, yr.lo, yr.hi, bottom, top)
 
-        f.prims.push(Prim.Line { x1: cx, y1: y_min, x2: cx, y2: y_max, stroke: theme.axis.clone(), width: 1.0 })
-        f.prims.push(Prim.Line { x1: cx, y1: y_q1, x2: cx, y2: y_q3, stroke: med_ink.clone(), width: 2.5 })
-        f.prims.push(Prim.Circle { cx, cy: y_med, r: 3.5, fill: med_ink.clone() })
+        // Emit whisker, IQR bar and median marker as polygons so they share the
+        // triangle z-order pass with the KDE body and always render on top of it.
+        f.prims.push(.Polygon {
+            points: [
+                Point { x: cx - 0.6, y: y_min }, Point { x: cx + 0.6, y: y_min },
+                Point { x: cx + 0.6, y: y_max }, Point { x: cx - 0.6, y: y_max },
+            ],
+            fill: theme.axis.clone()
+        })
+        f.prims.push(.Polygon {
+            points: [
+                Point { x: cx - 1.6, y: y_q1 }, Point { x: cx + 1.6, y: y_q1 },
+                Point { x: cx + 1.6, y: y_q3 }, Point { x: cx - 1.6, y: y_q3 },
+            ],
+            fill: marker_ink.clone()
+        })
+        // Crisp median dot (8-gon) + horizontal tick
+        let mr = 3.8
+        let med_pts: Vec<Point> = []
+        for k in 0..8u64 {
+            let ang = ADV_TAU * k.to_f64() / 8.0
+            med_pts.push(Point { x: cx + mr * ang.cos(), y: y_med + mr * ang.sin() })
+        }
+        f.prims.push(.Polygon { points: move med_pts, fill: marker_ink.clone() })
     }
 
     reindex(mut f)

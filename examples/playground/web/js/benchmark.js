@@ -195,16 +195,17 @@ function paintPacked(ctx, dv, base, primCount, strings, polyBase, sx, sy, batchL
         ctx.fillRect(x, y, w, h)
         ctx.fillStyle = fill
         const ridge = Math.min(1.8, horizontal ? w : h)
-        if (horizontal) ctx.fillRect(x, y, ridge, h)
+        if (horizontal) ctx.fillRect(x + w - ridge, y, ridge, h)
         else ctx.fillRect(x, y, w, ridge)
         const step = Math.max(2.0, f(11) > 0 ? f(11) : 2.2)
-        const p0 = horizontal ? x + ridge + 0.6 : y + ridge + 0.6
-        const pEnd = horizontal ? x + w - 0.4 : y + h - 0.4
+        const p0 = horizontal ? x + 0.4 : y + ridge + 0.6
+        const pEnd = horizontal ? x + w - ridge - 0.6 : y + h - 0.4
         const c0 = horizontal ? y + 0.8 : x + 0.8
         const cEnd = horizontal ? y + h - 0.6 : x + w - 0.6
         const span = Math.max(0.5, pEnd - p0)
         for (let row = 0, rp = p0; rp + 0.6 <= pEnd; row++, rp += step) {
-          const t = Math.min(1, Math.max(0, (rp - p0) / span))
+          const rawT = Math.min(1, Math.max(0, (rp - p0) / span))
+          const t = horizontal ? 1 - rawT : rawT
           const density = t <= 0.25 ? 1 - t * 0.6
             : t <= 0.70 ? 0.85 - (t - 0.25) * (0.50 / 0.45)
               : Math.max(0.18, 0.35 - (t - 0.70) * (0.17 / 0.30))
