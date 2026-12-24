@@ -17,11 +17,20 @@ const BRUSH_SEED: u64 = 12345u64
 const BRUSH_MOD: u64 = 2147483647u64
 const BRUSH_MUL: u64 = 48271u64
 
+// Bin geometry of the current linked histogram, kept alongside the Frame so
+// hover picking can label each bar without re-binning the selected points.
+struct BrushHistMeta {
+    lo: f64 = 0.0
+    bin_w: f64 = 0.0
+    counts: Vec<u64> = []
+}
+
 struct BrushState {
     points: Vec<hemocharts.Point> = []
     frame: Option<hemocharts.Frame> = .None
     scatter_packed: Vec<u8> = []
     hist_frame: Option<hemocharts.Frame> = .None
+    hist_meta: BrushHistMeta = BrushHistMeta {}
     selected: u64 = 0
 }
 
@@ -254,11 +263,43 @@ priv fn brush_scatter_frame(points: Vec<hemocharts.Point>) -> hemocharts.Frame {
     chart.render(ink)
 }
 
-priv fn brush_hist_frame(values: Vec<f64>) -> hemocharts.Frame {
+priv fn brush_fmt1(v: f64) -> str {
+    let scaled = (v.abs() * 10.0).round().to_u64()
+    "${scaled / 10u64}.${scaled % 10u64}"
+}
+
+// Mirrors hemocharts.histogram's equal-width binning so tooltip labels match
+// the exact bar boundaries drawn by the core layout.
+priv fn brush_hist_frame(values: Vec<f64>) -> (hemocharts.Frame, BrushHistMeta) {
+    let lo = 0.0
+    let hi = 0.0
+    let ext = hemocharts.extent(values)
+    match ext {
+        .Some((a, b)) => {
+            lo = a
+            hi = b
+        }
+        .None => {}
+    }
+    if hi <= lo {
+        lo -= 0.5
+        hi += 0.5
+    }
+    let bin_w = (hi - lo) / BRUSH_BINS.to_f64()
+    let counts: Vec<u64> = []
+    for _ in 0..BRUSH_BINS { counts.push(0u64) }
+    for v in values {
+        if !std.f64.is_finite(v) { continue }
+        let idx_f = ((v - lo) / bin_w).floor()
+        let idx = if idx_f < 0.0 { 0u64 } else { idx_f.to_u64() }
+        if idx >= BRUSH_BINS { idx = BRUSH_BINS - 1u64 }
+        counts[idx] += 1u64
+    }
     let chart = hemocharts.histogram(values, BRUSH_BINS, hemocharts.Options {
         width: BRUSH_WIDTH.to_u64(), height: BRUSH_HEIGHT.to_u64(), pad: 14.0
     })
-    hemocharts.themed(chart, hemocharts.Theme.blood())
+    let frame = hemocharts.themed(chart, hemocharts.Theme.blood())
+    (frame, BrushHistMeta { lo, bin_w, counts: move counts })
 }
 
 @export("brush_open")
@@ -268,12 +309,13 @@ pub fn brush_open() -> u64 {
     let packed = brush_encode(frame)
     let ys: Vec<f64> = []
     for p in points { ys.push(p.y) }
-    let hist = brush_hist_frame(ys)
+    let (hist, meta) = brush_hist_frame(ys)
     std.hot.box_new<BrushState>(move BrushState {
         points: move points,
         frame: .Some(move frame),
         scatter_packed: move packed,
         hist_frame: .Some(move hist),
+        hist_meta: move meta,
         selected: BRUSH_COUNT
     })
 }
@@ -298,9 +340,10 @@ pub fn brush_select(handle: u64, x0: f64, y0: f64, x1: f64, y1: f64) -> u64 {
         if h.point < st.points.len() { ys.push(st.points[h.point].y) }
     }
     let count = ys.len()
-    let hist = brush_hist_frame(ys)
+    let (hist, meta) = brush_hist_frame(ys)
     st.selected = count
     st.hist_frame = .Some(move hist)
+    st.hist_meta = move meta
     std.hot.box_put<BrushState>(handle, move st)
     count
 }
@@ -341,6 +384,37 @@ pub fn brush_read_hist(handle: u64, mut out: [u8]) -> u32 {
     n.to_u32()
 }
 
+// Wasm ABI: (handle: u64, x: f64, y: f64, buf_ptr: u32, buf_cap: u32) -> u32.
+// Exact hit_test on the current linked histogram Frame; writes a UTF-8 tooltip
+// into `out` and returns its byte length, or 0 when the pointer misses all bars.
+@export("brush_hist_pick")
+pub fn brush_hist_pick(handle: u64, x: f64, y: f64, mut out: [u8]) -> u32 {
+    if handle == 0u64 { return 0u32 }
+    let st = std.hot.box_take<BrushState>(handle)
+    let tip = match st.hist_frame {
+        .Some(f) => match hemocharts.hit_test(f, x, y, 0.0) {
+            .Some(h) => {
+                let i = h.point
+                if i < st.hist_meta.counts.len() {
+                    let a = st.hist_meta.lo + i.to_f64() * st.hist_meta.bin_w
+                    let b = a + st.hist_meta.bin_w
+                    "Bin #${i + 1u64} (${brush_fmt1(a)}–${brush_fmt1(b)}) · ${st.hist_meta.counts[i]} pts"
+                } else { "" }
+            }
+            .None => ""
+        }
+        .None => ""
+    }
+    std.hot.box_put<BrushState>(handle, move st)
+    let n = std.num.min(tip.len, out.len())
+    let i: u64 = 0
+    while i < n {
+        out[i] = std.text.byte(tip, i)
+        i += 1u64
+    }
+    n.to_u32()
+}
+
 @export("brush_close")
 pub fn brush_close(handle: u64) {
     if handle != 0u64 { std.hot.box_drop<BrushState>(handle) }
@@ -378,5 +452,48 @@ test "brush_select filters points with select_rect and updates the linked histog
     let scatter = brush_read_scatter(handle, mut buf)
     assert scatter > BRUSH_HEADER_BYTES
     assert std.bytes.load_u32_le(buf.view_of(), 0u64) == BRUSH_MAGIC
+    brush_close(handle)
+}
+
+test "brush_hist_pick labels a histogram bar and returns 0 on empty space" {
+    let handle = brush_open()
+    assert handle != 0u64
+    let selected = brush_select(handle, 0.0, 0.0, BRUSH_WIDTH.to_f64(), BRUSH_HEIGHT.to_f64())
+    assert selected == BRUSH_COUNT
+
+    let buf = Vec.zeroed_u8(300000u64)
+    let len = brush_read_hist(handle, mut buf)
+    assert len > BRUSH_HEADER_BYTES
+    let prim_count = std.bytes.load_u32_le(buf.view_of(), 12u64).to_u64()
+
+    // Locate the center of the first bar rectangle, skipping the background.
+    let cx: f64 = -1.0
+    let cy: f64 = -1.0
+    let i: u64 = 0
+    while i < prim_count && cx < 0.0 {
+        let base = 72u64 + i * 48u64
+        if std.bytes.load_u32_le(buf.view_of(), base) == 1u32 {
+            let x = std.bytes.load_u32_le(buf.view_of(), base + 4u64).to_f64() / BRUSH_FP
+            let y = std.bytes.load_u32_le(buf.view_of(), base + 8u64).to_f64() / BRUSH_FP
+            let w = std.bytes.load_u32_le(buf.view_of(), base + 12u64).to_f64() / BRUSH_FP
+            let h = std.bytes.load_u32_le(buf.view_of(), base + 16u64).to_f64() / BRUSH_FP
+            if x > 1.0 && w > 0.0 && w < 100.0 && h > 1.0 && h < BRUSH_HEIGHT.to_f64() {
+                cx = x + w / 2.0
+                cy = y + h / 2.0
+            }
+        }
+        i += 1u64
+    }
+    assert cx >= 0.0 && cy >= 0.0
+
+    let tip = Vec.zeroed_u8(256u64)
+    let n = brush_hist_pick(handle, cx, cy, mut tip)
+    assert n > 0u32 && n < 256u32
+    let text = std.text.from_utf8_slice(tip.view_of()[0..n.to_u64()]) ?? ""
+    assert text.starts_with("Bin #")
+    assert text.contains(" pts")
+
+    let miss = brush_hist_pick(handle, 1.0, 1.0, mut tip)
+    assert miss == 0u32
     brush_close(handle)
 }
