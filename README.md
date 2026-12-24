@@ -3,7 +3,9 @@
 </p>
 
 > [!NOTE]
-> **Just an experiment.** Built out of curiosity to see what data visualization looks like in Blood `0.0.21` — not necessarily the most natural use case for the language, and not intended as a serious production library (APIs, scales, and charts are unaudited). If people find it useful, happy to take it further; otherwise, enjoy exploring it for what it is.
+> **Just an experiment.** Built out of curiosity to see what data visualization looks like in Blood — not necessarily the most natural use case for the language, and not intended as a serious production library (APIs, scales, and charts are unaudited). If people find it useful, happy to take it further; otherwise, enjoy exploring it for what it is.
+>
+> **Blood compatibility:** Blood itself is in active pre-alpha development and upstream language/stdlib changes may break this repository at any time. **Last tested Blood version:** `0.0.21` (`349/349` tests passing).
 >
 > **Live docs & WebAssembly playground:** https://fcaravaca.github.io/hemocharts/
 
