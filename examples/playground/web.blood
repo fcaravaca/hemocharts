@@ -160,9 +160,34 @@ priv fn extend_categories(mut chart: hemocharts.Chart, extra: u64, kind: u64) {
     }
 }
 
-// "+ data" appends one point per click on small charts, 500 on stress benches.
+// "+ data" appends one item per click on standard charts, 200 scatter points on
+// Hexbin and 500 bubbles on the stress benches.
 priv fn add_data_step(k: u64) -> u64 {
-    if k == 21u64 || k == 23u64 { 500u64 } else { 1u64 }
+    if k == 21u64 || k == 23u64 { 500u64 }
+    else if k == 33u64 { 200u64 }
+    else { 1u64 }
+}
+
+// Non-Cartesian datasets grow in deterministic bounded increments so repeated
+// clicks stay legible and fast; Hexbin scales by raw scatter points instead.
+priv fn extra_cap(extra: u64) -> u64 {
+    std.num.min(extra, 16u64)
+}
+
+priv fn extra_name(names: Vec<str>, i: u64, prefix: str) -> str {
+    if i < names.len() { return names[i].clone() }
+    "${prefix} ${i + 1u64}"
+}
+
+priv fn extra_group_names() -> Vec<str> { ["Queue", "Proxy", "Edge", "Worker"] }
+
+priv fn extra_word_names() -> Vec<str> {
+    ["Stream", "Brush", "Venn", "Dumbbell", "Horizon", "Alpha", "Ring", "Ribbon",
+     "Pixel", "Motif", "Prism", "Flux", "Stamp", "Kernel", "Quant", "Mono"]
+}
+
+priv fn extra_slope_names() -> Vec<str> {
+    ["Horizon", "Dumbbell", "Venn", "Brush", "Stream", "Ribbon", "Alpha", "Ring", "Quant", "Pixel"]
 }
 
 priv fn scatter_cluster_a() -> Vec<hemocharts.Point> {
@@ -206,8 +231,8 @@ priv fn hist_samples() -> Vec<f64> {
     ]
 }
 
-priv fn box_groups() -> Vec<hemocharts.BoxGroup> {
-    [
+priv fn box_groups(extra: u64) -> Vec<hemocharts.BoxGroup> {
+    let groups: Vec<hemocharts.BoxGroup> = [
         hemocharts.BoxGroup { label: "API", min: 12.0, q1: 22.0, median: 31.0, q3: 44.0, max: 68.0, outliers: [79.0, 86.0] },
         hemocharts.BoxGroup { label: "DB", min: 18.0, q1: 34.0, median: 48.0, q3: 66.0, max: 89.0, outliers: [97.0] },
         hemocharts.BoxGroup { label: "Cache", min: 4.0, q1: 9.0, median: 15.0, q3: 24.0, max: 42.0, outliers: [53.0, 61.0] },
@@ -215,10 +240,20 @@ priv fn box_groups() -> Vec<hemocharts.BoxGroup> {
         hemocharts.BoxGroup { label: "Search", min: 24.0, q1: 38.0, median: 54.0, q3: 72.0, max: 94.0, outliers: [104.0, 112.0] },
         hemocharts.BoxGroup { label: "Render", min: 8.0, q1: 16.0, median: 27.0, q3: 41.0, max: 63.0, outliers: [74.0] }
     ]
+    for i in 0..extra_cap(extra) {
+        let v = extra_value(13u64, i, 0u64)
+        let outliers: Vec<f64> = if i % 2u64 == 0u64 { [v * 1.55 + 6.0] } else { [] }
+        groups.push(hemocharts.BoxGroup {
+            label: extra_name(extra_group_names(), i, "Group"),
+            min: v * 0.40, q1: v * 0.65, median: v * 0.85,
+            q3: v * 1.12, max: v * 1.45, outliers
+        })
+    }
+    groups
 }
 
-priv fn candle_data() -> Vec<hemocharts.Candle> {
-    [
+priv fn candle_data(extra: u64) -> Vec<hemocharts.Candle> {
+    let candles: Vec<hemocharts.Candle> = [
         hemocharts.Candle { label: "S01", open: 42.0, high: 54.0, low: 38.0, close: 51.0 },
         hemocharts.Candle { label: "S02", open: 51.0, high: 58.0, low: 46.0, close: 48.0 },
         hemocharts.Candle { label: "S03", open: 48.0, high: 62.0, low: 45.0, close: 60.0 },
@@ -236,41 +271,72 @@ priv fn candle_data() -> Vec<hemocharts.Candle> {
         hemocharts.Candle { label: "S15", open: 80.0, high: 89.0, low: 77.0, close: 87.0 },
         hemocharts.Candle { label: "S16", open: 87.0, high: 93.0, low: 82.0, close: 91.0 }
     ]
+    for i in 0..extra_cap(extra) {
+        let open = 40.0 + extra_value(14u64, i, 0u64) * 0.60
+        let close = open + if i % 2u64 == 0u64 { 8.0 } else { -6.0 }
+        let n = candles.len() + 1u64
+        let lbl = ""
+        std.text.push_u64(mut lbl, n)
+        candles.push(hemocharts.Candle {
+            label: "S${lbl}", open,
+            high: std.num.max(open, close) + 7.0,
+            low: std.num.min(open, close) - 7.0,
+            close
+        })
+    }
+    candles
 }
 
-priv fn radar_labels() -> Vec<str> {
-    ["Latency", "Memory", "Throughput", "Compile", "Safety", "Binary"]
+priv fn radar_labels(extra: u64) -> Vec<str> {
+    let labels: Vec<str> = ["Latency", "Memory", "Throughput", "Compile", "Safety", "Binary"]
+    for i in 0..extra_cap(extra) { labels.push("Axis ${i + 7u64}") }
+    labels
 }
 
-priv fn radar_series(t: u64) -> Vec<hemocharts.Series> {
+priv fn radar_series(t: u64, extra: u64) -> Vec<hemocharts.Series> {
     let th = core_theme(t)
     let c0 = th.palette[0].clone()
     let c1 = th.palette[1 % th.palette.len()].clone()
+    let a = ys([88.0, 74.0, 94.0, 78.0, 92.0, 84.0])
+    let b = ys([62.0, 88.0, 68.0, 91.0, 66.0, 79.0])
+    for i in 0..extra_cap(extra) {
+        a.push(hemocharts.Point { x: (6u64 + i).to_f64(), y: 50.0 + extra_value(17u64, 0u64, i) * 0.45 })
+        b.push(hemocharts.Point { x: (6u64 + i).to_f64(), y: 50.0 + extra_value(17u64, 1u64, i) * 0.45 })
+    }
     [
-        hemocharts.Series { kind: .Line, name: "Core", color: c0, points: ys([88.0, 74.0, 94.0, 78.0, 92.0, 84.0]) },
-        hemocharts.Series { kind: .Line, name: "Edge", color: c1, points: ys([62.0, 88.0, 68.0, 91.0, 66.0, 79.0]) }
+        hemocharts.Series { kind: .Line, name: "Core", color: c0, points: move a },
+        hemocharts.Series { kind: .Line, name: "Edge", color: c1, points: move b }
     ]
 }
 
-priv fn waterfall_steps() -> Vec<hemocharts.WaterfallStep> {
-    [
+priv fn waterfall_steps(extra: u64) -> Vec<hemocharts.WaterfallStep> {
+    let steps: Vec<hemocharts.WaterfallStep> = [
         hemocharts.WaterfallStep { label: "open", delta: 71.0, total: false },
         hemocharts.WaterfallStep { label: "dep", delta: 33.0, total: false },
         hemocharts.WaterfallStep { label: "fee", delta: -12.0, total: false },
         hemocharts.WaterfallStep { label: "dep", delta: 48.0, total: false },
         hemocharts.WaterfallStep { label: "wdr", delta: -23.0, total: false },
         hemocharts.WaterfallStep { label: "yield", delta: 19.0, total: false },
-        hemocharts.WaterfallStep { label: "audit", delta: -14.0, total: false },
-        hemocharts.WaterfallStep { label: "net", delta: 0.0, total: true }
+        hemocharts.WaterfallStep { label: "audit", delta: -14.0, total: false }
     ]
+    // Extra deltas go before the final total so `net` recalculates automatically.
+    for i in 0..extra_cap(extra) {
+        let mag = 8.0 + extra_value(19u64, i, 0u64) * 0.35
+        let delta = if i % 2u64 == 0u64 { mag } else { -mag }
+        steps.push(hemocharts.WaterfallStep { label: "E${i + 1u64}", delta, total: false })
+    }
+    steps.push(hemocharts.WaterfallStep { label: "net", delta: 0.0, total: true })
+    steps
 }
 
-priv fn band_labels() -> Vec<str> {
-    ["M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8", "M9", "M10", "M11", "M12"]
+priv fn band_labels(extra: u64) -> Vec<str> {
+    let labels: Vec<str> = ["M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8", "M9", "M10", "M11", "M12"]
+    for i in 0..extra_cap(extra) { labels.push("M${i + 13u64}") }
+    labels
 }
 
-priv fn band_points() -> Vec<hemocharts.BandPoint> {
-    [
+priv fn band_points(extra: u64) -> Vec<hemocharts.BandPoint> {
+    let points: Vec<hemocharts.BandPoint> = [
         hemocharts.BandPoint { x: 0.0, y: 42.0, lo: 34.0, hi: 50.0 },
         hemocharts.BandPoint { x: 1.0, y: 48.0, lo: 39.0, hi: 57.0 },
         hemocharts.BandPoint { x: 2.0, y: 45.0, lo: 33.0, hi: 58.0 },
@@ -284,6 +350,11 @@ priv fn band_points() -> Vec<hemocharts.BandPoint> {
         hemocharts.BandPoint { x: 10.0, y: 84.0, lo: 75.0, hi: 93.0 },
         hemocharts.BandPoint { x: 11.0, y: 89.0, lo: 81.0, hi: 96.0 }
     ]
+    for i in 0..extra_cap(extra) {
+        let y = 40.0 + extra_value(20u64, 0u64, i) * 0.55
+        points.push(hemocharts.BandPoint { x: (12u64 + i).to_f64(), y, lo: y - 9.0, hi: y + 9.0 })
+    }
+    points
 }
 
 // Park-Miller LCG: deterministic stress data without allocation churn.
@@ -407,11 +478,12 @@ priv fn time_chart(s: Model, width: u64, height: u64) -> hemocharts.Chart {
 // Advanced chart datasets (kinds 24..29)
 // ============================================================================
 
-// 140 days (20 weeks) of deterministic GitHub-style contributions.
-priv fn calendar_values() -> Vec<f64> {
-    let vals: Vec<f64> = Vec.with_capacity<f64>(140u64)
+// 140 days (20 weeks), extended by one deterministic 7-day week per click.
+priv fn calendar_values(extra: u64) -> Vec<f64> {
+    let n = 140u64 + extra_cap(extra) * 7u64
+    let vals: Vec<f64> = Vec.with_capacity<f64>(n)
     let seed: u64 = 424242u64
-    for i in 0..140u64 {
+    for i in 0..n {
         let u1 = lcg_step(mut seed)
         let u2 = lcg_step(mut seed)
         let weekend = if (i + 3u64) % 7u64 >= 5u64 { 0.35 } else { 1.0 }
@@ -421,8 +493,8 @@ priv fn calendar_values() -> Vec<f64> {
     vals
 }
 
-priv fn treemap_items() -> Vec<hemocharts.TreeItem> {
-    [
+priv fn treemap_items(extra: u64) -> Vec<hemocharts.TreeItem> {
+    let items: Vec<hemocharts.TreeItem> = [
         hemocharts.TreeItem { label: "Core", value: 42.0 },
         hemocharts.TreeItem { label: "Layout", value: 31.0 },
         hemocharts.TreeItem { label: "Canvas", value: 27.0 },
@@ -434,10 +506,17 @@ priv fn treemap_items() -> Vec<hemocharts.TreeItem> {
         hemocharts.TreeItem { label: "Anim", value: 14.0 },
         hemocharts.TreeItem { label: "Theme", value: 11.0 }
     ]
+    for i in 0..extra_cap(extra) {
+        items.push(hemocharts.TreeItem {
+            label: "Mod ${i + 1u64}",
+            value: 9.0 + extra_value(25u64, 0u64, i) % 24.0
+        })
+    }
+    items
 }
 
-priv fn graph_nodes() -> Vec<hemocharts.GraphNode> {
-    [
+priv fn graph_nodes(extra: u64) -> Vec<hemocharts.GraphNode> {
+    let nodes: Vec<hemocharts.GraphNode> = [
         hemocharts.GraphNode { label: "Data", group: 0u64 },
         hemocharts.GraphNode { label: "Model", group: 0u64 },
         hemocharts.GraphNode { label: "Scales", group: 1u64 },
@@ -447,10 +526,14 @@ priv fn graph_nodes() -> Vec<hemocharts.GraphNode> {
         hemocharts.GraphNode { label: "SVG", group: 3u64 },
         hemocharts.GraphNode { label: "Canvas", group: 3u64 }
     ]
+    for i in 0..extra_cap(extra) {
+        nodes.push(hemocharts.GraphNode { label: "Node ${i + 1u64}", group: i % 4u64 })
+    }
+    nodes
 }
 
-priv fn graph_edges() -> Vec<hemocharts.GraphEdge> {
-    [
+priv fn graph_edges(extra: u64) -> Vec<hemocharts.GraphEdge> {
+    let edges: Vec<hemocharts.GraphEdge> = [
         hemocharts.GraphEdge { from: 0u64, to: 1u64, weight: 2.5 },
         hemocharts.GraphEdge { from: 0u64, to: 2u64, weight: 1.0 },
         hemocharts.GraphEdge { from: 1u64, to: 2u64, weight: 1.5 },
@@ -464,10 +547,19 @@ priv fn graph_edges() -> Vec<hemocharts.GraphEdge> {
         hemocharts.GraphEdge { from: 5u64, to: 7u64, weight: 1.2 },
         hemocharts.GraphEdge { from: 6u64, to: 7u64, weight: 1.0 }
     ]
+    // Two deterministic incoming edges from earlier nodes to each new node.
+    for i in 0..extra_cap(extra) {
+        let to = 8u64 + i
+        let w0 = 1.0 + extra_value(26u64, 0u64, i) % 25.0 / 10.0
+        let w1 = 1.0 + extra_value(26u64, 1u64, i) % 25.0 / 10.0
+        edges.push(hemocharts.GraphEdge { from: (i + 3u64) % 8u64, to, weight: w0 })
+        edges.push(hemocharts.GraphEdge { from: (i + 6u64) % 8u64, to, weight: w1 })
+    }
+    edges
 }
 
-priv fn word_items() -> Vec<hemocharts.WordItem> {
-    [
+priv fn word_items(extra: u64) -> Vec<hemocharts.WordItem> {
+    let words: Vec<hemocharts.WordItem> = [
         hemocharts.WordItem { text: "Blood", weight: 100.0 },
         hemocharts.WordItem { text: "Wasm", weight: 94.0 },
         hemocharts.WordItem { text: "Halftone", weight: 88.0 },
@@ -494,6 +586,13 @@ priv fn word_items() -> Vec<hemocharts.WordItem> {
         hemocharts.WordItem { text: "Axis", weight: 17.0 },
         hemocharts.WordItem { text: "Ink", weight: 15.0 }
     ]
+    for i in 0..extra_cap(extra) {
+        words.push(hemocharts.WordItem {
+            text: extra_name(extra_word_names(), i, "Word"),
+            weight: 10.0 + extra_value(27u64, 0u64, i) % 11.0
+        })
+    }
+    words
 }
 
 priv fn violin_samples(mut seed: u64, count: u64, a: f64, b: f64, spread: f64, mix: f64) -> Vec<f64> {
@@ -507,18 +606,27 @@ priv fn violin_samples(mut seed: u64, count: u64, a: f64, b: f64, spread: f64, m
     out
 }
 
-priv fn violin_groups() -> Vec<hemocharts.ViolinGroup> {
-    [
+priv fn violin_groups(extra: u64) -> Vec<hemocharts.ViolinGroup> {
+    let groups: Vec<hemocharts.ViolinGroup> = [
         hemocharts.ViolinGroup { label: "API", samples: violin_samples(mut 101u64, 28u64, 32.0, 78.0, 8.0, 0.65) },
         hemocharts.ViolinGroup { label: "DB", samples: violin_samples(mut 202u64, 26u64, 45.0, 88.0, 10.0, 0.40) },
         hemocharts.ViolinGroup { label: "Cache", samples: violin_samples(mut 303u64, 30u64, 12.0, 26.0, 5.0, 0.80) },
         hemocharts.ViolinGroup { label: "Auth", samples: violin_samples(mut 404u64, 24u64, 50.0, 62.0, 7.0, 0.55) },
         hemocharts.ViolinGroup { label: "Wasm", samples: violin_samples(mut 505u64, 27u64, 20.0, 70.0, 9.0, 0.35) }
     ]
+    for i in 0..extra_cap(extra) {
+        let a = 22.0 + (i % 5u64).to_f64() * 10.0
+        let b = a + 24.0
+        groups.push(hemocharts.ViolinGroup {
+            label: extra_name(extra_group_names(), i, "Group"),
+            samples: violin_samples(mut 606u64 + i * 101u64, 24u64, a, b, 7.0, 0.55)
+        })
+    }
+    groups
 }
 
-priv fn ridgeline_groups() -> Vec<hemocharts.ViolinGroup> {
-    [
+priv fn ridgeline_groups(extra: u64) -> Vec<hemocharts.ViolinGroup> {
+    let groups: Vec<hemocharts.ViolinGroup> = [
         hemocharts.ViolinGroup { label: "Cache", samples: [6.0, 8.0, 9.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 18.0, 19.0, 21.0, 23.0, 26.0] },
         hemocharts.ViolinGroup { label: "Edge", samples: [12.0, 15.0, 17.0, 19.0, 21.0, 22.0, 24.0, 26.0, 28.0, 31.0, 33.0, 36.0, 40.0, 44.0] },
         hemocharts.ViolinGroup { label: "API", samples: [22.0, 27.0, 30.0, 34.0, 38.0, 41.0, 44.0, 47.0, 52.0, 57.0, 62.0, 68.0, 74.0, 80.0] },
@@ -526,23 +634,53 @@ priv fn ridgeline_groups() -> Vec<hemocharts.ViolinGroup> {
         hemocharts.ViolinGroup { label: "DB", samples: [38.0, 43.0, 47.0, 51.0, 55.0, 59.0, 63.0, 67.0, 71.0, 75.0, 79.0, 84.0, 88.0, 93.0] },
         hemocharts.ViolinGroup { label: "Wasm", samples: [16.0, 20.0, 24.0, 29.0, 34.0, 40.0, 46.0, 52.0, 58.0, 64.0, 70.0, 76.0, 82.0, 88.0] }
     ]
+    for i in 0..extra_cap(extra) {
+        let a = 10.0 + (i % 6u64).to_f64() * 11.0
+        groups.push(hemocharts.ViolinGroup {
+            label: extra_name(extra_group_names(), i, "Ridge"),
+            samples: violin_samples(mut 707u64 + i * 97u64, 16u64, a, a + 18.0, 6.0, 0.60)
+        })
+    }
+    groups
 }
 
-priv fn stream_labels() -> Vec<str> {
-    ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+priv fn stream_labels(extra: u64) -> Vec<str> {
+    let labels: Vec<str> = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    for i in 0..extra_cap(extra) { labels.push("M${i + 13u64}") }
+    labels
 }
 
-priv fn stream_series() -> Vec<hemocharts.Series> {
-    [
-        hemocharts.Series { name: "Core", color: "", points: ys([18.0, 22.0, 26.0, 23.0, 19.0, 15.0, 14.0, 18.0, 25.0, 31.0, 34.0, 30.0]) },
-        hemocharts.Series { name: "Canvas", color: "", points: ys([10.0, 12.0, 11.0, 16.0, 22.0, 28.0, 32.0, 29.0, 23.0, 17.0, 13.0, 11.0]) },
-        hemocharts.Series { name: "Layout", color: "", points: ys([8.0, 9.0, 13.0, 14.0, 12.0, 10.0, 9.0, 12.0, 16.0, 18.0, 15.0, 12.0]) },
-        hemocharts.Series { name: "Wasm", color: "", points: ys([5.0, 6.0, 8.0, 11.0, 15.0, 20.0, 24.0, 26.0, 22.0, 18.0, 14.0, 9.0]) }
+priv fn stream_series(extra: u64) -> Vec<hemocharts.Series> {
+    let n = extra_cap(extra)
+    let slots = 12u64 + n
+    let a = ys([18.0, 22.0, 26.0, 23.0, 19.0, 15.0, 14.0, 18.0, 25.0, 31.0, 34.0, 30.0])
+    let b = ys([10.0, 12.0, 11.0, 16.0, 22.0, 28.0, 32.0, 29.0, 23.0, 17.0, 13.0, 11.0])
+    let c = ys([8.0, 9.0, 13.0, 14.0, 12.0, 10.0, 9.0, 12.0, 16.0, 18.0, 15.0, 12.0])
+    let d = ys([5.0, 6.0, 8.0, 11.0, 15.0, 20.0, 24.0, 26.0, 22.0, 18.0, 14.0, 9.0])
+    for k in 12u64..slots {
+        let i = k - 12u64
+        a.push(hemocharts.Point { x: k.to_f64(), y: 8.0 + extra_value(31u64, 0u64, i) % 28.0 })
+        b.push(hemocharts.Point { x: k.to_f64(), y: 8.0 + extra_value(31u64, 1u64, i) % 28.0 })
+        c.push(hemocharts.Point { x: k.to_f64(), y: 8.0 + extra_value(31u64, 2u64, i) % 28.0 })
+        d.push(hemocharts.Point { x: k.to_f64(), y: 8.0 + extra_value(31u64, 3u64, i) % 28.0 })
+    }
+    let out: Vec<hemocharts.Series> = [
+        hemocharts.Series { name: "Core", color: "", points: move a },
+        hemocharts.Series { name: "Canvas", color: "", points: move b },
+        hemocharts.Series { name: "Layout", color: "", points: move c },
+        hemocharts.Series { name: "Wasm", color: "", points: move d }
     ]
+    // One deterministic new ribbon per click so hits and legend grow visibly.
+    for i in 0..n {
+        let vals: Vec<f64> = []
+        for k in 0..slots { vals.push(5.0 + extra_value(31u64, 4u64 + i, k) % 14.0) }
+        out.push(hemocharts.Series { name: "Extra ${i + 1u64}", color: "", points: ys(vals) })
+    }
+    out
 }
 
-priv fn slope_items() -> Vec<hemocharts.SlopeItem> {
-    [
+priv fn slope_items(extra: u64) -> Vec<hemocharts.SlopeItem> {
+    let items: Vec<hemocharts.SlopeItem> = [
         hemocharts.SlopeItem { label: "Bars", left: 62.0, right: 78.0, color: "" },
         hemocharts.SlopeItem { label: "Violin", left: 54.0, right: 71.0, color: "" },
         hemocharts.SlopeItem { label: "Radar", left: 81.0, right: 68.0, color: "" },
@@ -552,13 +690,23 @@ priv fn slope_items() -> Vec<hemocharts.SlopeItem> {
         hemocharts.SlopeItem { label: "Canvas", left: 39.0, right: 83.0, color: "" },
         hemocharts.SlopeItem { label: "Wasm", left: 58.0, right: 92.0, color: "" }
     ]
+    for i in 0..extra_cap(extra) {
+        items.push(hemocharts.SlopeItem {
+            label: extra_name(extra_slope_names(), i, "Slope"),
+            left: 30.0 + extra_value(32u64, 0u64, i) % 60.0,
+            right: 30.0 + extra_value(32u64, 1u64, i) % 60.0,
+            color: ""
+        })
+    }
+    items
 }
 
-priv fn hexbin_points() -> Vec<hemocharts.Point> {
-    let out: Vec<hemocharts.Point> = Vec.with_capacity<hemocharts.Point>(240u64)
+priv fn hexbin_points(extra: u64) -> Vec<hemocharts.Point> {
+    let n = 240u64 + std.num.min(extra, 2400u64)
+    let out: Vec<hemocharts.Point> = Vec.with_capacity<hemocharts.Point>(n)
     let seed: u64 = 99173u64
     let i: u64 = 0u64
-    while i < 240u64 {
+    while i < n {
         let u1 = lcg_step(mut seed)
         let u2 = lcg_step(mut seed)
         let u3 = lcg_step(mut seed)
@@ -567,24 +715,32 @@ priv fn hexbin_points() -> Vec<hemocharts.Point> {
         let spread = if i % 3u64 == 1u64 { 13.0 } else if i % 3u64 == 0u64 { 11.0 } else { 8.0 }
         let x = cx + (u1 + u2 - 1.0) * spread
         let y = cy + (u2 + u3 - 1.0) * spread
-        out.push(hemocharts.Point { x, y })
+        // Extra points fan out slightly to densify and widen the hex grid.
+        let shift = if i >= 240u64 { ((i - 240u64) % 5u64).to_f64() * 3.5 - 7.0 } else { 0.0 }
+        out.push(hemocharts.Point { x: x + shift, y: y + shift * 0.6 })
         i += 1u64
     }
     out
 }
 
-priv fn horizon_rows() -> Vec<hemocharts.HorizonRow> {
-    [
+priv fn horizon_rows(extra: u64) -> Vec<hemocharts.HorizonRow> {
+    let rows: Vec<hemocharts.HorizonRow> = [
         hemocharts.HorizonRow { label: "Ingest", values: [2.0, 5.0, 8.0, 11.0, 9.0, 14.0, 18.0, 21.0, 17.0, 12.0, 8.0, 6.0] },
         hemocharts.HorizonRow { label: "Parse", values: [4.0, 7.0, 12.0, 16.0, 14.0, 10.0, 8.0, 13.0, 19.0, 24.0, 20.0, 15.0] },
         hemocharts.HorizonRow { label: "Layout", values: [1.0, -3.0, -6.0, -9.0, -12.0, -8.0, -4.0, 2.0, 7.0, 11.0, 9.0, 5.0] },
         hemocharts.HorizonRow { label: "Paint", values: [6.0, 9.0, 13.0, 10.0, 7.0, 12.0, 16.0, 20.0, 18.0, 14.0, 11.0, 8.0] },
         hemocharts.HorizonRow { label: "HitIndex", values: [-2.0, -5.0, -8.0, -11.0, -7.0, -3.0, 4.0, 9.0, 14.0, 18.0, 13.0, 7.0] }
     ]
+    for i in 0..extra_cap(extra) {
+        let vals: Vec<f64> = []
+        for k in 0..12u64 { vals.push((extra_value(34u64, i, k) - 52.0) * 0.40) }
+        rows.push(hemocharts.HorizonRow { label: extra_name(extra_group_names(), i, "Band"), values: move vals })
+    }
+    rows
 }
 
-priv fn dumbbell_items() -> Vec<hemocharts.DumbbellItem> {
-    [
+priv fn dumbbell_items(extra: u64) -> Vec<hemocharts.DumbbellItem> {
+    let items: Vec<hemocharts.DumbbellItem> = [
         hemocharts.DumbbellItem { label: "Bars", start: 18.0, end: 34.0 },
         hemocharts.DumbbellItem { label: "Line", start: 26.0, end: 21.0 },
         hemocharts.DumbbellItem { label: "Radar", start: 14.0, end: 29.0 },
@@ -592,27 +748,37 @@ priv fn dumbbell_items() -> Vec<hemocharts.DumbbellItem> {
         hemocharts.DumbbellItem { label: "Sankey", start: 41.0, end: 30.0 },
         hemocharts.DumbbellItem { label: "Wasm", start: 22.0, end: 52.0 }
     ]
+    for i in 0..extra_cap(extra) {
+        items.push(hemocharts.DumbbellItem {
+            label: extra_name(extra_group_names(), i, "Item"),
+            start: 18.0 + extra_value(35u64, 0u64, i) % 30.0,
+            end: 18.0 + extra_value(35u64, 1u64, i) % 52.0
+        })
+    }
+    items
 }
 
-priv fn venn_sets() -> Vec<hemocharts.VennSet> {
+priv fn venn_sets(extra: u64) -> Vec<hemocharts.VennSet> {
+    let grow = extra_cap(extra).to_f64() * 4.0
     [
-        hemocharts.VennSet { label: "Canvas", size: 46.0 },
-        hemocharts.VennSet { label: "SVG", size: 38.0 },
-        hemocharts.VennSet { label: "Wasm", size: 34.0 }
+        hemocharts.VennSet { label: "Canvas", size: 46.0 + grow },
+        hemocharts.VennSet { label: "SVG", size: 38.0 + grow },
+        hemocharts.VennSet { label: "Wasm", size: 34.0 + grow }
     ]
 }
 
-priv fn venn_overlaps() -> Vec<hemocharts.VennOverlap> {
+priv fn venn_overlaps(extra: u64) -> Vec<hemocharts.VennOverlap> {
+    let grow = extra_cap(extra).to_f64() * 2.0
     [
-        hemocharts.VennOverlap { a: 0u64, b: 1u64, size: 18.0 },
-        hemocharts.VennOverlap { a: 0u64, b: 2u64, size: 14.0 },
-        hemocharts.VennOverlap { a: 1u64, b: 2u64, size: 12.0 },
-        hemocharts.VennOverlap { a: 0u64, b: 0u64, size: 6.0 }
+        hemocharts.VennOverlap { a: 0u64, b: 1u64, size: 18.0 + grow },
+        hemocharts.VennOverlap { a: 0u64, b: 2u64, size: 14.0 + grow },
+        hemocharts.VennOverlap { a: 1u64, b: 2u64, size: 12.0 + grow },
+        hemocharts.VennOverlap { a: 0u64, b: 0u64, size: 6.0 + grow }
     ]
 }
 
-priv fn sankey_nodes() -> Vec<hemocharts.SankeyNode> {
-    [
+priv fn sankey_nodes(extra: u64) -> Vec<hemocharts.SankeyNode> {
+    let nodes: Vec<hemocharts.SankeyNode> = [
         hemocharts.SankeyNode { label: "Web", layer: 0u64 },
         hemocharts.SankeyNode { label: "API", layer: 0u64 },
         hemocharts.SankeyNode { label: "CLI", layer: 0u64 },
@@ -622,10 +788,18 @@ priv fn sankey_nodes() -> Vec<hemocharts.SankeyNode> {
         hemocharts.SankeyNode { label: "SVG", layer: 2u64 },
         hemocharts.SankeyNode { label: "Wasm", layer: 2u64 }
     ]
+    // Three nodes per click, one in each existing layer, linked with conserved flow.
+    for i in 0..extra_cap(extra) {
+        let n = i + 1u64
+        nodes.push(hemocharts.SankeyNode { label: "Feed ${n}", layer: 0u64 })
+        nodes.push(hemocharts.SankeyNode { label: "Route ${n}", layer: 1u64 })
+        nodes.push(hemocharts.SankeyNode { label: "Sink ${n}", layer: 2u64 })
+    }
+    nodes
 }
 
-priv fn sankey_links() -> Vec<hemocharts.SankeyLink> {
-    [
+priv fn sankey_links(extra: u64) -> Vec<hemocharts.SankeyLink> {
+    let links: Vec<hemocharts.SankeyLink> = [
         hemocharts.SankeyLink { from: 0u64, to: 3u64, value: 42.0 },
         hemocharts.SankeyLink { from: 0u64, to: 4u64, value: 18.0 },
         hemocharts.SankeyLink { from: 1u64, to: 3u64, value: 35.0 },
@@ -637,74 +811,84 @@ priv fn sankey_links() -> Vec<hemocharts.SankeyLink> {
         hemocharts.SankeyLink { from: 4u64, to: 5u64, value: 20.0 },
         hemocharts.SankeyLink { from: 4u64, to: 7u64, value: 24.0 }
     ]
+    for i in 0..extra_cap(extra) {
+        let src = 8u64 + i * 3u64
+        let mid = src + 1u64
+        let dst = src + 2u64
+        let v = 8.0 + extra_value(29u64, 0u64, i) % 12.0
+        links.push(hemocharts.SankeyLink { from: src, to: mid, value: v })
+        links.push(hemocharts.SankeyLink { from: mid, to: dst, value: v })
+    }
+    links
 }
 
 // Underlying numeric values of the advanced charts, shared by strip and JSON.
 priv fn advanced_values(s: Model) -> Vec<f64> {
     let out: Vec<f64> = []
+    let e = extra_cap(s.extra_points)
     if s.kind == 24u64 {
-        return calendar_values()
+        return calendar_values(e)
     }
     if s.kind == 25u64 {
-        for it in treemap_items() { out.push(it.value) }
+        for it in treemap_items(e) { out.push(it.value) }
         return out
     }
     if s.kind == 26u64 {
-        for e in graph_edges() { out.push(e.weight) }
+        for ed in graph_edges(e) { out.push(ed.weight) }
         return out
     }
     if s.kind == 27u64 {
-        for w in word_items() { out.push(w.weight) }
+        for w in word_items(e) { out.push(w.weight) }
         return out
     }
     if s.kind == 28u64 {
-        for g in violin_groups() {
+        for g in violin_groups(e) {
             for v in g.samples { out.push(v) }
         }
         return out
     }
     if s.kind == 30u64 {
-        for g in ridgeline_groups() {
+        for g in ridgeline_groups(e) {
             for v in g.samples { out.push(v) }
         }
         return out
     }
     if s.kind == 31u64 {
-        for ser in stream_series() {
+        for ser in stream_series(e) {
             for p in ser.points { out.push(p.y) }
         }
         return out
     }
     if s.kind == 32u64 {
-        for it in slope_items() {
+        for it in slope_items(e) {
             out.push(it.left)
             out.push(it.right)
         }
         return out
     }
     if s.kind == 33u64 {
-        for p in hexbin_points() { out.push(p.y) }
+        for p in hexbin_points(s.extra_points) { out.push(p.y) }
         return out
     }
     if s.kind == 34u64 {
-        for g in horizon_rows() {
+        for g in horizon_rows(e) {
             for v in g.values { out.push(v) }
         }
         return out
     }
     if s.kind == 35u64 {
-        for it in dumbbell_items() {
+        for it in dumbbell_items(e) {
             out.push(it.start)
             out.push(it.end)
         }
         return out
     }
     if s.kind == 36u64 {
-        for it in venn_sets() { out.push(it.size) }
-        for o in venn_overlaps() { out.push(o.size) }
+        for it in venn_sets(e) { out.push(it.size) }
+        for o in venn_overlaps(e) { out.push(o.size) }
         return out
     }
-    for l in sankey_links() { out.push(l.value) }
+    for l in sankey_links(e) { out.push(l.value) }
     out
 }
 
@@ -712,18 +896,24 @@ priv fn kind_count() -> u64 { 37 }
 
 /// Slice values and labels: empty colors let the active theme pick palette inks.
 /// The same data drives the frame, the strip and JSON.
-priv fn slices() -> Vec<hemocharts.Slice> {
+priv fn slices(extra: u64) -> Vec<hemocharts.Slice> {
     let values: Vec<f64> = [34.0, 24.0, 17.0, 12.0, 9.0, 4.0]
     let labels: Vec<str> = ["Core", "Canvas", "Layout", "Theme", "SVG", "Anim"]
     let out: Vec<hemocharts.Slice> = []
     for i in 0..values.len() {
         out.push(hemocharts.Slice { value: values[i], label: labels[i].clone() })
     }
+    for i in 0..extra_cap(extra) {
+        out.push(hemocharts.Slice {
+            value: 7.0 + extra_value(15u64, 0u64, i) * 0.25,
+            label: "Extra ${i + 1u64}"
+        })
+    }
     out
 }
 
-priv fn heat_rows() -> Vec<Vec<f64>> {
-    [
+priv fn heat_rows(extra: u64) -> Vec<Vec<f64>> {
+    let rows: Vec<Vec<f64>> = [
         [1.0, 3.0, 5.0, 2.0, 7.0, 4.0, 6.0, 2.0],
         [4.0, 6.0, 2.0, 8.0, 3.0, 9.0, 5.0, 7.0],
         [7.0, 2.0, 9.0, 4.0, 6.0, 3.0, 8.0, 5.0],
@@ -731,6 +921,12 @@ priv fn heat_rows() -> Vec<Vec<f64>> {
         [5.0, 4.0, 7.0, 3.0, 8.0, 2.0, 9.0, 6.0],
         [8.0, 5.0, 3.0, 9.0, 4.0, 6.0, 2.0, 1.0]
     ]
+    for j in 0..rows.len() {
+        for i in 0..extra_cap(extra) {
+            rows[j].push(1.0 + extra_value(18u64, j, i) % 9.0)
+        }
+    }
+    rows
 }
 
 priv fn picker_label(k: u64) -> str {
@@ -1047,71 +1243,72 @@ priv fn theme_fn(t: u64) -> str {
 priv fn frame_for_sized(s: Model, width: u64, height: u64) -> hemocharts.Frame {
     let theme = theme_with_pattern(s)
     let opts = hemocharts.Options { width, height }
+    let e = extra_cap(s.extra_points)
     if s.kind == 3u64 {
         return hemocharts.hbar(bench_cats(s.extra_points), bench_values(s.previous, s.extra_points), opts, theme)
     }
     if s.kind == 13u64 {
-        return hemocharts.boxplot(box_groups(), opts, theme)
+        return hemocharts.boxplot(box_groups(e), opts, theme)
     }
     if s.kind == 14u64 {
-        return hemocharts.candlestick(candle_data(), opts, theme)
+        return hemocharts.candlestick(candle_data(e), opts, theme)
     }
     if s.kind == 15u64 {
-        return hemocharts.pie_themed(slices(), opts, theme)
+        return hemocharts.pie_themed(slices(e), opts, theme)
     }
     if s.kind == 16u64 {
-        return hemocharts.doughnut_themed(slices(), 0.55, opts, theme)
+        return hemocharts.doughnut_themed(slices(e), 0.55, opts, theme)
     }
     if s.kind == 17u64 {
-        return hemocharts.radar_labeled(radar_series(s.theme), radar_labels(), 100.0, opts, theme)
+        return hemocharts.radar_labeled(radar_series(s.theme, e), radar_labels(e), 100.0, opts, theme)
     }
     if s.kind == 18u64 {
-        return hemocharts.heatmap_themed(heat_rows(), opts, theme)
+        return hemocharts.heatmap_themed(heat_rows(e), opts, theme)
     }
     if s.kind == 19u64 {
-        return hemocharts.waterfall(waterfall_steps(), opts, theme)
+        return hemocharts.waterfall(waterfall_steps(e), opts, theme)
     }
     if s.kind == 20u64 {
-        return hemocharts.error_band(band_points(), band_labels(), opts, theme)
+        return hemocharts.error_band(band_points(e), band_labels(e), opts, theme)
     }
     if s.kind == 24u64 {
-        return hemocharts.calendar_matrix(calendar_values(), 0u64, opts, theme)
+        return hemocharts.calendar_matrix(calendar_values(e), 0u64, opts, theme)
     }
     if s.kind == 25u64 {
-        return hemocharts.treemap(treemap_items(), opts, theme)
+        return hemocharts.treemap(treemap_items(e), opts, theme)
     }
     if s.kind == 26u64 {
-        return hemocharts.graph(graph_nodes(), graph_edges(), opts, theme)
+        return hemocharts.graph(graph_nodes(e), graph_edges(e), opts, theme)
     }
     if s.kind == 27u64 {
-        return hemocharts.wordcloud(word_items(), opts, theme)
+        return hemocharts.wordcloud(word_items(e), opts, theme)
     }
     if s.kind == 28u64 {
-        return hemocharts.violin(violin_groups(), opts, theme)
+        return hemocharts.violin(violin_groups(e), opts, theme)
     }
     if s.kind == 29u64 {
-        return hemocharts.sankey(sankey_nodes(), sankey_links(), opts, theme)
+        return hemocharts.sankey(sankey_nodes(e), sankey_links(e), opts, theme)
     }
     if s.kind == 30u64 {
-        return hemocharts.ridgeline(ridgeline_groups(), opts, theme)
+        return hemocharts.ridgeline(ridgeline_groups(e), opts, theme)
     }
     if s.kind == 31u64 {
-        return hemocharts.streamgraph(stream_labels(), stream_series(), opts, theme)
+        return hemocharts.streamgraph(stream_labels(e), stream_series(e), opts, theme)
     }
     if s.kind == 32u64 {
-        return hemocharts.slopegraph("v0.20", "v0.21", slope_items(), opts, theme)
+        return hemocharts.slopegraph("v0.20", "v0.21", slope_items(e), opts, theme)
     }
     if s.kind == 33u64 {
-        return hemocharts.hexbin(hexbin_points(), 22u64, opts, theme)
+        return hemocharts.hexbin(hexbin_points(s.extra_points), 22u64, opts, theme)
     }
     if s.kind == 34u64 {
-        return hemocharts.horizon(horizon_rows(), 3u64, opts, theme)
+        return hemocharts.horizon(horizon_rows(e), 3u64, opts, theme)
     }
     if s.kind == 35u64 {
-        return hemocharts.dumbbell(dumbbell_items(), opts, theme)
+        return hemocharts.dumbbell(dumbbell_items(e), opts, theme)
     }
     if s.kind == 36u64 {
-        return hemocharts.venn(venn_sets(), venn_overlaps(), opts, theme)
+        return hemocharts.venn(venn_sets(e), venn_overlaps(e), opts, theme)
     }
     let chart = base_chart(s, width, height)
     if s.zoom_level == 0 && s.pan_step == 0 {
@@ -1237,24 +1434,25 @@ priv fn strip_values(s: Model) -> Vec<u64> {
         for v in bench_values(s.previous, s.extra_points) { out.push(v.to_u64()) }
         return out
     }
+    let e = extra_cap(s.extra_points)
     if s.kind == 13u64 {
-        for g in box_groups() { out.push(g.median.to_u64()) }
+        for g in box_groups(e) { out.push(g.median.to_u64()) }
         return out
     }
     if s.kind == 14u64 {
-        for c in candle_data() { out.push(c.close.to_u64()) }
+        for c in candle_data(e) { out.push(c.close.to_u64()) }
         return out
     }
     if s.kind == 15u64 || s.kind == 16u64 {
-        for sl in slices() { out.push(sl.value.to_u64()) }
+        for sl in slices(e) { out.push(sl.value.to_u64()) }
         return out
     }
     if s.kind == 17u64 {
-        for pt in radar_series(s.theme)[0].points { out.push(pt.y.to_u64()) }
+        for pt in radar_series(s.theme, e)[0].points { out.push(pt.y.to_u64()) }
         return out
     }
     if s.kind == 18u64 {
-        for row in heat_rows() {
+        for row in heat_rows(e) {
             let sum: f64 = 0.0
             for cell in row { sum += cell }
             out.push(sum.to_u64())
@@ -1263,14 +1461,14 @@ priv fn strip_values(s: Model) -> Vec<u64> {
     }
     if s.kind == 19u64 {
         let cur: f64 = 0.0
-        for st in waterfall_steps() {
+        for st in waterfall_steps(e) {
             if !st.total { cur += st.delta }
             out.push(std.num.max(0.0f64, cur).to_u64())
         }
         return out
     }
     if s.kind == 20u64 {
-        for bp in band_points() { out.push(bp.y.to_u64()) }
+        for bp in band_points(e) { out.push(bp.y.to_u64()) }
         return out
     }
     if s.kind == 21u64 {
@@ -1487,6 +1685,7 @@ priv fn fmt_value(v: f64) -> str {
 }
 
 priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
+    let e = extra_cap(s.extra_points)
     if s.kind == 3u64 {
         let cats = bench_cats(s.extra_points)
         let vals = bench_values(s.previous, s.extra_points)
@@ -1496,7 +1695,7 @@ priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
         return "Bar #${hit.point + 1u64}"
     }
     if s.kind == 13u64 {
-        let gs = box_groups()
+        let gs = box_groups(e)
         if hit.point < gs.len() {
             let g = gs[hit.point]
             let iqr = g.q3 - g.q1
@@ -1512,7 +1711,7 @@ priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
         return "Group #${hit.point + 1u64}"
     }
     if s.kind == 14u64 {
-        let cs = candle_data()
+        let cs = candle_data(e)
         if hit.point < cs.len() {
             let c = cs[hit.point]
             return "${c.label} · O ${fmt_value(c.open)} / H ${fmt_value(c.high)} / L ${fmt_value(c.low)} / C ${fmt_value(c.close)}"
@@ -1520,15 +1719,15 @@ priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
         return "Candle #${hit.point + 1u64}"
     }
     if s.kind == 15u64 || s.kind == 16u64 {
-        let parts = slices()
+        let parts = slices(e)
         if hit.point < parts.len() {
             return "Slice #${hit.point + 1u64} · ${fmt_value(parts[hit.point].value)}"
         }
         return "Slice #${hit.point + 1u64}"
     }
     if s.kind == 17u64 {
-        let rs = radar_series(s.theme)
-        let rls = radar_labels()
+        let rs = radar_series(s.theme, e)
+        let rls = radar_labels(e)
         if hit.series < rs.len() && hit.point < rs[hit.series].points.len() {
             let ser = rs[hit.series]
             let axis_lbl = if hit.point < rls.len() { rls[hit.point] } else { "spoke #${hit.point + 1u64}" }
@@ -1537,7 +1736,7 @@ priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
         return "Spoke #${hit.point + 1u64}"
     }
     if s.kind == 18u64 {
-        let rows = heat_rows()
+        let rows = heat_rows(e)
         if hit.series < rows.len() {
             let row = rows[hit.series]
             if hit.point < row.len() {
@@ -1547,7 +1746,7 @@ priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
         return "Cell"
     }
     if s.kind == 19u64 {
-        let ws = waterfall_steps()
+        let ws = waterfall_steps(e)
         if hit.point < ws.len() {
             let w = ws[hit.point]
             if w.total {
@@ -1564,8 +1763,8 @@ priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
         return "Step #${hit.point + 1u64}"
     }
     if s.kind == 20u64 {
-        let bps = band_points()
-        let bls = band_labels()
+        let bps = band_points(e)
+        let bls = band_labels(e)
         if hit.point < bps.len() {
             let bp = bps[hit.point]
             let lbl = if hit.point < bls.len() { bls[hit.point] } else { "M${hit.point + 1u64}" }
@@ -1597,35 +1796,35 @@ priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
         return "Time · point #${hit.point + 1u64}"
     }
     if s.kind == 24u64 {
-        let vals = calendar_values()
+        let vals = calendar_values(e)
         if hit.point < vals.len() {
             return "Calendar · day #${hit.point + 1u64} · ${fmt_value(vals[hit.point])} commits"
         }
         return "Calendar · day #${hit.point + 1u64}"
     }
     if s.kind == 25u64 {
-        let items = treemap_items()
+        let items = treemap_items(e)
         if hit.point < items.len() {
             return "${items[hit.point].label} · ${fmt_value(items[hit.point].value)}"
         }
         return "Module #${hit.point + 1u64}"
     }
     if s.kind == 26u64 {
-        let nodes = graph_nodes()
+        let nodes = graph_nodes(e)
         if hit.point < nodes.len() {
             return "${nodes[hit.point].label} · node #${hit.point + 1u64}"
         }
         return "Node #${hit.point + 1u64}"
     }
     if s.kind == 27u64 {
-        let words = word_items()
+        let words = word_items(e)
         if hit.point < words.len() {
             return "${words[hit.point].text} · ${fmt_value(words[hit.point].weight)}"
         }
         return "Word #${hit.point + 1u64}"
     }
     if s.kind == 28u64 {
-        let gs = violin_groups()
+        let gs = violin_groups(e)
         if hit.point < gs.len() {
             let g = gs[hit.point]
             let sum: f64 = 0.0
@@ -1636,21 +1835,21 @@ priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
         return "Group #${hit.point + 1u64}"
     }
     if s.kind == 29u64 {
-        let nodes = sankey_nodes()
+        let nodes = sankey_nodes(e)
         if hit.point < nodes.len() {
             return "${nodes[hit.point].label} · layer ${nodes[hit.point].layer}"
         }
         return "Node #${hit.point + 1u64}"
     }
     if s.kind == 30u64 {
-        let gs = ridgeline_groups()
+        let gs = ridgeline_groups(e)
         if hit.point < gs.len() {
             return "${gs[hit.point].label} · ${gs[hit.point].samples.len()} samples"
         }
         return "Ridge #${hit.point + 1u64}"
     }
     if s.kind == 31u64 {
-        let ss = stream_series()
+        let ss = stream_series(e)
         if hit.series < ss.len() {
             let sum: f64 = 0.0
             for p in ss[hit.series].points { sum += p.y }
@@ -1659,7 +1858,7 @@ priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
         return "Ribbon #${hit.series + 1u64}"
     }
     if s.kind == 32u64 {
-        let items = slope_items()
+        let items = slope_items(e)
         if hit.point < items.len() {
             let it = items[hit.point]
             return "${it.label} · ${fmt_value(it.left)} → ${fmt_value(it.right)}"
@@ -1667,7 +1866,7 @@ priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
         return "Slope #${hit.point + 1u64}"
     }
     if s.kind == 33u64 {
-        let pts = hexbin_points()
+        let pts = hexbin_points(s.extra_points)
         if hit.point < pts.len() {
             let p = pts[hit.point]
             return "Hexbin · point #${hit.point + 1u64} · x ${fmt_value(p.x)} · y ${fmt_value(p.y)}"
@@ -1675,7 +1874,7 @@ priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
         return "Hexbin · point #${hit.point + 1u64}"
     }
     if s.kind == 34u64 {
-        let rows = horizon_rows()
+        let rows = horizon_rows(e)
         if hit.point < rows.len() {
             let (lo, hi) = hemocharts.extent(rows[hit.point].values) ?? (0.0, 0.0)
             return "${rows[hit.point].label} · ${fmt_value(lo)}..${fmt_value(hi)} · ${rows[hit.point].values.len()} samples"
@@ -1683,7 +1882,7 @@ priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
         return "Band #${hit.point + 1u64}"
     }
     if s.kind == 35u64 {
-        let items = dumbbell_items()
+        let items = dumbbell_items(e)
         if hit.point < items.len() {
             let it = items[hit.point]
             let d = it.end - it.start
@@ -1693,7 +1892,7 @@ priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
         return "Item #${hit.point + 1u64}"
     }
     if s.kind == 36u64 {
-        let sets = venn_sets()
+        let sets = venn_sets(e)
         if hit.point < sets.len() {
             return "${sets[hit.point].label} · ${fmt_value(sets[hit.point].size)} total"
         }
@@ -2873,6 +3072,140 @@ test "+ data appends points and reset restores the original frame" {
     assert b20k.hits.len() == 20500
 }
 
+test "+ data grows every non-Cartesian chart and reset restores the base" {
+    // Boxplot appends deterministic BoxGroups.
+    let bx0 = frame_for(Model { kind: 13u64 }, 900)
+    let bx1 = frame_for(Model { kind: 13u64, extra_points: 1u64 }, 900)
+    assert box_groups(1u64).len() == box_groups(0u64).len() + 1u64
+    assert box_groups(1u64)[6u64].label == "Queue"
+    assert bx1.hits.len() == bx0.hits.len() + 1u64
+    assert bx1.prims.len() > bx0.prims.len()
+    assert hover_label(Model { kind: 13u64, extra_points: 1u64 }, bx1.hits[6u64]).contains("Queue")
+
+    // Candlestick appends deterministic OHLC candles.
+    assert candle_data(2u64).len() == candle_data(0u64).len() + 2u64
+    // Pie and Doughnut append slices.
+    assert slices(2u64).len() == slices(0u64).len() + 2u64
+    // Radar gains spoke dimensions on both series.
+    assert radar_labels(2u64).len() == radar_labels(0u64).len() + 2u64
+    assert radar_series(0u64, 2u64)[0u64].points.len() == radar_labels(2u64).len()
+    assert radar_series(0u64, 2u64)[1u64].points.len() == radar_labels(2u64).len()
+    // Heatmap gains a column on every row.
+    assert heat_rows(2u64)[0u64].len() == heat_rows(0u64)[0u64].len() + 2u64
+    // Error band gains points and labels.
+    assert band_points(2u64).len() == band_points(0u64).len() + 2u64
+    assert band_labels(2u64).len() == band_points(2u64).len()
+    // Calendar gains weeks of 7 days.
+    assert calendar_values(1u64).len() == calendar_values(0u64).len() + 7u64
+    // Treemap gains modules.
+    assert treemap_items(1u64).len() == treemap_items(0u64).len() + 1u64
+    // Violin and Ridgeline gain density groups.
+    assert violin_groups(1u64).len() == violin_groups(0u64).len() + 1u64
+    assert ridgeline_groups(1u64).len() == ridgeline_groups(0u64).len() + 1u64
+    // Horizon and Dumbbell gain rows.
+    assert horizon_rows(1u64).len() == horizon_rows(0u64).len() + 1u64
+    assert dumbbell_items(1u64).len() == dumbbell_items(0u64).len() + 1u64
+    // Slopegraph gains labeled slopes.
+    assert slope_items(1u64).len() == slope_items(0u64).len() + 1u64
+    assert slope_items(1u64)[8u64].label == "Horizon"
+    // Hexbin densifies with 200 deterministic scatter points per click.
+    assert hexbin_points(add_data_step(33u64)).len() == hexbin_points(0u64).len() + 200u64
+
+    // Waterfall inserts deltas before the final Net total, which recalculates.
+    let wf0 = frame_for(Model { kind: 19u64 }, 900)
+    let wf3 = frame_for(Model { kind: 19u64, extra_points: 3u64 }, 900)
+    let ws3 = waterfall_steps(3u64)
+    assert ws3.len() == waterfall_steps(0u64).len() + 3u64
+    let last = ws3[ws3.len() - 1u64]
+    assert last.total && last.label == "net"
+    assert wf3.hits.len() == wf0.hits.len() + 3u64
+    let net_hit = wf3.hits[wf3.hits.len() - 1u64]
+    assert hover_label(Model { kind: 19u64, extra_points: 3u64 }, net_hit).contains("net · total")
+    assert hover_label(Model { kind: 19u64, extra_points: 3u64 }, net_hit)
+        != hover_label(Model { kind: 19u64 }, wf0.hits[wf0.hits.len() - 1u64])
+
+    // Graph adds nodes and deterministic incoming edges from earlier nodes.
+    let g0 = frame_for(Model { kind: 26u64 }, 900)
+    let g2 = frame_for(Model { kind: 26u64, extra_points: 2u64 }, 900)
+    assert graph_nodes(2u64).len() == graph_nodes(0u64).len() + 2u64
+    assert graph_nodes(2u64)[8u64].label == "Node 1"
+    assert graph_edges(2u64).len() == graph_edges(0u64).len() + 4u64
+    assert graph_edges(2u64)[12u64].to == 8u64 && graph_edges(2u64)[12u64].from < 8u64
+    assert g2.hits.len() == g0.hits.len() + 2u64
+    assert g2.prims.len() > g0.prims.len()
+
+    // Wordcloud adds weighted words.
+    let wc0 = frame_for(Model { kind: 27u64 }, 900)
+    let wc2 = frame_for(Model { kind: 27u64, extra_points: 2u64 }, 900)
+    assert word_items(2u64).len() == word_items(0u64).len() + 2u64
+    assert word_items(1u64)[25u64].text == "Stream"
+    assert wc2.hits.len() > wc0.hits.len()
+    assert wc2.prims.len() > wc0.prims.len()
+
+    // Sankey adds conserved nodes and links in existing layers.
+    let sk0 = frame_for(Model { kind: 29u64 }, 900)
+    let sk2 = frame_for(Model { kind: 29u64, extra_points: 2u64 }, 900)
+    assert sankey_nodes(2u64).len() == sankey_nodes(0u64).len() + 6u64
+    assert sankey_links(2u64).len() == sankey_links(0u64).len() + 4u64
+    assert sankey_nodes(1u64)[8u64].layer == 0u64
+    assert sankey_nodes(1u64)[9u64].layer == 1u64
+    assert sankey_nodes(1u64)[10u64].layer == 2u64
+    assert sankey_links(1u64)[10u64].from == 8u64 && sankey_links(1u64)[10u64].to == 9u64
+    assert sankey_links(1u64)[11u64].from == 9u64 && sankey_links(1u64)[11u64].to == 10u64
+    assert sankey_links(1u64)[10u64].value == sankey_links(1u64)[11u64].value
+    assert sk2.hits.len() == sk0.hits.len() + 6u64
+    assert sk2.prims.len() > sk0.prims.len()
+
+    // Ridgeline, Slopegraph and Hexbin gain visible prims alongside hits.
+    let rg0 = frame_for(Model { kind: 30u64 }, 900)
+    let rg1 = frame_for(Model { kind: 30u64, extra_points: 1u64 }, 900)
+    assert rg1.hits.len() == rg0.hits.len() + 1u64
+    assert rg1.prims.len() > rg0.prims.len()
+    let sl0 = frame_for(Model { kind: 32u64 }, 900)
+    let sl1 = frame_for(Model { kind: 32u64, extra_points: 1u64 }, 900)
+    assert sl1.hits.len() == sl0.hits.len() + 1u64
+    assert sl1.prims.len() > sl0.prims.len()
+    let hx0 = frame_for(Model { kind: 33u64 }, 900)
+    let hx1 = frame_for(Model { kind: 33u64, extra_points: add_data_step(33u64) }, 900)
+    assert hx1.hits.len() > hx0.hits.len()
+    assert hx1.prims.len() > 4u64
+
+    // Streamgraph gains time slots and ribbons.
+    let st0 = frame_for(Model { kind: 31u64 }, 900)
+    let st2 = frame_for(Model { kind: 31u64, extra_points: 2u64 }, 900)
+    assert stream_labels(2u64).len() == stream_labels(0u64).len() + 2u64
+    assert stream_labels(1u64)[12u64] == "M13"
+    assert stream_series(2u64).len() == stream_series(0u64).len() + 2u64
+    assert st2.hits.len() == st0.hits.len() + 2u64
+    assert st2.prims.len() > st0.prims.len()
+
+    // Venn grows set and overlap counts deterministically.
+    let vn0 = strip_values(Model { kind: 36u64 })
+    let vn2 = strip_values(Model { kind: 36u64, extra_points: 2u64 })
+    assert venn_sets(2u64)[0u64].size > venn_sets(0u64)[0u64].size
+    assert venn_overlaps(2u64)[0u64].size > venn_overlaps(0u64)[0u64].size
+    assert total(vn2) > total(vn0)
+
+    // Every non-Cartesian chart grows interactive geometry over 1..8 clicks,
+    // and reset restores the exact base frame.
+    for k in [13u64, 14u64, 15u64, 16u64, 17u64, 18u64, 19u64, 20u64,
+              24u64, 25u64, 26u64, 27u64, 28u64, 29u64, 30u64, 31u64,
+              32u64, 33u64, 34u64, 35u64] {
+        let base = frame_for(Model { kind: k }, 900)
+        let one = frame_for(Model { kind: k, extra_points: add_data_step(k) }, 900)
+        assert one.hits.len() > base.hits.len()
+        assert one.prims.len() > 4u64
+        let eight = frame_for(Model { kind: k, extra_points: 8u64 * add_data_step(k) }, 900)
+        assert eight.hits.len() > one.hits.len()
+        assert eight.prims.len() > 4u64
+        let m = Model { kind: k, extra_points: 8u64 * add_data_step(k) }
+        apply_reset(mut m)
+        let restored = frame_for(m, 900)
+        assert restored.hits.len() == base.hits.len()
+        assert restored.prims.len() == base.prims.len()
+    }
+}
+
 test "Bench 2k lays out 2,000 interactive bubbles with fast spatial hits" {
     let m = Model { kind: 21u64 }
     let f = frame_for(m, 900)
@@ -3588,7 +3921,7 @@ priv fn bench_hbar_pack(v0: f64, v1: f64, v2: f64, v3: f64, width: u32, height: 
         ["hemocharts", "Chart.js", "ECharts", "uPlot"],
         [v0, v1, v2, v3],
         opts,
-        hemocharts.Theme.blood()
+        hemocharts.Theme.blood_vault()
     )
     bench_encode(f)
 }
@@ -3700,6 +4033,41 @@ test "bench_hbar returns a valid non-empty display list with value labels" {
     }
     assert labels == 4u64
     assert cats == 4u64
+}
+
+test "bench_hbar packs Blood vault halftone bars for the Canvas 2D painter" {
+    let width = 520u32
+    let height = 176u32
+    let n = bench_hbar(12.34, 45.67, 8.9, 23.45, width, height)
+    let buf = Vec.zeroed_u8(n.to_u64())
+    assert bench_hbar_read(12.34, 45.67, 8.9, 23.45, width, height, mut buf) == n
+    let count = std.bytes.load_u32_le(buf.view_of(), 12u64)
+    let halftone: u64 = 0
+    let i: u64 = 0
+    while i < count.to_u64() {
+        let base = BENCH_HEADER_BYTES + i * 48u64
+        if std.bytes.load_u32_le(buf.view_of(), base) == 1u32
+            && std.bytes.load_u32_le(buf.view_of(), base + 36u64) == 1u32 {
+            halftone += 1u64
+        }
+        i += 1u64
+    }
+    assert halftone >= 4u64
+    let f = hemocharts.hbar(
+        ["hemocharts", "Chart.js", "ECharts", "uPlot"],
+        [12.34, 45.67, 8.9, 23.45],
+        hemocharts.Options { width: width.to_u64(), height: height.to_u64(), pad: 14.0 },
+        hemocharts.Theme.blood_vault()
+    )
+    let vault_bars: u64 = 0
+    for p in f.prims {
+        if p is .Rect { fill, pattern, pattern_ink, .. } {
+            if pattern is .Halftone && pattern_ink == "#090909" && fill == "#e3e1dd" {
+                vault_bars += 1u64
+            }
+        }
+    }
+    assert vault_bars >= 4u64
 }
 
 // ---------------------------------------------------------------------------

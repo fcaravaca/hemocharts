@@ -186,7 +186,33 @@ function paintPacked(ctx, dv, base, primCount, strings, polyBase, sx, sy, batchL
       flushPath()
       const x = f(1), y = f(2), w = f(3), h = f(4)
       const fill = strings[u(5)] || ''
-      if (fill) {
+      if (u(9) === 1 && fill && w > 2 && h > 3) {
+        // Halftone: dark base, crisp 1.8px ridge, Bayer 4x4 fading dot matrix.
+        ctx.fillStyle = strings[u(10)] || '#090909'
+        ctx.fillRect(x, y, w, h)
+        ctx.fillStyle = fill
+        const ridge = Math.min(1.8, h)
+        ctx.fillRect(x, y, w, ridge)
+        const step = Math.max(2.0, f(11) > 0 ? f(11) : 2.2)
+        const y0 = y + ridge + 0.6
+        const yEnd = y + h - 0.4
+        const span = Math.max(0.5, yEnd - y0)
+        for (let row = 0, dy = y0; dy + 0.6 <= yEnd; row++, dy += step) {
+          const t = Math.min(1, Math.max(0, (dy - y0) / span))
+          const density = t <= 0.25 ? 1 - t * 0.6
+            : t <= 0.70 ? 0.85 - (t - 0.25) * (0.50 / 0.45)
+              : Math.max(0.18, 0.35 - (t - 0.70) * (0.17 / 0.30))
+          const dot = Math.min(step * 0.82, 1.2 + (1 - t) * 0.6)
+          for (let col = 0, dx = x + 0.8; dx + 0.6 <= x + w - 0.6; col++, dx += step) {
+            const bx = col & 3, by = row & 3
+            const b0 = 2 * ((bx & 1) ^ (by & 1)) + (by & 1)
+            const b1 = 2 * ((bx >> 1) ^ (by >> 1)) + ((by >> 1) & 1)
+            if (density > (4 * b0 + b1 + 0.5) / 16) {
+              ctx.fillRect(dx, dy, Math.min(dot, x + w - 0.6 - dx), Math.min(dot, yEnd - dy))
+            }
+          }
+        }
+      } else if (fill) {
         ctx.fillStyle = fill
         ctx.fillRect(x, y, w, h)
       }
