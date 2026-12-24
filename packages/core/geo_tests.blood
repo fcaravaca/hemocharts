@@ -1,0 +1,227 @@
+namespace hemocharts
+
+// Bounds and fill helpers for choropleth verification.
+fn geo_test_in_bounds(f: Frame) -> bool {
+    let w = f.width.to_f64()
+    let h = f.height.to_f64()
+    for p in f.prims {
+        match p {
+            .Rect { x, y, w: rw, h: rh, .. } => {
+                if x < -0.01 || y < -0.01 || x + rw > w + 0.01 || y + rh > h + 0.01 { return false }
+            }
+            .Line { x1, y1, x2, y2, width, .. } => {
+                let r = width.abs() * 0.5 + 0.01
+                if x1 < -r || x2 < -r || y1 < -r || y2 < -r { return false }
+                if x1 > w + r || x2 > w + r || y1 > h + r || y2 > h + r { return false }
+            }
+            .Text { x, y, .. } => {
+                if x < -0.01 || y < -0.01 || x > w + 0.01 || y > h + 0.01 { return false }
+            }
+            .Polygon { points, .. } => {
+                for pt in points {
+                    if pt.x < -0.01 || pt.y < -0.01 || pt.x > w + 0.01 || pt.y > h + 0.01 { return false }
+                }
+            }
+            _ => (),
+        }
+    }
+    true
+}
+
+fn geo_test_poly_bounds(f: Frame) -> (f64, f64, f64, f64) {
+    let minx = std.f64.INFINITY
+    let maxx = -std.f64.INFINITY
+    let miny = std.f64.INFINITY
+    let maxy = -std.f64.INFINITY
+    for p in f.prims {
+        if p is .Polygon { points, .. } {
+            for pt in points {
+                minx = std.num.min(minx, pt.x)
+                maxx = std.num.max(maxx, pt.x)
+                miny = std.num.min(miny, pt.y)
+                maxy = std.num.max(maxy, pt.y)
+            }
+        }
+    }
+    (minx, miny, maxx, maxy)
+}
+
+test "project_point applies Equirectangular, Mercator with pole clamping, and Planar" {
+    let p = Point { x: 10.0, y: 45.0 }
+    let eq = project_point(p, .Equirectangular)
+    assert (eq.x - 10.0).abs() < 1e-9 && (eq.y + 45.0).abs() < 1e-9
+
+    let pl = project_point(p, .Planar)
+    assert (pl.x - 10.0).abs() < 1e-9 && (pl.y + 45.0).abs() < 1e-9
+
+    let m0 = project_point(Point { x: 0.0, y: 0.0 }, .Mercator)
+    assert m0.x.abs() < 1e-9 && m0.y.abs() < 1e-9
+
+    let m45 = project_point(p, .Mercator)
+    let want_x = 10.0 * std.f64.PI / 180.0
+    let want_y = -(std.f64.PI / 4.0 + (45.0 * std.f64.PI / 180.0) / 2.0).tan().ln()
+    assert (m45.x - want_x).abs() < 1e-9
+    assert (m45.y - want_y).abs() < 1e-9
+    assert m45.y < 0.0
+
+    // Pole clamping at +/-90 degrees matches the +/-85 degree limit.
+    let north = project_point(Point { x: 30.0, y: 90.0 }, .Mercator)
+    let north_clamped = project_point(Point { x: 30.0, y: 85.0 }, .Mercator)
+    assert (north.x - north_clamped.x).abs() < 1e-9
+    assert (north.y - north_clamped.y).abs() < 1e-9
+
+    let south = project_point(Point { x: -30.0, y: -90.0 }, .Mercator)
+    let south_clamped = project_point(Point { x: -30.0, y: -85.0 }, .Mercator)
+    assert (south.x - south_clamped.x).abs() < 1e-9
+    assert (south.y - south_clamped.y).abs() < 1e-9
+    assert south.y > 0.0
+    assert north.y < south.y
+}
+
+const GEO_SAMPLE: str = r#"{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "name": "France", "value": 42.5 },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[0.0, 48.0], [8.0, 49.0], [7.0, 44.0], [0.0, 48.0]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "NAME": "Greece" },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [[[20.0, 40.0], [23.0, 41.0], [24.0, 38.0], [20.0, 40.0]]],
+          [[[23.5, 35.5], [26.0, 35.3], [25.3, 34.9], [23.5, 35.5]]]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "R-3",
+      "properties": { "value": "not-a-number" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[5.0, 5.0], [6.0, 5.0], [6.0, 6.0], [5.0, 5.0]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[1.0, 1.0], [2.0, 1.0], [2.0, 2.0], [1.0, 1.0]]]
+      }
+    }
+  ]
+}"#
+
+test "from_geojson parses Polygon and MultiPolygon FeatureCollection with names, rings and values" {
+    let regions = from_geojson(GEO_SAMPLE)
+    assert regions.len() == 4u64
+    assert regions[0].name == "France"
+    assert regions[0].rings.len() == 1u64
+    assert regions[0].rings[0].len() == 4u64
+    assert regions[0].rings[0][0].x == 0.0 && regions[0].rings[0][0].y == 48.0
+    assert regions[0].rings[0][1].x == 8.0 && regions[0].rings[0][1].y == 49.0
+    assert (regions[0].value - 42.5).abs() < 1e-9
+
+    assert regions[1].name == "Greece"
+    assert regions[1].rings.len() == 2u64
+    assert regions[1].rings[0].len() == 4u64
+    assert regions[1].rings[1].len() == 4u64
+    assert regions[1].rings[1][0].x == 23.5 && regions[1].rings[1][0].y == 35.5
+    assert regions[1].value == 0.0
+
+    assert regions[2].name == "R-3" && regions[2].value == 0.0
+    assert regions[3].name == "Region 4" && regions[3].rings.len() == 1u64
+}
+
+test "from_geojson reads a single Feature and returns [] for malformed or empty input" {
+    let single = from_geojson(r#"{"type":"Feature","properties":{"name":"Iceland","value":12.0},"geometry":{"type":"Polygon","coordinates":[[[-20.0,65.0],[-14.0,66.0],[-15.0,63.5],[-20.0,65.0]]]}}"#)
+    assert single.len() == 1u64
+    assert single[0].name == "Iceland"
+    assert single[0].rings.len() == 1u64
+    assert single[0].rings[0].len() == 4u64
+    assert (single[0].value - 12.0).abs() < 1e-9
+
+    assert from_geojson("").is_empty()
+    assert from_geojson("{}").is_empty()
+    assert from_geojson("not json").is_empty()
+    assert from_geojson("[]").is_empty()
+    assert from_geojson(r#"{"type":"FeatureCollection","features":[]}"#).is_empty()
+    assert from_geojson(r#"{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[1.0,2.0]}}]}"#).is_empty()
+    assert from_geojson(r#"{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[["bad"]]]}}]}"#).is_empty()
+}
+
+fn geo_test_regions() -> Vec<MapRegion> {
+    [
+        MapRegion {
+            name: "Wide",
+            rings: [[Point { x: -20.0, y: -10.0 }, Point { x: 20.0, y: -10.0 }, Point { x: 20.0, y: 10.0 }, Point { x: -20.0, y: 10.0 }, Point { x: -20.0, y: -10.0 }]],
+            value: 10.0
+        },
+        MapRegion {
+            name: "Core",
+            rings: [[Point { x: -3.0, y: -3.0 }, Point { x: 3.0, y: -3.0 }, Point { x: 3.0, y: 3.0 }, Point { x: -3.0, y: 3.0 }, Point { x: -3.0, y: -3.0 }]],
+            value: 95.0
+        },
+        MapRegion {
+            name: "Isle",
+            rings: [[Point { x: 10.0, y: 2.0 }, Point { x: 15.0, y: 2.0 }, Point { x: 14.0, y: 6.0 }, Point { x: 10.0, y: 2.0 }]],
+            value: 50.0
+        }
+    ]
+}
+
+test "choropleth emits polygons and hits for all regions with preserved aspect ratio" {
+    let regions = geo_test_regions()
+    let opts = Options { width: 480u64, height: 300u64, pad: 20.0 }
+    let f = choropleth(regions, .Equirectangular, opts, Theme.blood())
+    assert f.hits.len() == 3u64
+    assert geo_test_in_bounds(f)
+
+    let seen: Vec<u64> = []
+    let fills: Vec<str> = []
+    for h in f.hits {
+        assert h.series == 0u64
+        assert !(seen.contains(h.point))
+        seen.push(h.point)
+        match f.prims[h.prim] {
+            .Polygon { fill, .. } => fills.push(fill.clone()),
+            _ => assert false,
+        }
+    }
+    assert seen.len() == 3u64
+    assert fills[0] != fills[1] && fills[1] != fills[2] && fills[0] != fills[2]
+
+    // Equirectangular extent 40 x 20 => 2:1 aspect ratio in screen pixels.
+    let (minx, miny, maxx, maxy) = geo_test_poly_bounds(f)
+    assert ((maxx - minx) / (maxy - miny) - 2.0).abs() < 1e-6
+    assert minx >= 20.0 && miny >= 20.0
+    assert maxx <= 460.0 && maxy <= 236.001
+
+    // Hovering the center of the high-value region resolves to its hit.
+    match hit_test(f, 240.0, 128.0, 2.0) {
+        .Some(h) => assert h.point == 1u64,
+        .None => assert false,
+    }
+    assert f.index.side == 0u64
+}
+
+test "choropleth works with Mercator and Planar and empty input" {
+    let opts = Options { width: 400u64, height: 260u64, pad: 16.0 }
+    for proj in [Projection.Mercator, Projection.Planar] {
+        let f = choropleth(geo_test_regions(), proj, opts, Theme.blood_paper())
+        assert f.hits.len() == 3u64
+        assert geo_test_in_bounds(f)
+        let (minx, miny, maxx, maxy) = geo_test_poly_bounds(f)
+        assert maxx > minx && maxy > miny
+    }
+    let empty = choropleth([], .Equirectangular, opts, Theme.light())
+    assert empty.hits.is_empty()
+    assert empty.prims.len() == 1u64
+}

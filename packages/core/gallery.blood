@@ -1,9 +1,9 @@
 namespace hemocharts.gallery
 
-// Single source of truth for the 34 gallery charts shown on the public site and rendered
-// by the shared Wasm surface. Deterministic data, zero external assets.
+// Single source of truth for the 35 gallery charts rendered by the shared Wasm
+// surface. Deterministic data, zero external assets.
 
-pub const COUNT: u64 = 34u64
+pub const COUNT: u64 = 35u64
 
 // 0 = blood ink, 1 = blood vault, 2 = blood paper, 3 = light.
 pub fn theme(t: u64) -> hemocharts.Theme {
@@ -49,14 +49,15 @@ pub fn title(card: u64) -> str {
         30 => "Slopegraph"
         31 => "Hexbin"
         32 => "Dumbbell"
-        _ => "Venn"
+        33 => "Venn"
+        _ => "Choropleth"
     }
 }
 
 pub fn family(card: u64) -> str {
     if card == 28u64 || card == 31u64 || card == 32u64 { "Statistical" }
     else if card == 29u64 { "Temporal" }
-    else if card == 30u64 || card == 33u64 { "Relational" }
+    else if card == 30u64 || card == 33u64 || card == 34u64 { "Relational" }
     else if card < 12u64 { "Cartesian" }
     else if card < 16u64 { "Statistical" }
     else if card < 18u64 { "Financial" }
@@ -100,7 +101,8 @@ pub fn api(card: u64) -> str {
         30 => "slopegraph(left, right, 8 items, opts, Theme.blood())"
         31 => "hexbin(240 points, 22 cols, opts, Theme.blood_vault())"
         32 => "dumbbell(6 before/after items, opts, Theme.blood_vault())"
-        _ => "venn(3 sets, 4 overlaps, opts, Theme.blood())"
+        33 => "venn(3 sets, 4 overlaps, opts, Theme.blood())"
+        _ => "choropleth(europe_regions(), .Equirectangular, opts, Theme.blood())"
     }
 }
 
@@ -447,6 +449,43 @@ priv fn venn_overlaps() -> Vec<hemocharts.VennOverlap> {
     ]
 }
 
+// A lightweight, stylized Europe in lon/lat degrees (14 regions, 16 outer
+// rings, ~2.5 KB) shared by the gallery card and the playground Map tab.
+priv fn geo_region(name: str, value: f64, shapes: Vec<Vec<(f64, f64)>>) -> hemocharts.MapRegion {
+    let rings: Vec<Vec<hemocharts.Point>> = []
+    for shape in shapes {
+        let pts: Vec<hemocharts.Point> = []
+        for (x, y) in shape { pts.push(hemocharts.Point { x, y }) }
+        rings.push(move pts)
+    }
+    hemocharts.MapRegion { name: name.clone(), rings: move rings, value }
+}
+
+pub fn europe_regions() -> Vec<hemocharts.MapRegion> {
+    [
+        geo_region("Portugal", 18.0, [[(-9.5,41.9),(-6.9,41.9),(-7.2,39.0),(-8.9,37.0),(-9.5,38.7),(-9.5,41.9)]]),
+        geo_region("Spain", 34.0, [[(-8.9,43.4),(-1.8,43.4),(3.2,42.4),(0.7,37.6),(-5.6,36.0),(-7.4,37.2),(-6.9,41.9),(-9.5,41.9),(-8.9,43.4)]]),
+        geo_region("France", 76.0, [
+            [(-4.7,48.4),(2.0,51.0),(8.2,49.0),(7.5,44.0),(3.2,42.4),(-1.8,43.4),(-1.5,46.2),(-4.7,48.4)],
+            [(8.7,42.6),(9.5,42.4),(9.4,41.4),(8.8,41.6),(8.7,42.6)]
+        ]),
+        geo_region("United Kingdom", 88.0, [[(-5.2,50.1),(1.7,52.5),(0.0,54.0),(-2.0,56.0),(-5.0,58.6),(-6.0,56.0),(-4.5,53.3),(-5.2,50.1)]]),
+        geo_region("Ireland", 52.0, [[(-10.0,52.0),(-6.2,52.2),(-6.0,54.8),(-8.5,55.2),(-10.0,54.0),(-10.0,52.0)]]),
+        geo_region("Germany", 92.0, [[(6.1,51.8),(8.5,54.8),(14.2,54.0),(14.8,51.0),(13.0,47.6),(10.0,47.4),(7.6,48.8),(6.1,51.8)]]),
+        geo_region("Italy", 61.0, [
+            [(7.5,45.8),(13.5,46.5),(13.0,43.5),(16.2,41.5),(18.4,40.1),(16.0,38.0),(14.2,40.6),(10.5,42.6),(7.8,43.8),(7.5,45.8)],
+            [(12.4,38.0),(15.4,38.2),(15.0,36.7),(12.7,37.3),(12.4,38.0)]
+        ]),
+        geo_region("Poland", 47.0, [[(14.2,53.8),(18.6,54.8),(23.8,54.0),(24.0,51.0),(22.6,49.0),(18.5,49.5),(15.0,51.0),(14.2,53.8)]]),
+        geo_region("Norway", 29.0, [[(5.0,59.0),(10.5,59.2),(12.0,62.0),(15.0,64.5),(19.0,68.0),(26.0,71.0),(21.0,70.0),(16.0,67.5),(12.0,65.0),(7.5,62.0),(5.0,59.0)]]),
+        geo_region("Sweden", 55.0, [[(11.2,58.8),(13.0,55.6),(18.0,58.8),(19.0,63.0),(23.8,66.0),(24.0,68.0),(20.0,68.8),(16.0,65.5),(13.0,61.5),(11.2,58.8)]]),
+        geo_region("Finland", 41.0, [[(21.0,60.5),(25.0,60.2),(28.5,60.8),(31.0,63.5),(29.5,67.5),(26.0,70.0),(22.5,68.5),(21.5,64.0),(21.0,60.5)]]),
+        geo_region("Balkans", 23.0, [[(14.0,46.0),(19.0,46.2),(23.0,45.0),(28.0,44.0),(28.2,41.8),(24.0,40.6),(20.0,40.0),(16.5,43.0),(14.0,46.0)]]),
+        geo_region("Ukraine", 36.0, [[(23.5,51.5),(30.0,52.2),(36.0,50.5),(39.5,47.5),(36.0,45.2),(30.0,46.2),(24.5,48.0),(23.5,51.5)]]),
+        geo_region("Greece", 15.0, [[(19.8,40.0),(22.8,41.2),(26.2,40.7),(24.0,38.0),(22.8,36.5),(20.8,37.5),(19.8,40.0)]])
+    ]
+}
+
 // ---------------------------------------------------------------------------
 // Chart / Frame construction
 // ---------------------------------------------------------------------------
@@ -608,6 +647,7 @@ pub fn frame(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64) -> 
     if card == 31 { return hemocharts.hexbin(hexbin_points(), 22u64, opts, th) }
     if card == 32 { return hemocharts.dumbbell(dumbbell_items(), opts, th) }
     if card == 33 { return hemocharts.venn(venn_sets(), venn_overlaps(), opts, th) }
+    if card == 34 { return hemocharts.choropleth(europe_regions(), .Equirectangular, opts, th) }
     chart(card, theme_id, hidden, width, height).render(th)
 }
 
@@ -793,6 +833,12 @@ pub fn tooltip(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64, h
             return "${sets[h.point].label} · ${fmt(sets[h.point].size)} total"
         }
     }
+    if card == 34u64 {
+        let regions = europe_regions()
+        if h.point < regions.len() {
+            return "${regions[h.point].name} · ${fmt(regions[h.point].value)}"
+        }
+    }
     let c = chart(card, theme_id, hidden, width, height)
     if card == 12u64 {
         let lo = 11.0 + h.point.to_f64() * 8.0
@@ -820,7 +866,7 @@ pub fn tooltip(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64, h
 // Tests
 // ---------------------------------------------------------------------------
 
-test "gallery builds all 34 interactive frames" {
+test "gallery builds all 35 interactive frames" {
     let total_hits: u64 = 0
     let legend_cards: u64 = 0
     for i in 0..COUNT {
@@ -843,17 +889,47 @@ test "gallery builds all 34 interactive frames" {
     assert title(31u64) == "Hexbin" && family(31u64) == "Statistical"
     assert title(32u64) == "Dumbbell" && family(32u64) == "Statistical"
     assert title(33u64) == "Venn" && family(33u64) == "Relational"
+    assert title(34u64) == "Choropleth" && family(34u64) == "Relational"
     assert frame(28u64, 0u64, 0u64, 420u64, 240u64).hits.len() == 6u64
     assert frame(29u64, 1u64, 0u64, 420u64, 240u64).hits.len() == 4u64
     assert frame(30u64, 0u64, 0u64, 420u64, 240u64).hits.len() == 8u64
     assert frame(31u64, 1u64, 0u64, 420u64, 240u64).hits.len() > 20u64
     assert frame(32u64, 1u64, 0u64, 420u64, 240u64).hits.len() == 12u64
     assert frame(33u64, 0u64, 0u64, 420u64, 240u64).hits.len() == 3u64
+    let f34 = frame(34u64, 0u64, 0u64, 420u64, 240u64)
+    assert f34.hits.len() == 16u64
     let f32 = frame(32u64, 1u64, 0u64, 420u64, 240u64)
     let f33 = frame(33u64, 0u64, 0u64, 420u64, 240u64)
     assert tooltip(32u64, 1u64, 0u64, 420u64, 240u64, f32.hits[0]) == "Bars · start 18"
     assert tooltip(32u64, 1u64, 0u64, 420u64, 240u64, f32.hits[1]) == "Bars · end 34"
     assert tooltip(33u64, 0u64, 0u64, 420u64, 240u64, f33.hits[0]).contains("total")
+    assert tooltip(34u64, 0u64, 0u64, 420u64, 240u64, f34.hits[0]) == "Portugal · 18"
+}
+
+test "gallery choropleth card paints Europe with value-mapped fills and exact hit labels" {
+    let regions = europe_regions()
+    assert regions.len() == 14u64
+    let rings: u64 = 0
+    for reg in regions {
+        rings += reg.rings.len()
+    }
+    assert rings == 16u64
+    let f = frame(34u64, 0u64, 0u64, 420u64, 240u64)
+    assert f.hits.len() == rings
+    let fills: Vec<str> = []
+    for h in f.hits {
+        match f.prims[h.prim] {
+            .Polygon { fill, .. } => fills.push(fill.clone()),
+            _ => assert false,
+        }
+        let label = tooltip(34u64, 0u64, 0u64, 420u64, 240u64, h)
+        assert label.contains(" · ")
+    }
+    assert tooltip(34u64, 0u64, 0u64, 420u64, 240u64, f.hits[0]) == "Portugal · 18"
+    assert tooltip(34u64, 0u64, 0u64, 420u64, 240u64, f.hits[6]) == "Germany · 92"
+    // Portugal (18) and Germany (92) take distinct ramp colors.
+    assert fills[0] != fills[6]
+    assert api(34u64).contains("choropleth")
 }
 
 test "gallery violin tooltip reports Q1, median, and Q3" {

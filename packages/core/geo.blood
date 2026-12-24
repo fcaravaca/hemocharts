@@ -1,0 +1,363 @@
+namespace hemocharts
+
+// Geographic choropleth maps: projections, a small zero-dependency GeoJSON
+// reader built on std.json.Cursor, and a theme-aware auto-fitting frame builder.
+
+priv const GEO_PI: f64 = std.f64.PI
+
+/// Coordinate projection for `MapRegion` rings.
+@derive(Copy, Eq)
+pub enum Projection {
+    /// Longitude to x, negated latitude to y (screen y grows downward).
+    Equirectangular
+    /// Spherical Mercator with latitude clamped to +/-85 degrees.
+    Mercator
+    /// Already planar coordinates with negated y for screen space.
+    Planar
+}
+
+/// One map region: `rings` holds its outer contour (and any additional
+/// polygons), each a closed loop of `Point { x: lon, y: lat }` in degrees for
+/// geographic projections or planar coordinates for `Projection.Planar`.
+pub struct MapRegion {
+    pub name: str
+    pub rings: Vec<Vec<Point>>
+    pub value: f64
+}
+
+/// Project one point into screen-oriented coordinates (y downward).
+pub fn project_point(pt: Point, proj: Projection) -> Point {
+    match proj {
+        .Equirectangular => Point { x: pt.x, y: -pt.y }
+        .Mercator => {
+            let lat = std.num.clamp(pt.y, -85.0, 85.0)
+            let rad = lat * GEO_PI / 180.0
+            Point {
+                x: pt.x * GEO_PI / 180.0,
+                y: -(GEO_PI / 4.0 + rad / 2.0).tan().ln()
+            }
+        }
+        .Planar => Point { x: pt.x, y: -pt.y }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// GeoJSON reader
+// ---------------------------------------------------------------------------
+
+priv fn geo_coord(c: std.json.Cursor) -> Option<Point> {
+    try {
+        let x = c.index(0u64)?.as_f64()?
+        let y = c.index(1u64)?.as_f64()?
+        if !std.f64.is_finite(x) || !std.f64.is_finite(y) { return .None }
+        .Some(Point { x, y })
+    } catch {
+        std.json.Bad { .. } => .None
+    }
+}
+
+priv fn geo_ring(c: std.json.Cursor) -> Vec<Point> {
+    let pts: Vec<Point> = []
+    let cur = c
+    loop {
+        let .Some(elem) = try { cur.next_elem()? } catch { std.json.Bad { .. } => .None } else { break }
+        let .Some(p) = geo_coord(elem) else { continue }
+        pts.push(p)
+    }
+    pts
+}
+
+priv fn geo_geometry_rings(geom: std.json.Cursor) -> Vec<Vec<Point>> {
+    let out: Vec<Vec<Point>> = []
+    let .Some(kind) = try { geom.opt_str("type")? } catch { std.json.Bad { .. } => .None } else { return out }
+    if kind != "Polygon" && kind != "MultiPolygon" { return out }
+    let .Some(coords) = try { geom.get_field("coordinates")? } catch { std.json.Bad { .. } => .None } else { return out }
+    if kind == "Polygon" {
+        let outer: Option<std.json.Cursor> = try { .Some(coords.index(0u64)?) } catch { std.json.Bad { .. } => .None }
+        let .Some(outer) = outer else { return out }
+        let ring = geo_ring(outer)
+        if ring.len() >= 3u64 { out.push(move ring) }
+        return out
+    }
+    let cur = coords
+    loop {
+        let .Some(poly) = try { cur.next_elem()? } catch { std.json.Bad { .. } => .None } else { break }
+        let outer: Option<std.json.Cursor> = try { .Some(poly.index(0u64)?) } catch { std.json.Bad { .. } => .None }
+        let .Some(outer) = outer else { continue }
+        let ring = geo_ring(outer)
+        if ring.len() >= 3u64 { out.push(move ring) }
+    }
+    out
+}
+
+priv fn geo_feature(feat: std.json.Cursor, idx: u64) -> Option<MapRegion> {
+    let .Some(geom) = try { feat.get_field("geometry")? } catch { std.json.Bad { .. } => .None } else { return .None }
+    let rings = geo_geometry_rings(geom)
+    if rings.is_empty() { return .None }
+
+    let props = try { feat.get_field("properties")? } catch { std.json.Bad { .. } => .None }
+    let name = match props {
+        .Some(p) => {
+            let n = try { p.opt_str("name")? } catch { std.json.Bad { .. } => .None }
+            let n = if n.is_some() { n } else { try { p.opt_str("NAME")? } catch { std.json.Bad { .. } => .None } }
+            match n {
+                .Some(v) => v,
+                .None => {
+                    let id = try { feat.opt_str("id")? } catch { std.json.Bad { .. } => .None }
+                    match id {
+                        .Some(v) => v,
+                        .None => "Region ${idx + 1u64}"
+                    }
+                }
+            }
+        }
+        .None => {
+            let id = try { feat.opt_str("id")? } catch { std.json.Bad { .. } => .None }
+            match id {
+                .Some(v) => v,
+                .None => "Region ${idx + 1u64}"
+            }
+        }
+    }
+    let value: f64 = match props {
+        .Some(p) => {
+            let v = try { p.opt_f64("value")? } catch { std.json.Bad { .. } => .None }
+            match v {
+                .Some(num) => if std.f64.is_finite(num) { num } else { 0.0 },
+                .None => 0.0
+            }
+        }
+        .None => 0.0
+    }
+    .Some(MapRegion { name, rings: move rings, value })
+}
+
+priv fn geo_parse(raw: str) -> Vec<MapRegion> fails { std.json.Bad } {
+    let bytes = std.bytes.of_str(raw)
+    let c = std.json.Cursor.new(bytes.view_of())
+    if !(c.kind()? is .Object) { return [] }
+    let .Some(t) = c.opt_str("type")? else { return [] }
+    let out: Vec<MapRegion> = []
+    if t == "FeatureCollection" {
+        let .Some(features) = c.get_field("features")? else { return out }
+        let cur = features
+        let idx: u64 = 0
+        loop {
+            let .Some(feat) = cur.next_elem()? else { break }
+            match geo_feature(feat, idx) {
+                .Some(reg) => out.push(move reg),
+                .None => (),
+            }
+            idx += 1u64
+        }
+    } else if t == "Feature" {
+        match geo_feature(c, 0u64) {
+            .Some(reg) => out.push(move reg),
+            .None => (),
+        }
+    }
+    out
+}
+
+/// Parse a GeoJSON `FeatureCollection` or single `Feature` into map regions.
+/// Supports `Polygon` and `MultiPolygon` outer rings; malformed or empty input
+/// yields `[]` without panicking.
+pub fn from_geojson(raw: str) -> Vec<MapRegion> {
+    try { geo_parse(raw)? } catch { std.json.Bad { .. } => [] }
+}
+
+// ---------------------------------------------------------------------------
+// Color ramp and text formatting
+// ---------------------------------------------------------------------------
+
+priv fn geo_hex_digit(b: u8) -> Option<u64> {
+    if b >= 48u8 && b <= 57u8 { return .Some((b - 48u8).to_u64()) }
+    if b >= 97u8 && b <= 102u8 { return .Some((b - 97u8).to_u64() + 10u64) }
+    if b >= 65u8 && b <= 70u8 { return .Some((b - 65u8).to_u64() + 10u64) }
+    .None
+}
+
+priv fn geo_hex_channel(c: str, at: u64) -> Option<u64> {
+    let .Some(hi) = geo_hex_digit(c.byte(at)) else { return .None }
+    let .Some(lo) = geo_hex_digit(c.byte(at + 1u64)) else { return .None }
+    .Some(hi * 16u64 + lo)
+}
+
+priv fn geo_push_hex_byte(mut s: str, v: u64) {
+    let clamped = if v > 255u64 { 255u64 } else { v }
+    let digits: Vec<str> = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
+    s.push(digits[clamped / 16u64].clone())
+    s.push(digits[clamped % 16u64].clone())
+}
+
+// Linear blend of two `#rrggbb` colors; falls back to `c0` for other formats.
+priv fn geo_lerp_hex(c0: str, c1: str, t: f64) -> str {
+    let tc = t.clamp(0.0, 1.0)
+    if c0.len() == 7u64 && c0.byte(0u64) == 35u8 && c1.len() == 7u64 && c1.byte(0u64) == 35u8 {
+        let .Some(r0) = geo_hex_channel(c0, 1u64) else { return c0.clone() }
+        let .Some(g0) = geo_hex_channel(c0, 3u64) else { return c0.clone() }
+        let .Some(b0) = geo_hex_channel(c0, 5u64) else { return c0.clone() }
+        let .Some(r1) = geo_hex_channel(c1, 1u64) else { return c0.clone() }
+        let .Some(g1) = geo_hex_channel(c1, 3u64) else { return c0.clone() }
+        let .Some(b1) = geo_hex_channel(c1, 5u64) else { return c0.clone() }
+        let r = (r0.to_f64() + (r1.to_f64() - r0.to_f64()) * tc).floor().to_u64()
+        let g = (g0.to_f64() + (g1.to_f64() - g0.to_f64()) * tc).floor().to_u64()
+        let b = (b0.to_f64() + (b1.to_f64() - b0.to_f64()) * tc).floor().to_u64()
+        let out = "#"
+        geo_push_hex_byte(mut out, r)
+        geo_push_hex_byte(mut out, g)
+        geo_push_hex_byte(mut out, b)
+        return out
+    }
+    if tc < 0.5 { c0.clone() } else { c1.clone() }
+}
+
+priv fn geo_ramp_color(theme: Theme, t: f64) -> str {
+    let bg = if theme.background.is_empty() { "#ffffff" } else { theme.background.clone() }
+    let accent = if theme.accent.is_empty() { "#ff4057" } else { theme.accent.clone() }
+    let low = geo_lerp_hex(bg, "#2c151b", 0.85)
+    geo_lerp_hex(low, accent, t)
+}
+
+priv fn geo_value_text(v: f64) -> str {
+    if v == 0.0 { return "0" }
+    let s = ""
+    std.text.push_f64_trimmed(mut s, v, 2)
+    s
+}
+
+// ---------------------------------------------------------------------------
+// Choropleth builder
+// ---------------------------------------------------------------------------
+
+/// Render `regions` as a choropleth map using `proj`, auto-fitting all
+/// projected rings into the plot area with preserved aspect ratio.
+pub fn choropleth(regions: Vec<MapRegion>, proj: Projection, opts: Options, theme: Theme) -> Frame {
+    let f = Frame { width: opts.width, height: opts.height, prims: [] }
+    let w = opts.width.to_f64()
+    let h = opts.height.to_f64()
+    let bg = if theme.background.is_empty() { "#ffffff" } else { theme.background.clone() }
+    if !bg.is_empty() {
+        f.prims.push(Prim.Rect { x: 0.0, y: 0.0, w, h, fill: bg.clone() })
+    }
+    let pad = if std.f64.is_finite(opts.pad) && opts.pad > 0.0 { opts.pad } else { 12.0 }
+    let font = if std.f64.is_finite(theme.font_size) && theme.font_size > 1.0 { theme.font_size } else { 10.0 }
+    let projected: Vec<Vec<Point>> = []
+    let minx = std.f64.INFINITY
+    let maxx = -std.f64.INFINITY
+    let miny = std.f64.INFINITY
+    let maxy = -std.f64.INFINITY
+    let lo = std.f64.INFINITY
+    let hi = -std.f64.INFINITY
+
+    for reg in regions.view_of() {
+        if std.f64.is_finite(reg.value) {
+            lo = std.num.min(lo, reg.value)
+            hi = std.num.max(hi, reg.value)
+        }
+        for ring in reg.rings {
+            let pts: Vec<Point> = []
+            for p in ring {
+                if !std.f64.is_finite(p.x) || !std.f64.is_finite(p.y) { continue }
+                let q = project_point(p, proj)
+                if !std.f64.is_finite(q.x) || !std.f64.is_finite(q.y) { continue }
+                minx = std.num.min(minx, q.x)
+                maxx = std.num.max(maxx, q.x)
+                miny = std.num.min(miny, q.y)
+                maxy = std.num.max(maxy, q.y)
+                pts.push(q)
+            }
+            if pts.len() >= 3u64 { projected.push(move pts) }
+        }
+    }
+    if projected.is_empty() || minx > maxx || miny > maxy {
+        reindex(mut f)
+        return f
+    }
+
+    // Reserve a compact bottom strip for the min-max scale when there is room.
+    let legend_h = if w >= 180.0 && h >= 130.0 { pad + font + 14.0 } else { 0.0 }
+    let left = pad
+    let right = std.num.max(left, w - pad)
+    let top = pad
+    let bottom = std.num.max(top, h - pad - legend_h)
+    let avail_w = right - left
+    let avail_h = bottom - top
+    let span_x = std.num.max(maxx - minx, 1e-9)
+    let span_y = std.num.max(maxy - miny, 1e-9)
+    let fit = std.num.min(avail_w / span_x, avail_h / span_y)
+    let ox = left + (avail_w - span_x * fit) / 2.0 - minx * fit
+    let oy = top + (avail_h - span_y * fit) / 2.0 - miny * fit
+    let contour = if !theme.grid.is_empty() {
+        theme.grid.clone()
+    } else if !theme.axis.is_empty() {
+        theme.axis.clone()
+    } else {
+        "#444444"
+    }
+
+    // Draw each ring as a filled polygon plus a crisp contour; hits point back
+    // to the owning region index so hover tooltips resolve cleanly.
+    let idx: u64 = 0
+    for reg in regions {
+        let t = if hi > lo && std.f64.is_finite(reg.value) {
+            (reg.value - lo) / (hi - lo)
+        } else {
+            0.5
+        }
+        let fill = geo_ramp_color(theme, t)
+        for ring in reg.rings {
+            let screen: Vec<Point> = []
+            for p in ring {
+                if !std.f64.is_finite(p.x) || !std.f64.is_finite(p.y) { continue }
+                let q = project_point(p, proj)
+                if !std.f64.is_finite(q.x) || !std.f64.is_finite(q.y) { continue }
+                screen.push(Point { x: ox + q.x * fit, y: oy + q.y * fit })
+            }
+            if screen.len() < 3u64 { continue }
+            let prim_idx = f.prims.len()
+            f.prims.push(.Polygon { points: screen.clone(), fill: fill.clone() })
+            f.hits.push(Hit { series: 0, point: idx, prim: prim_idx })
+            let m = screen.len()
+            let j = m - 1u64
+            for i in 0..m {
+                let a = screen[j]
+                let b = screen[i]
+                f.prims.push(.Line {
+                    x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+                    stroke: contour.clone(), width: 0.9
+                })
+                j = i
+            }
+        }
+        idx += 1u64
+    }
+
+    if legend_h > 0.0 && hi > lo {
+        let bar_w = std.num.min(140.0, avail_w * 0.55)
+        let bx = left
+        let by = bottom + pad * 0.45
+        let bh = 6.0
+        let steps: u64 = 16u64
+        let step_w = bar_w / steps.to_f64()
+        for i in 0..steps {
+            let t = i.to_f64() / (steps - 1u64).to_f64()
+            f.prims.push(Prim.Rect {
+                x: bx + i.to_f64() * step_w, y: by, w: step_w + 0.3, h: bh,
+                fill: geo_ramp_color(theme, t)
+            })
+        }
+        let ink = if !theme.muted_text.is_empty() { theme.muted_text.clone() } else { theme.text.clone() }
+        f.prims.push(.Text {
+            x: bx, y: by + bh + font + 2.0, text: geo_value_text(lo),
+            size: font * 0.85, fill: ink.clone(), anchor: .Start
+        })
+        f.prims.push(.Text {
+            x: bx + bar_w, y: by + bh + font + 2.0, text: geo_value_text(hi),
+            size: font * 0.85, fill: ink, anchor: .End
+        })
+    }
+
+    reindex(mut f)
+    f
+}
