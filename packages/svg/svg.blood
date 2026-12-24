@@ -106,7 +106,6 @@ priv fn pattern_name(p: hemocharts.FillPattern) -> str {
         .Stipple => "stipple"
         .Hatch => "hatch"
         .Crosshatch => "crosshatch"
-        .Vial => "vial"
     }
 }
 
@@ -133,8 +132,7 @@ priv fn collect_patterns(prims: Vec<hemocharts.Prim>) -> Vec<PatternDef> {
     let defs: Vec<PatternDef> = []
     for p in prims {
         if p is .Rect { pattern, pattern_ink, pattern_scale, .. } {
-            // Vial defines per-rect gradients and clip paths instead of a tile.
-            if pattern is .Solid || pattern is .Vial { continue }
+            if pattern is .Solid { continue }
             let ink = resolve_pattern_ink(pattern_ink)
             let scale = resolve_pattern_scale(pattern_scale)
             if find_pattern_id(defs, pattern, ink, scale).is_empty() {
@@ -152,7 +150,6 @@ priv fn push_pattern_def(mut s: str, d: PatternDef) {
     let sc = d.scale
     match d.pattern {
         .Solid => ()
-        .Vial => ()
         .Halftone => {
             let step = 5.0 * sc
             let r = 1.0 * sc
@@ -194,151 +191,6 @@ priv fn push_pattern_def(mut s: str, d: PatternDef) {
             s.push("  </pattern>\n")
         }
     }
-}
-
-// ---------------------------------------------------------------------------
-// FillPattern.Vial: liquid blood container rendered with SVG gradients,
-// a cubic meniscus clip path, floating micro-bubbles and a subtle glass rim.
-// ---------------------------------------------------------------------------
-
-priv fn hex_char(v: u64) -> str {
-    match v {
-        0 => "0"
-        1 => "1"
-        2 => "2"
-        3 => "3"
-        4 => "4"
-        5 => "5"
-        6 => "6"
-        7 => "7"
-        8 => "8"
-        9 => "9"
-        10 => "a"
-        11 => "b"
-        12 => "c"
-        13 => "d"
-        14 => "e"
-        _ => "f"
-    }
-}
-
-priv fn hex_channel(c: str, i: u64) -> u64 {
-    hex_digit(std.text.byte(c, 1u64 + i * 2u64)) * 16u64 + hex_digit(std.text.byte(c, 2u64 + i * 2u64))
-}
-
-priv fn mix_hex(a: str, b: str, t: f64) -> str {
-    let aa = color_value(a)
-    let bb = color_value(b)
-    if aa.len() != 7u64 || bb.len() != 7u64 { return aa }
-    let s = "#"
-    let k: u64 = 0
-    while k < 3u64 {
-        let v = (hex_channel(aa, k).to_f64() * (1.0 - t) + hex_channel(bb, k).to_f64() * t)
-            .round().clamp(0.0, 255.0).to_u64()
-        s.push("${hex_char(v / 16u64)}${hex_char(v % 16u64)}")
-        k += 1
-    }
-    s
-}
-
-// Same geometry-derived splitmix seed as the Canvas 2D vial painter.
-priv fn vial_seed(x: f64, y: f64, w: f64, h: f64) -> u64 {
-    let qx = (x * 32.0).round().clamp(0.0, 4294967295.0).to_u64()
-    let qy = (y * 32.0).round().clamp(0.0, 4294967295.0).to_u64()
-    let qw = (w * 32.0).round().clamp(0.0, 4294967295.0).to_u64()
-    let qh = (h * 32.0).round().clamp(0.0, 4294967295.0).to_u64()
-    let z = std.rand.splitmix_mix(qx ^ 0x9e3779b97f4a7c15u64)
-    let z2 = std.rand.splitmix_mix(z ^ qy ^ 0xbf58476d1ce4e5b9u64)
-    let z3 = std.rand.splitmix_mix(z2 ^ qw ^ 0x94d049bb133111ebu64)
-    std.rand.splitmix_mix(z3 ^ qh ^ 0xd6e8feb86659fd93u64)
-}
-
-priv fn vial_wave(u: f64, amp: f64, p1: f64, p2: f64, p3: f64) -> f64 {
-    let tau = 6.283185307179586
-    amp * (0.58 * (tau * u + p1).sin()
-         + 0.28 * (2.0 * tau * u + p2).sin()
-         + 0.14 * (3.0 * tau * u + p3).sin())
-}
-
-priv fn push_vial(mut s: str, idx: u64, x: f64, y: f64, w: f64, h: f64, fill: str, pattern_ink: str, radius: f64) {
-    let accent = color_value(fill)
-    let glass = color_value(if pattern_ink.is_empty() { "#14090a" } else { pattern_ink })
-    let c1 = mix_hex(accent, "#a80e22", 0.35)
-    let c2 = mix_hex(accent, "#4d040c", 0.78)
-    let c3 = mix_hex(accent, "#14090a", 0.94)
-    let skin = mix_hex(accent, "#ffd7c2", 0.5)
-    let rim = mix_hex(glass, "#e8d0d0", 0.35)
-    let rx_attr = if radius > 0.0 { std.num.min(radius, std.num.min(w * 0.5, h * 0.5)) } else { 0.0 }
-    let round = if rx_attr > 0.0 { " rx=\"${num(rx_attr)}\"" } else { "" }
-
-    s.push("  <defs>\n")
-    if w < 6.0 || h < 8.0 {
-        // Thin Area strips: a clean 2-stop vertical gradient, no meniscus or bubbles.
-        s.push("    <linearGradient id=\"vial_grad_${idx}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">\n")
-        s.push("      <stop offset=\"0\" stop-color=\"${accent}\"/>\n")
-        s.push("      <stop offset=\"1\" stop-color=\"${c3}\"/>\n")
-        s.push("    </linearGradient>\n")
-        s.push("  </defs>\n")
-        s.push("<rect x=\"${num(x)}\" y=\"${num(y)}\" width=\"${num(w)}\" height=\"${num(h)}\"${fill_attrs(glass)}${round}/>\n")
-        s.push("<rect x=\"${num(x)}\" y=\"${num(y)}\" width=\"${num(w)}\" height=\"${num(h)}\" fill=\"url(#vial_grad_${idx})\"${round}/>\n")
-        return
-    }
-
-    let seed = vial_seed(x, y, w, h)
-    let rng = std.rand.seeded(seed)
-    let lx = x + 1.0
-    let rx = x + w - 1.0
-    let lw = rx - lx
-    let by = y + h - 1.0
-    let headroom = std.num.min(8.0, h * 0.095)
-    let amp = rng.range_f64(1.5, 3.5)
-    let surf = std.num.min(y + std.num.max(headroom, amp + 1.5), by - 1.0)
-    let p1 = rng.range_f64(0.0, 6.283185307179586)
-    let p2 = rng.range_f64(0.0, 6.283185307179586)
-    let p3 = rng.range_f64(0.0, 6.283185307179586)
-    let y0 = surf + vial_wave(0.0, amp, p1, p2, p3)
-    let y1 = surf + vial_wave(0.25, amp, p1, p2, p3)
-    let y3 = surf + vial_wave(0.75, amp, p1, p2, p3)
-    let y4 = surf + vial_wave(1.0, amp, p1, p2, p3)
-    let q1 = lx + lw * 0.25
-    let q3 = lx + lw * 0.75
-    let wave_d = "M ${num(lx)} ${num(y0)} C ${num(q1)} ${num(y1)} ${num(q3)} ${num(y3)} ${num(rx)} ${num(y4)}"
-    let clip_d = "${wave_d} L ${num(rx)} ${num(by)} L ${num(lx)} ${num(by)} Z"
-
-    s.push("    <linearGradient id=\"vial_grad_${idx}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">\n")
-    s.push("      <stop offset=\"0\" stop-color=\"${accent}\"/>\n")
-    s.push("      <stop offset=\"0.3\" stop-color=\"${c1}\"/>\n")
-    s.push("      <stop offset=\"0.6\" stop-color=\"${c2}\"/>\n")
-    s.push("      <stop offset=\"1\" stop-color=\"${c3}\"/>\n")
-    s.push("    </linearGradient>\n")
-    s.push("    <clipPath id=\"vial_clip_${idx}\"><path d=\"${clip_d}\"/></clipPath>\n")
-    s.push("  </defs>\n")
-    s.push("<rect x=\"${num(x)}\" y=\"${num(y)}\" width=\"${num(w)}\" height=\"${num(h)}\"${fill_attrs(glass)}${round}/>\n")
-    s.push("<g clip-path=\"url(#vial_clip_${idx})\">\n")
-    let gtop = surf - amp - 1.0
-    s.push("  <rect x=\"${num(lx)}\" y=\"${num(gtop)}\" width=\"${num(lw)}\" height=\"${num(by - gtop)}\" fill=\"url(#vial_grad_${idx})\"/>\n")
-
-    // Deterministic floating micro-bubbles, clipped inside the liquid.
-    let count = 3u64 + (seed % 3u64)
-    let i: u64 = 0
-    while i < count {
-        let bu = rng.range_f64(0.12, 0.88)
-        let bx = lx + lw * bu
-        let btop = surf + vial_wave(bu, amp, p1, p2, p3)
-        let room = std.num.max(0.0, by - btop - 4.0)
-        let cy = btop + 2.5 + rng.range_f64(0.0, room)
-        let br = std.num.min(rng.range_f64(1.0, 2.2),
-            std.num.max(0.6, std.num.min(lw * 0.25, by - cy - 1.0)))
-        s.push("  <circle cx=\"${num(bx)}\" cy=\"${num(cy)}\" r=\"${num(br)}\" fill=\"#ffe8e8\" fill-opacity=\"0.53\"/>\n")
-        i += 1
-    }
-    s.push("</g>\n")
-
-    // Bright 1.5 px meniscus skin highlight, inner glass speculars and rim.
-    s.push("<path d=\"${wave_d}\" fill=\"none\" stroke=\"${skin}\" stroke-width=\"1.5\" stroke-linecap=\"round\"/>\n")
-    s.push("<rect x=\"${num(x + 1.5)}\" y=\"${num(y + 1.5)}\" width=\"1.5\" height=\"${num(h - 3.0)}\" fill=\"#fff2f2\" fill-opacity=\"0.24\"/>\n")
-    s.push("<rect x=\"${num(x + w - 2.5)}\" y=\"${num(y + 1.5)}\" width=\"1\" height=\"${num(h - 3.0)}\" fill=\"#fff2f2\" fill-opacity=\"0.12\"/>\n")
-    s.push("<rect x=\"${num(x)}\" y=\"${num(y)}\" width=\"${num(w)}\" height=\"${num(h)}\" fill=\"none\" stroke=\"${rim}\" stroke-opacity=\"0.32\" stroke-width=\"1\"${round}/>\n")
 }
 
 // Trimmed numeric label for tooltips.
@@ -435,16 +287,12 @@ priv fn prim_tip(f: hemocharts.Frame, p: hemocharts.Prim, series: u64, point: u6
     if name.is_empty() { body } else { "${name}: ${body}" }
 }
 
-priv fn push_prim(mut s: str, p: hemocharts.Prim, defs: Vec<PatternDef>, idx: u64) {
+priv fn push_prim(mut s: str, p: hemocharts.Prim, defs: Vec<PatternDef>) {
     match p {
         .Line { x1, y1, x2, y2, stroke, width } => {
             s.push("<line x1=\"${num(x1)}\" y1=\"${num(y1)}\" x2=\"${num(x2)}\" y2=\"${num(y2)}\"${stroke_attrs(stroke)} stroke-width=\"${num(width)}\"/>\n")
         }
         .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale } => {
-            if pattern is .Vial {
-                push_vial(mut s, idx, x, y, w, h, fill, pattern_ink, radius)
-                return
-            }
             s.push("<rect x=\"${num(x)}\" y=\"${num(y)}\" width=\"${num(w)}\" height=\"${num(h)}\"${fill_attrs(fill)}")
             if radius > 0.0 {
                 s.push(" rx=\"${num(radius)}\"")
@@ -539,7 +387,7 @@ pub fn svg(f: hemocharts.Frame) -> str {
         s.push("</defs>\n")
     }
     for i in 0..f.prims.len() {
-        push_prim(mut s, f.prims[i], defs, i)
+        push_prim(mut s, f.prims[i], defs)
     }
     let names = series_names(f)
     let tips: Vec<str> = []

@@ -149,40 +149,6 @@ test "FillPattern.Crosshatch emits a double-diagonal engraving tile" {
     assert scaled.contains("<line x1=\"0\" y1=\"16\" x2=\"16\" y2=\"0\"")
 }
 
-test "FillPattern.Vial emits a liquid gradient, cubic meniscus clip, bubbles and glass rim" {
-    let prims: Vec<hemocharts.Prim> = [
-        hemocharts.Prim.Rect { x: 0.0, y: 0.0, w: 24.0, h: 60.0, fill: "#ff4057", pattern: .Vial, pattern_ink: "#14090a" },
-    ]
-    let out = svg(hemocharts.Frame { width: 40, height: 70, prims: prims.clone() })
-    assert out.contains("<linearGradient id=\"vial_grad_0\"")
-    assert out.contains("<stop offset=\"0\" stop-color=\"#ff4057\"/>")
-    assert out.contains("<stop offset=\"0.6\"")
-    assert out.contains("<stop offset=\"1\"")
-    assert out.contains("<clipPath id=\"vial_clip_0\"><path d=\"M ")
-    assert out.contains(" C ")
-    assert out.contains("clip-path=\"url(#vial_clip_0)\"")
-    assert out.contains("fill=\"#ffe8e8\" fill-opacity=\"0.53\"")
-    assert out.contains("stroke=\"#ff8c8d\" stroke-width=\"1.5\"")
-    assert out.contains("stroke=\"#5e4f4f\" stroke-opacity=\"0.32\"")
-    assert !out.contains("<pattern")
-    assert !out.contains("url(#pat_")
-    // Deterministic: the same geometry produces identical SVG markup.
-    assert out == svg(hemocharts.Frame { width: 40, height: 70, prims: prims.clone() })
-}
-
-test "FillPattern.Vial falls back to a 2-stop gradient on thin area strips" {
-    let prims: Vec<hemocharts.Prim> = [
-        hemocharts.Prim.Rect { x: 0.0, y: 0.0, w: 3.0, h: 60.0, fill: "#ff4057", pattern: .Vial },
-    ]
-    let out = svg(hemocharts.Frame { width: 10, height: 70, prims })
-    assert out.contains("<linearGradient id=\"vial_grad_0\"")
-    assert out.contains("<stop offset=\"0\" stop-color=\"#ff4057\"/>")
-    assert out.contains("<stop offset=\"1\"")
-    assert out.contains("fill=\"url(#vial_grad_0)\"")
-    assert !out.contains("<clipPath")
-    assert !out.contains("<circle")
-}
-
 test "duplicate pattern definitions are deduplicated and scale is respected" {
     let prims: Vec<hemocharts.Prim> = [
         hemocharts.Prim.Rect { x: 0.0, y: 0.0, w: 10.0, h: 10.0, fill: "#e3e1dd", pattern: .Halftone, pattern_ink: "#090909", pattern_scale: 2.0 },
