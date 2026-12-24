@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="hemocharts cookbook: 34 copyable Blood code cells paired with live interactive Wasm charts.">
+<meta name="description" content="hemocharts cookbook: 35 copyable Blood code cells paired with live interactive Wasm charts.">
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
 <title>hemocharts · Cookbook</title>
 <style>
@@ -171,8 +171,8 @@ nav a.active{color:#fff;box-shadow:inset 0 -2px 0 #ff4057}
 </header>
 <main id="top" class="wrap">
 <section class="cook-intro">
-<div class="kicker"><span class="name">hemocharts</span><span class="slash">/</span><span>COOKBOOK</span><span class="badge">34 CELLS</span><span class="rule"></span><span>Blood 0.0.22 · 1 shared surface.wasm</span></div>
-<h1 class="display">The <em>cookbook</em>: 34 charts, each one a recipe.</h1>
+<div class="kicker"><span class="name">hemocharts</span><span class="slash">/</span><span>COOKBOOK</span><span class="badge">35 CELLS</span><span class="rule"></span><span>Blood 0.0.22 · 1 shared surface.wasm</span></div>
+<h1 class="display">The <em>cookbook</em>: 35 charts, each one a recipe.</h1>
 <p class="cook-lede">Every cell pairs the exact Blood code from <code>packages/core/gallery.blood</code> with its live interactive Canvas 2D output, rendered by a single shared <code>surface.wasm</code> instance. Hover for exact <code>hemocharts.hit_test</code> tooltips; click a legend entry to toggle a series; press <code>Copy</code> to take the snippet into your own project.</p>
 <p class="cook-hint"><strong>Showcase vs. Cookbook.</strong> For the visual gallery, charts and quickstart recipes, see the <a href="./index.html">Showcase</a>. For fullscreen editing, open the <a href="./playground/index.html">Playground</a>.</p>
 </section>
@@ -652,7 +652,7 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 </article>
 </div>
 <div class="fam cook-section" id="fam-E">
-<div class="fam-head"><span class="fam-tag">E</span><h3>Relational / hierarchical</h3><span class="fam-count">7 charts</span><span class="fam-note">matrices, nested areas, networks, terms, flows, slopes & sets</span></div>
+<div class="fam-head"><span class="fam-tag">E</span><h3>Relational / hierarchical</h3><span class="fam-count">8 charts</span><span class="fam-note">matrices, nested areas, networks, terms, flows, slopes, sets & choropleth</span></div>
 <article class="chart-card card cook-cell" id="fig-22" data-card="21" data-theme="1" data-alt-theme="1">
 <div class="card-head"><span class="card-num">FIG. 22</span><span class="card-title">Heatmap</span><span class="card-fam">Relational</span><code class="card-api">heatmap_themed(rows, opts, Theme.blood_vault())</code></div>
 <div class="cook-body">
@@ -819,6 +819,20 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 <div class="card-plot"></div>
 </div>
 </article>
+<article class="chart-card card cook-cell" id="fig-35" data-card="34" data-theme="0" data-alt-theme="0">
+<div class="card-head"><span class="card-num">FIG. 35</span><span class="card-title">Choropleth</span><span class="card-fam">Relational</span><code class="card-api">choropleth(europe_regions(), .Equirectangular, opts, Theme.blood())</code></div>
+<div class="cook-body">
+<div class="code-cell"><div class="code-head"><span>Blood · Choropleth</span><button type="button" class="copy-btn" data-copy="1">Copy</button></div><pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood</span>()
+
+<span class="tok-com">// The browser lazily fetches ./playground/europe-110m.geojson and passes the</span>
+<span class="tok-com">// UTF-8 bytes to Wasm, where hc_load_geojson parses them with from_geojson.</span>
+<span class="tok-kw">let</span> regions = <span class="tok-type">hemocharts</span><span class="tok-enum">.from_geojson</span>(raw)
+<span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.choropleth</span>(regions, <span class="tok-enum">.Equirectangular</span>, opts, theme)
+</code></pre></div>
+<div class="card-plot"></div>
+</div>
+</article>
 </div>
 <div class="fam cook-section" id="fam-F">
 <div class="fam-head"><span class="fam-tag">F</span><h3>Temporal</h3><span class="fam-count">3 charts</span><span class="fam-note">UTC axes, contribution grids & centered streams</span></div>
@@ -890,6 +904,7 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 <span><a href="https://github.com/fcaravaca/hemocharts">GitHub ↗</a> · <a href="./index.html">Showcase ↗</a> · <a href="#top">Back to top ↑</a></span>
 </footer>
 </main>
+<script>window.__HC_GEOJSON_URL = './playground/europe-110m.geojson';</script>
 <script type="module" src="./playground/js/gallery.js"></script>
 <script>
 document.querySelectorAll('[data-copy]').forEach(btn => {

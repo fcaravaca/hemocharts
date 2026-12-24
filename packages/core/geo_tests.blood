@@ -225,3 +225,78 @@ test "choropleth works with Mercator and Planar and empty input" {
     assert empty.hits.is_empty()
     assert empty.prims.len() == 1u64
 }
+
+// Compact Natural Earth-style European archipelagos: multiple countries,
+// several with MultiPolygons, real lon/lat degree coordinates.
+const GEO_EUROPE_MULTI: str = r#"{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "name": "Norway", "value": 75.4 },
+      "geometry": { "type": "MultiPolygon", "coordinates": [
+        [[[5.02, 59.86], [10.72, 59.91], [12.41, 62.15], [16.11, 67.30], [19.88, 68.41], [15.11, 66.19], [11.47, 59.43], [5.02, 59.86]]],
+        [[[18.96, 69.67], [25.69, 69.09], [26.18, 69.83], [23.66, 68.89], [18.96, 69.67]]]
+      ] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "Portugal", "value": 18.0 },
+      "geometry": { "type": "Polygon", "coordinates": [[[-9.50, 41.92], [-6.89, 41.92], [-7.21, 39.01], [-8.95, 37.02], [-9.50, 38.72], [-9.50, 41.92]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "Italy", "value": 61.3 },
+      "geometry": { "type": "MultiPolygon", "coordinates": [
+        [[[7.50, 45.80], [13.50, 46.50], [13.05, 43.55], [18.40, 40.10], [16.00, 38.00], [10.50, 42.60], [7.50, 45.80]]],
+        [[[12.43, 38.06], [15.40, 38.20], [15.05, 36.68], [12.67, 37.33], [12.43, 38.06]]],
+        [[[9.52, 41.15], [9.83, 41.20], [9.79, 40.92], [9.52, 41.15]]]
+      ] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "Greece", "value": 15.0 },
+      "geometry": { "type": "MultiPolygon", "coordinates": [
+        [[[19.85, 40.05], [22.85, 41.20], [26.20, 40.75], [24.00, 38.00], [20.80, 37.50], [19.85, 40.05]]],
+        [[[23.50, 35.50], [26.00, 35.30], [25.30, 34.90], [23.50, 35.50]]]
+      ] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "Denmark", "value": 52.7 },
+      "geometry": { "type": "Polygon", "coordinates": [[[8.10, 55.00], [10.60, 57.60], [12.60, 55.60], [10.80, 54.60], [8.10, 55.00]]] }
+    }
+  ]
+}"#
+
+test "from_geojson parses a multi-country MultiPolygon FeatureCollection and choropleth renders every region" {
+    let regions = from_geojson(GEO_EUROPE_MULTI)
+    assert regions.len() == 5u64
+    assert regions[0].name == "Norway" && regions[0].rings.len() == 2u64
+    assert (regions[0].value - 75.4).abs() < 1e-9
+    assert regions[1].name == "Portugal" && regions[1].rings.len() == 1u64
+    assert regions[2].name == "Italy" && regions[2].rings.len() == 3u64
+    assert regions[3].name == "Greece" && regions[3].rings.len() == 2u64
+    assert regions[4].name == "Denmark" && regions[4].rings.len() == 1u64
+    assert regions[0].rings[0][0].x == 5.02 && regions[0].rings[0][0].y == 59.86
+
+    let opts = Options { width: 420u64, height: 240u64, pad: 12.0 }
+    for proj in [Projection.Equirectangular, Projection.Mercator] {
+        let f = choropleth(regions.clone(), proj, opts, Theme.blood())
+        assert f.hits.len() == 9u64
+        assert geo_test_in_bounds(f)
+        let seen: Vec<u64> = []
+        for h in f.hits {
+            assert h.series == 0u64
+            assert h.point < regions.len()
+            if !seen.contains(h.point) { seen.push(h.point) }
+            match f.prims[h.prim] {
+                .Polygon { points, .. } => assert points.len() >= 3u64,
+                _ => assert false,
+            }
+        }
+        assert seen.len() == 5u64
+        let (minx, miny, maxx, maxy) = geo_test_poly_bounds(f)
+        assert maxx > minx && maxy > miny
+    }
+}

@@ -12,6 +12,7 @@ const TIP_CAP = 1024
 const MAX_I32 = 0x7fffffff
 
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
+const encoder = new TextEncoder()
 
 function msToNs(now) {
   const ns = Math.round(now * 1e6)
@@ -42,6 +43,19 @@ async function start() {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   const handle = e.gallery_open(reduced ? 1 : 0)
   if (!handle) throw Error('Failed to open gallery surface')
+
+  // Parse UTF-8 GeoJSON bytes inside Wasm (hemocharts.from_geojson) and store the
+  // regions on the gallery's WebState slot; returns the number of parsed regions.
+  function loadGeojson(text) {
+    const payload = encoder.encode(text)
+    const ptr = alloc(e, payload.length, 1)
+    try {
+      new Uint8Array(e.memory.buffer, ptr, payload.length).set(payload)
+      return e.hc_load_geojson(handle, ptr, payload.length) >>> 0
+    } finally {
+      e.blood_free(ptr, payload.length)
+    }
+  }
 
   const headerPtr = alloc(e, HEADER_BYTES)
   const tipPtr = alloc(e, TIP_CAP, 1)
@@ -318,6 +332,23 @@ async function start() {
         renderState(state)
       }
     })
+  })
+
+  // Fetch Natural Earth 110m Europe GeoJSON once, load it into Wasm and repaint
+  // any already-revealed Choropleth card (card 34). Falls back to the compact
+  // built-in regions if the file is unavailable offline.
+  const geoUrl = window.__HC_GEOJSON_URL || new URL('../europe-110m.geojson', import.meta.url)
+  fetch(geoUrl).then(r => {
+    if (!r.ok) throw Error(`HTTP ${r.status}`)
+    return r.text()
+  }).then(text => {
+    if (loadGeojson(text) > 0) {
+      for (const state of states) {
+        if (state.revealed && state.index === 34) renderState(state)
+      }
+    }
+  }).catch(err => {
+    console.warn('Europe GeoJSON unavailable; using compact fallback:', err)
   })
 
   const round = v => Math.round(v * 100) / 100

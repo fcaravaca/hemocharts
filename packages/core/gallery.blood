@@ -610,6 +610,33 @@ pub fn chart(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64) -> 
     c
 }
 
+/// Clone a slice of map regions into an owned vector for the choropleth builder.
+priv fn clone_regions(src: [hemocharts.MapRegion]) -> Vec<hemocharts.MapRegion> {
+    let out: Vec<hemocharts.MapRegion> = []
+    for reg in src {
+        out.push(hemocharts.MapRegion {
+            name: reg.name.clone(),
+            rings: reg.rings.clone(),
+            value: reg.value
+        })
+    }
+    out
+}
+
+/// Build card 34's choropleth from externally loaded map regions (e.g. parsed
+/// from GeoJSON via `hemocharts.from_geojson`). Empty `regions` falls back to
+/// the compact built-in `europe_regions()` dataset.
+pub fn frame_with_regions(regions: [hemocharts.MapRegion], card: u64, theme_id: u64, hidden: u64, width: u64, height: u64) -> hemocharts.Frame {
+    if card == 34 {
+        let opts = hemocharts.Options { width, height }
+        let th = theme(theme_id)
+        let fallback = if regions.is_empty() { europe_regions() } else { [] }
+        let src = if regions.is_empty() { fallback.view_of() } else { regions }
+        return hemocharts.choropleth(clone_regions(src), .Equirectangular, opts, th)
+    }
+    frame(card, theme_id, hidden, width, height)
+}
+
 pub fn frame(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64) -> hemocharts.Frame {
     let opts = hemocharts.Options { width, height }
     let th = theme(theme_id)
@@ -699,9 +726,10 @@ priv fn prim_anchor(f: hemocharts.Frame, prim: u64) -> (f64, f64) {
     }
 }
 
-// Returns the exact label for the hit reported by hemocharts.hit_test.
-pub fn tooltip(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64, hit: hemocharts.Hit) -> str {
-    let f = frame(card, theme_id, hidden, width, height)
+// Returns the exact label for the hit reported by hemocharts.hit_test using
+// external map regions for card 34 (empty falls back to `europe_regions()`).
+pub fn tooltip_with_regions(regions: [hemocharts.MapRegion], card: u64, theme_id: u64, hidden: u64, width: u64, height: u64, hit: hemocharts.Hit) -> str {
+    let f = frame_with_regions(regions, card, theme_id, hidden, width, height)
     if hit.prim >= f.prims.len() { return "" }
     let (px, py) = prim_anchor(f, hit.prim)
     let exact = hemocharts.hit_test(f, px, py, 5.0)
@@ -834,9 +862,10 @@ pub fn tooltip(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64, h
         }
     }
     if card == 34u64 {
-        let regions = europe_regions()
-        if h.point < regions.len() {
-            return "${regions[h.point].name} · ${fmt(regions[h.point].value)}"
+        let fallback = if regions.is_empty() { europe_regions() } else { [] }
+        let src = if regions.is_empty() { fallback.view_of() } else { regions }
+        if h.point < src.len() {
+            return "${src[h.point].name} · ${fmt(src[h.point].value)}"
         }
     }
     let c = chart(card, theme_id, hidden, width, height)
@@ -860,6 +889,11 @@ pub fn tooltip(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64, h
         }
     }
     "${name} · point #${h.point + 1u64}"
+}
+
+// Returns the exact label for the hit reported by hemocharts.hit_test.
+pub fn tooltip(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64, hit: hemocharts.Hit) -> str {
+    tooltip_with_regions([], card, theme_id, hidden, width, height, hit)
 }
 
 // ---------------------------------------------------------------------------

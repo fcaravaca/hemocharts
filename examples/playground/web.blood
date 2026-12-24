@@ -40,6 +40,8 @@ pub struct Model {
     anim_prev_previous: bool = false
     anim_prev_zoom: u64 = 0
     anim_prev_pan: i64 = 0
+    /// Regions loaded from GeoJSON in Wasm; empty uses the compact fallback.
+    geo: Vec<hemocharts.MapRegion> = []
 }
 
 priv fn week(previous: bool) -> Vec<u64> {
@@ -161,12 +163,14 @@ priv fn extend_categories(mut chart: hemocharts.Chart, extra: u64, kind: u64) {
 }
 
 // Europe choropleth data: values cycle on "+ data" and up to 3 extra regions
-// appear on successive clicks, sharing the gallery's compact geometry.
-priv fn map_regions(extra: u64) -> Vec<hemocharts.MapRegion> {
-    let base = hemocharts.gallery.europe_regions()
+// appear on successive clicks. `base` is the GeoJSON loaded into Wasm, or empty
+// to share the gallery's compact fallback geometry.
+priv fn map_regions(base: [hemocharts.MapRegion], extra: u64) -> Vec<hemocharts.MapRegion> {
+    let fallback = if base.is_empty() { hemocharts.gallery.europe_regions() } else { [] }
+    let source = if base.is_empty() { fallback.view_of() } else { base }
     let out: Vec<hemocharts.MapRegion> = []
     let idx: u64 = 0
-    for reg in base {
+    for reg in source {
         let shift = if extra == 0u64 {
             0.0
         } else {
@@ -187,6 +191,11 @@ priv fn map_regions(extra: u64) -> Vec<hemocharts.MapRegion> {
     let count = std.num.min(extra, extras.len())
     for i in 0..count {
         let (name, shape) = extras[i]
+        // Real GeoJSON already covers Iceland, Estonia and Denmark; avoid duplicates.
+        let exists = for reg in source {
+            if reg.name == name { break true }
+        } else { false }
+        if exists { continue }
         let pts: Vec<hemocharts.Point> = []
         for (x, y) in shape { pts.push(hemocharts.Point { x, y }) }
         out.push(hemocharts.MapRegion {
@@ -927,7 +936,7 @@ priv fn advanced_values(s: Model) -> Vec<f64> {
         return out
     }
     if s.kind == 36u64 {
-        for reg in map_regions(s.extra_points) { out.push(reg.value) }
+        for reg in map_regions(s.geo.view_of(), s.extra_points) { out.push(reg.value) }
         return out
     }
     for l in sankey_links(e) { out.push(l.value) }
@@ -1359,7 +1368,7 @@ priv fn frame_for_sized(s: Model, width: u64, height: u64) -> hemocharts.Frame {
         return hemocharts.venn(venn_sets(e), venn_overlaps(e), opts, theme)
     }
     if s.kind == 36u64 {
-        return hemocharts.choropleth(map_regions(s.extra_points), .Equirectangular, opts, theme)
+        return hemocharts.choropleth(map_regions(s.geo.view_of(), s.extra_points), .Equirectangular, opts, theme)
     }
     let chart = base_chart(s, width, height)
     if s.zoom_level == 0 && s.pan_step == 0 {
@@ -1959,7 +1968,7 @@ priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
         return "Set #${hit.point + 1u64}"
     }
     if s.kind == 36u64 {
-        let regions = map_regions(s.extra_points)
+        let regions = map_regions(s.geo.view_of(), s.extra_points)
         if hit.point < regions.len() {
             return "${regions[hit.point].name} · ${fmt_value(regions[hit.point].value)}"
         }
@@ -2474,6 +2483,7 @@ impl ui.App<Msg> for Model {
                 zoom_level: s.anim_prev_zoom,
                 pan_step: s.anim_prev_pan,
                 animating: false,
+                geo: s.geo.clone(),
                 ..s
             }
             let prev_frame = frame_for_sized(prev_s, width, height)
@@ -3459,10 +3469,10 @@ test "Map tab renders a choropleth with Region · value tooltips and + data cycl
     let f1 = frame_for(m1, 900)
     assert f1.hits.len() == 17u64
     assert hover_label(m1, f1.hits[0]) != hover_label(m, f.hits[0])
-    assert hover_label(m1, f1.hits[16u64]) == "Iceland · ${fmt_value(map_regions(1u64)[14u64].value)}"
+    assert hover_label(m1, f1.hits[16u64]) == "Iceland · ${fmt_value(map_regions([], 1u64)[14u64].value)}"
     let m3 = Model { kind: 36u64, extra_points: 3u64 }
     assert frame_for(m3, 900).hits.len() == 19u64
-    assert map_regions(9u64).len() == 17u64
+    assert map_regions([], 9u64).len() == 17u64
     apply_reset(mut m3)
     let restored = frame_for(m3, 900)
     assert restored.hits.len() == f.hits.len()
@@ -3475,6 +3485,90 @@ test "json view mirrors the current chart" {
     assert lines.len() >= 8
     assert lines[0] == "{"
     assert lines[1] == "  \"kind\": \"Line\","
+}
+
+// ---------------------------------------------------------------------------
+// Lazy GeoJSON loading.
+//
+// Parses UTF-8 bytes directly from Wasm linear memory with
+// `hemocharts.from_geojson` and stores the resulting regions on the open
+// surface's `WebState` box. Blood has no mutable module globals, so the surface
+// handle returned by `open_surface` / `gallery_open` identifies the state slot.
+// Wire signature: `(handle: u64, ptr: u32, len: u32) -> u32` (region count).
+// ---------------------------------------------------------------------------
+
+@export("hc_load_geojson")
+pub fn hc_load_geojson(handle: u64, raw: [u8]) -> u32 {
+    let regions = hemocharts.from_geojson(std.text.from_utf8_lossy(raw))
+    let count = regions.len().to_u32()
+    if std.hot.try_with_box_mut<hemocharts.web.WebState<Msg, Model>, ()>(handle, |mut st| {
+        st.app.geo = regions.clone()
+        st.surface.win.invalidate()
+    }).is_some() {
+        return count
+    }
+    if std.hot.try_with_box_mut<hemocharts.web.WebState<GalleryMsg, GalleryModel>, ()>(handle, |mut st| {
+        st.app.geo = move regions
+        st.surface.win.invalidate()
+    }).is_some() {
+        return count
+    }
+    0u32
+}
+
+const GEO_WASM_SAMPLE: str = r#"{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "name": "Norway", "value": 75.4 },
+      "geometry": { "type": "MultiPolygon", "coordinates": [
+        [[[5.0, 59.0], [10.5, 59.2], [12.0, 62.0], [15.0, 64.5], [19.0, 68.0], [5.0, 59.0]]],
+        [[[18.0, 69.0], [21.0, 70.0], [20.0, 68.5], [18.0, 69.0]]]
+      ] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "France", "value": 42.1 },
+      "geometry": { "type": "Polygon", "coordinates": [[[-4.7, 48.4], [2.0, 51.0], [8.2, 49.0], [7.5, 44.0], [-4.7, 48.4]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "Greece", "value": 15.0 },
+      "geometry": { "type": "MultiPolygon", "coordinates": [
+        [[[20.0, 40.0], [23.0, 41.0], [24.0, 38.0], [20.0, 40.0]]],
+        [[[23.5, 35.5], [26.0, 35.3], [25.3, 34.9], [23.5, 35.5]]]
+      ] }
+    }
+  ]
+}"#
+
+test "hc_load_geojson parses multi-country GeoJSON into the Map and gallery state slots" {
+    let raw = std.bytes.of_str(GEO_WASM_SAMPLE)
+    let regions = hemocharts.from_geojson(GEO_WASM_SAMPLE)
+    assert regions.len() == 3u64
+    assert regions[0].rings.len() == 2u64
+    assert regions[2].rings.len() == 2u64
+
+    let play = open_surface(900.0, 700.0, 0u32)
+    assert play != 0u64
+    assert hc_load_geojson(play, raw.view_of()) == 3u32
+    assert std.hot.try_with_box<hemocharts.web.WebState<Msg, Model>, u64>(play, |st| st.app.geo.len()) == .Some(3u64)
+    let m = Model { kind: 36u64, geo: regions.clone() }
+    let f = frame_for(m, 900)
+    assert f.hits.len() == 5u64
+    assert hover_label(m, f.hits[0]) == "Norway · 75.4"
+    close_surface(play)
+
+    let gal = gallery_open(0u32)
+    assert gal != 0u64
+    assert hc_load_geojson(gal, raw.view_of()) == 3u32
+    assert std.hot.try_with_box<hemocharts.web.WebState<GalleryMsg, GalleryModel>, u64>(gal, |st| st.app.geo.len()) == .Some(3u64)
+    let gf = hemocharts.gallery.frame_with_regions(regions.view_of(), 34u64, 0u64, 0u64, 420u64, 240u64)
+    assert gf.hits.len() == 5u64
+    let tip = hemocharts.gallery.tooltip_with_regions(regions.view_of(), 34u64, 0u64, 0u64, 420u64, 240u64, gf.hits[0])
+    assert tip == "Norway · 75.4"
+    gallery_close(gal)
 }
 
 @export("open_surface")
@@ -3582,11 +3676,15 @@ pub struct GalleryModel {
     hover_point: u64 = 0u64
     hover_prim: u64 = 0u64
     reveal: f64 = 1.0
+    /// Regions loaded from GeoJSON in Wasm; empty uses the compact fallback.
+    geo: Vec<hemocharts.MapRegion> = []
 }
 
 impl ui.App<GalleryMsg> for GalleryModel {
     fn draw(s: GalleryModel, mut v: ui.View<GalleryMsg>) {
-        let f0 = hemocharts.gallery.frame(s.card, s.theme, s.hidden, 420u64, 240u64)
+        let f0 = hemocharts.gallery.frame_with_regions(
+            s.geo.view_of(), s.card, s.theme, s.hidden, 420u64, 240u64
+        )
         let f = if s.reveal < 0.999 {
             hemocharts.reveal(f0, s.reveal, .EaseOut)
         } else { f0 }
@@ -3709,8 +3807,8 @@ pub fn gallery_hidden(handle: u64) -> u64 {
 pub fn gallery_tooltip(handle: u64, mut out: [u8]) -> u32 {
     let st = std.hot.box_take<hemocharts.web.WebState<GalleryMsg, GalleryModel>>(handle)
     let label = if st.app.hover_on {
-        hemocharts.gallery.tooltip(
-            st.app.card, st.app.theme, st.app.hidden, 420u64, 240u64,
+        hemocharts.gallery.tooltip_with_regions(
+            st.app.geo.view_of(), st.app.card, st.app.theme, st.app.hidden, 420u64, 240u64,
             hemocharts.Hit {
                 series: st.app.hover_series, point: st.app.hover_point, prim: st.app.hover_prim
             }

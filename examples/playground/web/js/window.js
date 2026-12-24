@@ -193,6 +193,22 @@ export async function openWindow(bytes, width, height, reduced) {
 
   return {
     get dead() { return dead },
+    // Load a UTF-8 GeoJSON string into the surface's Wasm state slot via
+    // hemocharts.from_geojson; returns the number of parsed regions.
+    loadGeojson(text) {
+      const payload = encoder.encode(text)
+      const ptr = e.blood_alloc(payload.length, 16) >>> 0
+      if (!ptr || ptr + payload.length > e.memory.buffer.byteLength) {
+        if (ptr) e.blood_free(ptr, payload.length)
+        throw Error(`Wasm allocation failed (${payload.length} bytes)`)
+      }
+      try {
+        new Uint8Array(e.memory.buffer, ptr, payload.length).set(payload)
+        return guard(() => e.hc_load_geojson(handle, ptr, payload.length) >>> 0)
+      } finally {
+        e.blood_free(ptr, payload.length)
+      }
+    },
     edit(now, id, command, anchor, caret, data = '', basis = undefined) {
       const payload = encoder.encode(data)
       if (payload.length > MAX_EDIT_BYTES) return false

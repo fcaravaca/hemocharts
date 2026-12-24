@@ -910,6 +910,20 @@ export async function start(opts = {}) {
   }
   runtimeReady = true
 
+  // Lazily fetch Natural Earth 110m Europe coastlines and parse them in Wasm
+  // with hemocharts.from_geojson. The compact built-in regions render until the
+  // fetch resolves (and remain the fallback when offline).
+  const geoUrl = new URL('../europe-110m.geojson', import.meta.url)
+  fetch(geoUrl).then(r => {
+    if (!r.ok) throw Error(`HTTP ${r.status}`)
+    return r.text()
+  }).then(text => {
+    if (tornDown || ui.dead) return
+    if (ui.loadGeojson(text) > 0) send()
+  }).catch(err => {
+    console.warn('Europe GeoJSON unavailable; using compact fallback:', err)
+  })
+
   function clearSchedule() {
     if (raf) { cancelAnimationFrame(raf); raf = 0 }
     if (timer) { clearTimeout(timer); timer = 0 }
