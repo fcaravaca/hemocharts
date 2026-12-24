@@ -371,6 +371,15 @@ pub fn layout(c: Chart) -> Frame {
     layout_ink(c, Theme { palette: [], show_grid: false })
 }
 
+// Approximate text width for margin reservation, independent of fonts.
+priv fn estimated_text_width(text: str, size: f64) -> f64 {
+    let w: f64 = 0.0
+    for ch in text.chars() {
+        w += if ch >= 0x2e80 { size } else { size * 0.64 }
+    }
+    w
+}
+
 priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
     let width = c.options.width
     let height = c.options.height
@@ -379,13 +388,6 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
     let items = legend_rows(c, pad, ink.font_size, (height.to_f64() - pad * 2.0) * 0.4)
     let top = pad
     if !items.is_empty() { top = items[items.len()-1].y + ink.font_size + 8.0 }
-    if !c.y.label.is_empty() || (dual && !c.y2.label.is_empty()) { top += ink.font_size + 5.0 }
-    let left = pad + 44.0
-    let right = width.to_f64() - pad - (if dual { 44.0 } else { 12.0 })
-    let bottom = height.to_f64() - pad - 22.0
-    if !c.x.label.is_empty() { bottom -= ink.font_size }
-    if right <= left + 1.0 { right = left + 40.0 }
-    if bottom <= top + 1.0 { bottom = top + 40.0 }
     let bar_series: u64 = 0
     let other_series: u64 = 0
     let stem_series: u64 = 0
@@ -418,6 +420,37 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
     let y_lo = yr.lo
     let y_hi = yr.hi
     let y_step = yr.step
+    // Reserve room for the widest tick numbers and, when present, the side
+    // axis titles so neither ever collides with tick text or clips the canvas.
+    let y_tick_w: f64 = 0.0
+    for t in yr.ticks {
+        let w = estimated_text_width(c.y.tick_text(t, y_step), ink.font_size)
+        if w > y_tick_w { y_tick_w = w }
+    }
+    let y2_tick_w: f64 = 0.0
+    for t in yr2.ticks {
+        let w = estimated_text_width(c.y2.tick_text(t, yr2.step), ink.font_size)
+        if w > y2_tick_w { y2_tick_w = w }
+    }
+    let has_y_label = !c.y.label.is_empty()
+    let has_y2_label = dual && !c.y2.label.is_empty()
+    let has_x_label = !c.x.label.is_empty()
+    let y_label_w = estimated_text_width(c.y.label, ink.font_size)
+    let y2_label_w = estimated_text_width(c.y2.label, ink.font_size)
+    let left = std.num.max(pad + 44.0,
+        pad + 8.0 + y_tick_w + (if has_y_label { y_label_w + 16.0 } else { 4.0 }))
+    let base_right = width.to_f64() - pad - (if dual { 44.0 } else { 12.0 })
+    let right = if dual {
+        let margin = 8.0 + y2_tick_w + (if has_y2_label { y2_label_w + 16.0 } else { 4.0 })
+        std.num.min(base_right, width.to_f64() - pad - margin)
+    } else { base_right }
+    let bottom = height.to_f64() - pad - 22.0
+    if has_x_label { bottom -= ink.font_size }
+    if right <= left + 1.0 { right = left + 40.0 }
+    if bottom <= top + 1.0 { bottom = top + 40.0 }
+    let y_label_x = (pad + (left - 8.0 - y_tick_w)) / 2.0
+    let y2_label_x = (right + 8.0 + y2_tick_w + width.to_f64() - pad) / 2.0
+    let side_label_y = (top + bottom) / 2.0 + ink.font_size * 0.3
     let prims: Vec<Prim> = []
     if !c.background.is_empty() {
         prims.push(Prim.Rect { x: 0.0, y: 0.0, w: width.to_f64(), h: height.to_f64(), fill: c.background.clone() })
@@ -457,15 +490,15 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
             prims.push(.Line { x1: right, y1: ty, x2: right + 4.0, y2: ty, stroke: ink.axis.clone(), width: ink.axis_width })
             prims.push(.Text { x: right + 8.0, y: ty + 3.0, text: c.y2.tick_text(t, yr2.step), size: ink.font_size, fill: ink.text.clone() })
         }
-        if !c.y2.label.is_empty() {
-            prims.push(.Text { x: right + 8.0, y: top - 5.0, text: c.y2.label.clone(), anchor: .Start, size: ink.font_size, fill: ink.text.clone() })
+        if has_y2_label {
+            prims.push(.Text { x: y2_label_x, y: side_label_y, text: c.y2.label.clone(), anchor: .Middle, size: ink.font_size, fill: ink.text.clone() })
         }
     }
-    if c.x.label.len() > 0 {
+    if has_x_label {
         prims.push(Prim.Text { size: ink.font_size, fill: ink.text.clone(), x: (left + right) / 2.0, y: height.to_f64() - pad + 4.0, text: c.x.label.clone(), anchor: .Middle })
     }
-    if c.y.label.len() > 0 {
-        prims.push(Prim.Text { size: ink.font_size, fill: ink.text.clone(), x: pad, y: top - 5.0, text: c.y.label.clone() })
+    if has_y_label {
+        prims.push(Prim.Text { x: y_label_x, y: side_label_y, text: c.y.label.clone(), anchor: .Middle, size: ink.font_size, fill: ink.text.clone() })
     }
     let x_kind = if category_x { AxisType.Category } else { c.x.kind }
     let y1 = AxisMap { kind: c.y.kind, lo: y_lo, hi: y_hi, start: bottom, end: top }

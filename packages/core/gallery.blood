@@ -462,6 +462,8 @@ pub fn chart(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64) -> 
             )
             c.series[0].bar_labels = true
             c.series[0].color = "#ff4057"
+            c.x.label = "Day"
+            c.y.label = "Visits"
             c.legend = false
             c
         }
@@ -470,7 +472,8 @@ pub fn chart(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64) -> 
                 hemocharts.Series.bar("Local", [12.0, 18.0, 15.0, 21.0]),
                 hemocharts.Series.bar("Online", [9.0, 14.0, 22.0, 17.0])
             ],
-            x: hemocharts.Axis { kind: .Category },
+            x: hemocharts.Axis { kind: .Category, label: "Quarter" },
+            y: hemocharts.Axis { label: "Users" },
             options: opts
         }
         2 => {
@@ -489,7 +492,8 @@ pub fn chart(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64) -> 
         3 => {
             let c = hemocharts.Chart {
                 series: [hemocharts.Series.line("trend", trend())],
-                x: hemocharts.Axis { tight: true },
+                x: hemocharts.Axis { tight: true, label: "Day" },
+                y: hemocharts.Axis { label: "Index" },
                 options: opts
             }
             c
@@ -506,10 +510,16 @@ pub fn chart(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64) -> 
         }
         6 => hemocharts.Chart {
             series: [hemocharts.Series.area("area", trend())],
-            x: hemocharts.Axis { tight: true },
+            x: hemocharts.Axis { tight: true, label: "Sample" },
+            y: hemocharts.Axis { label: "Volume" },
             options: opts
         }
-        7 => hemocharts.Chart { series: [hemocharts.Series.scatter("points", scatter_points())], options: opts }
+        7 => hemocharts.Chart {
+            series: [hemocharts.Series.scatter("points", scatter_points())],
+            x: hemocharts.Axis { label: "Latency (ms)" },
+            y: hemocharts.Axis { label: "Requests" },
+            options: opts
+        }
         8 => hemocharts.Chart { series: [hemocharts.Series { kind: .Bubble, color: "#ff4057", name: "bubbles", points: bubble_points() }], options: opts }
         9 => hemocharts.Chart { series: [hemocharts.Series { kind: .Stem, color: "#ffe6a3", name: "stems", points: ys([4.0, 9.0, 6.0, 13.0, 11.0, 16.0, 8.0]) }], options: opts }
         10 => hemocharts.Chart {
@@ -517,7 +527,7 @@ pub fn chart(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64) -> 
                 hemocharts.Point { x: 1.0, y: 1.0 }, hemocharts.Point { x: 2.0, y: 10.0 },
                 hemocharts.Point { x: 3.0, y: 100.0 }, hemocharts.Point { x: 4.0, y: 1000.0 }
             ] }],
-            y: hemocharts.Axis { kind: .Log },
+            y: hemocharts.Axis { kind: .Log, label: "Count (log)" },
             options: opts
         }
         11 => {
@@ -526,7 +536,8 @@ pub fn chart(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64) -> 
             line.secondary = true
             hemocharts.Chart {
                 series: [bar, line],
-                x: hemocharts.Axis { kind: .Category },
+                x: hemocharts.Axis { kind: .Category, label: "Month" },
+                y: hemocharts.Axis { label: "Units" },
                 y2: hemocharts.Axis { label: "€" },
                 options: opts
             }
@@ -614,6 +625,18 @@ priv fn fmt(v: f64) -> str {
     if neg { "-${body}" } else { body }
 }
 
+// Linear interpolation on sorted samples, matching the violin IQR markers.
+priv fn quantile(sorted: Vec<f64>, q: f64) -> f64 {
+    let n = sorted.len()
+    if n == 0u64 { return 0.0 }
+    if n == 1u64 { return sorted[0] }
+    let pos = q.clamp(0.0, 1.0) * (n - 1u64).to_f64()
+    let lo = pos.floor().to_u64()
+    let hi = pos.ceil().to_u64()
+    let frac = pos - lo.to_f64()
+    sorted[lo] * (1.0 - frac) + sorted[hi] * frac
+}
+
 priv fn prim_anchor(f: hemocharts.Frame, prim: u64) -> (f64, f64) {
     if prim >= f.prims.len() { return (0.0, 0.0) }
     match f.prims[prim] {
@@ -659,6 +682,18 @@ pub fn tooltip(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64, h
                 " · ${g.outliers.len()} outliers"
             }
             return "${g.label} · whisker ${fmt(g.min)}–${fmt(g.max)} · Q1 ${fmt(g.q1)} · med ${fmt(g.median)} · Q3 ${fmt(g.q3)}${suffix}"
+        }
+    }
+    if card == 15 {
+        let gs = violin_groups()
+        if h.point < gs.len() {
+            let g = gs[h.point]
+            let vals: Vec<f64> = []
+            for v in g.samples {
+                if std.f64.is_finite(v) { vals.push(v) }
+            }
+            vals.sort()
+            return "${g.label} · ${vals.len()} samples · Q1 ${fmt(quantile(vals, 0.25))} · med ${fmt(quantile(vals, 0.50))} · Q3 ${fmt(quantile(vals, 0.75))}"
         }
     }
     if card == 16 {
@@ -819,6 +854,12 @@ test "gallery builds all 34 interactive frames" {
     assert tooltip(32u64, 1u64, 0u64, 420u64, 240u64, f32.hits[0]) == "Bars · start 18"
     assert tooltip(32u64, 1u64, 0u64, 420u64, 240u64, f32.hits[1]) == "Bars · end 34"
     assert tooltip(33u64, 0u64, 0u64, 420u64, 240u64, f33.hits[0]).contains("total")
+}
+
+test "gallery violin tooltip reports Q1, median, and Q3" {
+    let f = frame(15u64, 0u64, 0u64, 420u64, 240u64)
+    let tip = tooltip(15u64, 0u64, 0u64, 420u64, 240u64, f.hits[0])
+    assert tip.contains("Q1 ") && tip.contains("med ") && tip.contains("Q3 ")
 }
 
 test "gallery legend toggles series hidden and recomputes axes" {

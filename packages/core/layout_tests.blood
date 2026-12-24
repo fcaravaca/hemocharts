@@ -54,6 +54,38 @@ fn layout_two_points() -> Vec<Point> {
     [Point { x: 0.0, y: 0.0 }, Point { x: 1.0, y: 1.0 }]
 }
 
+fn layout_find_text(f: Frame, needle: str) -> Option<(f64, f64, Anchor)> {
+    for p in f.prims {
+        if p is .Text { x, y, text, anchor, .. } {
+            if text == needle { return .Some((x, y, anchor)) }
+        }
+    }
+    .None
+}
+
+fn layout_text_width(text: str, size: f64) -> f64 {
+    let w: f64 = 0.0
+    for ch in text.chars() {
+        w += if ch >= 0x2e80 { size } else { size * 0.64 }
+    }
+    w
+}
+
+// Approximate widest tick label drawn at a given x (Y ticks use anchor .End,
+// Y2 ticks use .Start), so the tests can assert real clearance from numbers.
+fn layout_max_tick_width(f: Frame, x_at: f64, size: f64) -> f64 {
+    let max_w: f64 = 0.0
+    for p in f.prims {
+        if p is .Text { x, text, size: sz, .. } {
+            if (x - x_at).abs() < 1e-9 {
+                let w = layout_text_width(text, sz)
+                if w > max_w { max_w = w }
+            }
+        }
+    }
+    max_w
+}
+
 test "line chart lays out axes and ticks" {
     let f = layout(Chart {
         series: [Series { points: layout_two_points() }]
@@ -346,4 +378,72 @@ test "stem series keeps all seven stems and head markers inside the plot" {
     }
     assert stems == 7
     assert heads == 7
+}
+
+test "side axis labels are vertically centered beside Y and Y2 ticks without overlap" {
+    let primary = Series {
+        points: [Point { x: 0.0, y: 100.0 }, Point { x: 1.0, y: 400.0 }]
+        kind: .Bar, color: "#111111"
+    }
+    let secondary = Series {
+        points: [Point { x: 0.0, y: 1000.0 }, Point { x: 1.0, y: 4000.0 }]
+        kind: .Bar, color: "#222222", secondary: true
+    }
+    let f = layout(Chart {
+        series: [primary, secondary]
+        x: Axis { kind: .Category, label: "Month" }
+        y: Axis { label: "Units", min: .Some(0.0), max: .Some(2000.0) }
+        y2: Axis { label: "€", min: .Some(0.0), max: .Some(20000.0) }
+        options: Options { width: 420, height: 260 }
+    })
+    let .Some(xm) = f.x_map else { assert false; return }
+    let .Some(ym) = f.y_map else { assert false; return }
+    let .Some(y2m) = f.y2_map else { assert false; return }
+    let left = xm.start
+    let right = xm.end
+    let top = ym.end
+    let bottom = ym.start
+    assert y2m.start == bottom && y2m.end == top
+
+    let .Some((yx, yy, y_anchor)) = layout_find_text(f, "Units") else { assert false; return }
+    let .Some((y2x, y2y, y2_anchor)) = layout_find_text(f, "€") else { assert false; return }
+    let .Some((xx, xy, x_anchor)) = layout_find_text(f, "Month") else { assert false; return }
+    let mid = (top + bottom) / 2.0 + 3.0
+    assert (yy - mid).abs() < 1e-9
+    assert (y2y - mid).abs() < 1e-9
+    assert y_anchor is .Middle && y2_anchor is .Middle && x_anchor is .Middle
+
+    let y_tick_w = layout_max_tick_width(f, left - 8.0, 10.0)
+    let y2_tick_w = layout_max_tick_width(f, right + 8.0, 10.0)
+    assert y_tick_w > 0.0 && y2_tick_w > 0.0
+    // Y title sits fully inside the left gutter with a clear gap before ticks.
+    assert yx - layout_text_width("Units", 10.0) / 2.0 >= 20.0 - 1e-9
+    assert yx + layout_text_width("Units", 10.0) / 2.0 < left - 8.0 - y_tick_w
+    // Y2 title sits fully inside the right gutter, clear of the Y2 tick numbers.
+    assert y2x - layout_text_width("€", 10.0) / 2.0 > right + 8.0 + y2_tick_w
+    assert y2x + layout_text_width("€", 10.0) / 2.0 <= 420.0 - 20.0 + 1e-9
+    // X title is centered below the X tick baseline and inside the canvas.
+    assert (xx - (left + right) / 2.0).abs() < 1e-9
+    assert xy > bottom + 15.0
+    assert xy <= 260.0 - 20.0 + 4.0
+}
+
+test "x label clears a long y label with wide tick numbers" {
+    let f = layout(Chart {
+        series: [Series { points: [Point { x: 0.0, y: 10000.0 }, Point { x: 1.0, y: 90000.0 }] }]
+        x: Axis { label: "Elapsed time (s)" }
+        y: Axis { label: "Total count" }
+        options: Options { width: 380, height: 220 }
+    })
+    let .Some(xm) = f.x_map else { assert false; return }
+    let .Some(ym) = f.y_map else { assert false; return }
+    let .Some((yx, yy, _)) = layout_find_text(f, "Total count") else { assert false; return }
+    let .Some((xx, xy, _)) = layout_find_text(f, "Elapsed time (s)") else { assert false; return }
+    let y_tick_w = layout_max_tick_width(f, xm.start - 8.0, 10.0)
+    assert yy > ym.end && yy < ym.start
+    assert yx - layout_text_width("Total count", 10.0) / 2.0 >= 20.0 - 1e-9
+    assert yx + layout_text_width("Total count", 10.0) / 2.0 < xm.start - 8.0 - y_tick_w
+    assert (xx - (xm.start + xm.end) / 2.0).abs() < 1e-9
+    assert xy > ym.start + 15.0
+    assert xy <= 220.0 - 20.0 + 4.0
 }

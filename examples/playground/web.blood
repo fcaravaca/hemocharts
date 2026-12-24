@@ -1106,7 +1106,12 @@ priv fn base_chart(s: Model, width: u64, height: u64) -> hemocharts.Chart {
                 58.0, 54.0, 61.0, 52.0, 47.0, 53.0, 45.0, 41.0, 49.0, 44.0,
                 51.0, 56.0, 48.0, 42.0, 39.0, 46.0, 41.0, 37.0, 44.0, 40.0
             ])
-            hemocharts.Chart { series: [p_line, b_line], x: hemocharts.Axis { tight: true }, options: opts }
+            hemocharts.Chart {
+                series: [p_line, b_line],
+                x: hemocharts.Axis { tight: true, label: "Sample" },
+                y: hemocharts.Axis { label: "Load" },
+                options: opts
+            }
         }
         6 => hemocharts.Chart {
             series: [
@@ -1131,7 +1136,8 @@ priv fn base_chart(s: Model, width: u64, height: u64) -> hemocharts.Chart {
                     58.0, 72.0, 81.0, 76.0, 84.0, 91.0, 86.0, 78.0, 89.0, 95.0
                 ])
             ],
-            x: hemocharts.Axis { tight: true },
+            x: hemocharts.Axis { tight: true, label: "Step" },
+            y: hemocharts.Axis { label: "Throughput" },
             options: opts
         }
         9 => hemocharts.Chart {
@@ -1149,6 +1155,8 @@ priv fn base_chart(s: Model, width: u64, height: u64) -> hemocharts.Chart {
                 hemocharts.Series.scatter("Cluster A", scatter_cluster_a()),
                 hemocharts.Series.scatter("Cluster B", scatter_cluster_b())
             ],
+            x: hemocharts.Axis { label: "Latency (ms)" },
+            y: hemocharts.Axis { label: "Requests" },
             options: opts
         }
         11 => hemocharts.Chart {
@@ -1168,7 +1176,8 @@ priv fn base_chart(s: Model, width: u64, height: u64) -> hemocharts.Chart {
                     hemocharts.Series.bar("Volume", [120.0, 145.0, 168.0, 152.0, 194.0, 218.0, 205.0, 236.0, 248.0, 272.0, 260.0, 295.0]),
                     conv
                 ],
-                x: hemocharts.Axis { kind: .Category, categories: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] },
+                x: hemocharts.Axis { kind: .Category, categories: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], label: "Month" },
+                y: hemocharts.Axis { label: "Volume" },
                 y2: hemocharts.Axis { label: "%" },
                 options: opts
             }
@@ -1677,6 +1686,18 @@ priv fn fmt_value(v: f64) -> str {
     if neg { "-${body}" } else { body }
 }
 
+// Linear interpolation on sorted samples, matching the violin IQR markers.
+priv fn quantile(sorted: Vec<f64>, q: f64) -> f64 {
+    let n = sorted.len()
+    if n == 0u64 { return 0.0 }
+    if n == 1u64 { return sorted[0] }
+    let pos = q.clamp(0.0, 1.0) * (n - 1u64).to_f64()
+    let lo = pos.floor().to_u64()
+    let hi = pos.ceil().to_u64()
+    let frac = pos - lo.to_f64()
+    sorted[lo] * (1.0 - frac) + sorted[hi] * frac
+}
+
 priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
     let e = extra_cap(s.extra_points)
     if s.kind == 3u64 {
@@ -1820,10 +1841,16 @@ priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
         let gs = violin_groups(e)
         if hit.point < gs.len() {
             let g = gs[hit.point]
+            let vals: Vec<f64> = []
             let sum: f64 = 0.0
-            for v in g.samples { sum += v }
-            let mean = if g.samples.len() > 0u64 { sum / g.samples.len().to_f64() } else { 0.0 }
-            return "${g.label} · ${g.samples.len()} samples · mean ${fmt_value(mean)}"
+            for v in g.samples {
+                if !std.f64.is_finite(v) { continue }
+                vals.push(v)
+                sum += v
+            }
+            vals.sort()
+            let mean = if vals.len() > 0u64 { sum / vals.len().to_f64() } else { 0.0 }
+            return "${g.label} · ${vals.len()} samples · mean ${fmt_value(mean)} · Q1 ${fmt_value(quantile(vals, 0.25))} · med ${fmt_value(quantile(vals, 0.50))} · Q3 ${fmt_value(quantile(vals, 0.75))}"
         }
         return "Group #${hit.point + 1u64}"
     }

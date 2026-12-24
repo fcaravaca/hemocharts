@@ -551,6 +551,47 @@ test "violin KDE is symmetric with its peak and median at the mean" {
     assert circles == 1u64
 }
 
+test "violin draws the IQR line and median dot at the quartile coordinates" {
+    let samples: Vec<f64> = [30.0, 10.0, 26.0, 14.0, 22.0, 18.0, 28.0, 12.0, 24.0, 16.0, 20.0]
+    let groups: Vec<ViolinGroup> = [ViolinGroup { label: "G", samples }]
+    let f = violin(groups, Options {}, Theme.light())
+    assert f.hits.len() == 1
+    let .Some(ym) = f.y_map else { assert false; return }
+    let .Polygon { points, .. } = f.prims[f.hits[0].prim] else { assert false; return }
+    let cx = points[0].x
+    // Sorted samples: Q1 = 15, median = 20, Q3 = 25.
+    let yq1 = ym.start + (15.0 - ym.lo) * (ym.end - ym.start) / (ym.hi - ym.lo)
+    let ymed = ym.start + (20.0 - ym.lo) * (ym.end - ym.start) / (ym.hi - ym.lo)
+    let yq3 = ym.start + (25.0 - ym.lo) * (ym.end - ym.start) / (ym.hi - ym.lo)
+
+    let iqr_lines: u64 = 0u64
+    let dots: u64 = 0u64
+    for i in 0..f.prims.len() {
+        if i <= f.hits[0].prim { continue }
+        match f.prims[i] {
+            .Line { x1, y1, x2, y2, stroke, width } => {
+                if (x1 - cx).abs() < 1e-9 && (x2 - cx).abs() < 1e-9 && stroke == "#ffffff" {
+                    assert width < 3.0
+                    assert (std.num.min(y1, y2) - yq3).abs() < 1e-9
+                    assert (std.num.max(y1, y2) - yq1).abs() < 1e-9
+                    iqr_lines += 1u64
+                }
+            }
+            .Circle { cx: dot_x, cy, r, fill } => {
+                if fill == "#ffffff" {
+                    assert (dot_x - cx).abs() < 1e-9
+                    assert (cy - ymed).abs() < 1e-9
+                    assert r > 0.0 && r <= 4.0
+                    dots += 1u64
+                }
+            }
+            _ => ()
+        }
+    }
+    assert iqr_lines == 1u64
+    assert dots == 1u64
+}
+
 test "sankey renders curved polygon ribbons, layered nodes, and node hits" {
     let nodes: Vec<SankeyNode> = [
         SankeyNode { label: "Source A", layer: 0u64 },
