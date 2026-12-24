@@ -631,3 +631,57 @@ test "sankey conserves flow at interior nodes with uniform ribbon thickness" {
     assert (in_cache - out_cache).abs() < 1e-9
     assert (in_cache - cache_h).abs() < 1e-9
 }
+
+test "sankey labels carry node totals and the last layer aligns to the left" {
+    assert adv_format_flow(65.0) == "65"
+    assert adv_format_flow(44.5) == "44.5"
+    assert adv_format_flow(12.46) == "12.5"
+
+    let nodes: Vec<SankeyNode> = [
+        SankeyNode { label: "Web", layer: 0u64 },
+        SankeyNode { label: "API", layer: 0u64 },
+        SankeyNode { label: "CLI", layer: 0u64 },
+        SankeyNode { label: "Core", layer: 1u64 },
+        SankeyNode { label: "Cache", layer: 1u64 },
+        SankeyNode { label: "Canvas 2D", layer: 2u64 },
+        SankeyNode { label: "SVG", layer: 2u64 },
+        SankeyNode { label: "Wasm", layer: 2u64 },
+    ]
+    let links: Vec<SankeyLink> = [
+        SankeyLink { from: 0u64, to: 3u64, value: 42.0 },
+        SankeyLink { from: 0u64, to: 4u64, value: 18.0 },
+        SankeyLink { from: 1u64, to: 3u64, value: 35.0 },
+        SankeyLink { from: 1u64, to: 4u64, value: 26.0 },
+        SankeyLink { from: 2u64, to: 3u64, value: 14.0 },
+        SankeyLink { from: 3u64, to: 5u64, value: 48.0 },
+        SankeyLink { from: 3u64, to: 6u64, value: 25.0 },
+        SankeyLink { from: 3u64, to: 7u64, value: 18.0 },
+        SankeyLink { from: 4u64, to: 5u64, value: 20.0 },
+        SankeyLink { from: 4u64, to: 7u64, value: 24.0 },
+    ]
+    let f = sankey(nodes, links, Options { width: 420u64, height: 240u64, pad: 20.0 }, Theme.blood())
+    let expected: Vec<str> = [
+        "Web · 60", "API · 61", "CLI · 14", "Core · 91",
+        "Cache · 44", "Canvas 2D · 68", "SVG · 25", "Wasm · 42"
+    ]
+    let labels = 0u64
+    for p in f.prims {
+        if p is .Text { x, text, anchor, .. } {
+            assert text == expected[labels]
+            let bar_x = f.prims[f.hits[labels].prim]
+            let .Rect { x: bx, w: bw, .. } = bar_x else {
+                assert false
+                return
+            }
+            if labels >= 5u64 {
+                assert anchor == .End
+                assert (x - (bx - 5.0)).abs() < 1e-9
+            } else {
+                assert anchor == .Start
+                assert (x - (bx + bw + 5.0)).abs() < 1e-9
+            }
+            labels += 1u64
+        }
+    }
+    assert labels == 8u64
+}

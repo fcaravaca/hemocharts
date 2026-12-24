@@ -6,6 +6,64 @@ test "anchored text starts at the right edge" {
     assert text_left(100.0, 40.0, .End) == 60.0
 }
 
+test "text_box maps anchors to true alignment and exact run boxes" {
+    let (l0, w0, a0) = text_box(100.0, 40.0, .Start)
+    assert l0 == 100.0 && w0 == 40.0 && a0 == ui.TextAlign.Left
+    let (l1, w1, a1) = text_box(100.0, 40.0, .Middle)
+    assert l1 == 80.0 && w1 == 40.0 && a1 == ui.TextAlign.Center
+    let (l2, w2, a2) = text_box(100.0, 40.0, .End)
+    assert l2 == 60.0 && w2 == 40.0 && a2 == ui.TextAlign.Right
+}
+
+test "slopegraph labels keep three anchors and paint through both adapters" {
+    let frame = hemocharts.slopegraph(
+        "Before", "After",
+        [
+            hemocharts.SlopeItem { label: "Alpha", left: 20.0, right: 80.0 },
+            hemocharts.SlopeItem { label: "Beta", left: 40.0, right: 60.0 },
+        ],
+        hemocharts.Options { width: 420u64, height: 240u64 },
+        hemocharts.Theme.blood()
+    )
+    let starts = 0u64
+    let middles = 0u64
+    let ends = 0u64
+    for p in frame.prims {
+        if p is .Text { anchor, .. } {
+            match anchor {
+                .Start => starts += 1
+                .Middle => middles += 1
+                .End => ends += 1
+            }
+        }
+    }
+    assert starts == 2u64 && middles == 2u64 && ends == 2u64
+
+    let w = ui.Scene.open<u64>(90, 420.0, 240.0)
+    w.prefer(.Instant)
+    let sh = ui.Window.headless(.Dark)
+    let text = ui.OutlineText {}
+    let _ = w.step_with(0u64, mut sh, text, |_, mut v| {
+        paint_colored(mut v, frame, 1.0)
+    })
+    assert sh.core.fb.tris.len() > 0u64
+    assert sh.core.fb.quads.len() > 0u64
+
+    let w2 = ui.Scene.open<u64>(91, 420.0, 240.0)
+    w2.prefer(.Instant)
+    let sh2 = ui.Window.headless(.Dark)
+    let text2 = ui.OutlineText {}
+    let _ = w2.step_with(0u64, mut sh2, text2, |_, mut v| {
+        v.stack("prim", ui.Box.fixed(420.0, 240.0), |mut v| {
+            paint_prim(mut v, hemocharts.Prim.Text {
+                x: 100.0, y: 40.0, text: "Right", size: 12.0,
+                fill: "#090909", anchor: .End
+            }, 1.0)
+        })
+    })
+    assert sh2.core.fb.runs.len() == 1u64
+}
+
 test "parse_color maps black and white to linear ink" {
     let black = parse_color("#000000")
     assert black.r == 0.0 && black.g == 0.0 && black.b == 0.0 && black.a == 1.0

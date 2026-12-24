@@ -157,6 +157,14 @@ priv fn adv_format_value(v: f64) -> str {
     s
 }
 
+// Sankey node totals read as whole numbers when exact, else one decimal.
+priv fn adv_format_flow(v: f64) -> str {
+    let scaled = (v * 10.0).round().to_u64()
+    let whole = scaled / 10u64
+    let frac = scaled % 10u64
+    if frac == 0u64 { "${whole}" } else { "${whole}.${frac}" }
+}
+
 // ============================================================================
 // 1. GitHub-style Contribution Calendar Matrix
 // ============================================================================
@@ -1133,8 +1141,9 @@ pub fn sankey(nodes: Vec<SankeyNode>, links: Vec<SankeyLink>, opts: Options, the
             let lx = if is_last { node_x[i] - 5.0 } else { node_x[i] + node_w + 5.0 }
             let anchor = if is_last { Anchor.End } else { Anchor.Start }
             let ly = node_y[i] + node_h[i] * 0.5 + theme.font_size * 0.35
+            let text = "${nodes[i].label} · ${adv_format_flow(node_val[i])}"
             f.prims.push(Prim.Text {
-                x: lx, y: ly, text: nodes[i].label.clone(),
+                x: lx, y: ly, text,
                 size: theme.font_size, fill: theme.text.clone(), anchor
             })
         }

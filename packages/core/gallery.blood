@@ -617,7 +617,14 @@ pub fn tooltip(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64, h
         let gs = box_groups()
         if h.point < gs.len() {
             let g = gs[h.point]
-            return "${g.label} · min ${fmt(g.min)} · Q1 ${fmt(g.q1)} · med ${fmt(g.median)} · Q3 ${fmt(g.q3)} · max ${fmt(g.max)}"
+            let suffix = if g.outliers.len() == 0u64 {
+                ""
+            } else if g.outliers.len() == 1u64 {
+                " · 1 outlier"
+            } else {
+                " · ${g.outliers.len()} outliers"
+            }
+            return "${g.label} · whisker ${fmt(g.min)}–${fmt(g.max)} · Q1 ${fmt(g.q1)} · med ${fmt(g.median)} · Q3 ${fmt(g.q3)}${suffix}"
         }
     }
     if card == 16 {

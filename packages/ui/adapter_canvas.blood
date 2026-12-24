@@ -527,18 +527,30 @@ priv fn paint_shape<Msg>(mut v: ui.View<Msg>, p: hemocharts.Prim, halftone_budge
     }
 }
 
+// True text alignment: the box spans [x, x+w], [x-w/2, x+w/2], or [x-w, x]
+// with font.align carried into TextRun.align, so Canvas 2D renders with
+// ctx.textAlign = 'right' and the run's right edge lands on exact x.
+priv fn text_box(x: f64, width: f64, anchor: hemocharts.Anchor) -> (f64, f64, ui.TextAlign) {
+    match anchor {
+        .Start => (x, width, ui.TextAlign.Left)
+        .Middle => (x - width / 2.0, width, ui.TextAlign.Center)
+        .End => (x - width, width, ui.TextAlign.Right)
+    }
+}
+
 /// Paint one primitive with exact colors: rounded Rects, Circles, vector
 /// Lines, triangulated Sectors and Text at `font_scale`. It paints into the
 /// current stack without opening a group, so callers can overpaint a shape
 /// (a hover highlight, for example) inside their own stack.
 pub fn paint_prim<Msg>(mut v: ui.View<Msg>, prim: hemocharts.Prim, font_scale: f32) {
     if prim is .Text { x, y, text, size: fs, fill, anchor } {
-        let font = ui.Font { size_pt: std.num.max(fs.to_f32() * font_scale, 1.0) }
-        let measured = v.measure_text(text, font)
-        let left = text_left(x, measured.to_f64(), anchor).to_f32()
+        let size_pt = std.num.max(fs.to_f32() * font_scale, 1.0)
+        let measured = v.measure_text(text, ui.Font { size_pt })
+        let (left, box_w, align) = text_box(x, measured.to_f64(), anchor)
+        let font = ui.Font { size_pt, align }
         let box_h = std.num.max(fs.to_f32() * font_scale * 1.6, 12.0)
         let _ = v.paint_text(text, ui.PaintText {
-            at: ui.Rect.new(left, (y - fs - 1.0).to_f32(), measured + 8.0, box_h),
+            at: ui.Rect.new(left.to_f32(), (y - fs - 1.0).to_f32(), box_w.to_f32(), box_h),
             color: parse_color(fill),
             font,
             pin_x: .Start,
@@ -574,15 +586,14 @@ pub fn paint_colored<Msg>(mut v: ui.View<Msg>, frame: hemocharts.Frame, font_sca
     for i in 0..frame.prims.len() {
         match frame.prims[i] {
             .Text { x, y, text, size: fs, fill, anchor } => {
-                let font = ui.Font { size_pt: std.num.max(fs.to_f32() * font_scale, 1.0) }
-                let measured = v.measure_text(text, font)
-                let pad = 4.0
-                let left = text_left(x, measured.to_f64(), anchor).to_f32()
-                let box_w = measured + pad * 2.0
+                let size_pt = std.num.max(fs.to_f32() * font_scale, 1.0)
+                let measured = v.measure_text(text, ui.Font { size_pt })
+                let (left, box_w, align) = text_box(x, measured.to_f64(), anchor)
+                let font = ui.Font { size_pt, align }
                 let box_h = std.num.max(fs.to_f32() * font_scale * 1.6, 12.0)
                 v.stack("txt$i", ui.Box.fixed(w, h), |mut v| {
                     let _ = v.paint_text(text, ui.PaintText {
-                        at: ui.Rect.new(left, (y - fs - 1.0).to_f32(), box_w, box_h),
+                        at: ui.Rect.new(left.to_f32(), (y - fs - 1.0).to_f32(), box_w.to_f32(), box_h),
                         color: parse_color(fill),
                         font,
                         pin_x: .Start,
