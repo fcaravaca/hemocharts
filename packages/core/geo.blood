@@ -325,7 +325,7 @@ pub fn choropleth(regions: Vec<MapRegion>, proj: Projection, opts: Options, them
                 let b = screen[i]
                 f.prims.push(.Line {
                     x1: a.x, y1: a.y, x2: b.x, y2: b.y,
-                    stroke: contour.clone(), width: 0.9
+                    stroke: contour.clone(), width: 0.4
                 })
                 j = i
             }
@@ -335,7 +335,7 @@ pub fn choropleth(regions: Vec<MapRegion>, proj: Projection, opts: Options, them
 
     if legend_h > 0.0 && hi > lo {
         let bar_w = std.num.min(140.0, avail_w * 0.55)
-        let bx = left
+        let bx = right - bar_w
         let by = bottom + pad * 0.45
         let bh = 6.0
         let steps: u64 = 16u64

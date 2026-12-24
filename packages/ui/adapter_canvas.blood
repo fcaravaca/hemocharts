@@ -126,19 +126,40 @@ priv fn paint_polygon<Msg>(mut v: ui.View<Msg>, points: Vec<hemocharts.Point>, f
         if !std.f64.is_finite(p.x) || !std.f64.is_finite(p.y) { return }
     }
     let ink = parse_color(fill)
-    let verts: Vec<hemocharts.Point> = []
+    let raw_verts: Vec<hemocharts.Point> = []
     if poly_area2(points) < 0.0 {
         let i = n
         while i > 0 {
             i -= 1
-            verts.push(hemocharts.Point { x: points[i].x, y: points[i].y })
+            raw_verts.push(hemocharts.Point { x: points[i].x, y: points[i].y })
         }
     } else {
-        for p in points { verts.push(hemocharts.Point { x: p.x, y: p.y }) }
+        for p in points { raw_verts.push(hemocharts.Point { x: p.x, y: p.y }) }
     }
+    // Strip consecutive duplicates and GeoJSON closing vertex (last == first)
+    // so zero-area edges never stall ear clipping.
+    let verts: Vec<hemocharts.Point> = []
+    for p in raw_verts {
+        if verts.len() > 0 {
+            let prev = verts[verts.len() - 1u64]
+            if (p.x - prev.x).abs() < 1e-9 && (p.y - prev.y).abs() < 1e-9 { continue }
+        }
+        verts.push(p)
+    }
+    while verts.len() > 1 {
+        let first = verts[0]
+        let last = verts[verts.len() - 1u64]
+        if (last.x - first.x).abs() < 1e-9 && (last.y - first.y).abs() < 1e-9 {
+            let _ = try { verts.pop()? }
+        } else {
+            break
+        }
+    }
+    let vn = verts.len()
+    if vn < 3 { return }
     let ring: Vec<u64> = []
-    for i in 0..n { ring.push(i) }
-    let guard = n * n + 8u64
+    for i in 0..vn { ring.push(i) }
+    let guard = vn * vn + 8u64
     let steps: u64 = 0
     while ring.len() > 3 && steps < guard {
         let m = ring.len()
@@ -553,7 +574,7 @@ priv fn paint_shape<Msg>(mut v: ui.View<Msg>, p: hemocharts.Prim, halftone_budge
             if !std.f64.is_finite(width) { return }
             let dx = x2 - x1
             let dy = y2 - y1
-            let sz = std.num.max(width, 2.0).to_f32()
+            let sz = std.num.max(width, 0.35).to_f32()
             let ink = parse_color(stroke)
             let half = (sz / 2.0).to_f64()
 

@@ -5,7 +5,7 @@
 > [!NOTE]
 > **Just an experiment.** Built out of curiosity to see what data visualization looks like in Blood — not necessarily the most natural use case for the language, and not intended as a serious production library (APIs, scales, and charts are unaudited). If people find it useful, happy to take it further; otherwise, enjoy exploring it for what it is.
 >
-> **Blood compatibility:** Blood itself is in active pre-alpha development and upstream language/stdlib changes may break this repository at any time. **Last tested Blood version:** `0.0.22` (`349/349` tests passing).
+> **Blood compatibility:** Blood itself is in active pre-alpha development and upstream language/stdlib changes may break this repository at any time. **Last tested Blood version:** `0.0.22` (`406/406` tests passing).
 >
 > **Live docs & WebAssembly playground:** https://fcaravaca.github.io/hemocharts/
 
@@ -13,12 +13,13 @@ A charting library written in Blood: a pure core turns data into a `Frame` of
 renderer-independent drawing primitives, pluggable renderers draw that frame as
 SVG or through Blood UI, and an interactive playground compiles to WebAssembly.
 
-The library ships **34 chart types** across six families — Cartesian (13),
-statistical (6), financial (2), radial (3), hierarchical/relational (7) and
+The library ships **35 chart types** across six families — Cartesian (13),
+statistical (6), financial (2), radial (3), hierarchical/relational/geo (8,
+including a `choropleth` builder with `from_geojson`) and
 temporal (3) — plus **2 interactive stress-test clouds** (`Bench 2k`,
-`Bench 20k`) in the playground and gallery, with a themed palette system,
-customizable `FillPattern` textures, eased animations, and native vector
-rendering on Canvas 2D.
+`Bench 20k`) in the playground and gallery, with a zero-dependency core, themed
+palette system, customizable `FillPattern` textures, eased animations, and
+native vector rendering on Canvas 2D.
 
 ## Install
 
