@@ -967,6 +967,22 @@ pub struct SankeyLink {
 pub fn sankey(nodes: Vec<SankeyNode>, links: Vec<SankeyLink>, opts: Options, theme: Theme) -> Frame {
     let f = adv_init_frame(opts, theme)
     let n = nodes.len()
+
+    // Merge duplicate (from, to) links by summing their values in first-seen
+    // order so repeated flows grow one ribbon instead of stacking duplicates.
+    let flows: Vec<SankeyLink> = []
+    let pair_slot: Map<(u64, u64), u64> = Map.new()
+    for l in links {
+        if l.from >= n || l.to >= n || l.from == l.to { continue }
+        if !std.f64.is_finite(l.value) || l.value <= 0.0 { continue }
+        if pair_slot.lookup((l.from, l.to)) is .Some(idx) {
+            flows[idx].value += l.value
+        } else {
+            pair_slot.insert((l.from, l.to), flows.len())
+            flows.push(SankeyLink { from: l.from, to: l.to, value: l.value })
+        }
+    }
+
     let pad = std.num.max(0.0, opts.pad)
     let left = pad
     let right = opts.width.to_f64() - pad
@@ -989,11 +1005,9 @@ pub fn sankey(nodes: Vec<SankeyNode>, links: Vec<SankeyLink>, opts: Options, the
     }
     let num_layers = max_layer + 1u64
 
-    for l in links {
-        if l.from < n && l.to < n && l.from != l.to && std.f64.is_finite(l.value) && l.value > 0.0 {
-            out_flow[l.from] += l.value
-            in_flow[l.to] += l.value
-        }
+    for l in flows {
+        out_flow[l.from] += l.value
+        in_flow[l.to] += l.value
     }
 
     let node_val: Vec<f64> = []
@@ -1081,9 +1095,8 @@ pub fn sankey(nodes: Vec<SankeyNode>, links: Vec<SankeyLink>, opts: Options, the
     // Draw one closed S-curve ribbon per flow behind the node bars.
     let steps: u64 = 18u64
     let ribbon_bg = if !theme.background.is_empty() { theme.background.clone() } else { "#ffffff" }
-    for l in links {
-        if l.from >= n || l.to >= n || l.from == l.to { continue }
-        if !std.f64.is_finite(l.value) || l.value <= 0.0 || px_per_unit <= 0.0 { continue }
+    for l in flows {
+        if px_per_unit <= 0.0 { continue }
 
         // Exact ribbon height at both source and target: no minimum clamp, so
         // incoming and outgoing ribbon sums match a conserved node exactly.

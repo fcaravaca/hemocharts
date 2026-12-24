@@ -810,15 +810,20 @@ priv fn sankey_links(extra: u64) -> Vec<hemocharts.SankeyLink> {
         hemocharts.SankeyLink { from: 4u64, to: 5u64, value: 20.0 },
         hemocharts.SankeyLink { from: 4u64, to: 7u64, value: 24.0 }
     ]
+    if extra_cap(extra) > 0u64 {
+        links.push(hemocharts.SankeyLink { from: 4u64, to: 6u64, value: 0.0 })
+    }
     for i in 0..extra_cap(extra) {
         let src = 8u64 + i
         // v = 20.0 splits into 12 -> Core and 8 -> Cache; the matching
-        // outgoing flows are 10 + 2 from Core and 8 from Cache.
+        // outgoing flows are 10 + 2 from Core and 8 from Cache. Grow the
+        // existing downstream links in place so every (from, to) pair has
+        // at most one ribbon whose thickness reflects the summed flow.
         links.push(hemocharts.SankeyLink { from: src, to: 3u64, value: 12.0 })
         links.push(hemocharts.SankeyLink { from: src, to: 4u64, value: 8.0 })
-        links.push(hemocharts.SankeyLink { from: 3u64, to: 5u64, value: 10.0 })
-        links.push(hemocharts.SankeyLink { from: 3u64, to: 7u64, value: 2.0 })
-        links.push(hemocharts.SankeyLink { from: 4u64, to: 6u64, value: 8.0 })
+        links[5u64].value += 10.0   // Core -> Canvas 2D
+        links[7u64].value += 2.0    // Core -> Wasm
+        links[10u64].value += 8.0   // Cache -> SVG
     }
     links
 }
@@ -3122,14 +3127,17 @@ test "+ data grows every non-Cartesian chart and reset restores the base" {
     let sk0 = frame_for(Model { kind: 29u64 }, 900)
     let sk2 = frame_for(Model { kind: 29u64, extra_points: 2u64 }, 900)
     assert sankey_nodes(2u64).len() == sankey_nodes(0u64).len() + 2u64
-    assert sankey_links(2u64).len() == sankey_links(0u64).len() + 10u64
+    assert sankey_links(2u64).len() == sankey_links(0u64).len() + 5u64
     assert sankey_nodes(1u64)[8u64].layer == 0u64
     assert sankey_nodes(1u64)[8u64].label == "Cron"
     assert sankey_nodes(2u64)[9u64].label == "Hook"
     let ns = sankey_nodes(2u64)
     let ls = sankey_links(2u64)
-    assert ls[10u64].from == 8u64 && ls[10u64].to == 3u64 && ls[10u64].value == 12.0
-    assert ls[11u64].from == 8u64 && ls[11u64].to == 4u64 && ls[11u64].value == 8.0
+    assert ls[11u64].from == 8u64 && ls[11u64].to == 3u64 && ls[11u64].value == 12.0
+    assert ls[12u64].from == 8u64 && ls[12u64].to == 4u64 && ls[12u64].value == 8.0
+    assert ls[5u64].from == 3u64 && ls[5u64].to == 5u64 && ls[5u64].value == 68.0
+    assert ls[7u64].from == 3u64 && ls[7u64].to == 7u64 && ls[7u64].value == 22.0
+    assert ls[10u64].from == 4u64 && ls[10u64].to == 6u64 && ls[10u64].value == 16.0
     for i in 0..ns.len() {
         let vin: f64 = 0.0
         let vout: f64 = 0.0
@@ -3141,6 +3149,19 @@ test "+ data grows every non-Cartesian chart and reset restores the base" {
             assert vin == vout
         }
     }
+    // No duplicate (from, to) pairs and exactly one ribbon per link.
+    let dupes = 0u64
+    for i in 0..ls.len() {
+        for j in i + 1u64..ls.len() {
+            if ls[i].from == ls[j].from && ls[i].to == ls[j].to { dupes += 1u64 }
+        }
+    }
+    assert dupes == 0u64
+    let ribbons = 0u64
+    for p in sk2.prims {
+        if p is .Polygon { .. } { ribbons += 1u64 }
+    }
+    assert ribbons == ls.len()
     assert sk2.hits.len() == sk0.hits.len() + 2u64
     assert sk2.prims.len() > sk0.prims.len()
 

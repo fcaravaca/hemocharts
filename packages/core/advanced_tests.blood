@@ -674,6 +674,87 @@ test "sankey conserves flow at interior nodes with uniform ribbon thickness" {
     assert (in_cache - cache_h).abs() < 1e-9
 }
 
+test "sankey merges duplicate links into one ribbon with the summed value" {
+    let nodes: Vec<SankeyNode> = [
+        SankeyNode { label: "Web", layer: 0u64 },
+        SankeyNode { label: "API", layer: 0u64 },
+        SankeyNode { label: "Core", layer: 1u64 },
+        SankeyNode { label: "Wasm", layer: 2u64 },
+        SankeyNode { label: "SVG", layer: 2u64 },
+    ]
+    // Duplicates arrive in first-seen order: (0,2), (1,2), (2,3), (2,4).
+    // Merged flows: (0,2)=54, (1,2)=35, (2,3)=60, (2,4)=29; Core 89 in / 89 out.
+    let links: Vec<SankeyLink> = [
+        SankeyLink { from: 0u64, to: 2u64, value: 42.0 },
+        SankeyLink { from: 1u64, to: 2u64, value: 35.0 },
+        SankeyLink { from: 2u64, to: 3u64, value: 48.0 },
+        SankeyLink { from: 2u64, to: 4u64, value: 25.0 },
+        SankeyLink { from: 0u64, to: 2u64, value: 12.0 },
+        SankeyLink { from: 2u64, to: 3u64, value: 10.0 },
+        SankeyLink { from: 2u64, to: 3u64, value: 2.0 },
+        SankeyLink { from: 2u64, to: 4u64, value: 4.0 },
+    ]
+    let expected: Vec<f64> = [54.0, 35.0, 60.0, 29.0]
+    let opts = Options { width: 420u64, height: 240u64, pad: 20.0 }
+    let f = sankey(nodes, links, opts, Theme.blood())
+    assert f.hits.len() == 5u64
+
+    let .Rect { h: core_h, .. } = f.prims[f.hits[2].prim] else {
+        assert false
+        return
+    }
+    let px_per_unit = core_h / 89.0
+    assert px_per_unit > 0.0
+
+    let ribbons = 0u64
+    let in_core = 0.0
+    let out_core = 0.0
+    let in_wasm = 0.0
+    let in_svg = 0.0
+    for p in f.prims {
+        if p is .Polygon { points, .. } {
+            assert ribbons < expected.len()
+            let start_thick = points[37].y - points[0].y
+            let end_thick = points[19].y - points[18].y
+            let want = expected[ribbons] * px_per_unit
+            assert (start_thick - want).abs() < 1e-9
+            assert (end_thick - want).abs() < 1e-9
+            assert (start_thick - end_thick).abs() < 1e-9
+            if ribbons == 0u64 || ribbons == 1u64 { in_core += end_thick }
+            if ribbons == 2u64 { out_core += start_thick; in_wasm += end_thick }
+            if ribbons == 3u64 { out_core += start_thick; in_svg += end_thick }
+            ribbons += 1u64
+        }
+    }
+    assert ribbons == 4u64
+    assert (in_core - core_h).abs() < 1e-9
+    assert (out_core - core_h).abs() < 1e-9
+    assert (in_core - out_core).abs() < 1e-9
+    assert (in_wasm - 60.0 * px_per_unit).abs() < 1e-9
+    assert (in_svg - 29.0 * px_per_unit).abs() < 1e-9
+
+    // Identical output to passing the four pre-merged links directly.
+    let merged: Vec<SankeyLink> = [
+        SankeyLink { from: 0u64, to: 2u64, value: 54.0 },
+        SankeyLink { from: 1u64, to: 2u64, value: 35.0 },
+        SankeyLink { from: 2u64, to: 3u64, value: 60.0 },
+        SankeyLink { from: 2u64, to: 4u64, value: 29.0 },
+    ]
+    let g = sankey(nodes, merged, opts, Theme.blood())
+    assert g.prims.len() == f.prims.len()
+    for i in 0..f.prims.len() {
+        if f.prims[i] is .Polygon { points: fp, fill: ff }
+            && g.prims[i] is .Polygon { points: gp, fill: gf } {
+            assert ff == gf
+            assert fp.len() == gp.len()
+            for k in 0..fp.len() {
+                assert (fp[k].x - gp[k].x).abs() < 1e-9
+                assert (fp[k].y - gp[k].y).abs() < 1e-9
+            }
+        }
+    }
+}
+
 test "sankey labels carry node totals and the last layer aligns to the left" {
     assert adv_format_flow(65.0) == "65"
     assert adv_format_flow(44.5) == "44.5"
