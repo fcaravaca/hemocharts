@@ -1,0 +1,382 @@
+// Brush + Linked Views bridge: pure hemocharts core on the Wasm side.
+//
+// `brush_open` lays out a deterministic 2,000-point scatter once, then every
+// `brush_select` runs hemocharts.select_rect on that Frame, extracts the Y
+// values of the selected points and rebuilds the linked histogram with
+// hemocharts.histogram + hemocharts.themed (which wraps hemocharts.layout).
+// Frames are serialized with the same packed display-list wire format used by
+// web.blood so brush.js can paint both canvases with Canvas 2D. The encoder is
+// kept local to this file so web.blood stays untouched.
+
+pub const BRUSH_COUNT: u64 = 2000u64
+pub const BRUSH_WIDTH: u32 = 560u32
+pub const BRUSH_HEIGHT: u32 = 340u32
+pub const BRUSH_BINS: u64 = 16u64
+
+const BRUSH_SEED: u64 = 12345u64
+const BRUSH_MOD: u64 = 2147483647u64
+const BRUSH_MUL: u64 = 48271u64
+
+struct BrushState {
+    points: Vec<hemocharts.Point> = []
+    frame: Option<hemocharts.Frame> = .None
+    scatter_packed: Vec<u8> = []
+    hist_frame: Option<hemocharts.Frame> = .None
+    selected: u64 = 0
+}
+
+// Packed display-list wire format (shared with benchmark.js / brush.js):
+//   header: 72 bytes (magic, version, total bytes, prim count, hit count, ...)
+//   prims: prim_count * 48 bytes (12 u32 slots per Prim)
+//   polygon points: poly_point_count * 8 bytes (x, y pairs)
+//   strings: [u32 len][utf8 bytes] entries indexed by the prim slots
+const BRUSH_MAGIC: u32 = 0x4843424eu32
+const BRUSH_VERSION: u32 = 1u32
+const BRUSH_HEADER_BYTES: u64 = 72u64
+const BRUSH_RECORD_SLOTS: u64 = 12u64
+const BRUSH_FP: f64 = 1024.0
+
+priv fn brush_fp(v: f64) -> u32 {
+    (v * BRUSH_FP).round().to_i32().to_u32()
+}
+
+priv fn brush_map_axis(a: Option<hemocharts.AxisMap>, lo: f64, hi: f64) -> (u32, u32, u32, u32) {
+    if a is .Some(m) {
+        (brush_fp(m.lo), brush_fp(m.hi), brush_fp(m.start), brush_fp(m.end))
+    } else {
+        (brush_fp(lo), brush_fp(hi), 0u32, 0u32)
+    }
+}
+
+struct BrushEncoder {
+    buf: Vec<u8> = []
+    poly: Vec<u8> = []
+    strings: Vec<str> = []
+    lookup: std.Map<str, u32> = Map.new<str, u32>()
+}
+
+priv fn brush_intern(mut e: BrushEncoder, s: str) -> u32 {
+    match e.lookup.lookup(s) {
+        .Some(id) => id
+        .None => {
+            let id = e.strings.len().to_u32()
+            e.strings.push(s.clone())
+            e.lookup.insert(s.clone(), id)
+            id
+        }
+    }
+}
+
+priv fn brush_encode(f: hemocharts.Frame) -> Vec<u8> {
+    let e = BrushEncoder {}
+    let i: u64 = 0
+    while i < BRUSH_HEADER_BYTES {
+        e.buf.push_u32_le(0u32)
+        i += 4u64
+    }
+    let blank: [u32; 12] = [
+        0u32, 0u32, 0u32, 0u32, 0u32, 0u32,
+        0u32, 0u32, 0u32, 0u32, 0u32, 0u32
+    ]
+    for p in f.prims {
+        let s = blank
+        match p {
+            .Line { x1, y1, x2, y2, stroke, width } => {
+                s[0] = 0u32
+                s[1] = brush_fp(x1)
+                s[2] = brush_fp(y1)
+                s[3] = brush_fp(x2)
+                s[4] = brush_fp(y2)
+                s[5] = brush_intern(mut e, stroke)
+                s[6] = brush_fp(width)
+            }
+            .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale } => {
+                s[0] = 1u32
+                s[1] = brush_fp(x)
+                s[2] = brush_fp(y)
+                s[3] = brush_fp(w)
+                s[4] = brush_fp(h)
+                s[5] = brush_intern(mut e, fill)
+                s[6] = brush_intern(mut e, stroke)
+                s[7] = brush_fp(width)
+                s[8] = brush_fp(radius)
+                s[9] = match pattern {
+                    .Solid => 0u32
+                    .Halftone => 1u32
+                    .Scanlines => 2u32
+                    .Stipple => 3u32
+                    .Hatch => 4u32
+                    .Crosshatch => 5u32
+                }
+                s[10] = brush_intern(mut e, pattern_ink)
+                s[11] = brush_fp(pattern_scale)
+            }
+            .Text { x, y, text, size, fill, anchor } => {
+                s[0] = 2u32
+                s[1] = brush_fp(x)
+                s[2] = brush_fp(y)
+                s[3] = brush_intern(mut e, text)
+                s[4] = brush_fp(size)
+                s[5] = brush_intern(mut e, fill)
+                s[6] = match anchor {
+                    .Start => 0u32
+                    .Middle => 1u32
+                    .End => 2u32
+                }
+            }
+            .Circle { cx, cy, r, fill } => {
+                s[0] = 3u32
+                s[1] = brush_fp(cx)
+                s[2] = brush_fp(cy)
+                s[3] = brush_fp(r)
+                s[4] = brush_intern(mut e, fill)
+            }
+            .Sector { cx, cy, inner, outer, start, end, fill } => {
+                s[0] = 4u32
+                s[1] = brush_fp(cx)
+                s[2] = brush_fp(cy)
+                s[3] = brush_fp(inner)
+                s[4] = brush_fp(outer)
+                s[5] = brush_fp(start)
+                s[6] = brush_fp(end)
+                s[7] = brush_intern(mut e, fill)
+            }
+            .Polygon { points, fill } => {
+                let off = (e.poly.len() / 8u64).to_u32()
+                let cnt = points.len().to_u32()
+                for pt in points {
+                    e.poly.push_u32_le(brush_fp(pt.x))
+                    e.poly.push_u32_le(brush_fp(pt.y))
+                }
+                s[0] = 5u32
+                s[1] = off
+                s[2] = cnt
+                s[3] = brush_intern(mut e, fill)
+            }
+        }
+        let j: u64 = 0
+        while j < BRUSH_RECORD_SLOTS {
+            e.buf.push_u32_le(s[j])
+            j += 1u64
+        }
+    }
+    let poly_offset = e.buf.len()
+    let poly = e.poly.clone()
+    e.buf.push_bytes(poly.view_of())
+    let string_offset = e.buf.len()
+    for s in e.strings {
+        let owned = s.clone()
+        e.buf.push_u32_le(owned.len().to_u32())
+        e.buf.push_str(owned)
+    }
+    let (xl, xh, xs, xe) = brush_map_axis(f.x_map, 0.0, 10.0)
+    let (yl, yh, ys, ye) = brush_map_axis(f.y_map, 0.0, 100.0)
+    e.buf.put_u32_le(0u64, BRUSH_MAGIC)
+    e.buf.put_u32_le(4u64, BRUSH_VERSION)
+    e.buf.put_u32_le(8u64, e.buf.len().to_u32())
+    e.buf.put_u32_le(12u64, f.prims.len().to_u32())
+    e.buf.put_u32_le(16u64, f.hits.len().to_u32())
+    e.buf.put_u32_le(20u64, f.index.side.to_u32())
+    e.buf.put_u32_le(24u64, (poly.len() / 8u64).to_u32())
+    e.buf.put_u32_le(28u64, poly_offset.to_u32())
+    e.buf.put_u32_le(32u64, string_offset.to_u32())
+    e.buf.put_u32_le(36u64, (e.buf.len() - string_offset).to_u32())
+    e.buf.put_u32_le(40u64, xl)
+    e.buf.put_u32_le(44u64, xh)
+    e.buf.put_u32_le(48u64, xs)
+    e.buf.put_u32_le(52u64, xe)
+    e.buf.put_u32_le(56u64, yl)
+    e.buf.put_u32_le(60u64, yh)
+    e.buf.put_u32_le(64u64, ys)
+    e.buf.put_u32_le(68u64, ye)
+    e.buf
+}
+
+priv fn brush_rand(seed: u64) -> (f64, u64) {
+    let next = (seed * BRUSH_MUL) % BRUSH_MOD
+    (next.to_f64() / BRUSH_MOD.to_f64(), next)
+}
+
+// Park-Miller sequence over three clusters, clamped inside the fixed
+// 0..10 x 0..100 plot domain so every point carries a selectable hit.
+priv fn brush_points() -> Vec<hemocharts.Point> {
+    let clusters: Vec<(f64, f64, f64, f64)> = [
+        (1.6, 68.0, 0.9, 16.0),
+        (5.0, 38.0, 0.9, 12.0),
+        (8.4, 80.0, 0.9, 15.0)
+    ]
+    let sizes: Vec<u64> = [666u64, 667u64, 667u64]
+    let out: Vec<hemocharts.Point> = Vec.with_capacity<hemocharts.Point>(BRUSH_COUNT)
+    let seed = BRUSH_SEED
+    let g: u64 = 0
+    while g < clusters.len() {
+        let (cx, cy, rx, ry) = clusters[g]
+        let i: u64 = 0
+        while i < sizes[g] {
+            let u1: f64 = 0.0
+            let u2: f64 = 0.0
+            let u3: f64 = 0.0
+            let u4: f64 = 0.0
+            let ur: f64 = 0.0
+            let (a, s1) = brush_rand(seed)
+            let (b, s2) = brush_rand(s1)
+            let (c, s3) = brush_rand(s2)
+            let (d, s4) = brush_rand(s3)
+            let (r, s5) = brush_rand(s4)
+            u1 = a
+            u2 = b
+            u3 = c
+            u4 = d
+            ur = r
+            seed = s5
+            let x = (cx + (u1 + u2 - 1.0) * rx).clamp(0.25, 9.75)
+            let y = (cy + (u3 + u4 - 1.0) * ry).clamp(4.0, 96.0)
+            out.push(hemocharts.Point { x, y, radius: 1.6 + ur * 2.2 })
+            i += 1u64
+        }
+        g += 1u64
+    }
+    out
+}
+
+priv fn brush_scatter_frame(points: Vec<hemocharts.Point>) -> hemocharts.Frame {
+    let ink = hemocharts.Theme.blood()
+    ink.point_radius = 2.3
+    let chart = hemocharts.Chart {
+        series: [hemocharts.Series.scatter("Samples", points.clone())],
+        x: hemocharts.Axis { kind: .Linear, min: .Some(0.0), max: .Some(10.0), pad: 0.0, tick_target: 5 },
+        y: hemocharts.Axis { kind: .Linear, min: .Some(0.0), max: .Some(100.0), pad: 0.0, tick_target: 4 },
+        options: hemocharts.Options { width: BRUSH_WIDTH.to_u64(), height: BRUSH_HEIGHT.to_u64(), pad: 12.0 },
+        background: ink.background.clone(),
+        legend: false,
+        index_hits: true
+    }
+    chart.render(ink)
+}
+
+priv fn brush_hist_frame(values: Vec<f64>) -> hemocharts.Frame {
+    let chart = hemocharts.histogram(values, BRUSH_BINS, hemocharts.Options {
+        width: BRUSH_WIDTH.to_u64(), height: BRUSH_HEIGHT.to_u64(), pad: 14.0
+    })
+    hemocharts.themed(chart, hemocharts.Theme.blood())
+}
+
+@export("brush_open")
+pub fn brush_open() -> u64 {
+    let points = brush_points()
+    let frame = brush_scatter_frame(points.clone())
+    let packed = brush_encode(frame)
+    let ys: Vec<f64> = []
+    for p in points { ys.push(p.y) }
+    let hist = brush_hist_frame(ys)
+    std.hot.box_new<BrushState>(move BrushState {
+        points: move points,
+        frame: .Some(move frame),
+        scatter_packed: move packed,
+        hist_frame: .Some(move hist),
+        selected: BRUSH_COUNT
+    })
+}
+
+// Filter the scatter Frame with select_rect and rebuild the linked Y-value
+// histogram. Returns the number of selected points; brush_read_hist copies
+// the packed Frame so the timed interval covers only the pure core work.
+@export("brush_select")
+pub fn brush_select(handle: u64, x0: f64, y0: f64, x1: f64, y1: f64) -> u64 {
+    if handle == 0u64 { return 0u64 }
+    let st = std.hot.box_take<BrushState>(handle)
+    let frame = match st.frame {
+        .Some(f) => f
+        .None => {
+            std.hot.box_put<BrushState>(handle, move st)
+            return 0u64
+        }
+    }
+    let hits = hemocharts.select_rect(frame, x0, y0, x1, y1)
+    let ys: Vec<f64> = Vec.with_capacity<f64>(hits.len())
+    for h in hits {
+        if h.point < st.points.len() { ys.push(st.points[h.point].y) }
+    }
+    let count = ys.len()
+    let hist = brush_hist_frame(ys)
+    st.selected = count
+    st.hist_frame = .Some(move hist)
+    std.hot.box_put<BrushState>(handle, move st)
+    count
+}
+
+@export("brush_read_scatter")
+pub fn brush_read_scatter(handle: u64, mut out: [u8]) -> u32 {
+    if handle == 0u64 { return 0u32 }
+    let st = std.hot.box_take<BrushState>(handle)
+    let n = std.num.min(st.scatter_packed.len(), out.len())
+    let i: u64 = 0
+    while i < n {
+        out[i] = st.scatter_packed[i]
+        i += 1u64
+    }
+    std.hot.box_put<BrushState>(handle, move st)
+    n.to_u32()
+}
+
+@export("brush_read_hist")
+pub fn brush_read_hist(handle: u64, mut out: [u8]) -> u32 {
+    if handle == 0u64 { return 0u32 }
+    let st = std.hot.box_take<BrushState>(handle)
+    let hist = match st.hist_frame {
+        .Some(f) => f
+        .None => {
+            std.hot.box_put<BrushState>(handle, move st)
+            return 0u32
+        }
+    }
+    let packed = brush_encode(hist)
+    let n = std.num.min(packed.len(), out.len())
+    let i: u64 = 0
+    while i < n {
+        out[i] = packed[i]
+        i += 1u64
+    }
+    std.hot.box_put<BrushState>(handle, move st)
+    n.to_u32()
+}
+
+@export("brush_close")
+pub fn brush_close(handle: u64) {
+    if handle != 0u64 { std.hot.box_drop<BrushState>(handle) }
+}
+
+test "brush_select filters points with select_rect and updates the linked histogram" {
+    let handle = brush_open()
+    assert handle != 0u64
+    let all = brush_select(handle, 0.0, 0.0, BRUSH_WIDTH.to_f64(), BRUSH_HEIGHT.to_f64())
+    assert all == BRUSH_COUNT
+
+    let buf = Vec.zeroed_u8(300000u64)
+    let n_all = brush_read_hist(handle, mut buf)
+    assert n_all > BRUSH_HEADER_BYTES
+    assert std.bytes.load_u32_le(buf.view_of(), 12u64) > BRUSH_BINS.to_u32()
+    let bins_all = std.bytes.load_u32_le(buf.view_of(), 16u64)
+    assert bins_all == BRUSH_BINS.to_u32()
+
+    // An empty box selects nothing and produces an empty histogram.
+    let none = brush_select(handle, 0.0, 0.0, 0.0, 0.0)
+    assert none == 0u64
+    let n_none = brush_read_hist(handle, mut buf)
+    assert n_none > BRUSH_HEADER_BYTES
+    assert std.bytes.load_u32_le(buf.view_of(), 16u64) == 0u32
+    assert n_none != n_all
+
+    // A genuine brush rectangle selects a strict subset and a 16-bin histogram.
+    let part = brush_select(handle, 56.0, 12.0, 280.0, 300.0)
+    assert part > 0u64 && part < all
+    let n_part = brush_read_hist(handle, mut buf)
+    assert n_part > BRUSH_HEADER_BYTES
+    assert std.bytes.load_u32_le(buf.view_of(), 16u64) == BRUSH_BINS.to_u32()
+    assert n_part != n_all
+
+    let scatter = brush_read_scatter(handle, mut buf)
+    assert scatter > BRUSH_HEADER_BYTES
+    assert std.bytes.load_u32_le(buf.view_of(), 0u64) == BRUSH_MAGIC
+    brush_close(handle)
+}

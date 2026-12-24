@@ -1,28 +1,29 @@
 namespace site
 
 // Single rename point if the project is ever rebranded.
-priv const PROJECT_NAME: str = "hemocharts"
+pub const PROJECT_NAME: str = "hemocharts"
 
 // ---------------------------------------------------------------------------
 // Small HTML builders
 // ---------------------------------------------------------------------------
 
-priv fn esc(s: str) -> str {
+pub fn esc(s: str) -> str {
     hemocharts.svg.escape_xml(s)
 }
 
-// Shared brand lockup used by both the Showcase and the Cookbook top bars.
-priv fn brand() -> str {
+// Shared brand lockup used across all site pages.
+pub fn brand() -> str {
     "<a class=\"brand\" href=\"#top\"><img src=\"./favicon.svg\" alt=\"\" width=\"22\" height=\"22\">${PROJECT_NAME}<span class=\"slash\"> / </span>BLOOD 0.0.22</a>"
 }
 
-// Shared top navigation across the Showcase, Cookbook and Benchmark pages.
-priv fn nav(active: str) -> str {
+// Shared top navigation across the Showcase, Cookbook, Benchmark and Brush pages.
+pub fn nav(active: str) -> str {
     let s = "<nav aria-label=\"Pages\">\n"
     let links: Vec<(str, str, str)> = [
         ("showcase", "Showcase", "./index.html"),
         ("cookbook", "Cookbook", "./examples.html"),
         ("benchmark", "Benchmark", "./benchmark.html"),
+        ("brush", "Brush + Linked Views", "./brush.html"),
         ("playground", "Playground", "./playground/index.html"),
         ("github", "GitHub ↗", "https://github.com/fcaravaca/hemocharts")
     ]
@@ -100,7 +101,7 @@ priv fn bench_row(name: str, value: str, detail: str, note: str) -> str {
 // CSS (inline, self-contained, zero external assets)
 // ---------------------------------------------------------------------------
 
-priv fn styles() -> str {
+pub fn styles() -> str {
     let s = ""
     s.push(":root{color-scheme:dark}\n")
     s.push("*{box-sizing:border-box;border-radius:0}\n")
@@ -1568,14 +1569,16 @@ pub fn benchmark_html() -> str {
     s
 }
 
-test "all docs pages share the five-link editorial navigation" {
-    for page in [site_html(), examples_html(), benchmark_html()] {
+test "all docs pages share the six-link editorial navigation" {
+    for page in [site_html(), examples_html(), benchmark_html(), brush_html()] {
         assert page.contains("href=\"./index.html\"")
         assert page.contains(">Showcase</a>")
         assert page.contains("href=\"./examples.html\"")
         assert page.contains(">Cookbook</a>")
         assert page.contains("href=\"./benchmark.html\"")
         assert page.contains(">Benchmark</a>")
+        assert page.contains("href=\"./brush.html\"")
+        assert page.contains(">Brush + Linked Views</a>")
         assert page.contains("href=\"./playground/index.html\"")
         assert page.contains(">Playground</a>")
         assert page.contains("href=\"https://github.com/fcaravaca/hemocharts\"")
@@ -1585,8 +1588,10 @@ test "all docs pages share the five-link editorial navigation" {
     assert site_html().contains("<a class=\"active\" href=\"./index.html\" aria-current=\"page\">Showcase</a>")
     assert examples_html().contains("<a class=\"active\" href=\"./examples.html\" aria-current=\"page\">Cookbook</a>")
     assert benchmark_html().contains("<a class=\"active\" href=\"./benchmark.html\" aria-current=\"page\">Benchmark</a>")
+    assert brush_html().contains("<a class=\"active\" href=\"./brush.html\" aria-current=\"page\">Brush + Linked Views</a>")
     assert !site_html().contains("cdn.jsdelivr.net")
     assert !examples_html().contains("cdn.jsdelivr.net")
+    assert !brush_html().contains("cdn.jsdelivr.net")
 }
 
 test "benchmark_html renders the four-engine live benchmark" {
@@ -1649,4 +1654,5 @@ pub fn main() needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.write_text("docs/index.html", site_html())?
     std.sys.write_text("docs/examples.html", examples_html())?
     std.sys.write_text("docs/benchmark.html", benchmark_html())?
+    std.sys.write_text("docs/brush.html", brush_html())?
 }
