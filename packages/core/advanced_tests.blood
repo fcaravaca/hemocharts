@@ -509,6 +509,48 @@ test "violin handles empty, all-NaN, and constant samples" {
     assert violin(const_g, Options {}, Theme.light()).hits.len() == 1
 }
 
+test "violin KDE is symmetric with its peak and median at the mean" {
+    let groups: Vec<ViolinGroup> = [
+        ViolinGroup { label: "Symmetric", samples: [8.0, 9.0, 10.0, 11.0, 12.0] },
+    ]
+    let f = violin(groups, Options {}, Theme.light())
+    assert f.hits.len() == 1
+    let .Some(ym) = f.y_map else { assert false; return }
+    let mean = 10.0
+    let y_mean = ym.start + (mean - ym.lo) * (ym.end - ym.start) / (ym.hi - ym.lo)
+
+    let .Polygon { points, .. } = f.prims[f.hits[0].prim] else { assert false; return }
+    assert points.len() == 57u64
+    let cx = points[0].x
+    // Right contour (indices 1..28) mirrors the left contour (indices 55..28).
+    for b in 1..28u64 {
+        let mirror = 56u64 - b
+        assert (points[b].x + points[mirror].x - 2.0 * cx).abs() < 1e-9
+        assert (points[b].y - points[mirror].y).abs() < 1e-9
+    }
+
+    // The widest silhouette section sits at the mean of the symmetric sample.
+    let max_hw: f64 = -1.0
+    let peak_y: f64 = 0.0
+    for b in 1..28u64 {
+        let hw = points[b].x - cx
+        if hw > max_hw { max_hw = hw; peak_y = points[b].y }
+    }
+    assert max_hw > 1.0
+    let peak_val = ym.lo + (peak_y - ym.start) * (ym.hi - ym.lo) / (ym.end - ym.start)
+    assert (peak_val - mean).abs() < 0.5
+
+    // For symmetric data the median dot also lands exactly at the mean.
+    let circles: u64 = 0u64
+    for p in f.prims {
+        if p is .Circle { cy, .. } {
+            assert (cy - y_mean).abs() < 1e-9
+            circles += 1u64
+        }
+    }
+    assert circles == 1u64
+}
+
 test "sankey renders curved polygon ribbons, layered nodes, and node hits" {
     let nodes: Vec<SankeyNode> = [
         SankeyNode { label: "Source A", layer: 0u64 },

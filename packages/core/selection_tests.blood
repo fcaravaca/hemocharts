@@ -178,3 +178,65 @@ test "polygon selection checks bbox, edges and containment" {
     assert select_rect(g, 20.0, 60.0, 40.0, 80.0).len() == 1
     assert select_rect(g, 45.0, 40.0, 55.0, 60.0).len() == 1
 }
+
+test "non-finite box coordinates select nothing" {
+    let f = selection_frame()
+    assert select_rect(f, std.f64.NAN, 0.0, 100.0, 100.0).is_empty()
+    assert select_rect(f, 0.0, std.f64.NAN, 100.0, 100.0).is_empty()
+    assert select_rect(f, 0.0, 0.0, std.f64.INFINITY, 100.0).is_empty()
+    assert select_rect(f, -std.f64.INFINITY, 0.0, std.f64.INFINITY, 100.0).is_empty()
+    assert select_rect(f, 0.0, -std.f64.INFINITY, 100.0, std.f64.INFINITY).is_empty()
+}
+
+test "negative and zero rect extents and negative circle radii are handled safely" {
+    let f = Frame {
+        width: 100
+        height: 100
+        prims: [
+            Prim.Rect { x: 40.0, y: 30.0, w: -20.0, h: -10.0, fill: "#111111" },
+            Prim.Rect { x: 70.0, y: 70.0, w: 0.0, h: 0.0, fill: "#222222" },
+            Prim.Circle { cx: 60.0, cy: 60.0, r: -5.0, fill: "#333333" },
+            Prim.Circle { cx: 90.0, cy: 90.0, r: 0.0, fill: "#444444" },
+        ]
+        hits: [
+            Hit { series: 0, point: 0, prim: 0 },
+            Hit { series: 0, point: 1, prim: 1 },
+            Hit { series: 0, point: 2, prim: 2 },
+            Hit { series: 0, point: 3, prim: 3 },
+        ]
+    }
+    // A negative rect spans the same box as its positive counterpart.
+    let neg = select_rect(f, 15.0, 15.0, 45.0, 35.0)
+    assert neg.len() == 1 && neg[0].point == 0u64
+    // A zero-size rect only touches boxes that include its corner.
+    assert select_rect(f, 70.0, 70.0, 70.0, 70.0).len() == 1
+    assert select_rect(f, 68.0, 68.0, 69.0, 69.0).is_empty()
+    // A negative radius never intersects, while a zero radius is a point.
+    assert select_rect(f, 0.0, 0.0, 100.0, 100.0).len() == 3
+    assert select_rect(f, 60.0, 60.0, 60.0, 60.0).is_empty()
+    let corner = select_rect(f, 89.0, 89.0, 91.0, 91.0)
+    assert corner.len() == 1 && corner[0].point == 3u64
+}
+
+test "hits sharing a series and point are deduplicated to the first primitive" {
+    let f = Frame {
+        width: 100
+        height: 100
+        prims: [
+            Prim.Rect { x: 10.0, y: 10.0, w: 10.0, h: 10.0, fill: "#111111" },
+            Prim.Rect { x: 12.0, y: 12.0, w: 6.0, h: 6.0, fill: "#222222" },
+            Prim.Rect { x: 14.0, y: 14.0, w: 2.0, h: 2.0, fill: "#333333" },
+            Prim.Rect { x: 70.0, y: 70.0, w: 10.0, h: 10.0, fill: "#444444" },
+        ]
+        hits: [
+            Hit { series: 7, point: 3, prim: 0 },
+            Hit { series: 7, point: 3, prim: 1 },
+            Hit { series: 8, point: 0, prim: 3 },
+            Hit { series: 7, point: 3, prim: 2 },
+        ]
+    }
+    let got = select_rect(f, 0.0, 0.0, 100.0, 100.0)
+    assert got.len() == 2
+    assert got[0].series == 7 && got[0].point == 3 && got[0].prim == 0
+    assert got[1].series == 8 && got[1].point == 0 && got[1].prim == 3
+}

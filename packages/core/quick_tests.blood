@@ -1,6 +1,6 @@
 namespace hemocharts
 
-test "values arma una serie de línea por índice" {
+test "values builds a line series by index" {
     let c = values([3.0, 4.0, 5.0])
     assert c.series.len() == 1
     assert c.series[0].kind is .Line
@@ -11,7 +11,7 @@ test "values arma una serie de línea por índice" {
     assert c.series[0].points[2].y == 5.0
 }
 
-test "categories usa barras y eje de categorías" {
+test "categories uses bars and a category axis" {
     let c = categories(["a", "b", "c"], [1.0, 2.0, 3.0])
     assert c.series[0].kind is .Bar
     assert c.x.kind is .Category
@@ -22,7 +22,7 @@ test "categories usa barras y eje de categorías" {
     assert c.series[0].points[2].y == 3.0
 }
 
-test "xy arma una dispersión" {
+test "xy builds a scatter series" {
     let pts: Vec<Point> = [Point { x: 1.0, y: 2.0 }, Point { x: 3.0, y: 4.0 }]
     let c = xy(pts)
     assert c.series[0].kind is .Scatter
@@ -31,7 +31,7 @@ test "xy arma una dispersión" {
     assert c.series[0].points[1].y == 4.0
 }
 
-test "entradas vacías dan un gráfico válido" {
+test "empty inputs produce a valid chart" {
     let a = values([])
     assert a.series.len() == 1
     assert a.series[0].points.is_empty()
@@ -46,7 +46,7 @@ test "entradas vacías dan un gráfico válido" {
     assert layout(c).hits.is_empty()
 }
 
-test "opciones personalizadas" {
+test "custom options are preserved" {
     let c = values_with([1.0, 2.0], Options { width: 640, height: 480, pad: 8.0 })
     assert c.options.width == 640
     assert c.options.height == 480

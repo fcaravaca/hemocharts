@@ -526,3 +526,92 @@ test "hexbin maps multiple densities to a multi-step theme ramp across themes" {
         assert fills.len() >= 3u64
     }
 }
+
+test "ridgeline KDE is symmetric with its peak at the sample mean" {
+    let groups: Vec<ViolinGroup> = [
+        ViolinGroup { label: "Symmetric", samples: [6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0] },
+    ]
+    let f = ridgeline(groups, Options { width: 480u64, height: 320u64, pad: 20.0 }, Theme.light())
+    assert f.hits.len() == 1u64
+    let .Some(xm) = f.x_map else { assert false; return }
+    let .Polygon { points, .. } = f.prims[f.hits[0].prim] else { assert false; return }
+    assert points.len() == 67u64
+
+    let baseline = points[65u64].y
+    assert (points[0u64].y - baseline).abs() < 1e-9
+    assert (points[64u64].y - baseline).abs() < 1e-9
+    // Heights along the top contour mirror about the center for symmetric data.
+    for b in 1..32u64 {
+        let h_left = baseline - points[b].y
+        let h_right = baseline - points[64u64 - b].y
+        assert (h_left - h_right).abs() < 1e-6
+    }
+
+    // The tallest point of the ridge sits at the mean of the sample.
+    let peak_h: f64 = -1.0
+    let peak_x: f64 = 0.0
+    for b in 1..64u64 {
+        let h = baseline - points[b].y
+        if h > peak_h { peak_h = h; peak_x = points[b].x }
+    }
+    assert peak_h > 1.0
+    let peak_val = xm.lo + (peak_x - xm.start) * (xm.hi - xm.lo) / (xm.end - xm.start)
+    assert (peak_val - 10.0).abs() < 0.5
+}
+
+test "hexbin conserves all finite points into occupied cells and clamps cols" {
+    let pts: Vec<Point> = []
+    for i in 0..5u64 { pts.push(Point { x: 2.0, y: 3.0 }) }
+    for i in 0..3u64 { pts.push(Point { x: 8.0, y: 8.0 }) }
+    for i in 0..7u64 { pts.push(Point { x: 5.0, y: 5.0 }) }
+    pts.push(Point { x: std.f64.NAN, y: 1.0 })
+    pts.push(Point { x: 1.0, y: std.f64.INFINITY })
+    let finite = 15u64
+    let f = hexbin(pts, 10u64, Options { width: 480u64, height: 320u64, pad: 20.0 }, Theme.light())
+    assert f.hits.len() == 3u64
+
+    // Each hit's point index is the first input sample mapped to that cell.
+    // Sorting those indices lets us reconstruct every cell's count and sum
+    // them back to the finite input size.
+    let indices: Vec<u64> = []
+    for h in f.hits { indices.push(h.point) }
+    for i in 1u64..indices.len() {
+        let key = indices[i]
+        let j = i
+        while j > 0u64 && indices[j - 1u64] > key {
+            indices[j] = indices[j - 1u64]
+            j -= 1u64
+        }
+        indices[j] = key
+    }
+    assert indices[0u64] == 0u64
+    assert indices[1u64] == 5u64
+    assert indices[2u64] == 8u64
+    let total: u64 = 0u64
+    for i in 1u64..indices.len() { total += indices[i] - indices[i - 1u64] }
+    total += finite - indices[indices.len() - 1u64]
+    assert total == finite
+
+    // The three clusters hold 5, 3 and 7 points, so the density ramp assigns
+    // them three distinct fills.
+    let fills: Vec<str> = []
+    for h in f.hits {
+        let .Polygon { fill, .. } = f.prims[h.prim] else { assert false; return }
+        if !fills.contains(fill.clone()) { fills.push(fill.clone()) }
+    }
+    assert fills.len() == 3u64
+
+    // cols clamps to [4, 48], so out-of-range values match the bounds and
+    // the two bounds produce different occupied-cell counts.
+    let spread: Vec<Point> = []
+    for i in 0..60u64 {
+        spread.push(Point { x: i.to_f64(), y: (i * 7u64 % 11u64).to_f64() })
+    }
+    let low = hexbin(spread.clone(), 0u64, Options {}, Theme.blood())
+    let low4 = hexbin(spread.clone(), 4u64, Options {}, Theme.blood())
+    let high = hexbin(spread.clone(), 999u64, Options {}, Theme.blood())
+    let high48 = hexbin(spread, 48u64, Options {}, Theme.blood())
+    assert low.hits.len() == low4.hits.len()
+    assert high.hits.len() == high48.hits.len()
+    assert low4.hits.len() < high48.hits.len()
+}

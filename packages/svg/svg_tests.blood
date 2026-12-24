@@ -56,7 +56,7 @@ test "bar chart helper renders rects" {
     assert out.contains("<svg")
 }
 
-test "svg del gráfico de líneas" {
+test "svg line chart helper renders a polyline" {
     let pts: Vec<hemocharts.Point> = [hemocharts.Point { x: 0.0, y: 0.0 }, hemocharts.Point { x: 1.0, y: 1.0 }]
     let out = line_chart(pts, hemocharts.Options {})
     assert out.contains("<svg")
@@ -64,17 +64,10 @@ test "svg del gráfico de líneas" {
     assert out.contains("</svg>")
 }
 
-test "svg de ejemplo para el navegador" {
-    let pts: Vec<hemocharts.Point> = [
-        hemocharts.Point { x: 0.0, y: 3.0 },
-        hemocharts.Point { x: 1.0, y: 8.0 },
-        hemocharts.Point { x: 2.0, y: 5.0 },
-        hemocharts.Point { x: 3.0, y: 12.0 },
-        hemocharts.Point { x: 4.0, y: 9.0 },
-    ]
-    let svg_text = line_chart(pts, hemocharts.Options { width: 400, height: 240 })
-    assert svg_text.contains("<polyline")
-    let _ = dbg(svg_text)
+test "escape_xml escapes markup and attribute quotes" {
+    assert escape_xml("a & b <c> \"d\"") == "a &amp; b &lt;c&gt; &quot;d&quot;"
+    assert escape_xml("plain text") == "plain text"
+    assert escape_xml("") == ""
 }
 
 
@@ -208,6 +201,20 @@ test "8-digit hex colors emit 6-digit fill and opacity attributes" {
     assert out.contains("stroke=\"#090909\" stroke-opacity=\"0.8\"")
     assert out.contains("stroke=\"#ffe6a3\" stroke-opacity=\"0.8\"")
     assert !out.contains("#ff405738")
+}
+
+test "opaque 8-digit hex and uppercase hex emit no redundant opacity" {
+    let prims: Vec<hemocharts.Prim> = [
+        hemocharts.Prim.Rect { x: 0.0, y: 0.0, w: 4.0, h: 4.0, fill: "#ff4057ff", stroke: "#FF4057FF", width: 1.0 },
+        hemocharts.Prim.Line { x1: 0.0, y1: 0.0, x2: 4.0, y2: 4.0, stroke: "#ABCDEF80", width: 2.0 },
+    ]
+    let out = svg(hemocharts.Frame { width: 10, height: 10, prims })
+    assert out.contains("fill=\"#ff4057\"")
+    assert out.contains("stroke=\"#FF4057\"")
+    assert !out.contains("fill-opacity")
+    assert out.contains("stroke=\"#ABCDEF\" stroke-opacity=\"0.5\"")
+    assert !out.contains("#ff4057ff")
+    assert !out.contains("#FF4057FF")
 }
 
 test "polygon renders as one polygon element with trimmed coordinates" {

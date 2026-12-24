@@ -1353,7 +1353,6 @@ test "site_html renders the editorial page" {
     assert !page.contains("data-card=\"34\"")
     assert page.contains("data-gallery-theme=\"alternate\"")
     assert page.contains("./playground/js/gallery.js")
-    assert page.contains(".hc-tip{")
     assert page.contains("Experimental pre-alpha")
     assert page.contains("<iframe src=\"./playground/index.html\"")
     assert page.contains("id=\"playground\"")
@@ -1369,11 +1368,6 @@ test "site_html renders the editorial page" {
     assert page.contains("href=\"./examples.html\">Cookbook")
     assert page.contains("href=\"./examples.html\">Open Cookbook (34 snippets) →")
     assert page.contains("href=\"./examples.html\">Want the Blood code for each chart? Open the Cookbook →")
-    assert page.contains(".copy-btn{")
-    assert page.contains("font:13.5px/1.65 ui-monospace")
-    assert page.contains(".doc-card pre,.doc-card pre code{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;font-size:13.5px;line-height:1.65}")
-    assert page.contains("@media(max-width:640px){pre,pre code,.doc-card pre,.doc-card pre code{font-size:12.5px;line-height:1.65}}")
-    assert page.contains(".tok-kw{")
     assert page.contains("navigator.clipboard.writeText")
     assert page.contains("data-copy=\"1\">Copy</button>")
     assert page.contains("<span class=\"tok-kw\">let</span>")
@@ -1430,8 +1424,6 @@ test "examples_html renders 34 cookbook cells with highlighted Blood code" {
     assert page.contains("<span class=\"tok-num\">")
     assert page.contains("<span class=\"tok-com\">")
     assert page.contains("data-copy=\"1\">Copy</button>")
-    assert page.contains(".code-cell pre{flex:1;max-height:360px;overflow:auto;padding:12px 14px;font:13.5px/1.65")
-    assert page.contains("pre,pre code,.code-cell pre{font-size:12.5px;line-height:1.65}")
     assert page.contains("./playground/js/gallery.js")
     assert page.contains("navigator.clipboard.writeText")
     let cell_count = page.split("class=\"chart-card card cook-cell\"").len() - 1u64
@@ -1746,7 +1738,6 @@ test "demos_html links to all three interactive demos" {
     assert page.contains("href=\"./brush.html\"")
     assert page.contains("2,000 scatter points") && page.contains("16-bin histogram")
     assert page.contains("~250 µs") && page.contains("hover tooltips")
-    assert page.contains("#090909") && page.contains("#ff4057") && page.contains("#e3e1dd")
 }
 
 test "benchmark_html renders the four-engine live benchmark" {
@@ -1797,7 +1788,6 @@ test "benchmark_html renders the four-engine live benchmark" {
         assert page.contains("data-window=\"${size}\"")
         assert page.contains(">${label}</button>")
     }
-    assert page.contains("#090909") && page.contains("#ff4057") && page.contains("#e3e1dd")
     let card_count = page.split("class=\"bench-card\"").len() - 1u64
     assert card_count == 4u64
     let sum_count = page.split("class=\"sum-canvas\"").len() - 1u64

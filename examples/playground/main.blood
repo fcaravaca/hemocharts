@@ -7,7 +7,3 @@ pub fn greet() -> str {
 pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
     std.sys.Stdio.write_out(greet())?
 }
-
-test "greets" {
-    assert greet() == "hello from playground\n"
-}

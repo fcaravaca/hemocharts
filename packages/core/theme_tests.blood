@@ -415,3 +415,13 @@ test "hbar applies theme bar_radius and pattern" {
     }
     assert bar_rects == 2
 }
+
+test "with_alpha handles zero, clamping and already-transparent hex" {
+    assert with_alpha("#ff4057", 0u64) == "#ff405700"
+    assert with_alpha("#ff4057", 255u64) == "#ff4057ff"
+    assert with_alpha("#ff4057", 300u64) == "#ff4057ff"
+    assert with_alpha("#ff405780", 0x38u64) == "#ff405780"
+    assert with_alpha("#FF4057", 0u64) == "#FF405700"
+    assert with_alpha("#fff", 0x38u64) == "#fff"
+    assert with_alpha("", 0x38u64) == ""
+}

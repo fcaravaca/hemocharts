@@ -531,3 +531,95 @@ test "venn handles empty, single-set, invalid, tiny inputs and alpha hex" {
     assert tiny.hits.is_empty()
     assert e2_test_in_bounds(tiny)
 }
+
+test "venn conserves exclusive pairwise and triple zone counts per set" {
+    let sets: Vec<VennSet> = [
+        VennSet { label: "A", size: 40.0 },
+        VennSet { label: "B", size: 35.0 },
+        VennSet { label: "C", size: 30.0 },
+    ]
+    let overlaps: Vec<VennOverlap> = [
+        VennOverlap { a: 0u64, b: 1u64, size: 14.0 },
+        VennOverlap { a: 0u64, b: 2u64, size: 10.0 },
+        VennOverlap { a: 1u64, b: 2u64, size: 12.0 },
+        VennOverlap { a: 0u64, b: 0u64, size: 5.0 },
+    ]
+    let f = venn(sets, overlaps, Options { width: 480u64, height: 300u64, pad: 16.0 }, Theme.blood())
+    assert f.hits.len() == 3u64
+    assert e2_test_in_bounds(f)
+    // Exclusive lobes 21 / 14 / 13, pairwise-only zones 9 / 5 / 7, triple 5.
+    assert e2_test_text_count(f, "21") == 1u64
+    assert e2_test_text_count(f, "14") == 1u64
+    assert e2_test_text_count(f, "13") == 1u64
+    assert e2_test_text_count(f, "9") == 1u64
+    assert e2_test_text_count(f, "7") == 1u64
+    assert e2_test_text_count(f, "5") == 2u64
+
+    // Every set's displayed zones sum back to its declared size.
+    let triple: f64 = 5.0
+    let pair_ab_only: f64 = 14.0 - triple
+    let pair_ac_only: f64 = 10.0 - triple
+    let pair_bc_only: f64 = 12.0 - triple
+    let exclusive_a: f64 = 21.0
+    let exclusive_b: f64 = 14.0
+    let exclusive_c: f64 = 13.0
+    assert exclusive_a + pair_ab_only + pair_ac_only + triple == 40.0
+    assert exclusive_b + pair_ab_only + pair_bc_only + triple == 35.0
+    assert exclusive_c + pair_ac_only + pair_bc_only + triple == 30.0
+}
+
+test "venn ignores non-finite, negative and out-of-range overlaps" {
+    let sets: Vec<VennSet> = [
+        VennSet { label: "A", size: 20.0 },
+        VennSet { label: "B", size: 15.0 },
+    ]
+    let bad: Vec<VennOverlap> = [
+        VennOverlap { a: 0u64, b: 1u64, size: std.f64.NAN },
+        VennOverlap { a: 0u64, b: 1u64, size: std.f64.INFINITY },
+        VennOverlap { a: 0u64, b: 1u64, size: -7.0 },
+        VennOverlap { a: 1u64, b: 0u64, size: -1.0 },
+        VennOverlap { a: 0u64, b: 9u64, size: 5.0 },
+    ]
+    let opts = Options { width: 420u64, height: 240u64, pad: 20.0 }
+    let f = venn(sets.clone(), bad, opts, Theme.light())
+    let clean = venn(sets, [], opts, Theme.light())
+    assert f.hits.len() == 2u64
+    assert e2_test_in_bounds(f)
+    assert e2_test_text_count(f, "20") == 1u64
+    assert e2_test_text_count(f, "15") == 1u64
+    assert e2_test_text_count(f, "0") == 1u64
+
+    let labels: Vec<str> = []
+    let clean_labels: Vec<str> = []
+    for p in f.prims {
+        if p is .Text { text, .. } { labels.push(text.clone()) }
+    }
+    for p in clean.prims {
+        if p is .Text { text, .. } { clean_labels.push(text.clone()) }
+    }
+    assert labels == clean_labels
+}
+
+test "venn clamps an oversized triple overlap to the smallest set" {
+    let sets: Vec<VennSet> = [
+        VennSet { label: "A", size: 20.0 },
+        VennSet { label: "B", size: 18.0 },
+        VennSet { label: "C", size: 16.0 },
+    ]
+    let overlaps: Vec<VennOverlap> = [
+        VennOverlap { a: 0u64, b: 1u64, size: 6.0 },
+        VennOverlap { a: 0u64, b: 2u64, size: 5.0 },
+        VennOverlap { a: 1u64, b: 2u64, size: 4.0 },
+        VennOverlap { a: 0u64, b: 0u64, size: 99.0 },
+    ]
+    let f = venn(sets, overlaps, Options { width: 480u64, height: 300u64, pad: 16.0 }, Theme.light())
+    assert f.hits.len() == 3u64
+    assert e2_test_in_bounds(f)
+    // Triple is capped at the smallest set (16), forcing all pairwise-only
+    // zones to 0 with no negative counts displayed.
+    assert e2_test_text_count(f, "16") == 1u64
+    assert e2_test_text_count(f, "0") == 3u64
+    for p in f.prims {
+        if p is .Text { text, .. } { assert !text.starts_with("-") }
+    }
+}

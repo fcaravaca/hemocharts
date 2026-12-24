@@ -80,7 +80,12 @@ test "histogram bins finite values and clamps bin count" {
     assert c.series.len() == 1
     assert c.series[0].kind is .Bar
     assert c.series[0].points.len() == 5
-    // Total count across bins should equal 6 finite values.
+    // Golden bin counts for [0, 2, 4, 6, 8, 9] over 5 equal-width bins:
+    // the maximum 9 falls into the last (clamped) bin alongside 8.
+    let expected: Vec<f64> = [1.0, 1.0, 1.0, 1.0, 2.0]
+    for i in 0..expected.len() {
+        assert c.series[0].points[i].y == expected[i]
+    }
     let total: f64 = 0.0
     for p in c.series[0].points { total += p.y }
     assert total == 6.0
@@ -102,11 +107,23 @@ test "histogram handles empty and constant inputs" {
     assert c_empty.series[0].points.is_empty()
     assert c_empty.x.categories.is_empty()
 
+    // Equal-width boundaries assign exact multiples to the next bin, while
+    // the maximum value is clamped into the final bin.
+    let c_bounds = histogram([0.0, 3.0, 6.0, 9.0], 3, Options {})
+    assert c_bounds.series[0].points[0].y == 1.0
+    assert c_bounds.series[0].points[1].y == 1.0
+    assert c_bounds.series[0].points[2].y == 2.0
+    assert c_bounds.x.categories[2] == "6-9"
+
+    // Constant input widens symmetrically around the value and lands in the
+    // centered bin only.
     let c_const = histogram([5.0, 5.0, 5.0], 3, Options {})
     assert c_const.x.categories.len() == 3
-    let total: f64 = 0.0
-    for p in c_const.series[0].points { total += p.y }
-    assert total == 3.0
+    assert c_const.series[0].points[0].y == 0.0
+    assert c_const.series[0].points[1].y == 3.0
+    assert c_const.series[0].points[2].y == 0.0
+    assert c_const.x.categories[0].starts_with("4.5")
+    assert c_const.x.categories[2].ends_with("5.5")
 }
 
 test "boxplot renders whiskers, IQR boxes, median, and hits" {

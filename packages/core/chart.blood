@@ -23,7 +23,7 @@ pub fn scale(v: f64, lo: f64, hi: f64, out_lo: f64, out_hi: f64) -> f64 {
     out_lo + (v - lo) * (out_hi - out_lo) / (hi - lo)
 }
 
-/// Mínimo y máximo de una lista, si hay valores.
+/// Minimum and maximum of a list of values, if any finite values exist.
 pub fn extent(values: Vec<f64>) -> Option<(f64, f64)> {
     let lo: f64 = std.f64.INFINITY
     let hi: f64 = -std.f64.INFINITY

@@ -1,11 +1,11 @@
 namespace hemocharts
 
-test "escala lineal" {
+test "linear scale" {
     assert scale(5.0, 0.0, 10.0, 0.0, 100.0) == 50.0
     assert scale(0.0, 0.0, 10.0, 100.0, 0.0) == 100.0
 }
 
-test "extensión de una lista" {
+test "extent of a list" {
     let vals: Vec<f64> = [1.0, 5.0, 3.0]
     match extent(vals) {
         .Some((lo, hi)) => {
@@ -18,7 +18,7 @@ test "extensión de una lista" {
     assert extent(empty).is_none()
 }
 
-test "extensión con negativos" {
+test "extent with negative values" {
     let vals: Vec<f64> = [-3.0, 0.0, 2.5]
     match extent(vals) {
         .Some((lo, hi)) => {
@@ -29,7 +29,7 @@ test "extensión con negativos" {
     }
 }
 
-test "extensión de un solo valor" {
+test "extent of a single value" {
     let vals: Vec<f64> = [7.0]
     match extent(vals) {
         .Some((lo, hi)) => {
