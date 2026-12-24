@@ -369,23 +369,30 @@ priv fn graph_edges() -> Vec<hemocharts.GraphEdge> {
 priv fn word_items() -> Vec<hemocharts.WordItem> {
     [
         hemocharts.WordItem { text: "Blood", weight: 100.0 },
-        hemocharts.WordItem { text: "Wasm", weight: 88.0 },
-        hemocharts.WordItem { text: "Halftone", weight: 76.0 },
-        hemocharts.WordItem { text: "Canvas", weight: 74.0 },
-        hemocharts.WordItem { text: "Vector", weight: 66.0 },
-        hemocharts.WordItem { text: "Spatial", weight: 62.0 },
-        hemocharts.WordItem { text: "Layout", weight: 60.0 },
-        hemocharts.WordItem { text: "Frame", weight: 58.0 },
-        hemocharts.WordItem { text: "Theme", weight: 52.0 },
-        hemocharts.WordItem { text: "SVG", weight: 48.0 },
-        hemocharts.WordItem { text: "Spline", weight: 44.0 },
-        hemocharts.WordItem { text: "Sankey", weight: 42.0 },
-        hemocharts.WordItem { text: "Violin", weight: 40.0 },
-        hemocharts.WordItem { text: "Treemap", weight: 38.0 },
-        hemocharts.WordItem { text: "Ticks", weight: 34.0 },
-        hemocharts.WordItem { text: "Legend", weight: 32.0 },
-        hemocharts.WordItem { text: "Easing", weight: 30.0 },
-        hemocharts.WordItem { text: "HitIndex", weight: 28.0 }
+        hemocharts.WordItem { text: "Wasm", weight: 94.0 },
+        hemocharts.WordItem { text: "Halftone", weight: 88.0 },
+        hemocharts.WordItem { text: "Canvas", weight: 82.0 },
+        hemocharts.WordItem { text: "Vector", weight: 76.0 },
+        hemocharts.WordItem { text: "Frame", weight: 72.0 },
+        hemocharts.WordItem { text: "Theme", weight: 68.0 },
+        hemocharts.WordItem { text: "Spline", weight: 64.0 },
+        hemocharts.WordItem { text: "Sankey", weight: 60.0 },
+        hemocharts.WordItem { text: "Violin", weight: 56.0 },
+        hemocharts.WordItem { text: "Treemap", weight: 52.0 },
+        hemocharts.WordItem { text: "Spatial", weight: 48.0 },
+        hemocharts.WordItem { text: "Layout", weight: 45.0 },
+        hemocharts.WordItem { text: "Palette", weight: 42.0 },
+        hemocharts.WordItem { text: "SVG", weight: 39.0 },
+        hemocharts.WordItem { text: "Grid", weight: 36.0 },
+        hemocharts.WordItem { text: "Ticks", weight: 33.0 },
+        hemocharts.WordItem { text: "Legend", weight: 30.0 },
+        hemocharts.WordItem { text: "Easing", weight: 27.0 },
+        hemocharts.WordItem { text: "HitTest", weight: 25.0 },
+        hemocharts.WordItem { text: "Glyph", weight: 23.0 },
+        hemocharts.WordItem { text: "Ribbon", weight: 21.0 },
+        hemocharts.WordItem { text: "KDE", weight: 19.0 },
+        hemocharts.WordItem { text: "Axis", weight: 17.0 },
+        hemocharts.WordItem { text: "Ink", weight: 15.0 }
     ]
 }
 
@@ -431,10 +438,10 @@ priv fn sankey_links() -> Vec<hemocharts.SankeyLink> {
         hemocharts.SankeyLink { from: 1u64, to: 4u64, value: 26.0 },
         hemocharts.SankeyLink { from: 2u64, to: 3u64, value: 14.0 },
         hemocharts.SankeyLink { from: 3u64, to: 5u64, value: 48.0 },
-        hemocharts.SankeyLink { from: 3u64, to: 6u64, value: 22.0 },
-        hemocharts.SankeyLink { from: 3u64, to: 7u64, value: 16.0 },
+        hemocharts.SankeyLink { from: 3u64, to: 6u64, value: 25.0 },
+        hemocharts.SankeyLink { from: 3u64, to: 7u64, value: 18.0 },
         hemocharts.SankeyLink { from: 4u64, to: 5u64, value: 20.0 },
-        hemocharts.SankeyLink { from: 4u64, to: 7u64, value: 19.0 }
+        hemocharts.SankeyLink { from: 4u64, to: 7u64, value: 24.0 }
     ]
 }
 
@@ -2435,7 +2442,7 @@ test "Bench 20k lays out 20,000 bubbles with batched spatial hits" {
 }
 
 test "advanced kinds 24..29 lay out interactive geometry with rich labels" {
-    let expected_hits: Vec<u64> = [140u64, 10u64, 8u64, 18u64, 5u64, 8u64]
+    let expected_hits: Vec<u64> = [140u64, 10u64, 8u64, 25u64, 5u64, 8u64]
     let i: u64 = 0
     for k in 24u64..30u64 {
         let m = Model { kind: k }

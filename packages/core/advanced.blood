@@ -566,9 +566,8 @@ priv fn adv_boxes_overlap(a: WordBox, b: WordBox) -> bool {
     !(a.x1 <= b.x0 || a.x0 >= b.x1 || a.y1 <= b.y0 || a.y0 >= b.y1)
 }
 
-/// Wordle / d3-cloud style wordcloud: monospace-aware measurement, a fine
-/// center-out rectangular spiral that nests words into internal gaps, and
-/// exact bounding-box collision avoidance with 4 px clearance (0% overlap).
+/// Editorial wordcloud: tight sans-serif glyph boxes, a fine aspect-matched
+/// Archimedean spiral, clear type hierarchy, and exact collision avoidance.
 pub fn wordcloud(words: Vec<WordItem>, opts: Options, theme: Theme) -> Frame {
     let f = adv_init_frame(opts, theme)
     let pad = std.num.max(0.0, opts.pad)
@@ -598,6 +597,7 @@ pub fn wordcloud(words: Vec<WordItem>, opts: Options, theme: Theme) -> Frame {
         return f
     }
 
+    // Descending weight order: heavy words claim the center first.
     for i in 1..entries.len() {
         let cur = entries[i].clone()
         let j = i
@@ -612,16 +612,20 @@ pub fn wordcloud(words: Vec<WordItem>, opts: Options, theme: Theme) -> Frame {
     let min_w = entries[entries.len() - 1u64].weight
     let cx = (left + right) * 0.5
     let cy = (top + bottom) * 0.5
-    let avail_w = right - left
-    let avail_h = bottom - top
-    // Soft rectangular stretch sqrt(avail_w / avail_h) keeps the cloud organic
-    // while letting it fill wide canvases instead of bunching into a disc.
-    let aspect = (avail_w / avail_h).clamp(0.25, 4.0).pow(0.5)
-    let ex = aspect
-    let ey = 1.0 / aspect
+    let plot_w = right - left
+    let plot_h = bottom - top
+    let aspect = (plot_w / plot_h).clamp(0.30, 4.0)
+    // Scale the type range with the canvas: 10.5..30 px at 380x200 plot units.
+    let font_scale = std.num.min(plot_w / 380.0, plot_h / 200.0).clamp(0.75, 1.35)
+    let size_min = 10.5 * font_scale
+    let size_max = 30.0 * font_scale
     let hit_bg = if !theme.background.is_empty() { theme.background.clone() } else { "#ffffff" }
+    let bg_luma = adv_luma(hit_bg.clone())
+    let accent = if !theme.palette.is_empty() { theme.palette[0].clone() } else { theme.accent.clone() }
+    let muted_mix = if bg_luma >= 128.0 || bg_luma < 0.0 { 0.26 } else { 0.42 }
+    let mid_end = ((entries.len().to_f64() * 0.62).ceil()).to_u64()
     let placed: Vec<WordBox> = []
-    let gap = 4.0
+    let gap = 5.0
     // Occupied envelope for hierarchical quick rejection before exact tests.
     let env_x0 = right
     let env_y0 = bottom
@@ -630,15 +634,16 @@ pub fn wordcloud(words: Vec<WordItem>, opts: Options, theme: Theme) -> Frame {
 
     for idx in 0..entries.len() {
         let e = entries[idx]
+        // Mildly convex weighting keeps the top 2-3 words prominent.
         let size = if max_w > min_w {
-            scale(e.weight, min_w, max_w, 11.0, 28.0)
+            let u = ((e.weight - min_w) / (max_w - min_w)).clamp(0.0, 1.0)
+            size_min + (size_max - size_min) * u.pow(1.2)
         } else {
-            19.0
+            (size_min + size_max) * 0.5
         }
-        // Canvas 2D `ui-monospace` advances ~0.65 em per character; 0.66 plus
-        // a 4 px safety pad keeps rendered glyphs from ever touching.
-        let word_w = e.text.len().to_f64() * size * 0.66 + 4.0
-        let word_h = size * 1.15 + 2.0
+        // Tight sans-serif glyph box: ~0.58 em per character, 1.10 em tall.
+        let word_w = e.text.len().to_f64() * size * 0.58 + 4.0
+        let word_h = size * 1.10
         let hw = word_w * 0.5
         let hh = word_h * 0.5
         let box_hw = (word_w + gap) * 0.5
@@ -658,17 +663,16 @@ pub fn wordcloud(words: Vec<WordItem>, opts: Options, theme: Theme) -> Frame {
             placed.push(cand)
             found = true
         } else {
-            // Wordle / d3-cloud center-out spiral: dt = 0.10 rad, 0.75 px per
-            // radian, alternating direction per word. Starting at r = 0 finds
-            // the gap closest to the center, packing medium and small words
-            // tightly around the large ones instead of drifting to corners.
+            // Aspect-matched Archimedean spiral: dt = 0.12 rad, 0.85 px/rad,
+            // stretched along x by plot_w / plot_h. Alternating direction and
+            // starting at r = 0 nest words into the tightest central gaps.
             let dir: f64 = if idx % 2u64 == 0u64 { 1.0 } else { -1.0 }
             for step in 0..3600u64 {
-                let t = step.to_f64() * 0.10
+                let t = step.to_f64() * 0.12
                 let theta = t * dir
-                let r = 0.75 * t
-                let px = cx + r * ex * theta.cos()
-                let py = cy + r * ey * theta.sin()
+                let r = 0.85 * t
+                let px = cx + r * theta.cos() * aspect
+                let py = cy + r * theta.sin()
                 let cand = WordBox { x0: px - box_hw, y0: py - box_hh, x1: px + box_hw, y1: py + box_hh }
                 if cand.x0 < left || cand.x1 > right || cand.y0 < top || cand.y1 > bottom {
                     continue
@@ -700,8 +704,21 @@ pub fn wordcloud(words: Vec<WordItem>, opts: Options, theme: Theme) -> Frame {
         }
 
         if found {
-            let base = if !e.color.is_empty() { e.color.clone() } else { adv_palette_color(theme, e.orig_idx) }
-            let fill = adv_readable_color(theme, base, 4.5)
+            // Editorial hierarchy: accent leaders, crisp mid-tier, muted tail.
+            let fill = if !e.color.is_empty() {
+                adv_readable_color(theme, e.color.clone(), 2.5)
+            } else if idx < 3u64 {
+                accent.clone()
+            } else if idx < mid_end {
+                theme.text.clone()
+            } else {
+                let muted = adv_lerp_hex(theme.text.clone(), hit_bg.clone(), muted_mix)
+                if adv_contrast_ratio(muted.clone(), hit_bg.clone()) >= 3.0 {
+                    muted
+                } else {
+                    theme.text.clone()
+                }
+            }
             f.hits.push(Hit { series: 0, point: e.orig_idx, prim: f.prims.len() })
             f.prims.push(Prim.Rect {
                 x: best_x - hw, y: best_y - hh, w: word_w, h: word_h, fill: hit_bg.clone()
@@ -964,18 +981,18 @@ pub fn sankey(nodes: Vec<SankeyNode>, links: Vec<SankeyLink>, opts: Options, the
     }
 
     let v_gap: f64 = 8.0
-    let max_sum: f64 = 0.0
-    let max_gap_total: f64 = 0.0
+    // One global px-per-unit scale shared by every layer. Each layer offers
+    // (usable_height - gaps) / layer_total_flow; the tightest layer wins so
+    // no layer overflows and every ribbon has the same thickness on both ends.
+    let px_per_unit: f64 = std.f64.INFINITY
     for ly in 0..num_layers {
-        if layer_sums[ly] > max_sum { max_sum = layer_sums[ly] }
-        if layer_counts[ly] > 1u64 {
-            let gt = (layer_counts[ly] - 1u64).to_f64() * v_gap
-            if gt > max_gap_total { max_gap_total = gt }
-        }
+        if layer_sums[ly] <= 0.0 { continue }
+        let gaps = (layer_counts[ly] - 1u64).to_f64() * v_gap
+        let usable_h = std.num.max(4.0, avail_h - gaps)
+        let candidate = usable_h / layer_sums[ly]
+        if candidate < px_per_unit { px_per_unit = candidate }
     }
-
-    let usable_h = std.num.max(4.0, avail_h - max_gap_total)
-    let v_scale = if max_sum > 0.0 { usable_h / max_sum } else { 0.0 }
+    if !std.f64.is_finite(px_per_unit) || px_per_unit <= 0.0 { px_per_unit = 0.0 }
     let node_w = std.num.min(14.0, std.num.max(6.0, avail_w * 0.045))
 
     let node_x: Vec<f64> = []
@@ -1002,13 +1019,13 @@ pub fn sankey(nodes: Vec<SankeyNode>, links: Vec<SankeyLink>, opts: Options, the
         let total_h = (count - 1u64).to_f64() * v_gap
         for i in 0..n {
             if nodes[i].layer == ly {
-                total_h += std.num.max(4.0, node_val[i] * v_scale)
+                total_h += node_val[i] * px_per_unit
             }
         }
         let cur_y = top + std.num.max(0.0, (avail_h - total_h) * 0.5)
         for i in 0..n {
             if nodes[i].layer == ly {
-                let nh = std.num.max(4.0, node_val[i] * v_scale)
+                let nh = node_val[i] * px_per_unit
                 node_x[i] = lx
                 node_y[i] = cur_y
                 node_h[i] = nh
@@ -1033,9 +1050,11 @@ pub fn sankey(nodes: Vec<SankeyNode>, links: Vec<SankeyLink>, opts: Options, the
     let ribbon_bg = if !theme.background.is_empty() { theme.background.clone() } else { "#ffffff" }
     for l in links {
         if l.from >= n || l.to >= n || l.from == l.to { continue }
-        if !std.f64.is_finite(l.value) || l.value <= 0.0 || v_scale <= 0.0 { continue }
+        if !std.f64.is_finite(l.value) || l.value <= 0.0 || px_per_unit <= 0.0 { continue }
 
-        let thick = std.num.max(1.5, l.value * v_scale)
+        // Exact ribbon height at both source and target: no minimum clamp, so
+        // incoming and outgoing ribbon sums match a conserved node exactly.
+        let thick = l.value * px_per_unit
         let y0 = out_cursor[l.from] + thick * 0.5
         out_cursor[l.from] += thick
         let y1 = in_cursor[l.to] + thick * 0.5
