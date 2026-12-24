@@ -207,7 +207,7 @@ priv fn figure(f: Figure) -> str {
     s.push("<figure class='figure'>\n")
     s.push("<div class='figure-head'><span class='fig'>FIG. ${f.num}</span><span class='title'>${f.title}</span><span class='api'>${f.api}</span></div>\n")
     s.push("<div class='figure-plot'>\n${f.svg}</div>\n")
-    s.push("<div class='figure-foot'><span>${f.note}</span><span>hemocharts 0.0.20</span></div>\n")
+    s.push("<div class='figure-foot'><span>${f.note}</span><span>hemocharts 0.0.22</span></div>\n")
     s.push("</figure>\n")
     s
 }
@@ -389,7 +389,7 @@ pub fn main() needs { std.sys.Fs } fails { std.sys.IoError } {
     page.push("<span class='cm'>// ink #090909 · paper #eae8e2 · <mark>#ff4057</mark></span></pre>\n</div>\n")
     page.push("</div>\n</section>\n")
 
-    page.push("<footer class='footer'><span>©2026 hemocharts</span><span>blood 0.0.20 · svg probe · wsl</span></footer>\n")
+    page.push("<footer class='footer'><span>©2026 hemocharts</span><span>blood 0.0.22 · svg probe · wsl</span></footer>\n")
     page.push("</main>\n</body>\n</html>\n")
     std.sys.write_text("preview.html", page)?
 }

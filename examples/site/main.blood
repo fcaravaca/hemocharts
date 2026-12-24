@@ -13,7 +13,7 @@ priv fn esc(s: str) -> str {
 
 // Shared brand lockup used by both the Showcase and the Cookbook top bars.
 priv fn brand() -> str {
-    "<a class=\"brand\" href=\"#top\"><img src=\"./favicon.svg\" alt=\"\" width=\"22\" height=\"22\">${PROJECT_NAME}<span class=\"slash\"> / </span>BLOOD 0.0.21</a>"
+    "<a class=\"brand\" href=\"#top\"><img src=\"./favicon.svg\" alt=\"\" width=\"22\" height=\"22\">${PROJECT_NAME}<span class=\"slash\"> / </span>BLOOD 0.0.22</a>"
 }
 
 // Hero figures are canvas hosts driven by gallery.js, the same shared surface.wasm
@@ -224,7 +224,7 @@ blood pkg add https://github.com/fcaravaca/hemocharts.git --branch=main --path=p
 # Resolve and lock dependencies
 blood pkg lock"#
     s.push(doc_card("Install with blood pkg", "00 / INSTALL", highlight_shell(install),
-        "Requires Blood 0.0.21; blood pkg add needs --branch=main, --tag or --rev (verified with --dry-run)."))
+        "Requires Blood 0.0.22; blood pkg add needs --branch=main, --tag or --rev (verified with --dry-run)."))
 
     let quick = r#"let theme = hemocharts.Theme.blood()
 
@@ -1085,7 +1085,7 @@ pub fn examples_html() -> str {
 
     s.push("<main id=\"top\" class=\"wrap\">\n")
     s.push("<section class=\"cook-intro\">\n")
-    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>COOKBOOK</span><span class=\"badge\">32 CELLS</span><span class=\"rule\"></span><span>Blood 0.0.21 · 1 shared surface.wasm</span></div>\n")
+    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>COOKBOOK</span><span class=\"badge\">32 CELLS</span><span class=\"rule\"></span><span>Blood 0.0.22 · 1 shared surface.wasm</span></div>\n")
     s.push("<h1 class=\"display\">The <em>cookbook</em>: 32 charts, each one a recipe.</h1>\n")
     s.push("<p class=\"cook-lede\">Every cell pairs the exact Blood code from <code>packages/core/gallery.blood</code> with its live interactive Canvas 2D output, rendered by a single shared <code>surface.wasm</code> instance. Hover for exact <code>hemocharts.hit_test</code> tooltips; click a legend entry to toggle a series; press <code>Copy</code> to take the snippet into your own project.</p>\n")
     s.push("<p class=\"cook-hint\"><strong>Showcase vs. Cookbook.</strong> For the visual gallery, charts and quickstart recipes, see the <a href=\"./index.html\">Showcase</a>. For fullscreen editing, open the <a href=\"./playground/index.html\">Playground</a>.</p>\n")
@@ -1099,7 +1099,7 @@ pub fn examples_html() -> str {
     s.push(cook_family_at("F", "Temporal", "3 charts", "UTC axes, contribution grids & centered streams", [26u64, 27u64, 29u64]))
 
     s.push("<footer class=\"footer\">\n")
-    s.push("<span>${PROJECT_NAME} · MIT License · Blood 0.0.21 experimental pre-alpha</span>\n")
+    s.push("<span>${PROJECT_NAME} · MIT License · Blood 0.0.22 experimental pre-alpha</span>\n")
     s.push("<span><a href=\"https://github.com/fcaravaca/hemocharts\">GitHub ↗</a> · <a href=\"./index.html\">Showcase ↗</a> · <a href=\"#top\">Back to top ↑</a></span>\n")
     s.push("</footer>\n</main>\n")
     s.push("<script type=\"module\" src=\"./playground/js/gallery.js\"></script>\n")
@@ -1122,7 +1122,7 @@ pub fn examples_html() -> str {
 // ---------------------------------------------------------------------------
 
 pub fn site_html() -> str {
-    let title = "${PROJECT_NAME} · charts for Blood 0.0.21"
+    let title = "${PROJECT_NAME} · charts for Blood 0.0.22"
 
     let s = "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
     s.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
@@ -1142,10 +1142,10 @@ pub fn site_html() -> str {
 
     // Hero
     s.push("<section class=\"hero\">\n")
-    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>BLOOD 0.0.21</span><span class=\"badge\">Experimental pre-alpha</span><span class=\"rule\"></span><span>Zero JS dependencies · 1 shared Wasm instance</span></div>\n")
+    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>BLOOD 0.0.22</span><span class=\"badge\">Experimental pre-alpha</span><span class=\"rule\"></span><span>Zero JS dependencies · 1 shared Wasm instance</span></div>\n")
     s.push("<h1 class=\"display\">A zero-dependency charting <em>IR</em> and renderer suite written in Blood.</h1>\n")
     s.push("<p class=\"hero-lede\">${PROJECT_NAME} turns data into a renderer-independent <code>Frame</code> of drawing primitives in pure Blood, then paints it as standalone SVG or native vector geometry on Canvas 2D. 34 live interactive Wasm charts (2 hero + 32 gallery) in six families, four themes, customizable fill patterns, eased animations and a live WebAssembly playground — with no JavaScript charting library, framework or runtime dependency.</p>\n")
-    s.push("<p class=\"hero-warn\"><strong>An honest experiment.</strong> This is an early pre-alpha built in Blood 0.0.21 to explore what data visualization looks like in a new language. The API, scales and charts are unaudited: expect sharp edges and breaking changes. Please do not use it to make decisions that matter.</p>\n")
+    s.push("<p class=\"hero-warn\"><strong>An honest experiment.</strong> This is an early pre-alpha built in Blood 0.0.22 to explore what data visualization looks like in a new language. The API, scales and charts are unaudited: expect sharp edges and breaking changes. Please do not use it to make decisions that matter.</p>\n")
     s.push("<div class=\"cta-row\">\n")
     s.push("<a class=\"btn\" href=\"#playground\">Try Live Playground</a>\n")
     s.push("<a class=\"btn alt\" href=\"./examples.html\">Open Cookbook (32 snippets) →</a>\n")
@@ -1207,7 +1207,7 @@ pub fn site_html() -> str {
     s.push("<section class=\"section\" id=\"status\">\n")
     s.push("<div class=\"sec-head\"><div class=\"sec-num\">04</div><div>\n")
     s.push("<h2>Status &amp; packages</h2>\n")
-    s.push("<p class=\"sec-desc\">A transparent snapshot of what exists today in Blood 0.0.21, what is experimental, and how the workspace packages fit together.</p>\n")
+    s.push("<p class=\"sec-desc\">A transparent snapshot of what exists today in Blood 0.0.22, what is experimental, and how the workspace packages fit together.</p>\n")
     s.push("</div></div>\n")
     s.push("<div class=\"status-grid\">\n")
     s.push("<div class=\"status-card\"><h3>Works today</h3><ul>\n")
@@ -1219,7 +1219,7 @@ pub fn site_html() -> str {
     s.push("<li><span>Wasm32</span> Canvas 2D playground and SVG renderer</li>\n")
     s.push("</ul></div>\n")
     s.push("<div class=\"status-card\"><h3>Pre-alpha caveats</h3><ul>\n")
-    s.push("<li>Experimental <span>Blood 0.0.21</span> project; APIs may change without notice</li>\n")
+    s.push("<li>Experimental <span>Blood 0.0.22</span> project; APIs may change without notice</li>\n")
     s.push("<li>Charts are <span>unaudited</span> — verify scales and statistics independently</li>\n")
     s.push("<li>No accessibility or print audit yet</li>\n")
     s.push("<li>The 2k/20k stress clouds are only available in the live Wasm playground above</li>\n")
@@ -1237,7 +1237,7 @@ pub fn site_html() -> str {
 
     // Footer
     s.push("<footer class=\"footer\">\n")
-    s.push("<span>${PROJECT_NAME} · MIT License · Blood 0.0.21 experimental pre-alpha</span>\n")
+    s.push("<span>${PROJECT_NAME} · MIT License · Blood 0.0.22 experimental pre-alpha</span>\n")
     s.push("<span><a href=\"https://github.com/fcaravaca/hemocharts\">GitHub ↗</a> · <a href=\"./playground/index.html\">Playground ↗</a> · <a href=\"#top\">Back to top ↑</a></span>\n")
     s.push("</footer>\n")
     s.push("</main>\n<script type=\"module\" src=\"./playground/js/gallery.js\"></script>\n<script>\n${copy_script()}</script>\n</body>\n</html>\n")

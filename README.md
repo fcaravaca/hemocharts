@@ -5,7 +5,7 @@
 > [!NOTE]
 > **Just an experiment.** Built out of curiosity to see what data visualization looks like in Blood — not necessarily the most natural use case for the language, and not intended as a serious production library (APIs, scales, and charts are unaudited). If people find it useful, happy to take it further; otherwise, enjoy exploring it for what it is.
 >
-> **Blood compatibility:** Blood itself is in active pre-alpha development and upstream language/stdlib changes may break this repository at any time. **Last tested Blood version:** `0.0.21` (`349/349` tests passing).
+> **Blood compatibility:** Blood itself is in active pre-alpha development and upstream language/stdlib changes may break this repository at any time. **Last tested Blood version:** `0.0.22` (`349/349` tests passing).
 >
 > **Live docs & WebAssembly playground:** https://fcaravaca.github.io/hemocharts/
 
@@ -34,7 +34,7 @@ blood pkg lock
 ```
 
 `blood pkg add` requires `--branch=main`, `--tag` or `--rev` (verified with
-`blood pkg add --dry-run` on Blood 0.0.21).
+`blood pkg add --dry-run` on Blood 0.0.22).
 
 ## 32 chart types
 
@@ -158,7 +158,7 @@ ECharts, and uPlot benchmark results — along with reproducible scripts — liv
 
 ## Dependencies
 
-- [Blood](https://github.com/anomalyco/blood) `0.0.21` (compiler and stdlib)
+- [Blood](https://github.com/anomalyco/blood) `0.0.22` (compiler and stdlib)
 - Clang 16+ and `lld` (native compilation; `wasm-ld` for the wasm32 target)
 - Python 3 only to serve the playground and run the smoke test
 

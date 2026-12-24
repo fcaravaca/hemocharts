@@ -2086,7 +2086,7 @@ impl ui.App<Msg> for Model {
                     v.rect("brand_mark", ui.Box { style: mark_style, ..ui.Box.fixed(9.0, 9.0) })
                     v.text("brand", "HEMOCHARTS / CORE", brand_style)
                 })
-                v.text("version", "v0.0.21", brand_style)
+                v.text("version", "v0.0.22", brand_style)
             })
             v.text("title", "playground", title_style)
             v.text("subtitle", "32 chart types + 2 stress benches. ink, vault, paper and blood red.", sub_style)
@@ -2315,7 +2315,7 @@ impl ui.App<Msg> for Model {
             }
             v.rect("rule_foot", ui.Box { style: rule_style, ..ui.Box.fixed(v.width(), 1.0) })
             v.row("footer", ui.Box { justify: ui.Justify.SpaceBetween, align: .Center }, |mut v| {
-                v.text("foot_left", "hemocharts 0.0.21", micro_style)
+                v.text("foot_left", "hemocharts 0.0.22", micro_style)
                 v.text("foot_right", "canvas 2d · ${theme_name(s.theme)}${hint}", micro_style)
             })
         })
