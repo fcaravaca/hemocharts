@@ -1026,7 +1026,7 @@ pub fn sankey(nodes: Vec<SankeyNode>, links: Vec<SankeyLink>, opts: Options, the
         if candidate < px_per_unit { px_per_unit = candidate }
     }
     if !std.f64.is_finite(px_per_unit) || px_per_unit <= 0.0 { px_per_unit = 0.0 }
-    let node_w = std.num.min(14.0, std.num.max(6.0, avail_w * 0.045))
+    let node_w = std.num.min(22.0, std.num.max(10.0, avail_w * 0.065))
 
     let node_x: Vec<f64> = []
     let node_y: Vec<f64> = []
@@ -1136,14 +1136,24 @@ pub fn sankey(nodes: Vec<SankeyNode>, links: Vec<SankeyLink>, opts: Options, the
             pattern: theme.pattern, pattern_ink: pat_ink.clone(), pattern_scale: theme.pattern_scale
         })
 
+        if node_val[i] > 0.0 && node_h[i] >= 12.0 && node_w >= 14.0 {
+            let num_size = std.num.min(9.5, theme.font_size * 0.9)
+            let num_ink = if adv_luma(node_colors[i].clone()) > 128.0 { "#090909" } else { "#f5f5f5" }
+            f.prims.push(Prim.Text {
+                x: node_x[i] + node_w * 0.5,
+                y: node_y[i] + node_h[i] * 0.5 + num_size * 0.35,
+                text: adv_format_flow(node_val[i]),
+                size: num_size, fill: num_ink, anchor: .Middle
+            })
+        }
+
         if !nodes[i].label.is_empty() {
             let is_last = nodes[i].layer == max_layer && num_layers > 1u64
             let lx = if is_last { node_x[i] - 5.0 } else { node_x[i] + node_w + 5.0 }
             let anchor = if is_last { Anchor.End } else { Anchor.Start }
             let ly = node_y[i] + node_h[i] * 0.5 + theme.font_size * 0.35
-            let text = "${nodes[i].label} · ${adv_format_flow(node_val[i])}"
             f.prims.push(Prim.Text {
-                x: lx, y: ly, text,
+                x: lx, y: ly, text: nodes[i].label.clone(),
                 size: theme.font_size, fill: theme.text.clone(), anchor
             })
         }

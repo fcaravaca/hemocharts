@@ -660,28 +660,45 @@ test "sankey labels carry node totals and the last layer aligns to the left" {
         SankeyLink { from: 4u64, to: 7u64, value: 24.0 },
     ]
     let f = sankey(nodes, links, Options { width: 420u64, height: 240u64, pad: 20.0 }, Theme.blood())
-    let expected: Vec<str> = [
-        "Web · 60", "API · 61", "CLI · 14", "Core · 91",
-        "Cache · 44", "Canvas 2D · 68", "SVG · 25", "Wasm · 42"
+    let expected_names: Vec<str> = [
+        "Web", "API", "CLI", "Core",
+        "Cache", "Canvas 2D", "SVG", "Wasm"
     ]
-    let labels = 0u64
+    let expected_nums: Vec<str> = [
+        "60", "61", "14", "91",
+        "44", "68", "25", "42"
+    ]
+    let names_seen = 0u64
+    let nums_seen = 0u64
     for p in f.prims {
         if p is .Text { x, text, anchor, .. } {
-            assert text == expected[labels]
-            let bar_x = f.prims[f.hits[labels].prim]
-            let .Rect { x: bx, w: bw, .. } = bar_x else {
-                assert false
-                return
-            }
-            if labels >= 5u64 {
-                assert anchor == .End
-                assert (x - (bx - 5.0)).abs() < 1e-9
+            if anchor == .Middle {
+                assert text == expected_nums[nums_seen]
+                let bar = f.prims[f.hits[nums_seen].prim]
+                let .Rect { x: bx, w: bw, .. } = bar else {
+                    assert false
+                    return
+                }
+                assert (x - (bx + bw * 0.5)).abs() < 1e-9
+                nums_seen += 1u64
             } else {
-                assert anchor == .Start
-                assert (x - (bx + bw + 5.0)).abs() < 1e-9
+                assert text == expected_names[names_seen]
+                let bar = f.prims[f.hits[names_seen].prim]
+                let .Rect { x: bx, w: bw, .. } = bar else {
+                    assert false
+                    return
+                }
+                if names_seen >= 5u64 {
+                    assert anchor == .End
+                    assert (x - (bx - 5.0)).abs() < 1e-9
+                } else {
+                    assert anchor == .Start
+                    assert (x - (bx + bw + 5.0)).abs() < 1e-9
+                }
+                names_seen += 1u64
             }
-            labels += 1u64
         }
     }
-    assert labels == 8u64
+    assert names_seen == 8u64
+    assert nums_seen == 8u64
 }
