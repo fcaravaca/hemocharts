@@ -228,9 +228,112 @@ function makeHemochartsRunner(e) {
   let bufCap = 0
   let ptsPtr = 0
   let ptsCap = 0
+  let live = null
+  let wired = false
+  let pinned = false
 
-  return function runHemocharts(ctx) {
+  const tipEl = document.createElement('div')
+  tipEl.className = 'hc-tip'
+  document.body.appendChild(tipEl)
+
+  function hideTip() {
+    tipEl.style.display = 'none'
+  }
+
+  function moveTip(text, color, clientX, clientY) {
+    if (!text) {
+      hideTip()
+      return
+    }
+    if (tipEl.textContent !== text) tipEl.textContent = text
+    tipEl.style.borderColor = color
+    tipEl.style.display = 'block'
+    tipEl.style.left = Math.min(clientX + 12, window.innerWidth - tipEl.offsetWidth - 8) + 'px'
+    tipEl.style.top = Math.max(clientY - 28, 8) + 'px'
+  }
+
+  function clearHover() {
+    if (!live) return
+    live.canvas.getContext('2d').drawImage(live.scene, 0, 0)
+    live.hovered = -1
+    hideTip()
+  }
+
+  function drawHighlight(hit) {
+    const { canvas, scene, sx, sy, axis } = live
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(scene, 0, 0)
+    const px = axis.xs + (hit.x - axis.xl) / (axis.xh - axis.xl) * (axis.xe - axis.xs)
+    const py = axis.ys + (hit.y - axis.yl) / (axis.yh - axis.yl) * (axis.ye - axis.ys)
+    ctx.save()
+    ctx.setTransform(sx, 0, 0, sy, 0, 0)
+    ctx.strokeStyle = COLORS[hit.series] || '#ff4057'
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.arc(px, py, 5.5, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.fillStyle = '#e3e1dd'
+    ctx.beginPath()
+    ctx.arc(px, py, 1.6, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.restore()
+  }
+
+  // bench_pick packs hit_test's (series, point) as (series + 1) * 65536 + point.
+  function pickAt(clientX, clientY) {
+    if (!live) return null
+    const { canvas, handle, flat, count } = live
+    const rect = canvas.getBoundingClientRect()
+    if (!rect.width || !rect.height) return null
+    const lx = (clientX - rect.left) * LOGICAL_W / rect.width
+    const ly = (clientY - rect.top) * LOGICAL_H / rect.height
+    const code = e.bench_pick(handle, lx, ly)
+    if (!code) return null
+    const series = Math.floor(code / 65536) - 1
+    const point = code % 65536
+    const idx = series * Math.floor(count / 3) + point
+    if (series < 0 || series > 2 || idx < 0 || idx >= count) return null
+    return { idx, series, x: flat[idx * 3], y: flat[idx * 3 + 1] }
+  }
+
+  function showAt(clientX, clientY) {
+    const hit = pickAt(clientX, clientY)
+    if (!hit) {
+      clearHover()
+      return null
+    }
+    if (live.hovered !== hit.idx) {
+      drawHighlight(hit)
+      live.hovered = hit.idx
+    }
+    moveTip(`#${hit.idx + 1} · (${hit.x.toFixed(2)}, ${hit.y.toFixed(1)})`, COLORS[hit.series], clientX, clientY)
+    return hit
+  }
+
+  function wireHover(canvas) {
+    if (wired) return
+    wired = true
+    canvas.addEventListener('pointermove', ev => {
+      if (!pinned) showAt(ev.clientX, ev.clientY)
+    })
+    canvas.addEventListener('pointerleave', () => {
+      if (!pinned) clearHover()
+    })
+    canvas.addEventListener('click', ev => {
+      const hit = showAt(ev.clientX, ev.clientY)
+      pinned = Boolean(hit) && !(pinned && live && live.hovered === hit.idx)
+      if (!pinned) clearHover()
+    })
+  }
+
+  function runHemocharts(ctx) {
     const { canvas, cssW, cssH, dpr, flat, count } = ctx
+    // Keep the Wasm Frame alive for interactive picks; close only on next run.
+    if (live) e.bench_close(live.handle)
+    live = null
+    pinned = false
+    hideTip()
+    wireHover(canvas)
     canvas.width = Math.round(cssW * dpr)
     canvas.height = Math.round(cssH * dpr)
     const needPts = flat.length * 8
@@ -251,7 +354,6 @@ function makeHemochartsRunner(e) {
     const handle = e.bench_render(count, LOGICAL_W, LOGICAL_H, ptsPtr, flat.length, bufPtr, bufCap)
     if (!handle) throw Error('bench_render failed (output buffer too small)')
     const dv = new DataView(e.memory.buffer, bufPtr, bufCap)
-    const byteLen = dv.getUint32(8, true)
     const primCount = dv.getUint32(12, true)
     const hitCount = dv.getUint32(16, true)
     const indexSide = dv.getUint32(20, true)
@@ -267,10 +369,9 @@ function makeHemochartsRunner(e) {
       strings.push(decoder.decode(new Uint8Array(e.memory.buffer, bufPtr + p, len)))
       p += len
     }
-    paintPacked(
-      canvas.getContext('2d'), dv, 72, primCount, strings, polyBase,
-      canvas.width / LOGICAL_W, canvas.height / LOGICAL_H,
-    )
+    const sx = canvas.width / LOGICAL_W
+    const sy = canvas.height / LOGICAL_H
+    paintPacked(canvas.getContext('2d'), dv, 72, primCount, strings, polyBase, sx, sy)
     const renderMs = performance.now() - t0
 
     const t1 = performance.now()
@@ -281,9 +382,36 @@ function makeHemochartsRunner(e) {
     for (let i = 0; i < HIT_QUERIES; i++) {
       checksum = (checksum + hitView[i] * (i + 1)) >>> 0
     }
-    e.bench_close(handle)
+
+    // Cache the painted frame so hover highlights never repaint the full cloud.
+    const scene = document.createElement('canvas')
+    scene.width = canvas.width
+    scene.height = canvas.height
+    scene.getContext('2d').drawImage(canvas, 0, 0)
+    live = {
+      handle, canvas, scene, flat, count, sx, sy, hovered: -1,
+      axis: {
+        xl: dv.getUint32(40, true) / FP,
+        xh: dv.getUint32(44, true) / FP,
+        xs: dv.getUint32(48, true) / FP,
+        xe: dv.getUint32(52, true) / FP,
+        yl: dv.getUint32(56, true) / FP,
+        yh: dv.getUint32(60, true) / FP,
+        ys: dv.getUint32(64, true) / FP,
+        ye: dv.getUint32(68, true) / FP,
+      },
+    }
     return { renderMs, hitMs, hits: found, prims: primCount, indexedHits: hitCount, indexSide, checksum }
   }
+
+  function reset() {
+    if (live) e.bench_close(live.handle)
+    live = null
+    pinned = false
+    hideTip()
+  }
+
+  return { run: runHemocharts, reset }
 }
 
 // ---------------------------------------------------------------------------
@@ -602,19 +730,13 @@ function startStream(e) {
     sy = canvas.height / cssH
   }
 
-  function openWindow(size) {
-    if (handle) e.stream_close(handle)
-    handle = e.stream_open(size)
-    if (!handle) throw Error(`stream_open(${size}) failed`)
-    resizeCanvas()
-    if (stateEl) stateEl.textContent = `Running · ${size.toLocaleString()} pt ring-buffer`
+  function clearCanvas() {
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.fillStyle = '#090909'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
   }
 
-  function frame(now) {
-    rafId = 0
-    if (!running || !visible || document.hidden) return
-    const dt = last ? Math.min(100, Math.max(1, now - last)) : 1000 / 60
-    last = now
+  function drawFrame(dt, now) {
     const t0 = performance.now()
     const byteLen = e.stream_tick(handle, dt, cssW, cssH, 0)
     if (!byteLen) throw Error('stream_tick failed')
@@ -649,6 +771,32 @@ function startStream(e) {
       wasmEl.textContent = emaWasmUs.toFixed(0)
       totalEl.textContent = emaTotalMs.toFixed(2)
     }
+  }
+
+  function openWindow(size) {
+    cancel()
+    if (handle) e.stream_close(handle)
+    handle = e.stream_open(size)
+    if (!handle) throw Error(`stream_open(${size}) failed`)
+    resizeCanvas()
+    clearCanvas()
+    last = 0
+    // Paint one fresh frame immediately so the new tight x-axis and waveform
+    // replace the previous window cleanly, with no stale canvas or axis jump.
+    drawFrame(1000 / 60, performance.now())
+    if (stateEl) {
+      stateEl.textContent = running
+        ? `Running · ${size.toLocaleString()} pt ring-buffer`
+        : 'Paused'
+    }
+  }
+
+  function frame(now) {
+    rafId = 0
+    if (!running || !visible || document.hidden) return
+    const dt = last ? Math.min(100, Math.max(1, now - last)) : 1000 / 60
+    last = now
+    drawFrame(dt, now)
     rafId = requestAnimationFrame(frame)
   }
 
@@ -738,9 +886,9 @@ async function start() {
 
   startStream(e)
 
-  const runHemocharts = makeHemochartsRunner(e)
+  const hemocharts = makeHemochartsRunner(e)
   const engines = [
-    { id: 'hemocharts', run: runHemocharts },
+    { id: 'hemocharts', run: hemocharts.run },
     { id: 'chartjs', run: runChartjs },
     { id: 'echarts', run: runECharts },
     { id: 'uplot', run: runUPlot },
@@ -756,6 +904,7 @@ async function start() {
   }
 
   function resetCards() {
+    hemocharts.reset()
     for (const eng of engines) {
       setCardStatus(eng.id, 'Idle')
       cards[eng.id].render.textContent = '—'

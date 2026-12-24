@@ -207,31 +207,10 @@ td.muted{color:#8f8c86;font-size:11px}
 <span id="bench-status" class="bench-status" role="status">Ready · 1,000 points</span>
 </div>
 </section>
-<section class="section" id="stream">
-<div class="sec-head"><div class="sec-num">01</div><div>
-<h2>Live streaming · 60 fps sliding window</h2>
-<p class="sec-desc">Every frame pushes a fresh synthetic ECG sample into a Blood Wasm ring-buffer and recomputes <code>Chart.render()</code> from scratch in sub-millisecond time. The tight linear x-axis scrolls continuously with no reveal restart; the loop stops automatically when this section is off-screen.</p>
-</div></div>
-<div class="stream-shell" id="live-stream">
-<div class="stream-bar">
-<div class="stream-controls">
-<button type="button" id="stream-toggle" class="btn">Pause</button>
-<div class="bench-sizes" role="group" aria-label="Window size in points"><span class="gallery-label">WINDOW (PTS)</span><button type="button" class="bench-size on" data-window="200" aria-pressed="true">200</button><button type="button" class="bench-size" data-window="500" aria-pressed="false">500</button><button type="button" class="bench-size" data-window="1000" aria-pressed="false">1,000</button></div>
-</div>
-<div class="stream-readouts">
-<span class="stream-readout"><span>FPS</span><strong data-stream-fps>—</strong></span>
-<span class="stream-readout"><span>Wasm layout (µs/frame)</span><strong data-stream-wasm>—</strong></span>
-<span class="stream-readout"><span>Total frame (ms)</span><strong data-stream-total>—</strong></span>
-</div>
-</div>
-<div class="stream-plot"><canvas id="stream-canvas" aria-label="Live sliding-window ECG waveform"></canvas></div>
-<div class="stream-foot"><span data-stream-state>Running · 60 fps target</span><span>#ff4057 on #090909 · ring-buffer + Chart.render(Theme.blood())</span></div>
-</div>
-</section>
 <section class="section" id="cards">
-<div class="sec-head"><div class="sec-num">02</div><div>
+<div class="sec-head"><div class="sec-num">01</div><div>
 <h2>Live engine cards</h2>
-<p class="sec-desc">Each card reports the elapsed time to prepare and paint its canvas, plus 1,000 interactive hit-test queries against the prepared chart. Cards run sequentially with a 500 ms cooldown plus <code>requestAnimationFrame</code> between them.</p>
+<p class="sec-desc">Each card reports the elapsed time to prepare and paint its canvas, plus 1,000 interactive hit-test queries against the prepared chart. Cards run sequentially with a 500 ms cooldown plus <code>requestAnimationFrame</code> between them. After a run, hover the hemocharts Wasm canvas to inspect individual points.</p>
 </div></div>
 <div class="bench-grid">
 <article class="bench-card" data-engine="hemocharts">
@@ -261,7 +240,7 @@ td.muted{color:#8f8c86;font-size:11px}
 </div>
 </section>
 <section class="section" id="summary">
-<div class="sec-head"><div class="sec-num">03</div><div>
+<div class="sec-head"><div class="sec-num">02</div><div>
 <h2>Summary comparison</h2>
 <p class="sec-desc">Lower is better. Bars scale against the slowest engine in each metric for the currently selected dataset.</p>
 </div></div>
@@ -281,7 +260,7 @@ td.muted{color:#8f8c86;font-size:11px}
 </div>
 </section>
 <section class="section" id="methodology">
-<div class="sec-head"><div class="sec-num">04</div><div>
+<div class="sec-head"><div class="sec-num">03</div><div>
 <h2>Methodology</h2>
 <p class="sec-desc">What the two numbers actually measure, and why they are not directly interchangeable.</p>
 </div></div>
@@ -292,6 +271,27 @@ td.muted{color:#8f8c86;font-size:11px}
 <p><strong>Render (ms).</strong> Wall clock from immediately before engine preparation until immediately after its Canvas 2D paint calls return. For <code>hemocharts Wasm</code> that is <code>Chart.render</code> (layout, spatial <code>HitIndex</code>, resolved <code>x_map</code> / <code>y_map</code>) plus a packed display-list decode and Canvas 2D paint of every Frame prim; the other engines time chart construction / <code>update('none')</code>, <code>setOption</code> + <code>zr.flush()</code>, or <code>new uPlot</code> (including their own per-point draw calls). GPU presentation and compositing are not awaited. This is one run per click with no separate warm-up phase, so expect allocator and JIT warm-up on the first run; click again for steadier numbers.</p>
 <p><strong>1,000 hit_test (ms).</strong> 1,000 point lookups on the prepared chart: <code>hemocharts.hit_test</code> in Wasm with tolerance 2.0 (spatial <code>HitIndex</code>); Chart.js <code>getElementsAtEventForMode('nearest')</code>; ECharts <code>getZr().handler.findHover</code>; uPlot <code>setCursor</code> plus a nearest-x and radius/tolerance check on <code>cursor.idx</code>. These four APIs have different semantics, return shapes and internal indexes — the bar shows interactive lookup cost, not an exact functional equivalence. Each engine's checksum is printed on its card so the queries cannot be optimized away.</p>
 <p><strong>CDN isolation.</strong> Chart.js 4.4.9, ECharts 5.6.0 and uPlot 1.6.32 load from <code>cdn.jsdelivr.net</code> on this page only. <a href="./index.html">Showcase</a> and <a href="./examples.html">Cookbook</a> remain zero-external-JS pages, driven by the same shared <code>surface.wasm</code> used here. Treat these single-run browser numbers as a reproducible local experiment, not a production performance guarantee.</p>
+</div>
+</section>
+<section class="section" id="stream">
+<div class="sec-head"><div class="sec-num">04</div><div>
+<h2>Live streaming · 60 fps sliding window</h2>
+<p class="sec-desc">Every frame pushes a fresh synthetic ECG sample into a Blood Wasm ring-buffer and recomputes <code>Chart.render()</code> from scratch in sub-millisecond time. The tight linear x-axis scrolls continuously with no reveal restart; the loop stops automatically when this section is off-screen.</p>
+</div></div>
+<div class="stream-shell" id="live-stream">
+<div class="stream-bar">
+<div class="stream-controls">
+<button type="button" id="stream-toggle" class="btn">Pause</button>
+<div class="bench-sizes" role="group" aria-label="Window size in points"><span class="gallery-label">WINDOW (PTS)</span><button type="button" class="bench-size on" data-window="200" aria-pressed="true">200</button><button type="button" class="bench-size" data-window="500" aria-pressed="false">500</button><button type="button" class="bench-size" data-window="1000" aria-pressed="false">1,000</button></div>
+</div>
+<div class="stream-readouts">
+<span class="stream-readout"><span>FPS</span><strong data-stream-fps>—</strong></span>
+<span class="stream-readout"><span>Wasm layout (µs/frame)</span><strong data-stream-wasm>—</strong></span>
+<span class="stream-readout"><span>Total frame (ms)</span><strong data-stream-total>—</strong></span>
+</div>
+</div>
+<div class="stream-plot"><canvas id="stream-canvas" aria-label="Live sliding-window ECG waveform"></canvas></div>
+<div class="stream-foot"><span data-stream-state>Running · 60 fps target</span><span>#ff4057 on #090909 · ring-buffer + Chart.render(Theme.blood())</span></div>
 </div>
 </section>
 <footer class="footer">

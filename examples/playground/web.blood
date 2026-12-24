@@ -3231,6 +3231,20 @@ pub fn bench_hit1000(handle: u64, mut out: [u32]) -> u32 {
     found
 }
 
+// Interactive point lookup for the benchmark card. Returns 0 on a miss, or
+// ((series + 1) * 65536 + point) with the series-local ordinal from hit_test.
+@export("bench_pick")
+pub fn bench_pick(handle: u64, x: f64, y: f64) -> i32 {
+    if handle == 0u64 || !std.f64.is_finite(x) || !std.f64.is_finite(y) { return 0i32 }
+    let f = std.hot.box_take<hemocharts.Frame>(handle)
+    let hit = hemocharts.hit_test(f, x, y, 2.0)
+    std.hot.box_put<hemocharts.Frame>(handle, move f)
+    match hit {
+        .Some(h) => ((h.series + 1u64) * 65536u64 + h.point).to_i32()
+        .None => 0i32
+    }
+}
+
 @export("bench_close")
 pub fn bench_close(handle: u64) {
     if handle != 0u64 { std.hot.box_drop<hemocharts.Frame>(handle) }
@@ -3271,6 +3285,26 @@ test "benchmark bridge packs a real indexed Frame and answers 1,000 hit queries"
     let .Some(ym) = f.y_map else { assert false; return }
     assert xm.lo == 0.0 && xm.hi == 10.0
     assert ym.lo == 0.0 && ym.hi == 100.0
+    bench_close(handle)
+}
+
+test "bench_pick resolves a rendered point and leaves the handle reusable" {
+    let pts: Vec<f64> = [5.0, 50.0, 3.0]
+    let buf = Vec.zeroed_u8(1000000u64)
+    let handle = bench_render(1u32, 420u32, 240u32, pts.view_of(), mut buf)
+    assert handle != 0u64
+    let xl = std.bytes.load_u32_le(buf.view_of(), 40u64).to_i32().to_f64() / BENCH_FP
+    let xh = std.bytes.load_u32_le(buf.view_of(), 44u64).to_i32().to_f64() / BENCH_FP
+    let xs = std.bytes.load_u32_le(buf.view_of(), 48u64).to_i32().to_f64() / BENCH_FP
+    let xe = std.bytes.load_u32_le(buf.view_of(), 52u64).to_i32().to_f64() / BENCH_FP
+    let yl = std.bytes.load_u32_le(buf.view_of(), 56u64).to_i32().to_f64() / BENCH_FP
+    let yh = std.bytes.load_u32_le(buf.view_of(), 60u64).to_i32().to_f64() / BENCH_FP
+    let ys = std.bytes.load_u32_le(buf.view_of(), 64u64).to_i32().to_f64() / BENCH_FP
+    let ye = std.bytes.load_u32_le(buf.view_of(), 68u64).to_i32().to_f64() / BENCH_FP
+    let px = xs + (5.0 - xl) / (xh - xl) * (xe - xs)
+    let py = ys + (50.0 - yl) / (yh - yl) * (ye - ys)
+    assert bench_pick(handle, px, py) == (3u64 * 65536u64).to_i32()
+    assert bench_pick(handle, 0.0, 0.0) == 0i32
     bench_close(handle)
 }
 
