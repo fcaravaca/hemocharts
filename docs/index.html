@@ -14,9 +14,11 @@ body{margin:0;background:#090909;color:#e3e1dd;font:13px/1.6 ui-monospace,SFMono
 a{color:inherit}
 ::selection{background:#ff4057;color:#090909}
 .topbar{position:sticky;top:0;z-index:30;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;min-height:52px;padding:8px 26px;background:rgba(9,9,9,.96);border-bottom:1px solid #23211e;backdrop-filter:blur(8px)}
-.brand{display:inline-flex;align-items:center;gap:9px;font-weight:700;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#fff;text-decoration:none;white-space:nowrap}
+.brand-lockup{display:inline-flex;align-items:center;gap:0;line-height:1;white-space:nowrap}
+.brand,.brand-tool{display:inline-flex;align-items:center;gap:9px;font-weight:700;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#fff;text-decoration:none;white-space:nowrap}
 .brand img{display:block;width:22px;height:22px;flex:none}
-.brand .slash{color:#ff4057}
+.brand-lockup .slash{color:#ff4057}
+.brand-lockup a:hover{color:#ff4057}
 .top-meta{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:#8f8c86;white-space:nowrap}
 nav{margin-left:auto;display:flex;flex-wrap:wrap;min-height:36px}
 nav a{display:flex;align-items:center;padding:0 14px;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#8f8c86;text-decoration:none;border-left:1px solid #23211e;transition:color .15s,box-shadow .15s}
@@ -135,7 +137,7 @@ td.muted{color:#8f8c86;font-size:11px}
 </head>
 <body>
 <header class="topbar">
-<a class="brand" href="#top"><img src="./favicon.svg" alt="" width="22" height="22">hemocharts<span class="slash"> / </span>BLOOD 0.0.22</a>
+<span class="brand-lockup"><a class="brand" href="./index.html"><img src="./favicon.svg" alt="" width="22" height="22">hemocharts</a><span class="slash"> / </span><a class="brand-tool" href="https://github.com/anomalyco/blood" target="_blank" rel="noopener noreferrer">BLOOD 0.0.22</a></span>
 <span class="top-meta">Experimental pre-alpha</span>
 <nav aria-label="Pages">
 <a class="active" href="./index.html" aria-current="page">Showcase</a><a href="./examples.html">Cookbook</a><a href="./demos.html">Demos</a><a href="https://github.com/fcaravaca/hemocharts">GitHub ↗</a>
@@ -429,7 +431,7 @@ td.muted{color:#8f8c86;font-size:11px}
 <span class="tok-com">// Ink #090909, accent #ff4057, zero border-radius.</span>
 <span class="tok-kw">let</span> themed = <span class="tok-type">hemocharts</span><span class="tok-enum">.themed</span>(chart, vault)
 
-<span class="tok-com">// FillPattern: .Solid | .Halftone | .Scanlines | .Stipple | .Hatch | .Crosshatch</span>
+<span class="tok-com">// FillPattern: .Solid | .Halftone | .Scanlines | .Stipple | .Hatch | .Crosshatch | .Vial</span>
 <span class="tok-kw">let</span> ink_theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood</span>()
 ink_theme<span class="tok-enum">.pattern</span> = <span class="tok-enum">.Hatch</span>
 ink_theme<span class="tok-enum">.pattern_ink</span> = <span class="tok-str">&quot;#090909&quot;</span>
@@ -499,7 +501,7 @@ ink_theme<span class="tok-enum">.pattern_scale</span> = <span class="tok-num">2.
 <div class="status-card"><h3>Works today</h3><ul>
 <li><span>36 live Wasm canvases</span> — 2 hero figures + 34 gallery charts across 6 families, sharing 1 Wasm instance, with hit-test tooltips &amp; clickable legends</li>
 <li><span>Theme.blood()</span>, <span>blood_vault()</span>, <span>blood_paper()</span>, light &amp; dark</li>
-<li><span>FillPattern</span>: Solid, Halftone, Scanlines, Stipple, Hatch, Crosshatch</li>
+<li><span>FillPattern</span>: Solid, Halftone, Scanlines, Stipple, Hatch, Crosshatch, Vial</li>
 <li><span>Reveal</span> &amp; <span>interpolate_eased</span> animations</li>
 <li><span>hit_test</span>, <span>select_rect</span>, zoom &amp; pan</li>
 <li><span>Wasm32</span> Canvas 2D playground and SVG renderer</li>

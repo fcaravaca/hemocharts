@@ -13,7 +13,7 @@ pub fn esc(s: str) -> str {
 
 // Shared brand lockup used across all site pages.
 pub fn brand() -> str {
-    "<a class=\"brand\" href=\"#top\"><img src=\"./favicon.svg\" alt=\"\" width=\"22\" height=\"22\">${PROJECT_NAME}<span class=\"slash\"> / </span>BLOOD 0.0.22</a>"
+    "<span class=\"brand-lockup\"><a class=\"brand\" href=\"./index.html\"><img src=\"./favicon.svg\" alt=\"\" width=\"22\" height=\"22\">${PROJECT_NAME}</a><span class=\"slash\"> / </span><a class=\"brand-tool\" href=\"https://github.com/anomalyco/blood\" target=\"_blank\" rel=\"noopener noreferrer\">BLOOD 0.0.22</a></span>"
 }
 
 // Shared four-link top navigation across all editorial site pages.
@@ -109,9 +109,11 @@ pub fn styles() -> str {
     s.push("a{color:inherit}\n")
     s.push("::selection{background:#ff4057;color:#090909}\n")
     s.push(".topbar{position:sticky;top:0;z-index:30;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;min-height:52px;padding:8px 26px;background:rgba(9,9,9,.96);border-bottom:1px solid #23211e;backdrop-filter:blur(8px)}\n")
-    s.push(".brand{display:inline-flex;align-items:center;gap:9px;font-weight:700;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#fff;text-decoration:none;white-space:nowrap}\n")
+    s.push(".brand-lockup{display:inline-flex;align-items:center;gap:0;line-height:1;white-space:nowrap}\n")
+    s.push(".brand,.brand-tool{display:inline-flex;align-items:center;gap:9px;font-weight:700;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#fff;text-decoration:none;white-space:nowrap}\n")
     s.push(".brand img{display:block;width:22px;height:22px;flex:none}\n")
-    s.push(".brand .slash{color:#ff4057}\n")
+    s.push(".brand-lockup .slash{color:#ff4057}\n")
+    s.push(".brand-lockup a:hover{color:#ff4057}\n")
     s.push(".top-meta{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:#8f8c86;white-space:nowrap}\n")
     s.push("nav{margin-left:auto;display:flex;flex-wrap:wrap;min-height:36px}\n")
     s.push("nav a{display:flex;align-items:center;padding:0 14px;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#8f8c86;text-decoration:none;border-left:1px solid #23211e;transition:color .15s,box-shadow .15s}\n")
@@ -312,7 +314,7 @@ let paper = hemocharts.Theme.blood_paper()
 // Ink #090909, accent #ff4057, zero border-radius.
 let themed = hemocharts.themed(chart, vault)
 
-// FillPattern: .Solid | .Halftone | .Scanlines | .Stipple | .Hatch | .Crosshatch
+// FillPattern: .Solid | .Halftone | .Scanlines | .Stipple | .Hatch | .Crosshatch | .Vial
 let ink_theme = hemocharts.Theme.blood()
 ink_theme.pattern = .Hatch
 ink_theme.pattern_ink = "#090909"
@@ -1301,7 +1303,7 @@ pub fn site_html() -> str {
     s.push("<div class=\"status-card\"><h3>Works today</h3><ul>\n")
     s.push("<li><span>36 live Wasm canvases</span> — 2 hero figures + 34 gallery charts across 6 families, sharing 1 Wasm instance, with hit-test tooltips &amp; clickable legends</li>\n")
     s.push("<li><span>Theme.blood()</span>, <span>blood_vault()</span>, <span>blood_paper()</span>, light &amp; dark</li>\n")
-    s.push("<li><span>FillPattern</span>: Solid, Halftone, Scanlines, Stipple, Hatch, Crosshatch</li>\n")
+    s.push("<li><span>FillPattern</span>: Solid, Halftone, Scanlines, Stipple, Hatch, Crosshatch, Vial</li>\n")
     s.push("<li><span>Reveal</span> &amp; <span>interpolate_eased</span> animations</li>\n")
     s.push("<li><span>hit_test</span>, <span>select_rect</span>, zoom &amp; pan</li>\n")
     s.push("<li><span>Wasm32</span> Canvas 2D playground and SVG renderer</li>\n")
@@ -1663,8 +1665,8 @@ pub fn demos_html() -> str {
     s.push("<div class=\"demo-grid\">\n")
 
     s.push(demo_card("01 / PLAYGROUND", "Interactive Wasm Playground", "./playground/index.html",
-        "Explore 34 chart types plus two stress clouds, Bench 2k and Bench 20k, rendered by a single shared surface.wasm instance. Switch between 4 themes and FillPatterns (including Crosshatch), add data with + data, zoom and pan, toggle series from clickable legends, and watch eased animations.",
-        ["34 chart types", "Bench 2k / Bench 20k", "4 themes", "<code>FillPattern</code>", "Crosshatch", "+ data", "zoom / pan", "clickable legends", "eased animations"]))
+        "Explore 34 chart types plus two stress clouds, Bench 2k and Bench 20k, rendered by a single shared surface.wasm instance. Switch between 4 themes and FillPatterns (including Crosshatch and Vial), add data with + data, zoom and pan, toggle series from clickable legends, and watch eased animations.",
+        ["34 chart types", "Bench 2k / Bench 20k", "4 themes", "<code>FillPattern</code>", "Crosshatch", "Vial", "+ data", "zoom / pan", "clickable legends", "eased animations"]))
 
     s.push(demo_card("02 / BENCHMARK & STREAMING", "4-Engine Benchmark + Live 60 fps ECG", "./benchmark.html",
         "A live in-browser comparison of hemocharts Wasm against Chart.js 4.4.9, ECharts 5.6.0 and uPlot 1.6.32 on up to 20,000 points, with hemocharts.hbar halftone summaries of the timings. Below the benchmark, a 60 fps sliding-window ECG pushes fresh samples into a Blood Wasm ring-buffer and re-renders every frame.",

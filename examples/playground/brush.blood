@@ -116,6 +116,7 @@ priv fn brush_encode(f: hemocharts.Frame) -> Vec<u8> {
                     .Stipple => 3u32
                     .Hatch => 4u32
                     .Crosshatch => 5u32
+                    .Vial => 6u32
                 }
                 s[10] = brush_intern(mut e, pattern_ink)
                 s[11] = brush_fp(pattern_scale)

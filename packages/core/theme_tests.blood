@@ -398,6 +398,56 @@ test "themed applies FillPattern.Crosshatch to bars and area while keeping backg
     assert area_count > 0
 }
 
+test "themed applies FillPattern.Vial to bars and area while keeping background and legend solid" {
+    let t = Theme {
+        background: "#090909"
+        bar_radius: 6.0
+        pattern: .Vial
+        pattern_ink: ""
+        pattern_scale: 1.5
+    }
+    let bars = themed(Chart {
+        series: [Series.bar("A", [10.0, 20.0])]
+        options: Options { width: 400, height: 300 }
+        legend: true
+    }, t)
+    let bar_count: u64 = 0
+    for p in bars.prims {
+        if p is .Rect { fill, radius, pattern, pattern_ink, pattern_scale, .. } {
+            if fill == "#090909" || radius == 2.5 {
+                // Background and legend rects stay solid.
+                assert pattern is .Solid
+            } else {
+                assert radius == 6.0
+                assert pattern is .Vial
+                assert pattern_ink == "#090909"
+                assert pattern_scale == 1.5
+                bar_count += 1
+            }
+        }
+    }
+    assert bar_count == 2
+
+    let area = themed(Chart {
+        series: [Series { kind: .Area, points: [Point { x: 0.0, y: 5.0 }, Point { x: 1.0, y: 5.0 }] }]
+        options: Options { width: 400, height: 300 }
+        legend: false
+    }, t)
+    let area_count: u64 = 0
+    for p in area.prims {
+        if p is .Rect { fill, pattern, pattern_ink, .. } {
+            if fill == "#090909" {
+                assert pattern is .Solid
+            } else {
+                assert pattern is .Vial
+                assert pattern_ink == "#090909"
+                area_count += 1
+            }
+        }
+    }
+    assert area_count > 0
+}
+
 test "hbar applies theme bar_radius and pattern" {
     let f = hbar(["A", "B"], [10.0, 20.0], Options { width: 400, height: 200 }, Theme.blood_vault())
     let bar_rects: u64 = 0

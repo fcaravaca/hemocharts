@@ -18,6 +18,8 @@ pub enum FillPattern {
     Hatch
     /// Criss-crossing +45° and -45° engraving lines (double-diagonal lattice).
     Crosshatch
+    /// Liquid blood vial: dark glass container with a meniscus wave and bubbles.
+    Vial
 }
 
 /// One renderer-independent drawing primitive.

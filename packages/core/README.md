@@ -120,6 +120,7 @@ treemap tiles, error bands, Sankey nodes):
 | `.Stipple` | Staggered dot grid. |
 | `.Hatch` | Diagonal vector hatch lines. |
 | `.Crosshatch` | Engraving lattice of crossing +45° and -45° lines. |
+| `.Vial` | Liquid blood container: dark glass, 4-band crimson gradient, organic meniscus and floating micro-bubbles. |
 
 Empty `pattern_ink` resolves from `theme.background` when rendering; zero
 `pattern_scale` uses the renderer's default spacing. Consumers can mix and

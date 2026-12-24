@@ -1192,6 +1192,7 @@ priv fn pattern_enum(mode: u64) -> hemocharts.FillPattern {
         0 => .Halftone
         1 => .Hatch
         2 => .Crosshatch
+        3 => .Vial
         _ => .Solid
     }
 }
@@ -1201,6 +1202,7 @@ priv fn pattern_name(mode: u64) -> str {
         0 => "halftone"
         1 => "hatch"
         2 => "crosshatch"
+        3 => "vial"
         _ => "solid"
     }
 }
@@ -2831,7 +2833,7 @@ impl ui.App<Msg> for Model {
             Msg.Paper => s.theme = 2u64
             Msg.Light => s.theme = 3u64
             Msg.Json => { s.json = !s.json; s.code = false }
-            Msg.Pattern => s.pattern = (s.pattern + 1u64) % 4u64
+            Msg.Pattern => s.pattern = (s.pattern + 1u64) % 5u64
             Msg.AddData => s.extra_points += add_data_step(s.kind)
             Msg.Code => { s.code = !s.code; s.json = false }
             Msg.ZoomIn => { s.zoom_level += 1; next_mode = 1u64 }
@@ -2978,13 +2980,23 @@ test "strip mirrors the current chart data" {
     assert values_max(strip_values(Model {})) == 95
 }
 
-test "workbench has 36 chart kinds and 4 curated patterns" {
+test "workbench has 36 chart kinds and 5 curated patterns" {
     assert kind_count() == 36u64
     assert pattern_enum(0u64) is .Halftone
     assert pattern_enum(1u64) is .Hatch
     assert pattern_enum(2u64) is .Crosshatch
-    assert pattern_enum(3u64) is .Solid
+    assert pattern_enum(3u64) is .Vial
+    assert pattern_enum(4u64) is .Solid
     assert pattern_name(2u64) == "crosshatch"
+    assert pattern_name(3u64) == "vial"
+    let f_vial = frame_for(Model { kind: 0u64, pattern: 3u64 }, 320)
+    let vial_bars: u64 = 0
+    for p in f_vial.prims {
+        if p is .Rect { pattern, .. } {
+            if pattern is .Vial { vial_bars += 1 }
+        }
+    }
+    assert vial_bars == 7u64
     let f = frame_for(Model { kind: 0u64, pattern: 2u64 }, 320)
     let crosshatch_bars: u64 = 0
     for p in f.prims {
@@ -3726,6 +3738,7 @@ priv fn bench_encode(f: hemocharts.Frame) -> Vec<u8> {
                     .Stipple => 3u32
                     .Hatch => 4u32
                     .Crosshatch => 5u32
+                    .Vial => 6u32
                 }
                 s[10] = bench_intern(mut e, pattern_ink)
                 s[11] = bench_fp(pattern_scale)
