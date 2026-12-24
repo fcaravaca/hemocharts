@@ -427,14 +427,14 @@ pub fn streamgraph(labels: Vec<str>, series: Vec<Series>, opts: Options, theme: 
         f.prims.push(.Line { x1: left, y1: zero_y, x2: right, y2: zero_y, stroke: theme.axis.clone(), width: theme.axis_width })
     }
 
-    let slot_w = (right - left) / slots.to_f64()
-    let px0 = left + slot_w * 0.5
-    let px1 = left + (slots.to_f64() - 0.5) * slot_w
+    let px0 = left
+    let px1 = right
+    let slot_w = if slots > 1u64 { (right - left) / (slots - 1u64).to_f64() } else { right - left }
     let step = std.num.max(1u64, (slots.to_f64() / 10.0).ceil().to_u64())
     let k: u64 = 0
     while k < slots {
         if k % step == 0u64 || k + 1u64 == slots {
-            let tx = px0 + k.to_f64() * slot_w
+            let tx = if slots > 1u64 { px0 + k.to_f64() * slot_w } else { (left + right) * 0.5 }
             f.prims.push(.Line { x1: tx, y1: bottom, x2: tx, y2: bottom + 4.0, stroke: theme.axis.clone(), width: theme.axis_width })
             let text = if k < labels.len() {
                 labels[k].clone()
@@ -443,17 +443,24 @@ pub fn streamgraph(labels: Vec<str>, series: Vec<Series>, opts: Options, theme: 
                 std.text.push_u64(mut s, k)
                 s
             }
+            let anchor = if slots > 1u64 && k == 0u64 {
+                Anchor.Start
+            } else if slots > 1u64 && k + 1u64 == slots {
+                Anchor.End
+            } else {
+                Anchor.Middle
+            }
             f.prims.push(.Text {
                 x: tx, y: bottom + 4.0 + font,
                 text: ex_fit_text(text, font, std.num.max(24.0, slot_w * step.to_f64())),
-                size: font, fill: theme.text.clone(), anchor: .Middle
+                size: font, fill: theme.text.clone(), anchor
             })
         }
         k += 1
     }
     f.prims.push(.Line { x1: left, y1: bottom, x2: right, y2: bottom, stroke: theme.axis.clone(), width: theme.axis_width })
     f.x_map = .Some(AxisMap {
-        kind: .Linear, lo: -0.5, hi: slots.to_f64() - 0.5, start: left, end: right
+        kind: .Linear, lo: 0.0, hi: if slots > 1u64 { (slots - 1u64).to_f64() } else { 1.0 }, start: left, end: right
     })
 
     // Smooth the upper and lower edge of each ribbon, then close the outline.
