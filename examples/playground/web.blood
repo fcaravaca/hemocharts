@@ -8,6 +8,7 @@ pub enum Msg {
     Legend { series: u64 },
     Code,
     Ink, Vault, Paper, Light, Json, Pattern,
+    AddData,
     Replay,
     AnimTick { gen: u64 }
 }
@@ -19,8 +20,10 @@ pub struct Model {
     /// 0 = ink (Blood), 1 = vault (Blood vault), 2 = paper (Blood paper), 3 = light.
     theme: u64 = 0
     json: bool = false
-    /// 0 = halftone, 1 = hatch, 2 = solid.
+    /// 0 = halftone, 1 = hatch, 2 = crosshatch, 3 = solid.
     pattern: u64 = 0
+    /// Deterministic points appended by the "+ data" button (0 = base dataset).
+    extra_points: u64 = 0
     zoom_level: u64 = 0
     pan_step: i64 = 0
     /// Bit `i` hides series `i` (kept in the legend).
@@ -67,13 +70,99 @@ priv fn ys(values: Vec<f64>) -> Vec<hemocharts.Point> {
     out
 }
 
-priv fn bench_values(previous: bool) -> Vec<f64> {
-    if previous { [91.0, 94.0, 88.0, 75.0, 92.0, 69.0, 64.0] }
+priv fn bench_values(previous: bool, extra: u64) -> Vec<f64> {
+    let vals: Vec<f64> = if previous { [91.0, 94.0, 88.0, 75.0, 92.0, 69.0, 64.0] }
     else { [96.0, 94.0, 91.0, 78.0, 93.0, 72.0, 68.0] }
+    for v in extra_values(3u64, 0u64, extra) { vals.push(v) }
+    vals
 }
 
-priv fn bench_cats() -> Vec<str> {
-    ["Blood", "Rust", "Zig", "Go", "C++", "OCaml", "Swift"]
+priv fn bench_cats(extra: u64) -> Vec<str> {
+    let cats: Vec<str> = ["Blood", "Rust", "Zig", "Go", "C++", "OCaml", "Swift"]
+    for label in extra_labels(extra) { cats.push(label.clone()) }
+    cats
+}
+
+// Deterministic values for points appended by the "+ data" button.
+priv fn extra_value(kind: u64, series: u64, i: u64) -> f64 {
+    let seed = 1000003u64 * (kind + 1u64) + 7919u64 * (series + 1u64) + 104729u64 * (i + 1u64)
+    let jitter = lcg_step(mut seed) * 14.0
+    let wave = ((i + 1u64) * (series + 3u64) * 11u64 % 55u64).to_f64()
+    (24.0 + wave + jitter).round()
+}
+
+priv fn extra_labels(extra: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..extra { out.push("E${i + 1u64}") }
+    out
+}
+
+priv fn extra_values(kind: u64, series: u64, extra: u64) -> Vec<f64> {
+    let out: Vec<f64> = []
+    for i in 0..extra { out.push(extra_value(kind, series, i)) }
+    out
+}
+
+// Continue a 1-unit-indexed series with fresh deterministic points.
+priv fn append_ys(pts: Vec<hemocharts.Point>, extra: u64, kind: u64, series: u64, signed: bool) -> Vec<hemocharts.Point> {
+    let out = pts.clone()
+    let n = out.len()
+    let start = if n > 0u64 { out[n - 1u64].x + 1.0 } else { 0.0 }
+    for i in 0..extra {
+        let v = extra_value(kind, series, i)
+        let y = if signed && i % 2u64 == 1u64 { -v } else { v }
+        out.push(hemocharts.Point { x: start + i.to_f64(), y })
+    }
+    out
+}
+
+// Continue a scatter or bubble cloud near its existing cluster.
+priv fn append_xy(pts: Vec<hemocharts.Point>, extra: u64, kind: u64, series: u64) -> Vec<hemocharts.Point> {
+    let out = pts.clone()
+    let n = out.len()
+    let start = if n > 0u64 { out[n - 1u64].x + 0.3 } else { 0.0 }
+    let lo = if kind == 10u64 && series == 0u64 { 4.0 }
+        else if kind == 10u64 { 11.0 }
+        else { 3.0 }
+    for i in 0..extra {
+        let v = extra_value(kind, series, i)
+        let iv = v.to_u64()
+        let r = if kind == 11u64 { 3.0 + (iv % 9u64).to_f64() } else { 0.0 }
+        out.push(hemocharts.Point { x: start + i.to_f64() * 0.3, y: lo + (iv % 10u64).to_f64(), radius: r })
+    }
+    out
+}
+
+// Points to append after the 24 base UTC days of the Time chart.
+priv fn extra_time_points(series: u64, extra: u64) -> Vec<hemocharts.Point> {
+    let pts: Vec<hemocharts.Point> = []
+    let start = 1735689600.0 + 24.0 * 86400.0
+    for i in 0..extra {
+        let v = extra_value(22u64, series, i)
+        let y = if series == 0u64 { 90.0 + v } else { 12.0 + v * 0.25 }
+        pts.push(hemocharts.Point { x: start + i.to_f64() * 86400.0, y })
+    }
+    pts
+}
+
+// Append extra categories and one deterministic point per series.
+priv fn extend_categories(mut chart: hemocharts.Chart, extra: u64, kind: u64) {
+    for label in extra_labels(extra) { chart.x.categories.push(label.clone()) }
+    for j in 0..chart.series.len() {
+        let pts = chart.series[j].points
+        let start = if pts.len() > 0u64 { pts[pts.len() - 1u64].x + 1.0 } else { 0.0 }
+        let secondary = chart.series[j].secondary
+        for i in 0..extra {
+            let v = extra_value(kind, j, i)
+            let y = if secondary { 2.4 + v / 100.0 } else { v }
+            chart.series[j].points.push(hemocharts.Point { x: start + i.to_f64(), y })
+        }
+    }
+}
+
+// "+ data" appends one point per click on small charts, 500 on stress benches.
+priv fn add_data_step(k: u64) -> u64 {
+    if k == 21u64 || k == 23u64 { 500u64 } else { 1u64 }
 }
 
 priv fn scatter_cluster_a() -> Vec<hemocharts.Point> {
@@ -227,11 +316,18 @@ priv fn bubble_cloud(name: str, color: str, count: u64, cx: f64, cy: f64,
 
 priv fn bench2k_chart(s: Model, width: u64, height: u64) -> hemocharts.Chart {
     let pal = core_theme(s.theme).palette
+    // Fixed seeds mean appended points continue the same deterministic LCG
+    // stream, leaving all base bubbles unchanged.
+    let share = s.extra_points / 3u64
+    let rem = s.extra_points % 3u64
+    let a = share + if 0u64 < rem { 1u64 } else { 0u64 }
+    let b = share + if 1u64 < rem { 1u64 } else { 0u64 }
+    let c = share + if 2u64 < rem { 1u64 } else { 0u64 }
     let chart = hemocharts.Chart {
         series: [
-            bubble_cloud("Core", palette_ink(pal, 0u64, "#ff4057"), 700u64, 1.0, 68.0, 0.85, 16.0, 2.0, 3.5, mut 12345u64),
-            bubble_cloud("Edge", palette_ink(pal, 1u64, "#4dabf7"), 700u64, 3.0, 38.0, 0.85, 12.0, 2.0, 3.5, mut 67891u64),
-            bubble_cloud("Cloud", palette_ink(pal, 2u64, "#69db7c"), 600u64, 5.0, 80.0, 0.85, 15.0, 2.0, 3.5, mut 24680u64)
+            bubble_cloud("Core", palette_ink(pal, 0u64, "#ff4057"), 700u64 + a, 1.0, 68.0, 0.85, 16.0, 2.0, 3.5, mut 12345u64),
+            bubble_cloud("Edge", palette_ink(pal, 1u64, "#4dabf7"), 700u64 + b, 3.0, 38.0, 0.85, 12.0, 2.0, 3.5, mut 67891u64),
+            bubble_cloud("Cloud", palette_ink(pal, 2u64, "#69db7c"), 600u64 + c, 5.0, 80.0, 0.85, 15.0, 2.0, 3.5, mut 24680u64)
         ],
         options: hemocharts.Options { width, height }
     }
@@ -243,12 +339,18 @@ priv fn bench2k_chart(s: Model, width: u64, height: u64) -> hemocharts.Chart {
 
 priv fn bench20k_chart(s: Model, width: u64, height: u64) -> hemocharts.Chart {
     let pal = core_theme(s.theme).palette
+    let share = s.extra_points / 4u64
+    let rem = s.extra_points % 4u64
+    let a = share + if 0u64 < rem { 1u64 } else { 0u64 }
+    let b = share + if 1u64 < rem { 1u64 } else { 0u64 }
+    let c = share + if 2u64 < rem { 1u64 } else { 0u64 }
+    let d = share + if 3u64 < rem { 1u64 } else { 0u64 }
     let chart = hemocharts.Chart {
         series: [
-            bubble_cloud("Core", palette_ink(pal, 0u64, "#ff4057"), 5000u64, 1.0, 70.0, 0.85, 15.0, 1.5, 2.0, mut 12345u64),
-            bubble_cloud("Edge", palette_ink(pal, 1u64, "#4dabf7"), 5000u64, 3.0, 38.0, 0.85, 12.0, 1.5, 2.0, mut 67891u64),
-            bubble_cloud("Cloud", palette_ink(pal, 2u64, "#69db7c"), 5000u64, 5.0, 80.0, 0.85, 15.0, 1.5, 2.0, mut 24680u64),
-            bubble_cloud("Flux", palette_ink(pal, 3u64, "#ffd43b"), 5000u64, 7.0, 52.0, 0.85, 14.0, 1.5, 2.0, mut 13579u64)
+            bubble_cloud("Core", palette_ink(pal, 0u64, "#ff4057"), 5000u64 + a, 1.0, 70.0, 0.85, 15.0, 1.5, 2.0, mut 12345u64),
+            bubble_cloud("Edge", palette_ink(pal, 1u64, "#4dabf7"), 5000u64 + b, 3.0, 38.0, 0.85, 12.0, 1.5, 2.0, mut 67891u64),
+            bubble_cloud("Cloud", palette_ink(pal, 2u64, "#69db7c"), 5000u64 + c, 5.0, 80.0, 0.85, 15.0, 1.5, 2.0, mut 24680u64),
+            bubble_cloud("Flux", palette_ink(pal, 3u64, "#ffd43b"), 5000u64 + d, 7.0, 52.0, 0.85, 14.0, 1.5, 2.0, mut 13579u64)
         ],
         options: hemocharts.Options { width, height }
     }
@@ -275,24 +377,22 @@ priv fn time_chart(s: Model, width: u64, height: u64) -> hemocharts.Chart {
     let pal = th.palette
     let c0 = if pal.len() > 0u64 { pal[0].clone() } else { "#ff4057" }
     let c1 = if pal.len() > 1u64 { pal[1].clone() } else { "#4dabf7" }
+    let req = time_points([
+        62.0, 68.0, 74.0, 81.0, 88.0, 96.0, 91.0, 84.0,
+        90.0, 97.0, 103.0, 110.0, 118.0, 112.0, 105.0, 99.0,
+        108.0, 116.0, 124.0, 131.0, 126.0, 119.0, 112.0, 121.0
+    ])
+    let err = time_points([
+        14.0, 16.0, 19.0, 17.0, 23.0, 28.0, 21.0, 18.0,
+        15.0, 20.0, 24.0, 31.0, 22.0, 19.0, 16.0, 21.0,
+        25.0, 33.0, 27.0, 20.0, 18.0, 23.0, 29.0, 24.0
+    ])
+    for p in extra_time_points(0u64, s.extra_points) { req.push(p.clone()) }
+    for p in extra_time_points(1u64, s.extra_points) { err.push(p.clone()) }
     let chart = hemocharts.Chart {
         series: [
-            hemocharts.Series {
-                kind: .Line, name: "Requests", color: c0,
-                points: time_points([
-                    62.0, 68.0, 74.0, 81.0, 88.0, 96.0, 91.0, 84.0,
-                    90.0, 97.0, 103.0, 110.0, 118.0, 112.0, 105.0, 99.0,
-                    108.0, 116.0, 124.0, 131.0, 126.0, 119.0, 112.0, 121.0
-                ])
-            }
-            hemocharts.Series {
-                kind: .Line, name: "Errors", color: c1,
-                points: time_points([
-                    14.0, 16.0, 19.0, 17.0, 23.0, 28.0, 21.0, 18.0,
-                    15.0, 20.0, 24.0, 31.0, 22.0, 19.0, 16.0, 21.0,
-                    25.0, 33.0, 27.0, 20.0, 18.0, 23.0, 29.0, 24.0
-                ])
-            }
+            hemocharts.Series { kind: .Line, name: "Requests", color: c0, points: move req }
+            hemocharts.Series { kind: .Line, name: "Errors", color: c1, points: move err }
         ],
         x: hemocharts.Axis { kind: .Time, label: "UTC" },
         options: hemocharts.Options { width, height }
@@ -699,11 +799,11 @@ priv fn base_chart(s: Model, width: u64, height: u64) -> hemocharts.Chart {
     let vals_f = week_f(s.previous)
     let chart = match s.kind {
         0 => {
-            let c = hemocharts.categories_with(
-                ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-                vals_f,
-                opts
-            )
+            let days: Vec<str> = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+            let vals = vals_f
+            for label in extra_labels(s.extra_points) { days.push(label.clone()) }
+            for v in extra_values(0u64, 0u64, s.extra_points) { vals.push(v) }
+            let c = hemocharts.categories_with(days, vals, opts)
             c.series[0].bar_labels = s.labels
             c.series[0].color = hemocharts.DEFAULT_SERIES_COLOR
             c.legend = false
@@ -733,7 +833,12 @@ priv fn base_chart(s: Model, width: u64, height: u64) -> hemocharts.Chart {
                 options: opts
             }
         }
-        4 => hemocharts.histogram(hist_samples(), 10u64, opts)
+        4 => {
+            let samples = hist_samples()
+            for v in extra_values(4u64, 0u64, s.extra_points) { samples.push(v) }
+            let bins = 10u64 + std.num.min(s.extra_points, 40u64)
+            hemocharts.histogram(samples, bins, opts)
+        }
         5 => {
             let p_line = hemocharts.Series.line("Primary", [
                 24.0, 31.0, 29.0, 42.0, 48.0, 44.0, 57.0, 63.0, 59.0, 68.0,
@@ -811,6 +916,18 @@ priv fn base_chart(s: Model, width: u64, height: u64) -> hemocharts.Chart {
             }
         }
     }
+    if s.kind == 1u64 || s.kind == 2u64 || s.kind == 12u64 {
+        extend_categories(mut chart, s.extra_points, s.kind)
+    } else if s.kind == 5u64 || s.kind == 6u64 || s.kind == 7u64 || s.kind == 8u64 || s.kind == 9u64 {
+        let signed = s.kind == 9u64
+        for j in 0..chart.series.len() {
+            chart.series[j].points = append_ys(chart.series[j].points, s.extra_points, s.kind, j, signed)
+        }
+    } else if s.kind == 10u64 || s.kind == 11u64 {
+        for j in 0..chart.series.len() {
+            chart.series[j].points = append_xy(chart.series[j].points, s.extra_points, s.kind, j)
+        }
+    }
     for i in 0..chart.series.len() {
         chart.series[i].hidden = (s.hidden & (1u64 << i)) != 0u64
     }
@@ -821,6 +938,7 @@ priv fn pattern_enum(mode: u64) -> hemocharts.FillPattern {
     match mode {
         0 => .Halftone
         1 => .Hatch
+        2 => .Crosshatch
         _ => .Solid
     }
 }
@@ -829,6 +947,7 @@ priv fn pattern_name(mode: u64) -> str {
     match mode {
         0 => "halftone"
         1 => "hatch"
+        2 => "crosshatch"
         _ => "solid"
     }
 }
@@ -864,7 +983,7 @@ priv fn frame_for_sized(s: Model, width: u64, height: u64) -> hemocharts.Frame {
     let theme = theme_with_pattern(s)
     let opts = hemocharts.Options { width, height }
     if s.kind == 3u64 {
-        return hemocharts.hbar(bench_cats(), bench_values(s.previous), opts, theme)
+        return hemocharts.hbar(bench_cats(s.extra_points), bench_values(s.previous, s.extra_points), opts, theme)
     }
     if s.kind == 13u64 {
         return hemocharts.boxplot(box_groups(), opts, theme)
@@ -1041,7 +1160,7 @@ priv fn palette(t: u64) -> Palette {
 priv fn strip_values(s: Model) -> Vec<u64> {
     let out: Vec<u64> = []
     if s.kind == 3u64 {
-        for v in bench_values(s.previous) { out.push(v.to_u64()) }
+        for v in bench_values(s.previous, s.extra_points) { out.push(v.to_u64()) }
         return out
     }
     if s.kind == 13u64 {
@@ -1292,8 +1411,8 @@ priv fn fmt_value(v: f64) -> str {
 
 priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
     if s.kind == 3u64 {
-        let cats = bench_cats()
-        let vals = bench_values(s.previous)
+        let cats = bench_cats(s.extra_points)
+        let vals = bench_values(s.previous, s.extra_points)
         if hit.point < vals.len() {
             return "${cats[hit.point]} · ${fmt_value(vals[hit.point])}"
         }
@@ -1905,8 +2024,17 @@ priv fn code_lines(s: Model) -> Vec<str> {
 }
 
 priv fn view_state(s: Model) -> str {
-    if s.zoom_level == 0u64 && s.pan_step == 0i64 { "base" }
-    else { "zoom ${s.zoom_level} · pan ${s.pan_step}" }
+    let base = if s.zoom_level == 0u64 && s.pan_step == 0i64 { "base" }
+        else { "zoom ${s.zoom_level} · pan ${s.pan_step}" }
+    if s.extra_points > 0u64 { "${base} · +${s.extra_points} data" } else { base }
+}
+
+// Shared by the Reset button and the "+ data" unit test.
+priv fn apply_reset(mut s: Model) {
+    s.zoom_level = 0
+    s.pan_step = 0
+    s.hidden = 0
+    s.extra_points = 0
 }
 
 impl ui.App<Msg> for Model {
@@ -2298,6 +2426,7 @@ impl ui.App<Msg> for Model {
                     v.button_styled("labels", labels_label, flat, Msg.Labels)
                 }
                 v.button_styled("theme", "theme", flat, Msg.Theme)
+                v.button_styled("add_data", "+ data", flat, Msg.AddData)
                 v.button_styled("replay", "replay", flat, Msg.Replay)
             })
             if compact {
@@ -2365,11 +2494,20 @@ impl ui.App<Msg> for Model {
                 s.hidden = s.hidden ^ (1u64 << series)
                 next_mode = 2u64
             }
-            Msg.Prev => { s.kind = (s.kind + kind_count() - 1u64) % kind_count(); next_mode = 2u64 }
-            Msg.Next => { s.kind = (s.kind + 1u64) % kind_count(); next_mode = 2u64 }
+            Msg.Prev => {
+                s.kind = (s.kind + kind_count() - 1u64) % kind_count()
+                s.extra_points = 0
+                next_mode = 2u64
+            }
+            Msg.Next => {
+                s.kind = (s.kind + 1u64) % kind_count()
+                s.extra_points = 0
+                next_mode = 2u64
+            }
             Msg.Select { kind } => {
                 if kind < kind_count() {
                     s.kind = kind
+                    s.extra_points = 0
                     next_mode = 2u64
                 }
             }
@@ -2382,13 +2520,14 @@ impl ui.App<Msg> for Model {
             Msg.Paper => s.theme = 2u64
             Msg.Light => s.theme = 3u64
             Msg.Json => { s.json = !s.json; s.code = false }
-            Msg.Pattern => s.pattern = (s.pattern + 1u64) % 3u64
+            Msg.Pattern => s.pattern = (s.pattern + 1u64) % 4u64
+            Msg.AddData => s.extra_points += add_data_step(s.kind)
             Msg.Code => { s.code = !s.code; s.json = false }
             Msg.ZoomIn => { s.zoom_level += 1; next_mode = 1u64 }
             Msg.ZoomOut => if s.zoom_level > 0 { s.zoom_level -= 1; next_mode = 1u64 }
             Msg.PanLeft => { s.pan_step -= 1; next_mode = 1u64 }
             Msg.PanRight => { s.pan_step += 1; next_mode = 1u64 }
-            Msg.Reset => { s.zoom_level = 0; s.pan_step = 0; s.hidden = 0; next_mode = 1u64 }
+            Msg.Reset => { apply_reset(mut s); next_mode = 1u64 }
             _ => ()
         }
         if next_mode > 0u64 && s.kind != 23u64 {
@@ -2528,11 +2667,21 @@ test "strip mirrors the current chart data" {
     assert values_max(strip_values(Model {})) == 95
 }
 
-test "workbench has 34 chart kinds and 3 curated patterns" {
+test "workbench has 34 chart kinds and 4 curated patterns" {
     assert kind_count() == 34u64
     assert pattern_enum(0u64) is .Halftone
     assert pattern_enum(1u64) is .Hatch
-    assert pattern_enum(2u64) is .Solid
+    assert pattern_enum(2u64) is .Crosshatch
+    assert pattern_enum(3u64) is .Solid
+    assert pattern_name(2u64) == "crosshatch"
+    let f = frame_for(Model { kind: 0u64, pattern: 2u64 }, 320)
+    let crosshatch_bars: u64 = 0
+    for p in f.prims {
+        if p is .Rect { pattern, .. } {
+            if pattern is .Crosshatch { crosshatch_bars += 1 }
+        }
+    }
+    assert crosshatch_bars == 7u64
     let m = Model { kind: 13u64 }
     let f_box = frame_for(m, 900)
     assert f_box.hits.len() == 6u64
@@ -2546,6 +2695,35 @@ test "workbench has 34 chart kinds and 3 curated patterns" {
     assert frame_for(Model { kind: 31u64 }, 900).hits.len() == 4u64
     assert frame_for(Model { kind: 32u64 }, 900).hits.len() == 8u64
     assert frame_for(Model { kind: 33u64 }, 900).hits.len() > 20u64
+}
+
+test "+ data appends points and reset restores the original frame" {
+    let base = Model { kind: 0u64 }
+    let f0 = frame_for(base, 320)
+    let m = Model { extra_points: add_data_step(base.kind), ..base }
+    let f1 = frame_for(m, 320)
+    assert f1.hits.len() == f0.hits.len() + 1u64
+    assert f1.prims.len() > f0.prims.len()
+    m.extra_points += add_data_step(m.kind)
+    let f2 = frame_for(m, 320)
+    assert f2.hits.len() == f0.hits.len() + 2u64
+    apply_reset(mut m)
+    let f3 = frame_for(m, 320)
+    assert f3.hits.len() == f0.hits.len()
+    assert f3.prims.len() == f0.prims.len()
+    assert view_state(Model { extra_points: 500u64 }) == "base · +500 data"
+
+    // Every Cartesian chart grows its interactive geometry with "+ data".
+    for k in [1u64, 2u64, 3u64, 4u64, 5u64, 6u64, 7u64, 8u64, 9u64, 10u64, 11u64, 12u64, 22u64] {
+        let a = frame_for(Model { kind: k }, 900)
+        let b = frame_for(Model { kind: k, extra_points: add_data_step(k) }, 900)
+        assert b.hits.len() > a.hits.len()
+        assert b.prims.len() > 4u64
+    }
+    let b2k = frame_for(Model { kind: 21u64, extra_points: add_data_step(21u64) }, 900)
+    assert b2k.hits.len() == 2500
+    let b20k = frame_for(Model { kind: 23u64, extra_points: add_data_step(23u64) }, 900)
+    assert b20k.hits.len() == 20500
 }
 
 test "Bench 2k lays out 2,000 interactive bubbles with fast spatial hits" {
@@ -3068,6 +3246,7 @@ priv fn bench_encode(f: hemocharts.Frame) -> Vec<u8> {
                     .Scanlines => 2u32
                     .Stipple => 3u32
                     .Hatch => 4u32
+                    .Crosshatch => 5u32
                 }
                 s[10] = bench_intern(mut e, pattern_ink)
                 s[11] = bench_fp(pattern_scale)

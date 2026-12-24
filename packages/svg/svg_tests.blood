@@ -132,6 +132,30 @@ test "non-solid FillPatterns emit defs and overlay rects" {
     assert out.contains("patternTransform=\"rotate(45)\"")
 }
 
+test "FillPattern.Crosshatch emits a double-diagonal engraving tile" {
+    let prims: Vec<hemocharts.Prim> = [
+        hemocharts.Prim.Rect { x: 0.0, y: 0.0, w: 20.0, h: 20.0, fill: "#e3e1dd", pattern: .Crosshatch, pattern_ink: "#090909" },
+    ]
+    let out = svg(hemocharts.Frame { width: 40, height: 30, prims })
+    assert out.contains("<defs>")
+    assert out.contains("id=\"pat_crosshatch_0\"")
+    assert out.contains("width=\"8\" height=\"8\" patternUnits=\"userSpaceOnUse\"")
+    assert out.contains("<line x1=\"0\" y1=\"0\" x2=\"8\" y2=\"8\" stroke=\"#090909\"")
+    assert out.contains("<line x1=\"0\" y1=\"8\" x2=\"8\" y2=\"0\" stroke=\"#090909\"")
+    assert out.contains("fill=\"url(#pat_crosshatch_0)\"")
+    assert !out.contains("patternTransform")
+
+    let scaled = svg(hemocharts.Frame {
+        width: 40, height: 30,
+        prims: [
+            hemocharts.Prim.Rect { x: 0.0, y: 0.0, w: 20.0, h: 20.0, fill: "#e3e1dd", pattern: .Crosshatch, pattern_ink: "#090909", pattern_scale: 2.0 },
+        ]
+    })
+    assert scaled.contains("width=\"16\" height=\"16\" patternUnits=\"userSpaceOnUse\"")
+    assert scaled.contains("<line x1=\"0\" y1=\"0\" x2=\"16\" y2=\"16\"")
+    assert scaled.contains("<line x1=\"0\" y1=\"16\" x2=\"16\" y2=\"0\"")
+}
+
 test "duplicate pattern definitions are deduplicated and scale is respected" {
     let prims: Vec<hemocharts.Prim> = [
         hemocharts.Prim.Rect { x: 0.0, y: 0.0, w: 10.0, h: 10.0, fill: "#e3e1dd", pattern: .Halftone, pattern_ink: "#090909", pattern_scale: 2.0 },

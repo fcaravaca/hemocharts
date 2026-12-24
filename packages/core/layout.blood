@@ -16,6 +16,8 @@ pub enum FillPattern {
     Scanlines
     Stipple
     Hatch
+    /// Criss-crossing +45° and -45° engraving lines (double-diagonal lattice).
+    Crosshatch
 }
 
 /// One renderer-independent drawing primitive.

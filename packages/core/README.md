@@ -119,6 +119,7 @@ treemap tiles, error bands, Sankey nodes):
 | `.Scanlines` | Horizontal rule lines. |
 | `.Stipple` | Staggered dot grid. |
 | `.Hatch` | Diagonal vector hatch lines. |
+| `.Crosshatch` | Engraving lattice of crossing +45° and -45° lines. |
 
 Empty `pattern_ink` resolves from `theme.background` when rendering; zero
 `pattern_scale` uses the renderer's default spacing. Consumers can mix and

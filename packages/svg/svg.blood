@@ -105,6 +105,7 @@ priv fn pattern_name(p: hemocharts.FillPattern) -> str {
         .Scanlines => "scanlines"
         .Stipple => "stipple"
         .Hatch => "hatch"
+        .Crosshatch => "crosshatch"
     }
 }
 
@@ -178,6 +179,15 @@ priv fn push_pattern_def(mut s: str, d: PatternDef) {
             let step = 6.0 * sc
             s.push("  <pattern id=\"${d.id}\" width=\"${num(step)}\" height=\"${num(step)}\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate(45)\">\n")
             s.push("    <line x1=\"0\" y1=\"0\" x2=\"0\" y2=\"${num(step)}\" stroke=\"${ink}\" stroke-width=\"${num(1.0 * sc)}\" stroke-opacity=\"0.45\"/>\n")
+            s.push("  </pattern>\n")
+        }
+        .Crosshatch => {
+            // Square engraving tile: two seamless crossing diagonals (+45° and
+            // -45°) with a fine stroke so the lattice stays crisp on small bars.
+            let step = 8.0 * sc
+            s.push("  <pattern id=\"${d.id}\" width=\"${num(step)}\" height=\"${num(step)}\" patternUnits=\"userSpaceOnUse\">\n")
+            s.push("    <line x1=\"0\" y1=\"0\" x2=\"${num(step)}\" y2=\"${num(step)}\" stroke=\"${ink}\" stroke-width=\"${num(0.75 * sc)}\" stroke-opacity=\"0.4\"/>\n")
+            s.push("    <line x1=\"0\" y1=\"${num(step)}\" x2=\"${num(step)}\" y2=\"0\" stroke=\"${ink}\" stroke-width=\"${num(0.75 * sc)}\" stroke-opacity=\"0.4\"/>\n")
             s.push("  </pattern>\n")
         }
     }

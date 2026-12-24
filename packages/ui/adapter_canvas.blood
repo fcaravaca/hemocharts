@@ -411,6 +411,40 @@ priv fn paint_stipple_rect<Msg>(
     }
 }
 
+// One family of 45° lines clipped analytically to the rect, painted as thin
+// quads (two triangles per segment). `down` selects +45° (down-right) or -45°
+// (up-right); calling both directions builds an engraving lattice.
+priv fn paint_diagonal_pass<Msg>(
+    mut v: ui.View<Msg>, x0: f64, y0: f64, dx_span: f64, dy_span: f64,
+    p_ink: ui.Color, step: f64, half: f64, down: bool
+) {
+    let nx = if down { -half } else { half }
+    let ny = half
+    let c = if down { -dx_span + step * 0.5 } else { step * 0.5 }
+    let limit = if down { dy_span } else { dx_span + dy_span }
+    while c < limit {
+        let t_lo = if down { std.num.max(0.0, -c) } else { std.num.max(0.0, c - dy_span) }
+        let t_hi = if down { std.num.min(dx_span, dy_span - c) } else { std.num.min(dx_span, c) }
+        if t_hi > t_lo + 0.5 {
+            let ax = x0 + t_lo
+            let ay = y0 + if down { c + t_lo } else { c - t_lo }
+            let bx = x0 + t_hi
+            let by = y0 + if down { c + t_hi } else { c - t_hi }
+            let p0x = (ax + nx).to_f32()
+            let p0y = (ay + ny).to_f32()
+            let p1x = (ax - nx).to_f32()
+            let p1y = (ay - ny).to_f32()
+            let p2x = (bx - nx).to_f32()
+            let p2y = (by - ny).to_f32()
+            let p3x = (bx + nx).to_f32()
+            let p3y = (by + ny).to_f32()
+            v.tri(ui.engine.tri_solid(p0x, p0y, p1x, p1y, p2x, p2y, p_ink, 1.0, ui.engine.NO_CLIP, 0u32))
+            v.tri(ui.engine.tri_solid(p0x, p0y, p2x, p2y, p3x, p3y, p_ink, 1.0, ui.engine.NO_CLIP, 0u32))
+        }
+        c += step
+    }
+}
+
 priv fn paint_hatch_rect<Msg>(
     mut v: ui.View<Msg>, x: f64, y: f64, w: f64, h: f64,
     fill: str, radius: f64, pattern_ink: str, pattern_scale: f64
@@ -427,30 +461,29 @@ priv fn paint_hatch_rect<Msg>(
     if dx_span <= 1.0 || dy_span <= 1.0 { return }
     let base_step = if pattern_scale > 0.0 { std.num.max(3.0, pattern_scale) } else { 6.0 }
     let step = std.num.max(base_step, (dx_span + dy_span) / 120.0)
-    let nx = -0.35355339
-    let ny = 0.35355339
-    let c = -dx_span + step * 0.5
-    while c < dy_span {
-        let t_lo = std.num.max(0.0, -c)
-        let t_hi = std.num.min(dx_span, dy_span - c)
-        if t_hi > t_lo + 0.5 {
-            let ax = x0 + t_lo
-            let ay = y0 + c + t_lo
-            let bx = x0 + t_hi
-            let by = y0 + c + t_hi
-            let p0x = (ax + nx).to_f32()
-            let p0y = (ay + ny).to_f32()
-            let p1x = (ax - nx).to_f32()
-            let p1y = (ay - ny).to_f32()
-            let p2x = (bx - nx).to_f32()
-            let p2y = (by - ny).to_f32()
-            let p3x = (bx + nx).to_f32()
-            let p3y = (by + ny).to_f32()
-            v.tri(ui.engine.tri_solid(p0x, p0y, p1x, p1y, p2x, p2y, p_ink, 1.0, ui.engine.NO_CLIP, 0u32))
-            v.tri(ui.engine.tri_solid(p0x, p0y, p2x, p2y, p3x, p3y, p_ink, 1.0, ui.engine.NO_CLIP, 0u32))
-        }
-        c += step
-    }
+    paint_diagonal_pass(mut v, x0, y0, dx_span, dy_span, p_ink, step, 0.35355339, true)
+}
+
+priv fn paint_crosshatch_rect<Msg>(
+    mut v: ui.View<Msg>, x: f64, y: f64, w: f64, h: f64,
+    fill: str, radius: f64, pattern_ink: str, pattern_scale: f64
+) {
+    paint_rect_solid(mut v, x, y, w, h, parse_color(fill), radius)
+    if w < 2.0 || h < 2.0 { return }
+    let p_ink = resolve_pattern_ink(pattern_ink)
+    let x0 = x + 0.5
+    let y0 = y + std.num.max(1.5, radius * 0.5)
+    let x1 = x + w - 0.5
+    let y1 = y + h - 0.5
+    let dx_span = x1 - x0
+    let dy_span = y1 - y0
+    if dx_span <= 1.0 || dy_span <= 1.0 { return }
+    let base_step = if pattern_scale > 0.0 { std.num.max(4.0, pattern_scale) } else { 8.0 }
+    // Share the line budget between both directions so wide stacked bars and
+    // narrow area strips stay crisp without stalling the Canvas 2D fallback.
+    let step = std.num.max(base_step, (dx_span + dy_span) / 60.0)
+    paint_diagonal_pass(mut v, x0, y0, dx_span, dy_span, p_ink, step, 0.26, true)
+    paint_diagonal_pass(mut v, x0, y0, dx_span, dy_span, p_ink, step, 0.26, false)
 }
 
 priv fn paint_shape<Msg>(mut v: ui.View<Msg>, p: hemocharts.Prim, halftone_budget: u64, halftone_step: f64) {
@@ -463,6 +496,7 @@ priv fn paint_shape<Msg>(mut v: ui.View<Msg>, p: hemocharts.Prim, halftone_budge
                 .Scanlines => paint_scanlines_rect(mut v, x, y, w, h, fill, radius, pattern_ink, pattern_scale)
                 .Stipple => paint_stipple_rect(mut v, x, y, w, h, fill, radius, pattern_ink, pattern_scale)
                 .Hatch => paint_hatch_rect(mut v, x, y, w, h, fill, radius, pattern_ink, pattern_scale)
+                .Crosshatch => paint_crosshatch_rect(mut v, x, y, w, h, fill, radius, pattern_ink, pattern_scale)
             }
         }
         .Circle { cx, cy, r, fill } => {
