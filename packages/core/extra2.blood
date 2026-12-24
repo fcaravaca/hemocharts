@@ -1,0 +1,402 @@
+namespace hemocharts
+
+// Additional core chart builders: horizon and dumbbell. Every builder returns
+// a self-contained Frame with theme-aware inks, shared axes where appropriate,
+// and hits indexed via `reindex`. Helpers are prefixed `e2_` so this file
+// stays independent of the other builder modules.
+
+priv fn e2_background(theme: Theme) -> str {
+    if theme.background.is_empty() { "#ffffff" } else { theme.background.clone() }
+}
+
+priv fn e2_pad(opts: Options) -> f64 {
+    if std.f64.is_finite(opts.pad) && opts.pad > 0.0 { opts.pad } else { 0.0 }
+}
+
+priv fn e2_font(theme: Theme) -> f64 {
+    if std.f64.is_finite(theme.font_size) && theme.font_size > 1.0 { theme.font_size } else { 10.0 }
+}
+
+priv fn e2_init_frame(opts: Options, theme: Theme) -> Frame {
+    let f = Frame { width: opts.width, height: opts.height, prims: [] }
+    let bg = e2_background(theme)
+    if !bg.is_empty() {
+        f.prims.push(Prim.Rect {
+            x: 0.0, y: 0.0, w: opts.width.to_f64(), h: opts.height.to_f64(),
+            fill: bg
+        })
+    }
+    f
+}
+
+priv fn e2_palette_color(theme: Theme, idx: u64) -> str {
+    if !theme.palette.is_empty() {
+        theme.palette[idx % theme.palette.len()].clone()
+    } else if !theme.accent.is_empty() {
+        theme.accent.clone()
+    } else {
+        "#ff4057"
+    }
+}
+
+priv fn e2_estimated_width(text: str, size: f64) -> f64 {
+    let n: f64 = 0.0
+    for ch in text.chars() {
+        n += if ch >= 0x2e80 { 1.0 } else { 0.64 }
+    }
+    n * size
+}
+
+// Truncate to `room` output units with an ellipsis so labels stay in bounds.
+priv fn e2_fit_text(text: str, size: f64, room: f64) -> str {
+    if room <= size { return "" }
+    if e2_estimated_width(text.clone(), size) <= room { return text.clone() }
+    let width: f64 = 0.0
+    let end: u64 = 0u64
+    for ch in text.chars() {
+        width += if ch >= 0x2e80 { size } else { size * 0.64 }
+        if width + size > room { break }
+        end += if ch < 128u32 { 1u64 } else if ch < 2048u32 { 2u64 } else if ch < 65536u32 { 3u64 } else { 4u64 }
+    }
+    let out = text[0..end].clone()
+    out.push("…")
+    out
+}
+
+// Concise signed delta label for before/after comparisons.
+priv fn e2_delta_text(v: f64) -> str {
+    if !std.f64.is_finite(v) { return "" }
+    let out = if v < 0.0 { "-" } else { "+" }
+    std.text.push_f64_trimmed(mut out, v.abs(), 2)
+    out
+}
+
+// Shared X axis: baseline, tick marks, tick labels and the resolved domain.
+priv fn e2_draw_x_axis(mut f: Frame, xr: AxisRange, left: f64, right: f64, bottom: f64, theme: Theme, font: f64) {
+    f.prims.push(.Line { x1: left, y1: bottom, x2: right, y2: bottom, stroke: theme.axis.clone(), width: theme.axis_width })
+    for t in xr.ticks {
+        let tx = scale(t, xr.lo, xr.hi, left, right)
+        if tx < left - 0.5 || tx > right + 0.5 { continue }
+        f.prims.push(.Line { x1: tx, y1: bottom, x2: tx, y2: bottom + 4.0, stroke: theme.axis.clone(), width: theme.axis_width })
+        f.prims.push(.Text {
+            x: tx, y: bottom + 4.0 + font, text: tick_label(t, xr.step),
+            size: font, fill: theme.text.clone(), anchor: .Middle
+        })
+    }
+    f.x_map = .Some(AxisMap { kind: .Linear, lo: xr.lo, hi: xr.hi, start: left, end: right })
+}
+
+// Resolve the primary ink and a contrasting secondary hue from the theme.
+priv fn e2_inks(theme: Theme) -> (str, str) {
+    let accent = if !theme.accent.is_empty() { theme.accent.clone() } else { e2_palette_color(theme.clone(), 0) }
+    let secondary = e2_palette_color(theme.clone(), 1)
+    let secondary = if secondary == accent {
+        if theme.palette.len() > 2u64 { e2_palette_color(theme.clone(), 2) } else { "#1f77b4" }
+    } else {
+        secondary
+    }
+    (accent, secondary)
+}
+
+// ============================================================================
+// 1. Horizon Chart
+// ============================================================================
+
+/// One labeled row of indexed values in a horizon chart.
+pub struct HorizonRow {
+    pub label: str
+    pub values: Vec<f64>
+}
+
+// Progressive true alpha for folded bands: 0.25 / 0.55 / 0.88 for the
+// default three bands, with clamped 2- and 4-band siblings.
+priv fn e2_band_alpha(bands: u64, b: u64) -> u64 {
+    if bands <= 2u64 {
+        return if b == 0u64 { 0x66u64 } else { 0xe0u64 }
+    }
+    if bands == 3u64 {
+        if b == 0u64 { return 0x40u64 }
+        if b == 1u64 { return 0x8cu64 }
+        return 0xe0u64
+    }
+    if b == 0u64 { return 0x33u64 }
+    if b == 1u64 { return 0x73u64 }
+    if b == 2u64 { return 0xadu64 }
+    0xe0u64
+}
+
+/// Layered folded intensity bands stacked as horizon rows: positive values
+/// fold upward in the theme accent with progressive true alpha, negative
+/// values fold downward in a contrasting secondary hue. Emits left-aligned
+/// row labels, crisp row dividers, a shared tight X axis and 1 hit per row.
+pub fn horizon(rows: Vec<HorizonRow>, bands: u64, opts: Options, theme: Theme) -> Frame {
+    let f = e2_init_frame(opts, theme.clone())
+    // Keep row length and original index even when individual values are invalid.
+    let labels: Vec<str> = []
+    let data: Vec<Vec<f64>> = []
+    let orig: Vec<u64> = []
+    let max_len: u64 = 0u64
+    for i in 0..rows.len() {
+        let vals: Vec<f64> = []
+        let has_finite = false
+        for v in rows[i].values {
+            if std.f64.is_finite(v) {
+                vals.push(v)
+                has_finite = true
+            } else {
+                vals.push(0.0)
+            }
+        }
+        if !has_finite { continue }
+        labels.push(rows[i].label.clone())
+        orig.push(i)
+        if vals.len() > max_len { max_len = vals.len() }
+        data.push(move vals)
+    }
+    let n = labels.len()
+    if n == 0u64 {
+        reindex(mut f)
+        return f
+    }
+    // Zero selects the default three bands; any positive count clamps to [2, 4].
+    let nb = if bands == 0u64 { 3u64 } else { std.num.clamp(bands, 2u64, 4u64) }
+
+    let pad = e2_pad(opts)
+    let font = e2_font(theme)
+    let max_label_w: f64 = 0.0
+    for i in 0..n {
+        let w = e2_estimated_width(labels[i].clone(), font)
+        if w > max_label_w { max_label_w = w }
+    }
+    let gutter = std.num.min(120.0, std.num.max(38.0, max_label_w + 8.0))
+    let left = pad + gutter
+    let right = opts.width.to_f64() - pad - 8.0
+    let top = pad + 2.0
+    let bottom = opts.height.to_f64() - pad - 4.0 - font
+    if right - left < 40.0 || bottom - top < 24.0 || max_len == 0u64 {
+        reindex(mut f)
+        return f
+    }
+
+    // Shared tight X axis over the common sample index domain.
+    let xr = Axis {
+        kind: .Linear,
+        tight: true,
+        tick_target: std.num.clamp(((right - left) / 60.0).floor().to_u64(), 3u64, 8u64)
+    }.range(.Some((0.0, (max_len - 1u64).to_f64())))
+
+    if theme.show_grid {
+        for t in xr.ticks {
+            let tx = scale(t, xr.lo, xr.hi, left, right)
+            if tx < left - 0.5 || tx > right + 0.5 { continue }
+            f.prims.push(.Line { x1: tx, y1: top, x2: tx, y2: bottom, stroke: theme.grid.clone(), width: theme.grid_width })
+        }
+    }
+    e2_draw_x_axis(mut f, xr, left, right, bottom, theme.clone(), font)
+
+    let (accent, secondary) = e2_inks(theme.clone())
+    let faint = with_alpha(accent.clone(), 0x0au64)
+    let row_fill = if faint.len() == 9u64 { faint } else { e2_background(theme.clone()) }
+    let pitch = (bottom - top) / n.to_f64()
+
+    for i in 0..n {
+        let row_top = top + i.to_f64() * pitch
+        let row_bot = row_top + pitch
+        let baseline = row_top + pitch * 0.5
+        let half = std.num.max(pitch * 0.5 - 1.5, 0.0)
+        let band_h = half / nb.to_f64()
+
+        let vals = data[i].clone()
+        let pos_max: f64 = 0.0
+        let neg_max: f64 = 0.0
+        for v in vals {
+            if v > pos_max { pos_max = v }
+            if -v > neg_max { neg_max = -v }
+        }
+        let step_pos = pos_max / nb.to_f64()
+        let step_neg = neg_max / nb.to_f64()
+
+        // Faint row backdrop serves as the single hit target for the row.
+        f.hits.push(Hit { series: 0, point: orig[i], prim: f.prims.len() })
+        f.prims.push(.Rect {
+            x: left, y: row_top + 1.0, w: right - left,
+            h: std.num.max(pitch - 2.0, 0.0), fill: row_fill.clone()
+        })
+
+        if half > 0.0 && vals.len() >= 2u64 {
+            let x0 = scale(0.0, xr.lo, xr.hi, left, right)
+            let xlast = scale((vals.len() - 1u64).to_f64(), xr.lo, xr.hi, left, right)
+
+            // Positive bands fold upward, one intensity strip above the baseline.
+            for b in 0..nb {
+                if step_pos <= 0.0 { break }
+                let strip = baseline - b.to_f64() * band_h
+                let fill = with_alpha(accent.clone(), e2_band_alpha(nb, b))
+                let pts: Vec<Point> = []
+                pts.push(Point { x: x0, y: strip })
+                let any = false
+                for k in 0..vals.len() {
+                    let folded = (vals[k] - b.to_f64() * step_pos).clamp(0.0, step_pos)
+                    if folded > 0.0 { any = true }
+                    let px = scale(k.to_f64(), xr.lo, xr.hi, left, right)
+                    let py = strip - folded / step_pos * band_h
+                    pts.push(Point { x: px, y: py })
+                }
+                pts.push(Point { x: xlast, y: strip })
+                if any { f.prims.push(.Polygon { points: move pts, fill: move fill }) }
+            }
+
+            // Negative bands mirror downward in the contrasting secondary hue.
+            for b in 0..nb {
+                if step_neg <= 0.0 { break }
+                let strip = baseline + b.to_f64() * band_h
+                let fill = with_alpha(secondary.clone(), e2_band_alpha(nb, b))
+                let pts: Vec<Point> = []
+                pts.push(Point { x: x0, y: strip })
+                let any = false
+                for k in 0..vals.len() {
+                    let folded = (-vals[k] - b.to_f64() * step_neg).clamp(0.0, step_neg)
+                    if folded > 0.0 { any = true }
+                    let px = scale(k.to_f64(), xr.lo, xr.hi, left, right)
+                    let py = strip + folded / step_neg * band_h
+                    pts.push(Point { x: px, y: py })
+                }
+                pts.push(Point { x: xlast, y: strip })
+                if any { f.prims.push(.Polygon { points: move pts, fill: move fill }) }
+            }
+        }
+
+        // Zero baseline, crisp divider and left-aligned category label.
+        f.prims.push(.Line {
+            x1: left, y1: baseline, x2: right, y2: baseline,
+            stroke: theme.axis.clone(), width: 0.6
+        })
+        f.prims.push(.Line {
+            x1: left, y1: row_bot, x2: right, y2: row_bot,
+            stroke: theme.axis.clone(), width: theme.axis_width
+        })
+        f.prims.push(.Text {
+            x: pad, y: baseline + font * 0.35,
+            text: e2_fit_text(labels[i].clone(), font, gutter - 6.0),
+            size: font, fill: theme.text.clone(), anchor: .Start
+        })
+    }
+
+    reindex(mut f)
+    f
+}
+
+// ============================================================================
+// 2. Dumbbell (Before-After) Chart
+// ============================================================================
+
+/// One labeled before/after comparison row in a dumbbell chart.
+pub struct DumbbellItem {
+    pub label: str
+    pub start: f64
+    pub end: f64
+}
+
+/// Horizontal before/after comparison rows with left-aligned category labels,
+/// a shared numeric X axis with grid and ticks, a connecting line and two
+/// endpoint circles per item (hollow secondary start, solid accent end), a
+/// concise signed delta and 1 hit per item.
+pub fn dumbbell(items: Vec<DumbbellItem>, opts: Options, theme: Theme) -> Frame {
+    let f = e2_init_frame(opts, theme.clone())
+    let labels: Vec<str> = []
+    let starts: Vec<f64> = []
+    let ends: Vec<f64> = []
+    let orig: Vec<u64> = []
+    let all: Vec<f64> = []
+    for i in 0..items.len() {
+        let it = items[i]
+        if !std.f64.is_finite(it.start) || !std.f64.is_finite(it.end) { continue }
+        labels.push(it.label.clone())
+        starts.push(it.start)
+        ends.push(it.end)
+        orig.push(i)
+        all.push(it.start)
+        all.push(it.end)
+    }
+    let n = labels.len()
+    if n == 0u64 {
+        reindex(mut f)
+        return f
+    }
+
+    let pad = e2_pad(opts)
+    let font = e2_font(theme)
+    let max_label_w: f64 = 0.0
+    for i in 0..n {
+        let w = e2_estimated_width(labels[i].clone(), font)
+        if w > max_label_w { max_label_w = w }
+    }
+    let gutter = std.num.min(120.0, std.num.max(38.0, max_label_w + 8.0))
+    let avail = opts.width.to_f64() - pad * 2.0
+    let delta_gutter = std.num.min(48.0, avail * 0.16)
+    let left = pad + gutter
+    let right = opts.width.to_f64() - pad - delta_gutter - 6.0
+    let top = pad + 2.0
+    let bottom = opts.height.to_f64() - pad - 4.0 - font
+    if right - left < 30.0 || bottom - top < 20.0 {
+        reindex(mut f)
+        return f
+    }
+
+    let (emin, emax) = extent(all) ?? (0.0, 1.0)
+    let xr = Axis {
+        kind: .Linear,
+        tick_target: std.num.clamp(((right - left) / 70.0).floor().to_u64(), 3u64, 8u64)
+    }.range(.Some((emin, emax)))
+
+    if theme.show_grid {
+        for t in xr.ticks {
+            let tx = scale(t, xr.lo, xr.hi, left, right)
+            if tx < left - 0.5 || tx > right + 0.5 { continue }
+            f.prims.push(.Line { x1: tx, y1: top, x2: tx, y2: bottom, stroke: theme.grid.clone(), width: theme.grid_width })
+        }
+    }
+    e2_draw_x_axis(mut f, xr, left, right, bottom, theme.clone(), font)
+
+    let (accent, secondary) = e2_inks(theme.clone())
+    let bg = e2_background(theme.clone())
+    let link_stroke = with_alpha(accent.clone(), 0xb3u64)
+    let link_w = std.num.max(1.5, theme.line_width * 0.8)
+    let pitch = (bottom - top) / n.to_f64()
+
+    for i in 0..n {
+        let cy = top + (i.to_f64() + 0.5) * pitch
+        let sx = scale(starts[i], xr.lo, xr.hi, left, right)
+        let ex = scale(ends[i], xr.lo, xr.hi, left, right)
+
+        if theme.show_grid {
+            f.prims.push(.Line { x1: left, y1: cy, x2: right, y2: cy, stroke: theme.grid.clone(), width: 0.6 })
+        }
+
+        f.hits.push(Hit { series: 0, point: orig[i], prim: f.prims.len() })
+        f.prims.push(.Line {
+            x1: sx, y1: cy, x2: ex, y2: cy,
+            stroke: link_stroke.clone(), width: link_w
+        })
+        // Hollow-style start marker: secondary-colored ring with a background core.
+        f.prims.push(.Circle { cx: sx, cy, r: 4.5, fill: secondary.clone() })
+        f.prims.push(.Circle { cx: sx, cy, r: 2.2, fill: bg.clone() })
+        // Prominent full-opacity end marker in the theme accent.
+        f.prims.push(.Circle { cx: ex, cy, r: 5.0, fill: accent.clone() })
+
+        f.prims.push(.Text {
+            x: pad, y: cy + font * 0.35,
+            text: e2_fit_text(labels[i].clone(), font, gutter - 6.0),
+            size: font, fill: theme.text.clone(), anchor: .Start
+        })
+        f.prims.push(.Text {
+            x: opts.width.to_f64() - pad, y: cy + font * 0.35,
+            text: e2_fit_text(e2_delta_text(ends[i] - starts[i]), font * 0.9, delta_gutter - 2.0),
+            size: font * 0.9, fill: theme.muted_text.clone(), anchor: .End
+        })
+    }
+
+    f.x_map = .Some(AxisMap { kind: .Linear, lo: xr.lo, hi: xr.hi, start: left, end: right })
+    reindex(mut f)
+    f
+}

@@ -1,0 +1,348 @@
+namespace hemocharts
+
+// Shared bounds check: every drawn primitive stays within the frame canvas.
+fn e2_test_in_bounds(f: Frame) -> bool {
+    let w = f.width.to_f64()
+    let h = f.height.to_f64()
+    let tol = 0.01
+    for p in f.prims {
+        match p {
+            .Rect { x, y, w: rw, h: rh, .. } => {
+                if x < -tol || y < -tol || x + rw > w + tol || y + rh > h + tol { return false }
+            }
+            .Line { x1, y1, x2, y2, width, .. } => {
+                let r = width.abs() * 0.5 + tol
+                if x1 < -r || x2 < -r || y1 < -r || y2 < -r { return false }
+                if x1 > w + r || x2 > w + r || y1 > h + r || y2 > h + r { return false }
+            }
+            .Circle { cx, cy, r, .. } => {
+                if cx - r < -tol || cy - r < -tol || cx + r > w + tol || cy + r > h + tol { return false }
+            }
+            .Text { x, y, .. } => {
+                if x < -tol || y < -tol || x > w + tol || y > h + tol { return false }
+            }
+            .Polygon { points, .. } => {
+                for pt in points {
+                    if pt.x < -tol || pt.y < -tol || pt.x > w + tol || pt.y > h + tol { return false }
+                }
+            }
+            .Sector { cx, cy, outer, .. } => {
+                if cx - outer < -tol || cy - outer < -tol || cx + outer > w + tol || cy + outer > h + tol { return false }
+            }
+        }
+    }
+    true
+}
+
+fn e2_test_poly_y(p: Prim) -> (f64, f64) {
+    if p is .Polygon { points, .. } {
+        let lo = std.f64.INFINITY
+        let hi = -std.f64.INFINITY
+        for pt in points {
+            if pt.y < lo { lo = pt.y }
+            if pt.y > hi { hi = pt.y }
+        }
+        return (lo, hi)
+    }
+    (0.0, 0.0)
+}
+
+fn e2_test_poly_count(f: Frame) -> u64 {
+    let k = 0u64
+    for p in f.prims {
+        if p is .Polygon { .. } { k += 1u64 }
+    }
+    k
+}
+
+// ============================================================================
+// Horizon tests
+// ============================================================================
+
+test "horizon folds positive and negative values into progressive alpha bands" {
+    let rows: Vec<HorizonRow> = [
+        HorizonRow { label: "Alpha", values: [0.0, 1.0, 2.0, 4.0, 6.0, 9.0, 12.0, 9.0, 4.0, 1.0] },
+        HorizonRow { label: "Invalid", values: [std.f64.NAN, std.f64.INFINITY] },
+        HorizonRow { label: "Beta", values: [0.0, -2.0, -5.0, -9.0, -12.0, -7.0, 0.0, 3.0, 6.0, 10.0] },
+    ]
+    let opts = Options { width: 480u64, height: 300u64, pad: 20.0 }
+    let theme = Theme.blood()
+    // bands = 0 selects the default of three folded intensity bands.
+    let f = horizon(rows, 0u64, opts, theme.clone())
+    assert f.hits.len() == 2u64
+    assert f.hits[0].point == 0u64 && f.hits[1].point == 2u64
+    assert f.x_map.is_some()
+    assert e2_test_in_bounds(f)
+
+    // True alpha ramp 0.25 / 0.55 / 0.88 for both the accent and the
+    // contrasting negative hue.
+    let accent = theme.accent
+    let secondary = theme.palette[1]
+    let a0 = with_alpha(accent.clone(), 0x40u64)
+    let a1 = with_alpha(accent.clone(), 0x8cu64)
+    let a2 = with_alpha(accent.clone(), 0xe0u64)
+    let s0 = with_alpha(secondary.clone(), 0x40u64)
+    let s2 = with_alpha(secondary.clone(), 0xe0u64)
+    let n_a0 = 0u64
+    let n_a1 = 0u64
+    let n_a2 = 0u64
+    let n_s0 = 0u64
+    let n_s2 = 0u64
+    for p in f.prims {
+        if p is .Polygon { fill, .. } {
+            if fill == a0 { n_a0 += 1u64 }
+            if fill == a1 { n_a1 += 1u64 }
+            if fill == a2 { n_a2 += 1u64 }
+            if fill == s0 { n_s0 += 1u64 }
+            if fill == s2 { n_s2 += 1u64 }
+        }
+    }
+    // Both rows have positive peaks (3 accent bands each); only Beta dips
+    // below zero (secondary bands).
+    assert n_a0 == 2u64 && n_a1 == 2u64 && n_a2 == 2u64
+    assert n_s0 == 1u64 && n_s2 == 1u64
+
+    // Each row gets one hit on a full-width backdrop rect.
+    let hit_rects: Vec<(f64, f64)> = []
+    for h in f.hits {
+        if f.prims[h.prim] is .Rect { y, h: rh, .. } {
+            hit_rects.push((y, y + rh))
+        } else {
+            assert false
+        }
+    }
+    assert hit_rects.len() == 2u64
+    assert hit_rects[1].0 > hit_rects[0].1
+
+    // Left-aligned row labels and crisp horizontal dividers.
+    let labels: u64 = 0u64
+    let label_x: f64 = -1.0
+    let dividers: u64 = 0u64
+    let ticks: u64 = 0u64
+    for p in f.prims {
+        match p {
+            .Text { x, text, anchor, .. } => {
+                if anchor is .Start && (text == "Alpha" || text == "Beta") {
+                    labels += 1u64
+                    if label_x < 0.0 { label_x = x } else { assert x == label_x }
+                }
+                if anchor is .Middle { ticks += 1u64 }
+            }
+            .Line { x1, x2, y1, y2, stroke, width, .. } => {
+                if y1 == y2 && x2 > x1 && stroke == theme.axis && width == theme.axis_width {
+                    dividers += 1u64
+                }
+            }
+            _ => {}
+        }
+    }
+    assert labels == 2u64
+    assert label_x == opts.pad
+    assert dividers >= 3u64
+    assert ticks >= 3u64
+
+    // Positive bands sit above their own row's baseline; negative ones below.
+    let mid0 = (hit_rects[0].0 + hit_rects[0].1) * 0.5
+    let mid1 = (hit_rects[1].0 + hit_rects[1].1) * 0.5
+    let split = (mid0 + mid1) * 0.5
+    let pos_above = 0u64
+    let neg_below = 0u64
+    for p in f.prims {
+        if p is .Polygon { fill, .. } {
+            let (py0, py1) = e2_test_poly_y(p)
+            let base = if (py0 + py1) * 0.5 < split { mid0 } else { mid1 }
+            if fill == a0 || fill == a1 || fill == a2 {
+                if py1 <= base + 0.01 { pos_above += 1u64 }
+            }
+            if fill == s0 || fill == s2 {
+                if py0 >= base - 0.01 { neg_below += 1u64 }
+            }
+        }
+    }
+    assert pos_above == 6u64
+    assert neg_below == 2u64
+
+    // Clicking inside the second row resolves to its original index (2).
+    let .Some(hit) = hit_test(f, opts.width.to_f64() * 0.5, (hit_rects[1].0 + hit_rects[1].1) * 0.5, 0.5) else { assert false; return }
+    assert hit.point == 2u64
+}
+
+test "horizon clamps bands to two through four and uses matching alpha ramps" {
+    let rows: Vec<HorizonRow> = [
+        HorizonRow { label: "Wave", values: [1.0, 3.0, 6.0, 10.0, 15.0, 21.0, 28.0, 36.0] },
+    ]
+    let opts = Options { width: 420u64, height: 220u64, pad: 16.0 }
+    let theme = Theme.light()
+    let accent = theme.accent
+
+    let f2 = horizon(rows.clone(), 1u64, opts, theme.clone())
+    assert e2_test_poly_count(f2) == 2u64
+    assert e2_test_in_bounds(f2)
+    let lo2 = false
+    let hi2 = false
+    for p in f2.prims {
+        if p is .Polygon { fill, .. } {
+            if fill == with_alpha(accent.clone(), 0x66u64) { lo2 = true }
+            if fill == with_alpha(accent.clone(), 0xe0u64) { hi2 = true }
+        }
+    }
+    assert lo2 && hi2
+
+    let f3 = horizon(rows.clone(), 3u64, opts, theme.clone())
+    let f4 = horizon(rows.clone(), 99u64, opts, theme.clone())
+    assert e2_test_poly_count(f3) == 3u64
+    assert e2_test_poly_count(f4) == 4u64
+    assert e2_test_in_bounds(f4)
+    let a4 = false
+    for p in f4.prims {
+        if p is .Polygon { fill, .. } && fill == with_alpha(accent.clone(), 0xadu64) { a4 = true }
+    }
+    assert a4
+
+    // Zero is the same as the default of three bands.
+    assert e2_test_poly_count(horizon(rows, 0u64, opts, theme)) == 3u64
+}
+
+test "horizon handles empty, all-invalid, all-zero and tiny canvases" {
+    let theme = Theme.dark()
+    let empty = horizon([], 3u64, Options {}, theme.clone())
+    assert empty.hits.is_empty()
+    assert !empty.prims.is_empty()
+    assert e2_test_in_bounds(empty)
+
+    let invalid: Vec<HorizonRow> = [
+        HorizonRow { label: "Bad", values: [std.f64.NAN, std.f64.INFINITY, -std.f64.INFINITY] },
+    ]
+    let f = horizon(invalid, 3u64, Options {}, theme.clone())
+    assert f.hits.is_empty()
+    assert e2_test_in_bounds(f)
+
+    let zeros: Vec<HorizonRow> = [
+        HorizonRow { label: "Flat", values: [0.0, 0.0, 0.0, 0.0] },
+    ]
+    let fz = horizon(zeros, 3u64, Options { width: 320u64, height: 200u64, pad: 12.0 }, theme.clone())
+    assert fz.hits.len() == 1u64
+    let polys = 0u64
+    for p in fz.prims {
+        if p is .Polygon { .. } { polys += 1u64 }
+    }
+    assert polys == 0u64
+    assert e2_test_in_bounds(fz)
+
+    let long: Vec<HorizonRow> = [
+        HorizonRow { label: "VeryLongRowNameThatMustBeTruncated", values: [1.0, 2.0, 3.0, 4.0] },
+    ]
+    let tiny = horizon(long, 3u64, Options { width: 60u64, height: 40u64, pad: 2.0 }, theme)
+    assert tiny.hits.is_empty()
+    assert e2_test_in_bounds(tiny)
+}
+
+// ============================================================================
+// Dumbbell tests
+// ============================================================================
+
+test "dumbbell draws connecting lines, hollow starts, accent ends and deltas" {
+    let items: Vec<DumbbellItem> = [
+        DumbbellItem { label: "Alpha", start: 10.0, end: 30.0 },
+        DumbbellItem { label: "Beta", start: 40.0, end: 25.0 },
+        DumbbellItem { label: "Bad", start: std.f64.NAN, end: 5.0 },
+        DumbbellItem { label: "Gamma", start: 15.0, end: 15.0 },
+    ]
+    let opts = Options { width: 480u64, height: 300u64, pad: 20.0 }
+    let theme = Theme.light()
+    let f = dumbbell(items, opts, theme.clone())
+    assert f.hits.len() == 3u64
+    assert f.hits[0].point == 0u64 && f.hits[1].point == 1u64 && f.hits[2].point == 3u64
+    assert f.x_map.is_some()
+    assert e2_test_in_bounds(f)
+
+    let accent = theme.accent
+    let secondary = theme.palette[1]
+    let bg = theme.background
+    let link = with_alpha(accent.clone(), 0xb3u64)
+
+    // Each hit points at its horizontal connector, followed by the three
+    // endpoint circles: secondary ring, background core, accent end dot.
+    for i in 0..3u64 {
+        let at = f.hits[i].prim
+        let .Line { x1, x2, y1, y2, stroke, width, .. } = f.prims[at] else { assert false; return }
+        assert y1 == y2
+        assert stroke == link && width >= 1.5
+        if f.prims[at + 1u64] is .Circle { r, fill, .. } {
+            assert r == 4.5 && fill == secondary
+        } else { assert false }
+        if f.prims[at + 2u64] is .Circle { r, fill, .. } {
+            assert r == 2.2 && fill == bg
+        } else { assert false }
+        if f.prims[at + 3u64] is .Circle { r, fill, .. } {
+            assert r == 5.0 && fill == accent
+        } else { assert false }
+    }
+
+    // Left-aligned labels, signed deltas, X ticks and vertical grid lines.
+    let labels: u64 = 0u64
+    let label_x: f64 = -1.0
+    let delta_pos = 0u64
+    let delta_neg = 0u64
+    let ticks: u64 = 0u64
+    for p in f.prims {
+        match p {
+            .Text { x, text, anchor, .. } => {
+                if anchor is .Start && (text == "Alpha" || text == "Beta" || text == "Gamma") {
+                    labels += 1u64
+                    if label_x < 0.0 { label_x = x } else { assert x == label_x }
+                }
+                if text == "+20" || text == "+0" { delta_pos += 1u64 }
+                if text == "-15" { delta_neg += 1u64 }
+                if anchor is .Middle { ticks += 1u64 }
+            }
+            .Line { x1, x2, y1, y2, stroke, .. } => {
+                if x1 == x2 && y2 > y1 && stroke == theme.grid { ticks += 1u64 }
+            }
+            _ => {}
+        }
+    }
+    assert labels == 3u64
+    assert label_x == opts.pad
+    assert delta_pos == 2u64 && delta_neg == 1u64
+    assert ticks >= 6u64
+
+    // Hit testing on a connector returns the item's original index.
+    let .Line { x1, x2, y1, .. } = f.prims[f.hits[0].prim] else { assert false; return }
+    let .Some(hit) = hit_test(f, (x1 + x2) * 0.5, y1, 1.0) else { assert false; return }
+    assert hit.point == 0u64
+}
+
+test "dumbbell handles empty, invalid, long labels, tiny canvases and no grid" {
+    let theme = Theme.blood_paper()
+    let empty = dumbbell([], Options {}, theme.clone())
+    assert empty.hits.is_empty()
+    assert !empty.prims.is_empty()
+    assert e2_test_in_bounds(empty)
+
+    let invalid: Vec<DumbbellItem> = [
+        DumbbellItem { label: "BadStart", start: std.f64.NAN, end: 5.0 },
+        DumbbellItem { label: "BadEnd", start: 5.0, end: std.f64.INFINITY },
+    ]
+    let f = dumbbell(invalid, Options {}, theme.clone())
+    assert f.hits.is_empty()
+    assert e2_test_in_bounds(f)
+
+    let items: Vec<DumbbellItem> = [
+        DumbbellItem { label: "VeryLongCategoryLabelThatMustBeTruncated", start: -10.0, end: 100.0 },
+    ]
+    let theme_no_grid = Theme { show_grid: false, ..theme.clone() }
+    let f = dumbbell(items, Options { width: 360u64, height: 180u64, pad: 14.0 }, theme_no_grid)
+    assert f.hits.len() == 1u64
+    assert e2_test_in_bounds(f)
+    let grids = 0u64
+    for p in f.prims {
+        if p is .Line { stroke, .. } && stroke == theme.grid { grids += 1u64 }
+    }
+    assert grids == 0u64
+
+    let tiny = dumbbell([DumbbellItem { label: "Tiny", start: 0.0, end: 1.0 }],
+        Options { width: 50u64, height: 40u64, pad: 2.0 }, theme)
+    assert tiny.hits.is_empty()
+    assert e2_test_in_bounds(tiny)
+}
