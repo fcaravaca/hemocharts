@@ -1459,7 +1459,6 @@ priv fn bench_sum_card(title: str, metric: str) -> str {
     let s = "<div class=\"sum-group\">\n"
     s.push("<div class=\"sum-head\"><h3 class=\"sum-title\">${title}</h3><span class=\"sum-fastest\" data-sum-fastest=\"${metric}\">Fastest: —</span></div>\n")
     s.push("<canvas class=\"sum-canvas\" data-sum-canvas=\"${metric}\" aria-label=\"${title} comparison chart\"></canvas>\n")
-    s.push("<p class=\"sum-caption\">Rendered with hemocharts.hbar (Wasm)</p>\n")
     s.push("</div>\n")
     s
 }
@@ -1612,7 +1611,6 @@ test "benchmark_html renders the four-engine live benchmark" {
     assert page.contains("data-sum-fastest=\"render\"")
     assert page.contains("data-sum-fastest=\"hit\"")
     assert page.contains("Fastest: —")
-    assert page.contains("Rendered with hemocharts.hbar (Wasm)")
     assert page.contains("hemocharts Wasm")
     assert page.contains("Chart.js 4.4.9")
     assert page.contains("ECharts 5.6.0")
