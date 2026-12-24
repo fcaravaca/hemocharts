@@ -1,0 +1,122 @@
+namespace site
+
+// Standalone Brush + Linked Views demo page. Uses the shared editorial CSS,
+// brand lockup and navigation from main.blood; the interactive canvases are
+// driven by ./playground/js/brush.js against the same shared surface.wasm.
+
+priv fn brush_styles() -> str {
+    let s = ""
+    s.push(".brush-intro{padding:54px 0 42px;border-bottom:1px solid #23211e}\n")
+    s.push(".brush-shell{margin-top:30px;border:1px solid #23211e;background:#111110}\n")
+    s.push(".brush-bar{display:flex;align-items:center;gap:12px 22px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid #23211e}\n")
+    s.push(".brush-bar .dot{width:7px;height:7px;background:#ff4057;display:inline-block}\n")
+    s.push(".brush-stat{display:inline-flex;align-items:baseline;gap:9px;font-size:11px;color:#e3e1dd;font-variant-numeric:tabular-nums}\n")
+    s.push(".brush-stat .brush-label{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:#8f8c86}\n")
+    s.push(".brush-stat strong{font-size:16px;font-weight:700;color:#ff4057;letter-spacing:0}\n")
+    s.push(".brush-bar .btn{margin-left:auto;padding:8px 15px;font-size:10px;cursor:pointer}\n")
+    s.push(".brush-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}\n")
+    s.push(".brush-panel{min-width:0;border:1px solid #23211e;background:#111110}\n")
+    s.push(".brush-plot{padding:10px;background:#090909}\n")
+    s.push(".brush-plot canvas{display:block;width:100%;aspect-ratio:560/340;height:auto;background:#090909}\n")
+    s.push("#brush-scatter{cursor:crosshair;touch-action:none}\n")
+    s.push(".brush-foot{padding:9px 12px;border-top:1px solid #23211e;font-size:10px;color:#8f8c86}\n")
+    s.push(".brush-foot code{color:#e3e1dd}\n")
+    s.push("#brush-status{margin-top:12px;font-size:10px;letter-spacing:.08em;color:#8f8c86}\n")
+    s.push(".brush-code{margin-top:16px;border:1px solid #23211e;background:#111110}\n")
+    s.push(".brush-code .doc-head{border-bottom:1px solid #23211e}\n")
+    s.push("@media(max-width:860px){.brush-grid{grid-template-columns:1fr}.brush-bar .btn{margin-left:0}}\n")
+    s
+}
+
+pub fn brush_html() -> str {
+    let title = "${PROJECT_NAME} · Brush + Linked Views"
+    let s = "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
+    s.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
+    s.push("<meta name=\"description\" content=\"${PROJECT_NAME} interactive Brush + Linked Views demo: drag a rectangle over 2,000 Wasm-rendered scatter points and watch a live linked histogram recompute with hemocharts.select_rect and hemocharts.histogram.\">\n")
+    s.push("<link rel=\"icon\" type=\"image/svg+xml\" href=\"./favicon.svg\">\n")
+    s.push("<title>${title}</title>\n<style>\n${styles()}${brush_styles()}</style>\n</head>\n<body>\n")
+
+    s.push("<header class=\"topbar\">\n")
+    s.push("${brand()}\n")
+    s.push("<span class=\"top-meta\">Experimental pre-alpha</span>\n")
+    s.push(nav("brush"))
+    s.push("</header>\n")
+
+    s.push("<main id=\"top\" class=\"wrap\">\n")
+    s.push("<section class=\"brush-intro\">\n")
+    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>BRUSH + LINKED VIEWS</span><span class=\"badge\">PURE CORE</span><span class=\"rule\"></span><span>Blood 0.0.22 · 2,000 deterministic points</span></div>\n")
+    s.push("<h1 class=\"display\">Brush once, <em>linked views</em>.</h1>\n")
+    s.push("<p class=\"hero-lede\">Drag a selection rectangle directly on the left canvas. On every <code>pointermove</code>, Blood Wasm filters the scatter Frame with <code>hemocharts.select_rect</code>, takes the Y values of the selected points and rebuilds the right-hand histogram with <code>hemocharts.histogram</code> + <code>hemocharts.layout</code>. Both views are painted from packed Frame display lists.</p>\n")
+    s.push("<p class=\"hero-warn\"><strong>Zero chart libraries.</strong> No Canvas charting framework, no JS hit-testing: the 2,000 point hits, the rectangular selection and the 16-bin distribution all come from the pure <code>hemocharts</code> core compiled to Wasm.</p>\n")
+    s.push("</section>\n")
+
+    s.push("<section class=\"section\" id=\"demo\">\n")
+    s.push("<div class=\"sec-head\"><div class=\"sec-num\">01</div><div>\n")
+    s.push("<h2>Live rectangular brush</h2>\n")
+    s.push("<p class=\"sec-desc\">Press and drag on the scatter to brush; release or press <code>Clear selection</code> to restore the full distribution. The readout reports the selected count and the Wasm time of <code>select_rect + histogram</code> in microseconds.</p>\n")
+    s.push("</div></div>\n")
+    s.push("<div class=\"brush-shell\">\n")
+    s.push("<div class=\"brush-bar\">\n")
+    s.push("<span class=\"dot\" aria-hidden=\"true\"></span>\n")
+    s.push("<span class=\"brush-stat\" data-brush-selected>Selected: 2,000 / 2,000 pts</span>\n")
+    s.push("<span class=\"brush-stat\"><span class=\"brush-label\">select_rect + histogram (µs)</span><strong data-brush-us>—</strong></span>\n")
+    s.push("<button type=\"button\" id=\"brush-clear\" class=\"btn\">Clear selection</button>\n")
+    s.push("</div>\n")
+    s.push("<div class=\"brush-grid\">\n")
+    s.push("<article class=\"brush-panel\">\n")
+    s.push("<div class=\"card-head\"><span class=\"card-num\">01</span><span class=\"card-title\">Scatter · 2,000 points</span><span class=\"card-fam\">Drag to brush</span></div>\n")
+    s.push("<div class=\"brush-plot\"><canvas id=\"brush-scatter\" aria-label=\"Interactive 2,000-point scatter plot; drag to select a rectangle\"></canvas></div>\n")
+    s.push("<div class=\"brush-foot\"><code>Chart.render(Theme.blood())</code> · <code>select_rect(frame, x0, y0, x1, y1)</code></div>\n")
+    s.push("</article>\n")
+    s.push("<article class=\"brush-panel\">\n")
+    s.push("<div class=\"card-head\"><span class=\"card-num\">02</span><span class=\"card-title\">Linked histogram · Y values</span><span class=\"card-fam\">16 bins</span></div>\n")
+    s.push("<div class=\"brush-plot\"><canvas id=\"brush-hist\" aria-label=\"Live histogram of the Y values inside the brush rectangle\"></canvas></div>\n")
+    s.push("<div class=\"brush-foot\"><code>histogram(selected_y, 16, opts)</code> · <code>layout(...) → Frame</code></div>\n")
+    s.push("</article>\n")
+    s.push("</div>\n")
+    s.push("<p id=\"brush-status\" role=\"status\">Loading Wasm surface…</p>\n")
+    s.push("</div>\n</section>\n")
+
+    s.push("<section class=\"section\" id=\"pipeline\">\n")
+    s.push("<div class=\"sec-head\"><div class=\"sec-num\">02</div><div>\n")
+    s.push("<h2>One pure core, two linked views</h2>\n")
+    s.push("<p class=\"sec-desc\">The scatter Frame carries one selectable circle hit per point. <code>select_rect</code> normalizes any drag direction and returns deduplicated hits; their Y coordinates feed the histogram builder on every move.</p>\n")
+    s.push("</div></div>\n")
+    s.push("<div class=\"brush-code\">\n")
+    s.push("<div class=\"doc-head\"><span>Brush bridge <span class=\"tag\">examples/playground/brush.blood</span></span></div>\n")
+    let snippet = r#"let hits = hemocharts.select_rect(frame, x0, y0, x1, y1)
+let ys: Vec<f64> = []
+for h in hits {
+    ys.push(points[h.point].y)
+}
+let hist = hemocharts.histogram(ys, 16, opts)
+let linked = hemocharts.themed(hist, hemocharts.Theme.blood())"#
+    s.push("<pre><code>${esc(snippet)}</code></pre>\n")
+    s.push("</div>\n")
+    s.push("<div class=\"wide-note\"><strong>Shared Wasm surface.</strong> This page loads the same <code>./playground/surface.wasm</code> as the <a href=\"./index.html\">Showcase</a>, <a href=\"./examples.html\">Cookbook</a> and <a href=\"./benchmark.html\">Benchmark</a>, with five dedicated <code>brush_*</code> exports and zero external JS dependencies.</div>\n")
+    s.push("</section>\n")
+
+    s.push("<footer class=\"footer\">\n")
+    s.push("<span>${PROJECT_NAME} · MIT License · Blood 0.0.22 experimental pre-alpha</span>\n")
+    s.push("<span><a href=\"https://github.com/fcaravaca/hemocharts\">GitHub ↗</a> · <a href=\"./index.html\">Showcase ↗</a> · <a href=\"./benchmark.html\">Benchmark ↗</a> · <a href=\"#top\">Back to top ↑</a></span>\n")
+    s.push("</footer>\n</main>\n")
+    s.push("<script type=\"module\" src=\"./playground/js/brush.js\"></script>\n")
+    s.push("</body>\n</html>\n")
+    s
+}
+
+test "brush_html renders the interactive linked-views demo" {
+    let page = brush_html()
+    assert page.contains("<link rel=\"icon\" type=\"image/svg+xml\" href=\"./favicon.svg\">")
+    assert page.contains("<img src=\"./favicon.svg\" alt=\"\" width=\"22\" height=\"22\">")
+    assert page.contains("<a class=\"active\" href=\"./brush.html\" aria-current=\"page\">Brush + Linked Views</a>")
+    assert page.contains("id=\"brush-scatter\"") && page.contains("id=\"brush-hist\"")
+    assert page.contains("data-brush-selected>Selected: 2,000 / 2,000 pts")
+    assert page.contains("select_rect + histogram (µs)")
+    assert page.contains("id=\"brush-clear\"") && page.contains(">Clear selection</button>")
+    assert page.contains("./playground/js/brush.js")
+    assert page.contains("hemocharts.select_rect")
+    assert page.contains("hemocharts.histogram")
+    assert page.contains("#090909") && page.contains("#ff4057") && page.contains("#e3e1dd")
+    assert !page.contains("cdn.jsdelivr.net")
+}

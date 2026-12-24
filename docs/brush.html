@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="hemocharts interactive Brush + Linked Views demo: drag a rectangle over 2,000 Wasm-rendered scatter points and watch a live linked histogram recompute with hemocharts.select_rect and hemocharts.histogram.">
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
+<title>hemocharts · Brush + Linked Views</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;border-radius:0}
+html{scroll-behavior:smooth;scroll-padding-top:62px}
+body{margin:0;background:#090909;color:#e3e1dd;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+a{color:inherit}
+::selection{background:#ff4057;color:#090909}
+.topbar{position:sticky;top:0;z-index:30;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;min-height:52px;padding:8px 26px;background:rgba(9,9,9,.96);border-bottom:1px solid #23211e;backdrop-filter:blur(8px)}
+.brand{display:inline-flex;align-items:center;gap:9px;font-weight:700;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#fff;text-decoration:none;white-space:nowrap}
+.brand img{display:block;width:22px;height:22px;flex:none}
+.brand .slash{color:#ff4057}
+.top-meta{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:#8f8c86;white-space:nowrap}
+nav{margin-left:auto;display:flex;flex-wrap:wrap;min-height:36px}
+nav a{display:flex;align-items:center;padding:0 14px;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#8f8c86;text-decoration:none;border-left:1px solid #23211e;transition:color .15s,box-shadow .15s}
+nav a:hover,nav a:focus-visible{color:#fff;box-shadow:inset 0 -2px 0 #ff4057;outline:none}
+.wrap{max-width:1180px;margin:0 auto;padding:0 28px}
+.hero{padding:62px 0 56px;border-bottom:1px solid #23211e}
+.kicker{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#8f8c86}
+.kicker .name{color:#fff;font-weight:700}
+.kicker .slash{color:#ff4057}
+.badge{border:1px solid #ff4057;color:#ff4057;padding:3px 9px;font-size:9px;letter-spacing:.22em}
+.kicker .rule{flex:1;min-width:24px;height:1px;background:#23211e}
+h1.display{margin:28px 0 22px;max-width:19ch;font-family:'Arial Narrow','Helvetica Neue',Impact,sans-serif;font-size:clamp(40px,6.6vw,86px);font-weight:800;line-height:.98;letter-spacing:-.02em;text-transform:uppercase;color:#fff}
+h1.display em{color:#ff4057;font-style:normal}
+.hero-lede{max-width:78ch;margin:0 0 12px;font-size:14px;line-height:1.75;color:#c7c4be}
+.hero-warn{max-width:78ch;margin:0;font-size:11px;color:#8f8c86;border-left:2px solid #ff4057;padding-left:12px}
+.hero-warn strong{color:#e3e1dd;font-weight:700}
+.cta-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:30px 0 0}
+.btn{display:inline-block;padding:11px 20px;font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;text-decoration:none;border:1px solid #ff4057;background:#ff4057;color:#090909}
+.btn:hover{background:#e0344a;border-color:#e0344a}
+.btn.alt{background:transparent;color:#e3e1dd;border-color:#343230}
+.btn.alt:hover{border-color:#ff4057;color:#ff4057}
+.textlink{margin-left:6px;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#8f8c86;text-decoration:none;border-bottom:1px solid #343230;padding-bottom:2px}
+.textlink:hover{color:#ff4057;border-color:#ff4057}
+.hero-figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:48px}
+.hero-fig{margin:0;border:1px solid #23211e;background:#111110}
+.fig-head,.fig-foot{display:flex;align-items:center;gap:12px;padding:9px 13px;font-size:10px;letter-spacing:.12em;text-transform:uppercase}
+.fig-head{border-bottom:1px solid #23211e}
+.fig-num{color:#ff4057}
+.fig-title{color:#e3e1dd}
+.fig-theme{margin-left:auto;color:#8f8c86;font-size:9px}
+.fig-plot{padding:10px;background:#090909}
+.fig-plot canvas{display:block;width:100%;aspect-ratio:420/240;height:auto;cursor:crosshair}
+.fig-foot{border-top:1px solid #23211e;color:#8f8c86;font-size:9px;text-transform:none;letter-spacing:.04em}
+.section{padding:70px 0;border-bottom:1px solid #23211e}
+.sec-head{display:grid;grid-template-columns:76px 1fr;gap:20px;padding-bottom:20px;margin-bottom:28px;border-bottom:1px solid #343230}
+.sec-num{color:#ff4057;font-size:11px;letter-spacing:.2em;padding-top:6px}
+h2{margin:0 0 10px;font-family:'Arial Narrow','Helvetica Neue',Impact,sans-serif;font-size:clamp(30px,4vw,50px);font-weight:800;line-height:1;text-transform:uppercase;letter-spacing:-.01em;color:#fff}
+.sec-desc{margin:0;max-width:80ch;font-size:12px;color:#8f8c86}
+.sec-cta{display:inline-block;margin-top:16px;padding:9px 14px;border:1px solid #ff4057;color:#ff4057;font-size:10px;letter-spacing:.12em;text-transform:uppercase;text-decoration:none}
+.sec-cta:hover,.sec-cta:focus-visible{background:#ff4057;color:#090909;font-weight:700;outline:none}
+.pg-wrap{display:flex;flex-direction:column;align-items:center}
+.pg-bar{display:flex;align-items:center;gap:12px;width:100%;max-width:980px;padding:10px 14px;border:1px solid #23211e;border-bottom:0;background:#111110;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#8f8c86}
+.pg-bar .dot{width:7px;height:7px;background:#ff4057;display:inline-block}
+.pg-bar .ok{color:#e3e1dd}
+.pg-bar .right{margin-left:auto;display:flex;gap:14px;align-items:center}
+.pg-bar a{color:#ff4057;text-decoration:none;border-bottom:1px solid #ff4057;padding-bottom:1px}
+.pg-bar a:hover{color:#fff;border-color:#fff}
+.pg-caption{width:100%;max-width:980px;margin-top:12px;font-size:11px;color:#8f8c86;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.pg-caption code{color:#e3e1dd}
+.fam{margin:0 0 38px}
+.fam-head{display:flex;align-items:baseline;gap:12px;padding:10px 0;margin-bottom:16px;border-bottom:1px solid #23211e}
+.fam-tag{color:#ff4057;font-size:10px;letter-spacing:.16em}
+.fam-head h3{margin:0;font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:#fff}
+.fam-count{font-size:10px;color:#8f8c86;letter-spacing:.1em}
+.fam-note{margin-left:auto;font-size:11px;color:#8f8c86}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px}
+.chart-card{display:flex;flex-direction:column;border:1px solid #23211e;background:#111110}
+.card-head{display:flex;align-items:center;gap:9px;padding:9px 12px;border-bottom:1px solid #23211e}
+.card-num{font-size:9px;color:#ff4057}
+.card-title{font-size:12px;font-weight:700;color:#e3e1dd}
+.card-fam{margin-left:auto;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:#8f8c86}
+.card-code{margin-left:10px;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:#8f8c86;text-decoration:none;white-space:nowrap;border-bottom:1px solid #343230;padding-bottom:1px}
+.card-code:hover,.card-code:focus-visible{color:#ff4057;border-color:#ff4057;outline:none}
+.card-plot{padding:8px;background:#090909;flex:1;display:flex;align-items:center}
+.card-plot canvas{display:block;width:100%;aspect-ratio:420/240;height:auto;cursor:crosshair}
+.card-api{display:block;padding:8px 12px;border-top:1px solid #23211e;font-size:10px;color:#8f8c86;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hc-tip{position:fixed;z-index:50;display:none;pointer-events:none;padding:4px 8px;border:1px solid #ff4057;background:#090909;color:#e3e1dd;font:10px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:nowrap}
+.gallery-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px}
+.gallery-label{font-size:9px;letter-spacing:.16em;color:#8f8c86}
+.gallery-theme{padding:5px 10px;border:1px solid #343230;background:transparent;color:#8f8c86;font:10px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
+.gallery-theme:hover{border-color:#ff4057;color:#e3e1dd}
+.gallery-theme.on{border-color:#ff4057;background:#ff4057;color:#090909;font-weight:700}
+.api-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(430px,100%),1fr));gap:16px}
+.doc-card{min-width:0;border:1px solid #23211e;background:#111110;display:flex;flex-direction:column}
+.doc-head{display:flex;justify-content:space-between;gap:12px;padding:10px 14px;border-bottom:1px solid #23211e;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#e3e1dd}
+.doc-head .tag{color:#ff4057}
+pre{margin:0;padding:14px 16px;overflow-x:auto;background:#0c0c0c;font:12px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#e3e1dd}
+pre code{font:inherit;white-space:pre}
+.copy-btn{flex:none;padding:5px 10px;border:1px solid #343230;background:transparent;color:#e3e1dd;font:9px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.14em;text-transform:uppercase;cursor:pointer}
+.copy-btn:hover,.copy-btn:focus-visible{border-color:#ff4057;color:#ff4057;outline:none}
+.copy-btn.done{border-color:#ff4057;background:#ff4057;color:#090909;font-weight:700}
+.tok-kw{color:#ff4057;font-weight:700}
+.tok-type{color:#ffe6a3}
+.tok-fn{color:#ff8fb1}
+.tok-str{color:#a6d8b8}
+.tok-num{color:#ffb27a}
+.tok-com{color:#6e6b66;font-style:italic}
+.tok-enum{color:#c4b8ff}
+.doc-note{padding:10px 14px;border-top:1px solid #23211e;font-size:11px;color:#8f8c86}
+.wide-note{margin:16px 0 0;padding:12px 16px;border:1px solid #23211e;background:#111110;font-size:11px;color:#8f8c86}
+.wide-note strong{color:#e3e1dd}
+.bench-wrap{overflow-x:auto;border:1px solid #23211e;background:#111110}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{text-align:left;padding:11px 14px;border-bottom:1px solid #343230;color:#8f8c86;font-size:10px;font-weight:400;letter-spacing:.16em;text-transform:uppercase;white-space:nowrap}
+td{padding:12px 14px;border-bottom:1px solid #23211e;vertical-align:top}
+tr:last-child td{border-bottom:0}
+td.num{color:#ff4057;font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
+td.muted{color:#8f8c86;font-size:11px}
+.ok{color:#e3e1dd}
+.status-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.status-card{border:1px solid #23211e;background:#111110;padding:18px}
+.status-card h3{margin:0 0 12px;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#ff4057}
+.status-card ul{margin:0;padding-left:16px;color:#8f8c86;font-size:12px}
+.status-card li{margin:7px 0}
+.status-card li span{color:#e3e1dd}
+.cmd-block{margin-top:16px;border:1px solid #23211e;background:#111110}
+.cmd-block .doc-head{border-bottom:1px solid #23211e}
+.footer{padding:26px 0 48px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#8f8c86}
+.footer a{color:#e3e1dd;text-decoration:none;border-bottom:1px solid #343230;padding-bottom:2px}
+.footer a:hover{color:#ff4057;border-color:#ff4057}
+@media(max-width:820px){.topbar{padding:8px 14px}.top-meta{display:none}nav a{padding:0 9px;font-size:9px}.wrap{padding:0 14px}.hero{padding:42px 0}.hero-figs{grid-template-columns:1fr}.sec-head{grid-template-columns:1fr;gap:8px}.api-grid{grid-template-columns:1fr}}
+@media(max-width:640px){.topbar{padding:8px 12px;gap:6px 10px}nav{margin-left:0;width:100%;min-height:0}nav a{padding:6px 8px;font-size:9px;letter-spacing:.1em;border-left:0}}
+.brush-intro{padding:54px 0 42px;border-bottom:1px solid #23211e}
+.brush-shell{margin-top:30px;border:1px solid #23211e;background:#111110}
+.brush-bar{display:flex;align-items:center;gap:12px 22px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid #23211e}
+.brush-bar .dot{width:7px;height:7px;background:#ff4057;display:inline-block}
+.brush-stat{display:inline-flex;align-items:baseline;gap:9px;font-size:11px;color:#e3e1dd;font-variant-numeric:tabular-nums}
+.brush-stat .brush-label{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:#8f8c86}
+.brush-stat strong{font-size:16px;font-weight:700;color:#ff4057;letter-spacing:0}
+.brush-bar .btn{margin-left:auto;padding:8px 15px;font-size:10px;cursor:pointer}
+.brush-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+.brush-panel{min-width:0;border:1px solid #23211e;background:#111110}
+.brush-plot{padding:10px;background:#090909}
+.brush-plot canvas{display:block;width:100%;aspect-ratio:560/340;height:auto;background:#090909}
+#brush-scatter{cursor:crosshair;touch-action:none}
+.brush-foot{padding:9px 12px;border-top:1px solid #23211e;font-size:10px;color:#8f8c86}
+.brush-foot code{color:#e3e1dd}
+#brush-status{margin-top:12px;font-size:10px;letter-spacing:.08em;color:#8f8c86}
+.brush-code{margin-top:16px;border:1px solid #23211e;background:#111110}
+.brush-code .doc-head{border-bottom:1px solid #23211e}
+@media(max-width:860px){.brush-grid{grid-template-columns:1fr}.brush-bar .btn{margin-left:0}}
+</style>
+</head>
+<body>
+<header class="topbar">
+<a class="brand" href="#top"><img src="./favicon.svg" alt="" width="22" height="22">hemocharts<span class="slash"> / </span>BLOOD 0.0.22</a>
+<span class="top-meta">Experimental pre-alpha</span>
+<nav aria-label="Pages">
+<a href="./index.html">Showcase</a><a href="./examples.html">Cookbook</a><a href="./benchmark.html">Benchmark</a><a class="active" href="./brush.html" aria-current="page">Brush + Linked Views</a><a href="./playground/index.html">Playground</a><a href="https://github.com/fcaravaca/hemocharts">GitHub ↗</a>
+</nav>
+</header>
+<main id="top" class="wrap">
+<section class="brush-intro">
+<div class="kicker"><span class="name">hemocharts</span><span class="slash">/</span><span>BRUSH + LINKED VIEWS</span><span class="badge">PURE CORE</span><span class="rule"></span><span>Blood 0.0.22 · 2,000 deterministic points</span></div>
+<h1 class="display">Brush once, <em>linked views</em>.</h1>
+<p class="hero-lede">Drag a selection rectangle directly on the left canvas. On every <code>pointermove</code>, Blood Wasm filters the scatter Frame with <code>hemocharts.select_rect</code>, takes the Y values of the selected points and rebuilds the right-hand histogram with <code>hemocharts.histogram</code> + <code>hemocharts.layout</code>. Both views are painted from packed Frame display lists.</p>
+<p class="hero-warn"><strong>Zero chart libraries.</strong> No Canvas charting framework, no JS hit-testing: the 2,000 point hits, the rectangular selection and the 16-bin distribution all come from the pure <code>hemocharts</code> core compiled to Wasm.</p>
+</section>
+<section class="section" id="demo">
+<div class="sec-head"><div class="sec-num">01</div><div>
+<h2>Live rectangular brush</h2>
+<p class="sec-desc">Press and drag on the scatter to brush; release or press <code>Clear selection</code> to restore the full distribution. The readout reports the selected count and the Wasm time of <code>select_rect + histogram</code> in microseconds.</p>
+</div></div>
+<div class="brush-shell">
+<div class="brush-bar">
+<span class="dot" aria-hidden="true"></span>
+<span class="brush-stat" data-brush-selected>Selected: 2,000 / 2,000 pts</span>
+<span class="brush-stat"><span class="brush-label">select_rect + histogram (µs)</span><strong data-brush-us>—</strong></span>
+<button type="button" id="brush-clear" class="btn">Clear selection</button>
+</div>
+<div class="brush-grid">
+<article class="brush-panel">
+<div class="card-head"><span class="card-num">01</span><span class="card-title">Scatter · 2,000 points</span><span class="card-fam">Drag to brush</span></div>
+<div class="brush-plot"><canvas id="brush-scatter" aria-label="Interactive 2,000-point scatter plot; drag to select a rectangle"></canvas></div>
+<div class="brush-foot"><code>Chart.render(Theme.blood())</code> · <code>select_rect(frame, x0, y0, x1, y1)</code></div>
+</article>
+<article class="brush-panel">
+<div class="card-head"><span class="card-num">02</span><span class="card-title">Linked histogram · Y values</span><span class="card-fam">16 bins</span></div>
+<div class="brush-plot"><canvas id="brush-hist" aria-label="Live histogram of the Y values inside the brush rectangle"></canvas></div>
+<div class="brush-foot"><code>histogram(selected_y, 16, opts)</code> · <code>layout(...) → Frame</code></div>
+</article>
+</div>
+<p id="brush-status" role="status">Loading Wasm surface…</p>
+</div>
+</section>
+<section class="section" id="pipeline">
+<div class="sec-head"><div class="sec-num">02</div><div>
+<h2>One pure core, two linked views</h2>
+<p class="sec-desc">The scatter Frame carries one selectable circle hit per point. <code>select_rect</code> normalizes any drag direction and returns deduplicated hits; their Y coordinates feed the histogram builder on every move.</p>
+</div></div>
+<div class="brush-code">
+<div class="doc-head"><span>Brush bridge <span class="tag">examples/playground/brush.blood</span></span></div>
+<pre><code>let hits = hemocharts.select_rect(frame, x0, y0, x1, y1)
+let ys: Vec&lt;f64&gt; = []
+for h in hits {
+    ys.push(points[h.point].y)
+}
+let hist = hemocharts.histogram(ys, 16, opts)
+let linked = hemocharts.themed(hist, hemocharts.Theme.blood())</code></pre>
+</div>
+<div class="wide-note"><strong>Shared Wasm surface.</strong> This page loads the same <code>./playground/surface.wasm</code> as the <a href="./index.html">Showcase</a>, <a href="./examples.html">Cookbook</a> and <a href="./benchmark.html">Benchmark</a>, with five dedicated <code>brush_*</code> exports and zero external JS dependencies.</div>
+</section>
+<footer class="footer">
+<span>hemocharts · MIT License · Blood 0.0.22 experimental pre-alpha</span>
+<span><a href="https://github.com/fcaravaca/hemocharts">GitHub ↗</a> · <a href="./index.html">Showcase ↗</a> · <a href="./benchmark.html">Benchmark ↗</a> · <a href="#top">Back to top ↑</a></span>
+</footer>
+</main>
+<script type="module" src="./playground/js/brush.js"></script>
+</body>
+</html>
