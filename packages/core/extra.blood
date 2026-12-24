@@ -1,0 +1,881 @@
+namespace hemocharts
+
+// Additional core chart builders: ridgeline, streamgraph, slopegraph and
+// hexbin. Every builder returns a self-contained Frame with theme-aware inks,
+// axes where appropriate, and hits indexed via `reindex`.
+
+priv const EX_E: f64 = 2.718281828459045
+priv const EX_PI: f64 = 3.141592653589793
+priv const EX_SQRT3: f64 = 1.7320508075688772
+
+priv fn ex_background(theme: Theme) -> str {
+    if theme.background.is_empty() { "#ffffff" } else { theme.background.clone() }
+}
+
+priv fn ex_pad(opts: Options) -> f64 {
+    if std.f64.is_finite(opts.pad) && opts.pad > 0.0 { opts.pad } else { 0.0 }
+}
+
+priv fn ex_font(theme: Theme) -> f64 {
+    if std.f64.is_finite(theme.font_size) && theme.font_size > 1.0 { theme.font_size } else { 10.0 }
+}
+
+priv fn ex_init_frame(opts: Options, theme: Theme) -> Frame {
+    let f = Frame { width: opts.width, height: opts.height, prims: [] }
+    let bg = ex_background(theme)
+    if !bg.is_empty() {
+        f.prims.push(Prim.Rect {
+            x: 0.0, y: 0.0, w: opts.width.to_f64(), h: opts.height.to_f64(),
+            fill: bg
+        })
+    }
+    f
+}
+
+priv fn ex_palette_color(theme: Theme, idx: u64) -> str {
+    if !theme.palette.is_empty() {
+        theme.palette[idx % theme.palette.len()].clone()
+    } else if !theme.accent.is_empty() {
+        theme.accent.clone()
+    } else {
+        "#ff4057"
+    }
+}
+
+priv fn ex_hex_digit(b: u8) -> Option<u64> {
+    if b >= 48u8 && b <= 57u8 { return .Some((b - 48u8).to_u64()) }
+    if b >= 97u8 && b <= 102u8 { return .Some((b - 97u8).to_u64() + 10u64) }
+    if b >= 65u8 && b <= 70u8 { return .Some((b - 65u8).to_u64() + 10u64) }
+    .None
+}
+
+priv fn ex_hex_channel(c: str, at: u64) -> Option<u64> {
+    let .Some(hi) = ex_hex_digit(c.byte(at)) else { return .None }
+    let .Some(lo) = ex_hex_digit(c.byte(at + 1u64)) else { return .None }
+    .Some(hi * 16u64 + lo)
+}
+
+priv fn ex_push_hex_byte(mut s: str, v: u64) {
+    let clamped = if v > 255u64 { 255u64 } else { v }
+    let digits: Vec<str> = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
+    s.push(digits[clamped / 16u64].clone())
+    s.push(digits[clamped % 16u64].clone())
+}
+
+// Linear blend of two `#rrggbb` colors; falls back to `c0` for other formats.
+priv fn ex_lerp_hex(c0: str, c1: str, t: f64) -> str {
+    let tc = t.clamp(0.0, 1.0)
+    if c0.len() == 7u64 && c0.byte(0u64) == 35u8 && c1.len() == 7u64 && c1.byte(0u64) == 35u8 {
+        let .Some(r0) = ex_hex_channel(c0, 1u64) else { return c0.clone() }
+        let .Some(g0) = ex_hex_channel(c0, 3u64) else { return c0.clone() }
+        let .Some(b0) = ex_hex_channel(c0, 5u64) else { return c0.clone() }
+        let .Some(r1) = ex_hex_channel(c1, 1u64) else { return c0.clone() }
+        let .Some(g1) = ex_hex_channel(c1, 3u64) else { return c0.clone() }
+        let .Some(b1) = ex_hex_channel(c1, 5u64) else { return c0.clone() }
+        let r = (r0.to_f64() + (r1.to_f64() - r0.to_f64()) * tc).floor().to_u64()
+        let g = (g0.to_f64() + (g1.to_f64() - g0.to_f64()) * tc).floor().to_u64()
+        let b = (b0.to_f64() + (b1.to_f64() - b0.to_f64()) * tc).floor().to_u64()
+        let out = "#"
+        ex_push_hex_byte(mut out, r)
+        ex_push_hex_byte(mut out, g)
+        ex_push_hex_byte(mut out, b)
+        return out
+    }
+    if tc < 0.5 { c0.clone() } else { c1.clone() }
+}
+
+// A clean ascending density ramp from a faint tint of the primary palette
+// color to the full color, resolved against the theme background.
+priv fn ex_density_ramp(theme: Theme, steps: u64) -> Vec<str> {
+    let bg = ex_background(theme)
+    let base = ex_palette_color(theme, 0)
+    let out: Vec<str> = []
+    let count = std.num.max(1u64, steps)
+    for i in 0..count {
+        let t = 0.20 + 0.80 * i.to_f64() / (count - 1u64).to_f64()
+        out.push(ex_lerp_hex(bg.clone(), base.clone(), t))
+    }
+    out
+}
+
+priv fn ex_estimated_width(text: str, size: f64) -> f64 {
+    let n: f64 = 0.0
+    for ch in text.chars() {
+        n += if ch >= 0x2e80 { 1.0 } else { 0.64 }
+    }
+    n * size
+}
+
+// Truncate to `room` output units with an ellipsis so labels stay in bounds.
+priv fn ex_fit_text(text: str, size: f64, room: f64) -> str {
+    if room <= size { return "" }
+    if ex_estimated_width(text.clone(), size) <= room { return text.clone() }
+    let width: f64 = 0.0
+    let end: u64 = 0u64
+    for ch in text.chars() {
+        width += if ch >= 0x2e80 { size } else { size * 0.64 }
+        if width + size > room { break }
+        end += if ch < 128u32 { 1u64 } else if ch < 2048u32 { 2u64 } else if ch < 65536u32 { 3u64 } else { 4u64 }
+    }
+    let out = text[0..end].clone()
+    out.push("…")
+    out
+}
+
+priv fn ex_value_text(v: f64) -> str {
+    if v == 0.0 { return "0" }
+    let s = ""
+    std.text.push_f64_trimmed(mut s, v, 2)
+    s
+}
+
+// Shared X axis: baseline, tick marks, tick labels and the resolved domain.
+priv fn ex_draw_x_axis(mut f: Frame, xr: AxisRange, left: f64, right: f64, bottom: f64, theme: Theme, font: f64) {
+    f.prims.push(.Line { x1: left, y1: bottom, x2: right, y2: bottom, stroke: theme.axis.clone(), width: theme.axis_width })
+    for t in xr.ticks {
+        let tx = scale(t, xr.lo, xr.hi, left, right)
+        if tx < left - 0.5 || tx > right + 0.5 { continue }
+        f.prims.push(.Line { x1: tx, y1: bottom, x2: tx, y2: bottom + 4.0, stroke: theme.axis.clone(), width: theme.axis_width })
+        f.prims.push(.Text {
+            x: tx, y: bottom + 4.0 + font, text: tick_label(t, xr.step),
+            size: font, fill: theme.text.clone(), anchor: .Middle
+        })
+    }
+    f.x_map = .Some(AxisMap { kind: .Linear, lo: xr.lo, hi: xr.hi, start: left, end: right })
+}
+
+// Shared Y axis: vertical spine, tick marks, tick labels and the resolved domain.
+priv fn ex_draw_y_axis(mut f: Frame, yr: AxisRange, left: f64, top: f64, bottom: f64, theme: Theme, font: f64) {
+    f.prims.push(.Line { x1: left, y1: top, x2: left, y2: bottom, stroke: theme.axis.clone(), width: theme.axis_width })
+    for t in yr.ticks {
+        let ty = scale(t, yr.lo, yr.hi, bottom, top)
+        if ty < top - 0.5 || ty > bottom + 0.5 { continue }
+        f.prims.push(.Line { x1: left - 4.0, y1: ty, x2: left, y2: ty, stroke: theme.axis.clone(), width: theme.axis_width })
+        f.prims.push(.Text {
+            x: left - 8.0, y: ty + font * 0.35, text: tick_label(t, yr.step),
+            size: font, fill: theme.text.clone(), anchor: .End
+        })
+    }
+    f.y_map = .Some(AxisMap { kind: .Linear, lo: yr.lo, hi: yr.hi, start: bottom, end: top })
+}
+
+// ============================================================================
+// 1. Ridgeline (Joy Division) Plot
+// ============================================================================
+
+// Pooled Silverman bandwidth shared by all ridges so widths stay comparable.
+priv fn ex_ridge_bandwidth(all: Vec<f64>, span: f64) -> f64 {
+    let n = all.len()
+    if n == 0u64 { return std.num.max(span * 0.04, 1e-9) }
+    let total: f64 = 0.0
+    for v in all { total += v }
+    let avg = total / n.to_f64()
+    let ss: f64 = 0.0
+    for v in all {
+        let d = v - avg
+        ss += d * d
+    }
+    let sd = (ss / n.to_f64()).sqrt()
+    let silverman = 1.06 * sd * n.to_f64().pow(-0.2)
+    std.num.max(std.num.max(silverman, span * 0.035), 1e-9)
+}
+
+// Gaussian KDE evaluated on `xs`, unnormalized (each ridge scales to its peak).
+priv fn ex_gaussian_kde(samples: Vec<f64>, xs: Vec<f64>, bw: f64) -> Vec<f64> {
+    let out: Vec<f64> = []
+    for xv in xs {
+        let sum: f64 = 0.0
+        for v in samples {
+            let u = (xv - v) / bw
+            sum += EX_E.pow(-0.5 * u * u)
+        }
+        out.push(sum)
+    }
+    out
+}
+
+/// Stacked Gaussian KDE silhouettes over a shared X domain, with slight
+/// vertical overlap (`1.35x` the row pitch), left-aligned group labels,
+/// X axis ticks, a crisp top contour per ridge and 1 hit per ridge.
+pub fn ridgeline(groups: Vec<ViolinGroup>, opts: Options, theme: Theme) -> Frame {
+    let f = ex_init_frame(opts, theme.clone())
+    let labels: Vec<str> = []
+    let data: Vec<Vec<f64>> = []
+    let colors: Vec<str> = []
+    let orig_indices: Vec<u64> = []
+    let all: Vec<f64> = []
+    for i in 0..groups.len() {
+        let g = groups[i]
+        let vals: Vec<f64> = []
+        for v in g.samples {
+            if std.f64.is_finite(v) {
+                vals.push(v)
+                all.push(v)
+            }
+        }
+        if vals.is_empty() { continue }
+        labels.push(g.label.clone())
+        colors.push(g.color.clone())
+        orig_indices.push(i)
+        data.push(vals)
+    }
+    let n = data.len()
+    if n == 0u64 {
+        reindex(mut f)
+        return f
+    }
+
+    let pad = ex_pad(opts)
+    let font = ex_font(theme)
+    let max_label_w: f64 = 0.0
+    for i in 0..n {
+        let w = ex_estimated_width(labels[i].clone(), font)
+        if w > max_label_w { max_label_w = w }
+    }
+    let gutter = std.num.min(120.0, std.num.max(38.0, max_label_w + 8.0))
+    let left = pad + gutter
+    let right = opts.width.to_f64() - pad - 8.0
+    let top = pad + 4.0
+    let bottom = opts.height.to_f64() - pad - 4.0 - font
+    if right - left < 40.0 || bottom - top < 30.0 {
+        reindex(mut f)
+        return f
+    }
+
+    let (emin, emax) = extent(all) ?? (0.0, 1.0)
+    let xr = Axis {
+        kind: .Linear,
+        tick_target: std.num.clamp(((right - left) / 70.0).floor().to_u64(), 3u64, 8u64)
+    }.range(.Some((emin, emax)))
+
+    if theme.show_grid {
+        for t in xr.ticks {
+            let tx = scale(t, xr.lo, xr.hi, left, right)
+            if tx < left - 0.5 || tx > right + 0.5 { continue }
+            f.prims.push(.Line { x1: tx, y1: top, x2: tx, y2: bottom, stroke: theme.grid.clone(), width: theme.grid_width })
+        }
+    }
+    ex_draw_x_axis(mut f, xr, left, right, bottom, theme.clone(), font)
+
+    let avail_h = bottom - top
+    let pitch = avail_h / (n.to_f64() + 0.35)
+    let amp = pitch * 1.35
+    let bg = ex_background(theme)
+    let bins: u64 = 64u64
+    let span = xr.hi - xr.lo
+    let bw = ex_ridge_bandwidth(all, span)
+    let xs: Vec<f64> = []
+    for b in 0..=bins {
+        xs.push(xr.lo + span * b.to_f64() / bins.to_f64())
+    }
+    let contour_w = std.num.max(1.2, theme.line_width * 0.85)
+
+    for i in 0..n {
+        let baseline = top + amp + i.to_f64() * pitch
+        let dens = ex_gaussian_kde(data[i], xs, bw)
+        let max_d: f64 = 0.0
+        for b in 0..=bins {
+            if dens[b] > max_d { max_d = dens[b] }
+        }
+        let color = if !colors[i].is_empty() { colors[i].clone() } else { ex_palette_color(theme, orig_indices[i]) }
+        let fill = ex_lerp_hex(color.clone(), bg.clone(), 0.30)
+
+        // Closed silhouette: the smooth top edge followed by the baseline.
+        let pts: Vec<Point> = []
+        let top_edge: Vec<Point> = []
+        for b in 0..=bins {
+            let norm = if max_d > 0.0 { dens[b] / max_d } else { 0.0 }
+            let h = if b == 0u64 || b == bins { 0.0 } else { norm * amp }
+            let px = scale(xs[b], xr.lo, xr.hi, left, right)
+            let py = baseline - h
+            pts.push(Point { x: px, y: py })
+            top_edge.push(Point { x: px, y: py })
+        }
+        pts.push(Point { x: right, y: baseline })
+        pts.push(Point { x: left, y: baseline })
+
+        f.hits.push(Hit { series: 0, point: orig_indices[i], prim: f.prims.len() })
+        f.prims.push(.Polygon { points: move pts, fill: move fill })
+
+        for b in 0..bins {
+            let a = top_edge[b]
+            let c = top_edge[b + 1u64]
+            f.prims.push(.Line {
+                x1: a.x, y1: a.y, x2: c.x, y2: c.y,
+                stroke: color.clone(), width: contour_w
+            })
+        }
+        f.prims.push(.Line {
+            x1: left, y1: baseline, x2: right, y2: baseline,
+            stroke: theme.axis.clone(), width: 0.6
+        })
+        f.prims.push(.Text {
+            x: pad, y: baseline - font * 0.35,
+            text: ex_fit_text(labels[i].clone(), font, gutter - 4.0),
+            size: font, fill: theme.text.clone(), anchor: .Start
+        })
+    }
+
+    reindex(mut f)
+    f
+}
+
+// ============================================================================
+// 2. Streamgraph (ThemeRiver)
+// ============================================================================
+
+// Catmull-Rom interpolation of a scalar curve, clamped to each segment's
+// endpoint range so stacked bands never overshoot or invert.
+priv fn ex_smooth_values(values: Vec<f64>, steps: u64) -> Vec<f64> {
+    let n = values.len()
+    if n <= 1u64 { return values.clone() }
+    let out: Vec<f64> = []
+    for i in 0..(n - 1u64) {
+        let p0 = if i > 0u64 { values[i - 1u64] } else { values[i] }
+        let p1 = values[i]
+        let p2 = values[i + 1u64]
+        let p3 = if i + 2u64 < n { values[i + 2u64] } else { values[i + 1u64] }
+        for s in 0..steps {
+            let t = s.to_f64() / steps.to_f64()
+            let t2 = t * t
+            let t3 = t2 * t
+            let v = 0.5 * ((2.0 * p1) + (-p0 + p2) * t
+                + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+                + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
+            out.push(v.clamp(std.num.min(p1, p2), std.num.max(p1, p2)))
+        }
+    }
+    out.push(values[n - 1u64])
+    out
+}
+
+/// Symmetric centered stacked flow ribbons: at each X sample the stack starts
+/// at `y0 = -total / 2` and accumulates series magnitudes upward. Emits one
+/// smooth filled `Prim.Polygon` per series using `theme.palette`, X/Y axes,
+/// legend items and 1 hit per series.
+pub fn streamgraph(labels: Vec<str>, series: Vec<Series>, opts: Options, theme: Theme) -> Frame {
+    let f = ex_init_frame(opts, theme.clone())
+    let pad = ex_pad(opts)
+    let font = ex_font(theme)
+    let left = pad + 44.0
+    let right = opts.width.to_f64() - pad - 12.0
+    let top = pad + 6.0
+    let bottom = opts.height.to_f64() - pad - 4.0 - font
+    if series.is_empty() || right - left < 40.0 || bottom - top < 30.0 {
+        reindex(mut f)
+        return f
+    }
+
+    let slots: u64 = labels.len()
+    for s in series {
+        if s.points.len() > slots { slots = s.points.len() }
+    }
+    if slots == 0u64 {
+        reindex(mut f)
+        return f
+    }
+
+    // Positive magnitudes at each slot, centered around zero.
+    let totals: Vec<f64> = []
+    let bounds: Vec<Vec<(f64, f64)>> = []
+    for _ in 0..series.len() {
+        bounds.push([])
+    }
+    for k in 0..slots {
+        let total: f64 = 0.0
+        for j in 0..series.len() {
+            if k < series[j].points.len() {
+                let y = series[j].points[k].y
+                if std.f64.is_finite(y) && y > 0.0 { total += y }
+            }
+        }
+        let cursor = -total * 0.5
+        for j in 0..series.len() {
+            let v: f64 = 0.0
+            if k < series[j].points.len() {
+                let y = series[j].points[k].y
+                if std.f64.is_finite(y) && y > 0.0 { v = y }
+            }
+            bounds[j].push((cursor, cursor + v))
+            cursor += v
+        }
+        totals.push(total)
+    }
+    let half_max: f64 = 0.0
+    for t in totals {
+        let h = t * 0.5
+        if h > half_max { half_max = h }
+    }
+    if half_max <= 0.0 { half_max = 1.0 }
+    let yr = Axis { kind: .Linear, tick_target: 5 }.range(.Some((-half_max, half_max)))
+
+    if theme.show_grid {
+        for t in yr.ticks {
+            let ty = scale(t, yr.lo, yr.hi, bottom, top)
+            if ty < top - 0.5 || ty > bottom + 0.5 { continue }
+            f.prims.push(.Line { x1: left, y1: ty, x2: right, y2: ty, stroke: theme.grid.clone(), width: theme.grid_width })
+        }
+    }
+    ex_draw_y_axis(mut f, yr, left, top, bottom, theme.clone(), font)
+    if yr.lo < 0.0 && yr.hi > 0.0 {
+        let zero_y = scale(0.0, yr.lo, yr.hi, bottom, top)
+        f.prims.push(.Line { x1: left, y1: zero_y, x2: right, y2: zero_y, stroke: theme.axis.clone(), width: theme.axis_width })
+    }
+
+    let slot_w = (right - left) / slots.to_f64()
+    let px0 = left + slot_w * 0.5
+    let px1 = left + (slots.to_f64() - 0.5) * slot_w
+    let step = std.num.max(1u64, (slots.to_f64() / 10.0).ceil().to_u64())
+    let k: u64 = 0
+    while k < slots {
+        if k % step == 0u64 || k + 1u64 == slots {
+            let tx = px0 + k.to_f64() * slot_w
+            f.prims.push(.Line { x1: tx, y1: bottom, x2: tx, y2: bottom + 4.0, stroke: theme.axis.clone(), width: theme.axis_width })
+            let text = if k < labels.len() {
+                labels[k].clone()
+            } else {
+                let s = ""
+                std.text.push_u64(mut s, k)
+                s
+            }
+            f.prims.push(.Text {
+                x: tx, y: bottom + 4.0 + font,
+                text: ex_fit_text(text, font, std.num.max(24.0, slot_w * step.to_f64())),
+                size: font, fill: theme.text.clone(), anchor: .Middle
+            })
+        }
+        k += 1
+    }
+    f.prims.push(.Line { x1: left, y1: bottom, x2: right, y2: bottom, stroke: theme.axis.clone(), width: theme.axis_width })
+    f.x_map = .Some(AxisMap {
+        kind: .Linear, lo: -0.5, hi: slots.to_f64() - 0.5, start: left, end: right
+    })
+
+    // Smooth the upper and lower edge of each ribbon, then close the outline.
+    let steps: u64 = 8u64
+    for j in 0..series.len() {
+        let has_mass = false
+        for k in 0..slots {
+            if bounds[j][k].1 > bounds[j][k].0 { has_mass = true }
+        }
+        if !has_mass { continue }
+        let top_vals: Vec<f64> = []
+        let bot_vals: Vec<f64> = []
+        for k in 0..slots {
+            top_vals.push(bounds[j][k].1)
+            bot_vals.push(bounds[j][k].0)
+        }
+        let tops = ex_smooth_values(top_vals, steps)
+        let bots = ex_smooth_values(bot_vals, steps)
+        let m = tops.len()
+        if m < 2u64 { continue }
+
+        let color = if series[j].color == DEFAULT_SERIES_COLOR || series[j].color.is_empty() {
+            ex_palette_color(theme, j)
+        } else {
+            series[j].color.clone()
+        }
+        let pts: Vec<Point> = []
+        let q: u64 = 0
+        while q < m {
+            let t = q.to_f64() / (m - 1u64).to_f64()
+            let px = px0 + (px1 - px0) * t
+            pts.push(Point { x: px, y: scale(tops[q], yr.lo, yr.hi, bottom, top) })
+            q += 1
+        }
+        while q > 0u64 {
+            q -= 1u64
+            let t = q.to_f64() / (m - 1u64).to_f64()
+            let px = px0 + (px1 - px0) * t
+            pts.push(Point { x: px, y: scale(bots[q], yr.lo, yr.hi, bottom, top) })
+        }
+        f.hits.push(Hit { series: j, point: 0, prim: f.prims.len() })
+        f.prims.push(.Polygon { points: move pts, fill: color.clone() })
+    }
+
+    // Legend entries in the top-left corner, indexed for `legend_hit`.
+    let row_h = font + 8.0
+    let item_x: f64 = left
+    let item_y: f64 = pad
+    for j in 0..series.len() {
+        if series[j].name.is_empty() { continue }
+        let w = std.num.min(right - left, 26.0 + ex_estimated_width(series[j].name.clone(), font))
+        if item_x > left && item_x + w > right {
+            item_x = left
+            item_y += row_h
+        }
+        if item_y + row_h > bottom { break }
+        let color = if series[j].color == DEFAULT_SERIES_COLOR || series[j].color.is_empty() {
+            ex_palette_color(theme, j)
+        } else {
+            series[j].color.clone()
+        }
+        f.legend_items.push(LegendItem { series: j, x: item_x, y: item_y, width: w, height: row_h })
+        f.prims.push(.Rect { x: item_x, y: item_y + 1.0, w: 10.0, h: 10.0, fill: color, radius: 2.5 })
+        f.prims.push(.Text {
+            x: item_x + 16.0, y: item_y + font * 0.9,
+            text: ex_fit_text(series[j].name.clone(), font, w - 18.0),
+            size: font, fill: theme.text.clone(), anchor: .Start
+        })
+        item_x += w
+    }
+
+    reindex(mut f)
+    f
+}
+
+// ============================================================================
+// 3. Slopegraph
+// ============================================================================
+
+/// One labeled row connecting a value on the left column to one on the right.
+pub struct SlopeItem {
+    pub label: str
+    pub left: f64
+    pub right: f64
+    pub color: str = ""
+}
+
+// Text for a slopegraph column: value-first on the right, name-first on the left.
+priv fn ex_slope_text(label: str, value: f64, value_first: bool) -> str {
+    let out = ""
+    if value_first {
+        out.push(ex_value_text(value))
+        out.push("  ")
+        out.push(label.clone())
+    } else {
+        out.push(label.clone())
+        out.push("  ")
+        out.push(ex_value_text(value))
+    }
+    out
+}
+
+// Order-preserving label placement with a minimum vertical gap inside [lo, hi].
+priv fn ex_spread_labels(ideal: Vec<f64>, font: f64, lo: f64, hi: f64) -> Vec<f64> {
+    let n = ideal.len()
+    if n == 0u64 { return [] }
+    let out = ideal.clone()
+    let gap = font + 3.0
+    let order: Vec<u64> = []
+    for i in 0..n { order.push(i) }
+    for a in 1..n {
+        let key = order[a]
+        let b = a
+        while b > 0u64 && ideal[order[b - 1u64]] > ideal[key] {
+            order[b] = order[b - 1u64]
+            b -= 1u64
+        }
+        order[b] = key
+    }
+    let k = 1u64
+    while k < n {
+        let prev = order[k - 1u64]
+        let cur = order[k]
+        if out[cur] < out[prev] + gap { out[cur] = out[prev] + gap }
+        k += 1
+    }
+    if n > 1u64 {
+        let k = n - 1u64
+        while k > 0u64 {
+            let next = order[k]
+            let cur = order[k - 1u64]
+            if out[cur] > out[next] - gap { out[cur] = out[next] - gap }
+            k -= 1u64
+        }
+    }
+    for i in 0..n { out[i] = out[i].clamp(lo, hi) }
+    let k = 1u64
+    while k < n {
+        let prev = order[k - 1u64]
+        let cur = order[k]
+        if out[cur] < out[prev] + gap { out[cur] = out[prev] + gap }
+        k += 1
+    }
+    let last = order[n - 1u64]
+    if out[last] > hi {
+        let shift = out[last] - hi
+        for i in 0..n { out[i] -= shift }
+    }
+    for i in 0..n { out[i] = std.num.max(lo, out[i]) }
+    out
+}
+
+/// Two-column slopegraph with vertical guides, column headers, connecting
+/// lines and endpoint circles, non-overlapping value+name labels, and 1 hit
+/// per connecting line.
+pub fn slopegraph(left_title: str, right_title: str, items: Vec<SlopeItem>, opts: Options, theme: Theme) -> Frame {
+    let f = ex_init_frame(opts, theme.clone())
+    let labels: Vec<str> = []
+    let left_vals: Vec<f64> = []
+    let right_vals: Vec<f64> = []
+    let colors: Vec<str> = []
+    let orig_indices: Vec<u64> = []
+    for i in 0..items.len() {
+        let it = items[i]
+        if !std.f64.is_finite(it.left) || !std.f64.is_finite(it.right) { continue }
+        labels.push(it.label.clone())
+        left_vals.push(it.left)
+        right_vals.push(it.right)
+        colors.push(it.color.clone())
+        orig_indices.push(i)
+    }
+    let n = labels.len()
+    if n == 0u64 {
+        reindex(mut f)
+        return f
+    }
+
+    let pad = ex_pad(opts)
+    let font = ex_font(theme)
+    let all: Vec<f64> = []
+    for i in 0..n {
+        all.push(left_vals[i])
+        all.push(right_vals[i])
+    }
+    let (emin, emax) = extent(all) ?? (0.0, 1.0)
+    let yr = Axis { kind: .Linear, tick_target: 5 }.range(.Some((emin, emax)))
+
+    let left_text_w: f64 = 0.0
+    let right_text_w: f64 = 0.0
+    for i in 0..n {
+        let lw = ex_estimated_width(ex_slope_text(labels[i], left_vals[i], false), font)
+        let rw = ex_estimated_width(ex_slope_text(labels[i], right_vals[i], true), font)
+        if lw > left_text_w { left_text_w = lw }
+        if rw > right_text_w { right_text_w = rw }
+    }
+    let avail = opts.width.to_f64() - pad * 2.0 - 70.0
+    let share = std.num.max(40.0, avail * 0.40)
+    let left_margin = std.num.clamp(left_text_w + 10.0, 40.0, share)
+    let right_margin = std.num.clamp(right_text_w + 10.0, 40.0, share)
+    let left_x = pad + left_margin
+    let right_x = opts.width.to_f64() - pad - right_margin
+    let top = pad + font + 14.0
+    let bottom = opts.height.to_f64() - pad - 2.0
+    if right_x - left_x < 40.0 || bottom - top < 20.0 {
+        reindex(mut f)
+        return f
+    }
+
+    f.prims.push(.Line {
+        x1: left_x, y1: top - 10.0, x2: left_x, y2: bottom,
+        stroke: theme.axis.clone(), width: theme.axis_width
+    })
+    f.prims.push(.Line {
+        x1: right_x, y1: top - 10.0, x2: right_x, y2: bottom,
+        stroke: theme.axis.clone(), width: theme.axis_width
+    })
+    f.prims.push(.Text {
+        x: left_x - 6.0, y: top - font * 0.4, text: ex_fit_text(left_title.clone(), font, left_margin - 6.0),
+        size: font, fill: theme.text.clone(), anchor: .End
+    })
+    f.prims.push(.Text {
+        x: right_x + 6.0, y: top - font * 0.4, text: ex_fit_text(right_title.clone(), font, right_margin - 6.0),
+        size: font, fill: theme.text.clone(), anchor: .Start
+    })
+    f.y_map = .Some(AxisMap { kind: .Linear, lo: yr.lo, hi: yr.hi, start: bottom, end: top })
+
+    let left_ideal: Vec<f64> = []
+    let right_ideal: Vec<f64> = []
+    for i in 0..n {
+        left_ideal.push(scale(left_vals[i], yr.lo, yr.hi, bottom, top))
+        right_ideal.push(scale(right_vals[i], yr.lo, yr.hi, bottom, top))
+    }
+    let left_y = ex_spread_labels(left_ideal, font, top + font, bottom - 2.0)
+    let right_y = ex_spread_labels(right_ideal, font, top + font, bottom - 2.0)
+
+    let stroke_w = std.num.max(1.5, theme.line_width * 0.8)
+    for i in 0..n {
+        let yl = scale(left_vals[i], yr.lo, yr.hi, bottom, top)
+        let yr_pos = scale(right_vals[i], yr.lo, yr.hi, bottom, top)
+        let color = if !colors[i].is_empty() { colors[i].clone() } else { ex_palette_color(theme, orig_indices[i]) }
+        f.hits.push(Hit { series: 0, point: orig_indices[i], prim: f.prims.len() })
+        f.prims.push(.Line {
+            x1: left_x, y1: yl, x2: right_x, y2: yr_pos,
+            stroke: color.clone(), width: stroke_w
+        })
+    }
+    for i in 0..n {
+        let yl = scale(left_vals[i], yr.lo, yr.hi, bottom, top)
+        let yr_pos = scale(right_vals[i], yr.lo, yr.hi, bottom, top)
+        let color = if !colors[i].is_empty() { colors[i].clone() } else { ex_palette_color(theme, orig_indices[i]) }
+        f.prims.push(.Circle { cx: left_x, cy: yl, r: 3.5, fill: color.clone() })
+        f.prims.push(.Circle { cx: right_x, cy: yr_pos, r: 3.5, fill: color.clone() })
+        let ltext = ex_slope_text(labels[i], left_vals[i], false)
+        let rtext = ex_slope_text(labels[i], right_vals[i], true)
+        f.prims.push(.Text {
+            x: left_x - 9.0, y: left_y[i], text: ex_fit_text(ltext, font, left_margin - 11.0),
+            size: font, fill: theme.text.clone(), anchor: .End
+        })
+        f.prims.push(.Text {
+            x: right_x + 9.0, y: right_y[i], text: ex_fit_text(rtext, font, right_margin - 11.0),
+            size: font, fill: theme.text.clone(), anchor: .Start
+        })
+    }
+
+    reindex(mut f)
+    f
+}
+
+// ============================================================================
+// 4. Hexbin Density Plot
+// ============================================================================
+
+priv fn ex_hex_valid(r: u64, c: u64, cols: u64) -> bool {
+    r % 2u64 == 0u64 || c + 1u64 < cols
+}
+
+priv fn ex_hex_cx(r: u64, c: u64, left: f64, hex_w: f64) -> f64 {
+    if r % 2u64 == 0u64 {
+        left + hex_w * 0.5 + c.to_f64() * hex_w
+    } else {
+        left + hex_w + c.to_f64() * hex_w
+    }
+}
+
+/// Bin `(x, y)` points onto a pointy-top hexagonal lattice (`cols` hexes
+/// across, clamped to `[4, 48]`), mapping occupied-cell density to a 5-step
+/// theme color ramp. Emits one 6-vertex `Prim.Polygon` and `Hit` per non-empty
+/// hexagon plus X/Y axes.
+pub fn hexbin(points: Vec<Point>, cols: u64, opts: Options, theme: Theme) -> Frame {
+    let f = ex_init_frame(opts, theme.clone())
+    let pad = ex_pad(opts)
+    let font = ex_font(theme)
+    let left = pad + 44.0
+    let right = opts.width.to_f64() - pad - 10.0
+    let top = pad + 4.0
+    let bottom = opts.height.to_f64() - pad - 4.0 - font
+    if right - left < 40.0 || bottom - top < 40.0 {
+        reindex(mut f)
+        return f
+    }
+
+    let xs: Vec<f64> = []
+    let ys: Vec<f64> = []
+    for p in points {
+        if std.f64.is_finite(p.x) && std.f64.is_finite(p.y) {
+            xs.push(p.x)
+            ys.push(p.y)
+        }
+    }
+    let (xmin, xmax) = extent(xs) ?? (0.0, 1.0)
+    let (ymin, ymax) = extent(ys) ?? (0.0, 1.0)
+    let xr = Axis { kind: .Linear, tick_target: 5 }.range(.Some((xmin, xmax)))
+    let yr = Axis { kind: .Linear, tick_target: 5 }.range(.Some((ymin, ymax)))
+
+    if theme.show_grid {
+        for t in xr.ticks {
+            let tx = scale(t, xr.lo, xr.hi, left, right)
+            if tx < left - 0.5 || tx > right + 0.5 { continue }
+            f.prims.push(.Line { x1: tx, y1: top, x2: tx, y2: bottom, stroke: theme.grid.clone(), width: theme.grid_width })
+        }
+        for t in yr.ticks {
+            let ty = scale(t, yr.lo, yr.hi, bottom, top)
+            if ty < top - 0.5 || ty > bottom + 0.5 { continue }
+            f.prims.push(.Line { x1: left, y1: ty, x2: right, y2: ty, stroke: theme.grid.clone(), width: theme.grid_width })
+        }
+    }
+    ex_draw_y_axis(mut f, yr, left, top, bottom, theme.clone(), font)
+    ex_draw_x_axis(mut f, xr, left, right, bottom, theme.clone(), font)
+    if xs.is_empty() {
+        reindex(mut f)
+        return f
+    }
+
+    let cols = std.num.clamp(cols, 4u64, 48u64)
+    let plot_w = right - left
+    let plot_h = bottom - top
+    let radius = plot_w / cols.to_f64() / EX_SQRT3
+    if 2.0 * radius > plot_h { radius = plot_h * 0.5 }
+    let hex_w = EX_SQRT3 * radius
+    let row_step = 1.5 * radius
+    let rows = std.num.max(1u64, ((plot_h - 2.0 * radius) / row_step).floor().to_u64() + 1u64)
+    let origin_y = top + radius + (plot_h - ((rows - 1u64).to_f64() * row_step + 2.0 * radius)) * 0.5
+
+    let cell_count = rows * cols
+    let counts: Vec<u64> = []
+    let first_idx: Vec<u64> = []
+    for _ in 0..cell_count {
+        counts.push(0u64)
+        first_idx.push(0u64)
+    }
+
+    for i in 0..xs.len() {
+        let px = scale(xs[i], xr.lo, xr.hi, left, right)
+        let py = scale(ys[i], yr.lo, yr.hi, bottom, top)
+        let r0 = ((py - origin_y) / row_step).round().to_i64()
+        let best_r: i64 = -1i64
+        let best_c: i64 = -1i64
+        let best_d2: f64 = std.f64.INFINITY
+        let rr = r0 - 1i64
+        while rr <= r0 + 1i64 {
+            if rr >= 0i64 && rr < rows.to_i64() {
+                let ru = rr.to_u64()
+                let c0 = ((px - ex_hex_cx(ru, 0u64, left, hex_w)) / hex_w).round().to_i64()
+                let cc = c0 - 1i64
+                while cc <= c0 + 1i64 {
+                    if cc >= 0i64 && cc < cols.to_i64() {
+                        let cu = cc.to_u64()
+                        if ex_hex_valid(ru, cu, cols) {
+                            let cx = ex_hex_cx(ru, cu, left, hex_w)
+                            let cy = origin_y + rr.to_f64() * row_step
+                            let dx = px - cx
+                            let dy = py - cy
+                            let d2 = dx * dx + dy * dy
+                            if d2 < best_d2 {
+                                best_d2 = d2
+                                best_r = rr
+                                best_c = cc
+                            }
+                        }
+                    }
+                    cc += 1i64
+                }
+            }
+            rr += 1i64
+        }
+        if best_r >= 0i64 {
+            let slot = best_r.to_u64() * cols + best_c.to_u64()
+            if counts[slot] == 0u64 { first_idx[slot] = i }
+            counts[slot] += 1u64
+        }
+    }
+
+    let max_count: u64 = 0u64
+    for i in 0..cell_count {
+        if counts[i] > max_count { max_count = counts[i] }
+    }
+    if max_count == 0u64 {
+        reindex(mut f)
+        return f
+    }
+    let steps: u64 = 5u64
+    let ramp = ex_density_ramp(theme, steps)
+
+    for r in 0..rows {
+        let cy = origin_y + r.to_f64() * row_step
+        for c in 0..cols {
+            if !ex_hex_valid(r, c, cols) { continue }
+            let slot = r * cols + c
+            let count = counts[slot]
+            if count == 0u64 { continue }
+            let level = std.num.min(
+                steps - 1u64,
+                ((count.to_f64() / max_count.to_f64()) * steps.to_f64()).floor().to_u64()
+            )
+            let cx = ex_hex_cx(r, c, left, hex_w)
+            let pts: Vec<Point> = []
+            let k: u64 = 0u64
+            while k < 6u64 {
+                let a = -EX_PI * 0.5 + k.to_f64() * EX_PI / 3.0
+                pts.push(Point { x: cx + radius * a.cos(), y: cy + radius * a.sin() })
+                k += 1u64
+            }
+            f.hits.push(Hit { series: 0, point: first_idx[slot], prim: f.prims.len() })
+            f.prims.push(.Polygon { points: move pts, fill: ramp[level].clone() })
+        }
+    }
+
+    reindex(mut f)
+    f
+}
