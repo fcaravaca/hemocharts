@@ -3273,3 +3273,192 @@ test "benchmark bridge packs a real indexed Frame and answers 1,000 hit queries"
     assert ym.lo == 0.0 && ym.hi == 100.0
     bench_close(handle)
 }
+
+// ---------------------------------------------------------------------------
+// Live streaming bridge: sliding-window ECG in a Wasm ring-buffer.
+//
+// `stream_open` allocates a ring of `window_size` deterministic samples spaced
+// at 60 Hz. `stream_tick` advances time by `dt_ms`, overwrites the oldest ring
+// slot with a fresh P-QRS-T ECG sample and a subtle secondary baseline/noise
+// sample, then calls Chart.render(Theme.blood()) on the ordered window with an
+// exact tight linear x domain [t_lo, t_hi] so the plot scrolls smoothly left
+// with no reveal restart. The resulting Frame is encoded with the same packed
+// display list as `bench_render`; `stream_read` copies that buffer to JS memory.
+// `mode` selects the rhythm preset: 0 = resting (72 bpm), 1 = elevated (108 bpm).
+// ---------------------------------------------------------------------------
+
+const STREAM_STEP_MS: f64 = 1000.0 / 60.0
+
+struct StreamState {
+    window: u32 = 240u32
+    head: u64 = 0u64
+    tick_count: u64 = 0u64
+    time_ms: f64 = 0.0
+    ts: Vec<f64> = []
+    ecg: Vec<f64> = []
+    aux: Vec<f64> = []
+    packed: Vec<u8> = []
+}
+
+priv fn stream_gauss(x: f64, center: f64, width: f64) -> f64 {
+    let d = (x - center) / width
+    std.f64.exp(-0.5 * d * d)
+}
+
+priv fn stream_noise(i: u64) -> f64 {
+    let v = std.f64.sin(i.to_f64() * 12.9898 + 78.233) * 43758.5453
+    std.f64.fract(v) - 0.5
+}
+
+priv fn stream_ecg(t: f64, i: u64, mode: u32) -> f64 {
+    let bpm = if mode == 0u32 { 72.0 } else { 108.0 }
+    let phase = std.f64.fract(t * bpm / 60.0)
+    let p = 0.13 * stream_gauss(phase, 0.16, 0.032)
+    let q = -0.14 * stream_gauss(phase, 0.295, 0.009)
+    let r = 1.05 * stream_gauss(phase, 0.325, 0.009)
+    let s = -0.26 * stream_gauss(phase, 0.355, 0.011)
+    let tw = 0.30 * stream_gauss(phase, 0.58, 0.060)
+    let wander = 0.045 * std.f64.sin(t * std.f64.TAU * 0.22)
+    p + q + r + s + tw + wander + 0.035 * stream_noise(i)
+}
+
+priv fn stream_aux(t: f64, i: u64) -> f64 {
+    0.12 * std.f64.sin(t * std.f64.TAU * 0.45 + 0.8)
+        + 0.04 * std.f64.sin(t * std.f64.TAU * 1.1)
+        + 0.02 * stream_noise(i + 7919u64)
+}
+
+priv fn stream_frame(s: StreamState, width: u64, height: u64) -> hemocharts.Frame {
+    let n = s.window.to_u64()
+    let aux_pts: Vec<hemocharts.Point> = Vec.with_capacity<hemocharts.Point>(n)
+    let ecg_pts: Vec<hemocharts.Point> = Vec.with_capacity<hemocharts.Point>(n)
+    let i: u64 = 0
+    while i < n {
+        let idx = (s.head + i) % n
+        aux_pts.push(hemocharts.Point { x: s.ts[idx], y: s.aux[idx] })
+        ecg_pts.push(hemocharts.Point { x: s.ts[idx], y: s.ecg[idx] })
+        i += 1u64
+    }
+    let t_lo = s.ts[s.head]
+    let t_hi = s.ts[(s.head + n - 1u64) % n]
+    let ink = hemocharts.Theme.blood()
+    ink.point_radius = 0.0
+    ink.line_width = 1.6
+    let bg = ink.background.clone()
+    let chart = hemocharts.Chart {
+        series: [
+            hemocharts.Series { name: "Baseline", color: "#4d4a47", kind: .Line, points: move aux_pts },
+            hemocharts.Series { name: "ECG", color: "#ff4057", kind: .Line, points: move ecg_pts }
+        ],
+        x: hemocharts.Axis {
+            kind: .Linear, min: .Some(t_lo), max: .Some(t_hi), tight: true,
+            pad: 0.0, tick_target: 5
+        },
+        y: hemocharts.Axis {
+            kind: .Linear, min: .Some(-0.65), max: .Some(1.35), tight: true,
+            pad: 0.0, tick_target: 4
+        },
+        options: hemocharts.Options { width, height, pad: 8.0 },
+        background: bg,
+        legend: false,
+        index_hits: false
+    }
+    chart.render(ink)
+}
+
+@export("stream_open")
+pub fn stream_open(window_size: u32) -> u64 {
+    let n = window_size.to_u64()
+    if n < 16u64 || n > 4096u64 { return 0u64 }
+    let ts: Vec<f64> = Vec.with_capacity<f64>(n)
+    let ecg: Vec<f64> = Vec.with_capacity<f64>(n)
+    let aux: Vec<f64> = Vec.with_capacity<f64>(n)
+    let step = STREAM_STEP_MS / 1000.0
+    let i: u64 = 0
+    while i < n {
+        let t = (i.to_f64() - (n.to_f64() - 1.0)) * step
+        ts.push(t)
+        ecg.push(stream_ecg(t, i, 0u32))
+        aux.push(stream_aux(t, i))
+        i += 1u64
+    }
+    std.hot.box_new<StreamState>(move StreamState {
+        window: window_size, ts, ecg, aux
+    })
+}
+
+@export("stream_tick")
+pub fn stream_tick(handle: u64, dt_ms: f64, width: u32, height: u32, mode: u32) -> u32 {
+    if handle == 0u64 || width == 0u32 || height == 0u32 { return 0u32 }
+    let st = std.hot.box_take<StreamState>(handle)
+    let step_ms = std.f64.clamp(dt_ms, 0.1, 100.0)
+    st.time_ms += step_ms
+    let t = st.time_ms / 1000.0
+    let i = st.tick_count
+    st.ts[st.head] = t
+    st.ecg[st.head] = stream_ecg(t, i, mode)
+    st.aux[st.head] = stream_aux(t, i)
+    st.head = (st.head + 1u64) % st.window.to_u64()
+    st.tick_count += 1u64
+    let f = stream_frame(st, width.to_u64(), height.to_u64())
+    let packed = bench_encode(f)
+    let len = packed.len().to_u32()
+    st.packed = packed
+    std.hot.box_put<StreamState>(handle, move st)
+    len
+}
+
+@export("stream_read")
+pub fn stream_read(handle: u64, mut out: [u8]) -> u32 {
+    if handle == 0u64 { return 0u32 }
+    let st = std.hot.box_take<StreamState>(handle)
+    let n = std.num.min(st.packed.len(), out.len())
+    let i: u64 = 0
+    while i < n {
+        out[i] = st.packed[i]
+        i += 1u64
+    }
+    std.hot.box_put<StreamState>(handle, move st)
+    n.to_u32()
+}
+
+@export("stream_close")
+pub fn stream_close(handle: u64) {
+    if handle != 0u64 { std.hot.box_drop<StreamState>(handle) }
+}
+
+test "stream_tick advances the sliding window monotonically and produces a valid Frame" {
+    let handle = stream_open(240u32)
+    assert handle != 0u64
+    let buf = Vec.zeroed_u8(300000u64)
+    let n0 = stream_tick(handle, 16.7, 1120u32, 240u32, 0u32)
+    assert n0 > BENCH_HEADER_BYTES
+    assert stream_read(handle, mut buf) == n0
+    let xlo0 = std.bytes.load_u32_le(buf.view_of(), 40u64).to_i32()
+    let xhi0 = std.bytes.load_u32_le(buf.view_of(), 44u64).to_i32()
+    assert std.bytes.load_u32_le(buf.view_of(), 12u64) > 100u32
+    assert xhi0 > xlo0
+    let n1 = stream_tick(handle, 16.7, 1120u32, 240u32, 0u32)
+    assert n1 > BENCH_HEADER_BYTES
+    assert stream_read(handle, mut buf) == n1
+    assert std.bytes.load_u32_le(buf.view_of(), 40u64).to_i32() > xlo0
+    assert std.bytes.load_u32_le(buf.view_of(), 44u64).to_i32() > xhi0
+    assert std.bytes.load_u32_le(buf.view_of(), 12u64) > 100u32
+    let st = std.hot.box_take<StreamState>(handle)
+    let f = stream_frame(st, 1120u64, 240u64)
+    assert f.prims.len() > 100u64
+    let .Some(xm) = f.x_map else { assert false; return }
+    assert xm.kind is .Linear && xm.hi > xhi0.to_f64() / BENCH_FP - 0.01
+    assert (xm.hi - xm.lo - (240.0 / 60.0)).abs() < 0.1
+    for p in f.prims {
+        match p {
+            .Line { x1, y1, x2, y2, .. } => {
+                assert std.f64.is_finite(x1) && std.f64.is_finite(y1)
+                assert std.f64.is_finite(x2) && std.f64.is_finite(y2)
+            }
+            _ => (),
+        }
+    }
+    std.hot.box_put<StreamState>(handle, move st)
+    stream_close(handle)
+}

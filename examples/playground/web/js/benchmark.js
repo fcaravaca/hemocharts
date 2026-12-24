@@ -123,23 +123,50 @@ function mergeForUPlot(series) {
 // hemocharts Wasm: Chart.render layout + spatial HitIndex + resolved axis maps
 // ---------------------------------------------------------------------------
 
-function paintPacked(ctx, dv, base, primCount, strings, polyBase, sx, sy) {
+function paintPacked(ctx, dv, base, primCount, strings, polyBase, sx, sy, batchLines = false) {
   ctx.save()
   ctx.setTransform(sx, 0, 0, sy, 0, 0)
   ctx.lineJoin = 'miter'
   const f = slot => dv.getInt32(base + slot * 4, true) / FP
   const u = slot => dv.getUint32(base + slot * 4, true)
+  let pathStroke = ''
+  let pathWidth = 0
+  let hasPath = false
+  const flushPath = () => {
+    if (!hasPath) return
+    ctx.strokeStyle = pathStroke
+    ctx.lineWidth = Math.max(0.25, pathWidth)
+    ctx.stroke()
+    hasPath = false
+  }
   for (let i = 0; i < primCount; i++) {
     base = 72 + i * 48
     const kind = u(0)
     if (kind === 0) {
-      ctx.strokeStyle = strings[u(5)] || '#343230'
-      ctx.lineWidth = Math.max(0.25, f(6))
+      const stroke = strings[u(5)] || '#343230'
+      const width = f(6)
+      if (batchLines) {
+        // Consecutive segments of the same color share one Canvas path: the
+        // 1,000-point ECG needs a handful of strokes per frame, not 2,000.
+        if (hasPath && (stroke !== pathStroke || width !== pathWidth)) flushPath()
+        if (!hasPath) {
+          ctx.beginPath()
+          ctx.moveTo(f(1), f(2))
+          pathStroke = stroke
+          pathWidth = width
+          hasPath = true
+        }
+        ctx.lineTo(f(3), f(4))
+        continue
+      }
+      ctx.strokeStyle = stroke
+      ctx.lineWidth = Math.max(0.25, width)
       ctx.beginPath()
       ctx.moveTo(f(1), f(2))
       ctx.lineTo(f(3), f(4))
       ctx.stroke()
     } else if (kind === 1) {
+      flushPath()
       const x = f(1), y = f(2), w = f(3), h = f(4)
       const fill = strings[u(5)] || ''
       if (fill) {
@@ -153,6 +180,7 @@ function paintPacked(ctx, dv, base, primCount, strings, polyBase, sx, sy) {
         ctx.strokeRect(x, y, w, h)
       }
     } else if (kind === 2) {
+      flushPath()
       const size = f(4)
       ctx.font = `${size}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`
       ctx.fillStyle = strings[u(5)] || '#e3e1dd'
@@ -160,11 +188,13 @@ function paintPacked(ctx, dv, base, primCount, strings, polyBase, sx, sy) {
       ctx.textBaseline = 'alphabetic'
       ctx.fillText(strings[u(3)] || '', f(1), f(2))
     } else if (kind === 3) {
+      flushPath()
       ctx.fillStyle = strings[u(4)] || '#ff4057'
       ctx.beginPath()
       ctx.arc(f(1), f(2), Math.max(0.1, f(3)), 0, Math.PI * 2)
       ctx.fill()
     } else if (kind === 4) {
+      flushPath()
       const cx = f(1), cy = f(2), inner = f(3), outer = f(4)
       const start = f(5), end = f(6)
       ctx.fillStyle = strings[u(7)] || '#ff4057'
@@ -174,6 +204,7 @@ function paintPacked(ctx, dv, base, primCount, strings, polyBase, sx, sy) {
       ctx.closePath()
       ctx.fill()
     } else if (kind === 5) {
+      flushPath()
       const off = u(1) * 2, count = u(2)
       ctx.fillStyle = strings[u(3)] || '#ff4057'
       ctx.beginPath()
@@ -187,6 +218,7 @@ function paintPacked(ctx, dv, base, primCount, strings, polyBase, sx, sy) {
       ctx.fill()
     }
   }
+  flushPath()
   ctx.restore()
 }
 
@@ -517,6 +549,164 @@ function runUPlot(ctx) {
 }
 
 // ---------------------------------------------------------------------------
+// Live streaming: 60 fps sliding-window ECG from a Blood Wasm ring-buffer
+// ---------------------------------------------------------------------------
+
+function startStream(e) {
+  const shell = document.getElementById('live-stream')
+  const canvas = document.getElementById('stream-canvas')
+  const toggleBtn = document.getElementById('stream-toggle')
+  const fpsEl = document.querySelector('[data-stream-fps]')
+  const wasmEl = document.querySelector('[data-stream-wasm]')
+  const totalEl = document.querySelector('[data-stream-total]')
+  const stateEl = document.querySelector('[data-stream-state]')
+  const sizeBtns = Array.from(document.querySelectorAll('[data-window]'))
+  if (!shell || !canvas || !toggleBtn || !fpsEl || !wasmEl || !totalEl) return
+
+  const plot = shell.querySelector('.stream-plot')
+  const ctx = canvas.getContext('2d', { alpha: false })
+  let handle = 0
+  let bufPtr = 0
+  let bufCap = 0
+  let running = true
+  let visible = true
+  let rafId = 0
+  let last = 0
+  let emaFps = 60
+  let emaWasmUs = 0
+  let emaTotalMs = 0
+  let lastReadout = 0
+  let cssW = 0
+  let cssH = 0
+  let sx = 1
+  let sy = 1
+
+  function ensureBuffer(need) {
+    if (need <= bufCap) return
+    const cap = Math.max(need, bufCap * 2, 64 * 1024)
+    if (bufPtr) e.blood_free(bufPtr, bufCap)
+    bufCap = cap
+    bufPtr = alloc(e, bufCap, 1)
+  }
+
+  function resizeCanvas() {
+    const rect = plot.getBoundingClientRect()
+    cssW = Math.max(320, Math.round(rect.width - 20))
+    cssH = Math.max(180, Math.min(260, Math.round(cssW * 0.22)))
+    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    canvas.width = Math.round(cssW * dpr)
+    canvas.height = Math.round(cssH * dpr)
+    canvas.style.width = `${cssW}px`
+    canvas.style.height = `${cssH}px`
+    sx = canvas.width / cssW
+    sy = canvas.height / cssH
+  }
+
+  function openWindow(size) {
+    if (handle) e.stream_close(handle)
+    handle = e.stream_open(size)
+    if (!handle) throw Error(`stream_open(${size}) failed`)
+    resizeCanvas()
+    if (stateEl) stateEl.textContent = `Running · ${size.toLocaleString()} pt ring-buffer`
+  }
+
+  function frame(now) {
+    rafId = 0
+    if (!running || !visible || document.hidden) return
+    const dt = last ? Math.min(100, Math.max(1, now - last)) : 1000 / 60
+    last = now
+    const t0 = performance.now()
+    const byteLen = e.stream_tick(handle, dt, cssW, cssH, 0)
+    if (!byteLen) throw Error('stream_tick failed')
+    ensureBuffer(byteLen)
+    const got = e.stream_read(handle, bufPtr, bufCap)
+    if (got !== byteLen) throw Error('stream_read returned a short buffer')
+    const wasmUs = (performance.now() - t0) * 1000
+
+    const dv = new DataView(e.memory.buffer, bufPtr, bufCap)
+    const primCount = dv.getUint32(12, true)
+    const polyBase = 72 + primCount * 48
+    const stringOffset = dv.getUint32(32, true)
+    const stringBytes = dv.getUint32(36, true)
+    const strings = []
+    let p = stringOffset
+    const end = stringOffset + stringBytes
+    while (p < end) {
+      const len = dv.getUint32(p, true)
+      p += 4
+      strings.push(decoder.decode(new Uint8Array(e.memory.buffer, bufPtr + p, len)))
+      p += len
+    }
+    paintPacked(ctx, dv, 72, primCount, strings, polyBase, sx, sy, true)
+    const totalMs = performance.now() - t0
+
+    emaFps = emaFps * 0.9 + (1000 / dt) * 0.1
+    emaWasmUs = emaWasmUs ? emaWasmUs * 0.9 + wasmUs * 0.1 : wasmUs
+    emaTotalMs = emaTotalMs ? emaTotalMs * 0.9 + totalMs * 0.1 : totalMs
+    if (now - lastReadout >= 200) {
+      lastReadout = now
+      fpsEl.textContent = emaFps.toFixed(0)
+      wasmEl.textContent = emaWasmUs.toFixed(0)
+      totalEl.textContent = emaTotalMs.toFixed(2)
+    }
+    rafId = requestAnimationFrame(frame)
+  }
+
+  function schedule() {
+    if (rafId || !running || !visible || document.hidden) return
+    last = 0
+    rafId = requestAnimationFrame(frame)
+  }
+
+  function cancel() {
+    if (rafId) cancelAnimationFrame(rafId)
+    rafId = 0
+  }
+
+  toggleBtn.addEventListener('click', () => {
+    running = !running
+    toggleBtn.textContent = running ? 'Pause' : 'Resume'
+    if (stateEl) stateEl.textContent = running ? 'Running · 60 fps target' : 'Paused'
+    if (running) schedule()
+    else cancel()
+  })
+
+  sizeBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const size = Number(btn.dataset.window)
+      sizeBtns.forEach(b => {
+        const on = b === btn
+        b.classList.toggle('on', on)
+        b.setAttribute('aria-pressed', on ? 'true' : 'false')
+      })
+      openWindow(size)
+      schedule()
+    })
+  })
+
+  // Keep the backing store crisp on layout changes without polling per frame.
+  if (window.ResizeObserver) new ResizeObserver(resizeCanvas).observe(plot)
+
+  // Zero idle CPU when the live section scrolls out of view.
+  if (window.IntersectionObserver) {
+    new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        visible = entry.isIntersecting
+        if (visible) schedule()
+        else cancel()
+      }
+    }, { threshold: 0.01 }).observe(shell)
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) cancel()
+    else schedule()
+  })
+
+  openWindow(200)
+  schedule()
+}
+
+// ---------------------------------------------------------------------------
 // Page orchestration
 // ---------------------------------------------------------------------------
 
@@ -545,6 +735,8 @@ async function start() {
     throw Error('Unexpected Wasm imports')
   }
   e.__wasm_call_ctors?.()
+
+  startStream(e)
 
   const runHemocharts = makeHemochartsRunner(e)
   const engines = [
@@ -609,8 +801,16 @@ async function start() {
     }
     statusEl.textContent = `Running ${selected.toLocaleString()} points · sequential, one engine at a time`
 
-    for (const eng of engines) {
+    for (let i = 0; i < engines.length; i++) {
+      const eng = engines[i]
       const card = cards[eng.id]
+      if (i > 0) {
+        // Let GC and browser compositing from the previous engine settle before
+        // timing the next one.
+        statusEl.textContent = `500 ms cooldown before ${eng.id} · settling GC and compositing`
+        await new Promise(r => setTimeout(r, 500))
+        await nextFrame()
+      }
       ctx.canvas = card.canvas
       ctx.plot = card.plot
       setCardStatus(eng.id, 'Running...')

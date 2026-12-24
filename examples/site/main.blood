@@ -1408,8 +1408,18 @@ priv fn bench_styles() -> str {
     s.push(".method p:last-child{margin:0}\n")
     s.push(".method strong{color:#e3e1dd}\n")
     s.push(".method code{color:#e3e1dd}\n")
+    s.push(".stream-shell{border:1px solid #23211e;background:#111110}\n")
+    s.push(".stream-bar{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid #23211e}\n")
+    s.push(".stream-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}\n")
+    s.push(".stream-bar .btn{padding:9px 18px;font-size:10px;cursor:pointer}\n")
+    s.push(".stream-readouts{margin-left:auto;display:flex;align-items:center;gap:20px;flex-wrap:wrap}\n")
+    s.push(".stream-readout{display:flex;align-items:baseline;gap:8px;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#8f8c86}\n")
+    s.push(".stream-readout strong{font-size:14px;letter-spacing:0;color:#ff4057;font-variant-numeric:tabular-nums;text-transform:none}\n")
+    s.push(".stream-plot{padding:10px;background:#090909}\n")
+    s.push(".stream-plot canvas{display:block;width:100%;height:240px;background:#090909}\n")
+    s.push(".stream-foot{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:8px 14px;border-top:1px solid #23211e;font-size:10px;color:#8f8c86}\n")
     s.push("@media(max-width:900px){.bench-grid,.sum-groups{grid-template-columns:1fr}.bench-status{margin-left:0;width:100%}}\n")
-    s.push("@media(max-width:640px){.bench-intro{padding:38px 0 30px}.sum-row{grid-template-columns:96px 1fr 66px;font-size:10px}}\n")
+    s.push("@media(max-width:640px){.bench-intro{padding:38px 0 30px}.sum-row{grid-template-columns:96px 1fr 66px;font-size:10px}.stream-readouts{margin-left:0;gap:12px}.stream-plot canvas{height:180px}}\n")
     s
 }
 
@@ -1459,10 +1469,35 @@ pub fn benchmark_html() -> str {
     s.push("<span id=\"bench-status\" class=\"bench-status\" role=\"status\">Ready · 1,000 points</span>\n")
     s.push("</div>\n</section>\n")
 
-    s.push("<section class=\"section\" id=\"cards\">\n")
+    s.push("<section class=\"section\" id=\"stream\">\n")
     s.push("<div class=\"sec-head\"><div class=\"sec-num\">01</div><div>\n")
+    s.push("<h2>Live streaming · 60 fps sliding window</h2>\n")
+    s.push("<p class=\"sec-desc\">Every frame pushes a fresh synthetic ECG sample into a Blood Wasm ring-buffer and recomputes <code>Chart.render()</code> from scratch in sub-millisecond time. The tight linear x-axis scrolls continuously with no reveal restart; the loop stops automatically when this section is off-screen.</p>\n")
+    s.push("</div></div>\n")
+    s.push("<div class=\"stream-shell\" id=\"live-stream\">\n")
+    s.push("<div class=\"stream-bar\">\n")
+    s.push("<div class=\"stream-controls\">\n")
+    s.push("<button type=\"button\" id=\"stream-toggle\" class=\"btn\">Pause</button>\n")
+    s.push("<div class=\"bench-sizes\" role=\"group\" aria-label=\"Window size in points\"><span class=\"gallery-label\">WINDOW (PTS)</span>")
+    for (size, label) in [("200", "200"), ("500", "500"), ("1000", "1,000")] {
+        let on = if size == "200" { " on" } else { "" }
+        let pressed = if size == "200" { "true" } else { "false" }
+        s.push("<button type=\"button\" class=\"bench-size${on}\" data-window=\"${size}\" aria-pressed=\"${pressed}\">${label}</button>")
+    }
+    s.push("</div>\n</div>\n")
+    s.push("<div class=\"stream-readouts\">\n")
+    s.push("<span class=\"stream-readout\"><span>FPS</span><strong data-stream-fps>—</strong></span>\n")
+    s.push("<span class=\"stream-readout\"><span>Wasm layout (µs/frame)</span><strong data-stream-wasm>—</strong></span>\n")
+    s.push("<span class=\"stream-readout\"><span>Total frame (ms)</span><strong data-stream-total>—</strong></span>\n")
+    s.push("</div>\n</div>\n")
+    s.push("<div class=\"stream-plot\"><canvas id=\"stream-canvas\" aria-label=\"Live sliding-window ECG waveform\"></canvas></div>\n")
+    s.push("<div class=\"stream-foot\"><span data-stream-state>Running · 60 fps target</span><span>#ff4057 on #090909 · ring-buffer + Chart.render(Theme.blood())</span></div>\n")
+    s.push("</div>\n</section>\n")
+
+    s.push("<section class=\"section\" id=\"cards\">\n")
+    s.push("<div class=\"sec-head\"><div class=\"sec-num\">02</div><div>\n")
     s.push("<h2>Live engine cards</h2>\n")
-    s.push("<p class=\"sec-desc\">Each card reports the elapsed time to prepare and paint its canvas, plus 1,000 interactive hit-test queries against the prepared chart. Cards run sequentially with <code>requestAnimationFrame</code> between them.</p>\n")
+    s.push("<p class=\"sec-desc\">Each card reports the elapsed time to prepare and paint its canvas, plus 1,000 interactive hit-test queries against the prepared chart. Cards run sequentially with a 500 ms cooldown plus <code>requestAnimationFrame</code> between them.</p>\n")
     s.push("</div></div>\n")
     s.push("<div class=\"bench-grid\">\n")
     s.push(bench_card("01", "hemocharts", "hemocharts Wasm", "Chart.render + HitIndex"))
@@ -1472,7 +1507,7 @@ pub fn benchmark_html() -> str {
     s.push("</div>\n</section>\n")
 
     s.push("<section class=\"section\" id=\"summary\">\n")
-    s.push("<div class=\"sec-head\"><div class=\"sec-num\">02</div><div>\n")
+    s.push("<div class=\"sec-head\"><div class=\"sec-num\">03</div><div>\n")
     s.push("<h2>Summary comparison</h2>\n")
     s.push("<p class=\"sec-desc\">Lower is better. Bars scale against the slowest engine in each metric for the currently selected dataset.</p>\n")
     s.push("</div></div>\n")
@@ -1489,13 +1524,14 @@ pub fn benchmark_html() -> str {
     s.push("</div>\n</div>\n</section>\n")
 
     s.push("<section class=\"section\" id=\"methodology\">\n")
-    s.push("<div class=\"sec-head\"><div class=\"sec-num\">03</div><div>\n")
+    s.push("<div class=\"sec-head\"><div class=\"sec-num\">04</div><div>\n")
     s.push("<h2>Methodology</h2>\n")
     s.push("<p class=\"sec-desc\">What the two numbers actually measure, and why they are not directly interchangeable.</p>\n")
     s.push("</div></div>\n")
     s.push("<div class=\"method\">\n")
     s.push("<h3>Same data, sequential execution</h3>\n")
     s.push("<p><strong>Dataset.</strong> One deterministic Park-Miller sequence generates 1,000 / 5,000 / 10,000 / 20,000 (x, y, radius) points in three clusters. The exact same Float64 triples feed every engine, on fixed 0–10 x and 0–100 y domains. The normalized query sequence is shared too.</p>\n")
+    s.push("<p><strong>Inter-engine cooldown.</strong> A 500 ms pause plus one <code>requestAnimationFrame</code> separates consecutive engines so garbage collection and browser compositing from the previous card settle before the next engine is timed.</p>\n")
     s.push("<p><strong>Render (ms).</strong> Wall clock from immediately before engine preparation until immediately after its Canvas 2D paint calls return. For <code>hemocharts Wasm</code> that is <code>Chart.render</code> (layout, spatial <code>HitIndex</code>, resolved <code>x_map</code> / <code>y_map</code>) plus a packed display-list decode and Canvas 2D paint of every Frame prim; the other engines time chart construction / <code>update('none')</code>, <code>setOption</code> + <code>zr.flush()</code>, or <code>new uPlot</code> (including their own per-point draw calls). GPU presentation and compositing are not awaited. This is one run per click with no separate warm-up phase, so expect allocator and JIT warm-up on the first run; click again for steadier numbers.</p>\n")
     s.push("<p><strong>1,000 hit_test (ms).</strong> 1,000 point lookups on the prepared chart: <code>hemocharts.hit_test</code> in Wasm with tolerance 2.0 (spatial <code>HitIndex</code>); Chart.js <code>getElementsAtEventForMode('nearest')</code>; ECharts <code>getZr().handler.findHover</code>; uPlot <code>setCursor</code> plus a nearest-x and radius/tolerance check on <code>cursor.idx</code>. These four APIs have different semantics, return shapes and internal indexes — the bar shows interactive lookup cost, not an exact functional equivalence. Each engine's checksum is printed on its card so the queries cannot be optimized away.</p>\n")
     s.push("<p><strong>CDN isolation.</strong> Chart.js 4.4.9, ECharts 5.6.0 and uPlot 1.6.32 load from <code>cdn.jsdelivr.net</code> on this page only. <a href=\"./index.html\">Showcase</a> and <a href=\"./examples.html\">Cookbook</a> remain zero-external-JS pages, driven by the same shared <code>surface.wasm</code> used here. Treat these single-run browser numbers as a reproducible local experiment, not a production performance guarantee.</p>\n")
@@ -1561,6 +1597,16 @@ test "benchmark_html renders the four-engine live benchmark" {
     assert page.contains("data-status>Idle<")
     assert page.contains("role=\"status\"")
     assert page.contains("Methodology")
+    assert page.contains("500 ms cooldown")
+    assert page.contains("Live streaming · 60 fps sliding window")
+    assert page.contains("id=\"live-stream\"") && page.contains("id=\"stream-canvas\"")
+    assert page.contains("id=\"stream-toggle\"") && page.contains(">Pause</button>")
+    assert page.contains("Wasm layout (µs/frame)") && page.contains("Total frame (ms)")
+    assert page.contains("data-stream-fps") && page.contains("data-stream-wasm") && page.contains("data-stream-total")
+    for (size, label) in [("200", "200"), ("500", "500"), ("1000", "1,000")] {
+        assert page.contains("data-window=\"${size}\"")
+        assert page.contains(">${label}</button>")
+    }
     assert page.contains("#090909") && page.contains("#ff4057") && page.contains("#e3e1dd")
     let card_count = page.split("class=\"bench-card\"").len() - 1u64
     assert card_count == 4u64
