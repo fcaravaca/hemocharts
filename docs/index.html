@@ -55,6 +55,8 @@ h1.display em{color:#ff4057;font-style:normal}
 .sec-num{color:#ff4057;font-size:11px;letter-spacing:.2em;padding-top:6px}
 h2{margin:0 0 10px;font-family:'Arial Narrow','Helvetica Neue',Impact,sans-serif;font-size:clamp(30px,4vw,50px);font-weight:800;line-height:1;text-transform:uppercase;letter-spacing:-.01em;color:#fff}
 .sec-desc{margin:0;max-width:80ch;font-size:12px;color:#8f8c86}
+.sec-cta{display:inline-block;margin-top:16px;padding:9px 14px;border:1px solid #ff4057;color:#ff4057;font-size:10px;letter-spacing:.12em;text-transform:uppercase;text-decoration:none}
+.sec-cta:hover,.sec-cta:focus-visible{background:#ff4057;color:#090909;font-weight:700;outline:none}
 .pg-wrap{display:flex;flex-direction:column;align-items:center}
 .pg-bar{display:flex;align-items:center;gap:12px;width:100%;max-width:980px;padding:10px 14px;border:1px solid #23211e;border-bottom:0;background:#111110;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#8f8c86}
 .pg-bar .dot{width:7px;height:7px;background:#ff4057;display:inline-block}
@@ -76,6 +78,8 @@ h2{margin:0 0 10px;font-family:'Arial Narrow','Helvetica Neue',Impact,sans-serif
 .card-num{font-size:9px;color:#ff4057}
 .card-title{font-size:12px;font-weight:700;color:#e3e1dd}
 .card-fam{margin-left:auto;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:#8f8c86}
+.card-code{margin-left:10px;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:#8f8c86;text-decoration:none;white-space:nowrap;border-bottom:1px solid #343230;padding-bottom:1px}
+.card-code:hover,.card-code:focus-visible{color:#ff4057;border-color:#ff4057;outline:none}
 .card-plot{padding:8px;background:#090909;flex:1;display:flex;align-items:center}
 .card-plot canvas{display:block;width:100%;aspect-ratio:420/240;height:auto;cursor:crosshair}
 .card-api{display:block;padding:8px 12px;border-top:1px solid #23211e;font-size:10px;color:#8f8c86;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -91,6 +95,16 @@ h2{margin:0 0 10px;font-family:'Arial Narrow','Helvetica Neue',Impact,sans-serif
 .doc-head .tag{color:#ff4057}
 pre{margin:0;padding:14px 16px;overflow-x:auto;background:#0c0c0c;font:12px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#e3e1dd}
 pre code{font:inherit;white-space:pre}
+.copy-btn{flex:none;padding:5px 10px;border:1px solid #343230;background:transparent;color:#e3e1dd;font:9px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.14em;text-transform:uppercase;cursor:pointer}
+.copy-btn:hover,.copy-btn:focus-visible{border-color:#ff4057;color:#ff4057;outline:none}
+.copy-btn.done{border-color:#ff4057;background:#ff4057;color:#090909;font-weight:700}
+.tok-kw{color:#ff4057;font-weight:700}
+.tok-type{color:#ffe6a3}
+.tok-fn{color:#ff8fb1}
+.tok-str{color:#a6d8b8}
+.tok-num{color:#ffb27a}
+.tok-com{color:#6e6b66;font-style:italic}
+.tok-enum{color:#c4b8ff}
 .doc-note{padding:10px 14px;border-top:1px solid #23211e;font-size:11px;color:#8f8c86}
 .wide-note{margin:16px 0 0;padding:12px 16px;border:1px solid #23211e;background:#111110;font-size:11px;color:#8f8c86}
 .wide-note strong{color:#e3e1dd}
@@ -133,8 +147,10 @@ td.muted{color:#8f8c86;font-size:11px}
 <p class="hero-warn"><strong>An honest experiment.</strong> This is an early pre-alpha built in Blood 0.0.21 to explore what data visualization looks like in a new language. The API, scales and charts are unaudited: expect sharp edges and breaking changes. Please do not use it to make decisions that matter.</p>
 <div class="cta-row">
 <a class="btn" href="#playground">Try Live Playground</a>
+<a class="btn alt" href="./examples.html">Open Cookbook (32 snippets) →</a>
 <a class="btn alt" href="#gallery">Explore 32 charts</a>
 <a class="textlink" href="./playground/index.html">Open Fullscreen ↗</a>
+<a class="textlink" href="https://github.com/fcaravaca/hemocharts">GitHub ↗</a>
 </div>
 <div class="hero-figs">
 <figure class="hero-fig card" data-card="6" data-theme="1" data-alt-theme="1">
@@ -164,68 +180,69 @@ td.muted{color:#8f8c86;font-size:11px}
 <div class="sec-head"><div class="sec-num">02</div><div>
 <h2>32 interactive Wasm charts</h2>
 <p class="sec-desc">Six families (Cartesian 12, statistical 6, financial 2, radial 3, relational/hierarchical 6, temporal 3) rendered live by <strong>one shared <code>surface.wasm</code> instance</strong> into 32 Canvas 2D surfaces via <code>hemocharts.hit_test</code> and <code>hemocharts.ui.adapter_canvas.paint_colored</code>. Hover any bar, point, sector or cell for an exact Blood hit-test tooltip; click a legend entry to toggle a series and recompute axes live in Wasm. Themes default to <code>Theme.blood()</code> and the halftone <code>Theme.blood_vault()</code>; each card shows the core entry point that built it. The 2k and 20k stress-test clouds run only in the live Wasm playground above.</p>
+<a class="sec-cta" href="./examples.html">Want the Blood code for each chart? Open the Cookbook →</a>
 <div class="gallery-bar"><span class="gallery-label">THEME</span><button type="button" data-gallery-theme="alternate" class="gallery-theme on">Alternate</button><button type="button" data-gallery-theme="0" class="gallery-theme">Ink</button><button type="button" data-gallery-theme="1" class="gallery-theme">Vault</button><button type="button" data-gallery-theme="2" class="gallery-theme">Paper</button><button type="button" data-gallery-theme="3" class="gallery-theme">Light</button></div>
 </div></div>
 <div class="fam" id="fam-A">
 <div class="fam-head"><span class="fam-tag">A</span><h3>Cartesian</h3><span class="fam-count">12 charts</span><span class="fam-note">bars, lines, areas, scatter, bubbles, stems, log & dual axis</span></div>
 <div class="grid">
 <article class="chart-card card" data-card="0" data-theme="0">
-<div class="card-head"><span class="card-num">01</span><span class="card-title">Bars</span><span class="card-fam">Cartesian</span></div>
+<div class="card-head"><span class="card-num">01</span><span class="card-title">Bars</span><span class="card-fam">Cartesian</span><a class="card-code" href="./examples.html#fig-01">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">categories_with + bar_labels</code>
 </article>
 <article class="chart-card card" data-card="1" data-theme="0">
-<div class="card-head"><span class="card-num">02</span><span class="card-title">Grouped bars</span><span class="card-fam">Cartesian</span></div>
+<div class="card-head"><span class="card-num">02</span><span class="card-title">Grouped bars</span><span class="card-fam">Cartesian</span><a class="card-code" href="./examples.html#fig-02">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">Series.bar + Chart.render(Theme.blood())</code>
 </article>
 <article class="chart-card card" data-card="2" data-theme="1">
-<div class="card-head"><span class="card-num">03</span><span class="card-title">Stacked bars</span><span class="card-fam">Cartesian</span></div>
+<div class="card-head"><span class="card-num">03</span><span class="card-title">Stacked bars</span><span class="card-fam">Cartesian</span><a class="card-code" href="./examples.html#fig-03">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">Series.stack + Theme.blood_vault() halftone</code>
 </article>
 <article class="chart-card card" data-card="3" data-theme="0">
-<div class="card-head"><span class="card-num">04</span><span class="card-title">Line</span><span class="card-fam">Cartesian</span></div>
+<div class="card-head"><span class="card-num">04</span><span class="card-title">Line</span><span class="card-fam">Cartesian</span><a class="card-code" href="./examples.html#fig-04">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">Series.line + Axis.tight</code>
 </article>
 <article class="chart-card card" data-card="4" data-theme="0">
-<div class="card-head"><span class="card-num">05</span><span class="card-title">Smooth line</span><span class="card-fam">Cartesian</span></div>
+<div class="card-head"><span class="card-num">05</span><span class="card-title">Smooth line</span><span class="card-fam">Cartesian</span><a class="card-code" href="./examples.html#fig-05">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">Series.smooth → cubic curves</code>
 </article>
 <article class="chart-card card" data-card="5" data-theme="1">
-<div class="card-head"><span class="card-num">06</span><span class="card-title">Step</span><span class="card-fam">Cartesian</span></div>
+<div class="card-head"><span class="card-num">06</span><span class="card-title">Step</span><span class="card-fam">Cartesian</span><a class="card-code" href="./examples.html#fig-06">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">Series.step + tight X axis</code>
 </article>
 <article class="chart-card card" data-card="6" data-theme="1">
-<div class="card-head"><span class="card-num">07</span><span class="card-title">Area</span><span class="card-fam">Cartesian</span></div>
+<div class="card-head"><span class="card-num">07</span><span class="card-title">Area</span><span class="card-fam">Cartesian</span><a class="card-code" href="./examples.html#fig-07">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">Series.area + patterned fill</code>
 </article>
 <article class="chart-card card" data-card="7" data-theme="0">
-<div class="card-head"><span class="card-num">08</span><span class="card-title">Scatter</span><span class="card-fam">Cartesian</span></div>
+<div class="card-head"><span class="card-num">08</span><span class="card-title">Scatter</span><span class="card-fam">Cartesian</span><a class="card-code" href="./examples.html#fig-08">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">Series.scatter + markers</code>
 </article>
 <article class="chart-card card" data-card="8" data-theme="0">
-<div class="card-head"><span class="card-num">09</span><span class="card-title">Bubble</span><span class="card-fam">Cartesian</span></div>
+<div class="card-head"><span class="card-num">09</span><span class="card-title">Bubble</span><span class="card-fam">Cartesian</span><a class="card-code" href="./examples.html#fig-09">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">Series.Bubble + Point.radius</code>
 </article>
 <article class="chart-card card" data-card="9" data-theme="0">
-<div class="card-head"><span class="card-num">10</span><span class="card-title">Stem</span><span class="card-fam">Cartesian</span></div>
+<div class="card-head"><span class="card-num">10</span><span class="card-title">Stem</span><span class="card-fam">Cartesian</span><a class="card-code" href="./examples.html#fig-10">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">Series.Stem</code>
 </article>
 <article class="chart-card card" data-card="10" data-theme="1">
-<div class="card-head"><span class="card-num">11</span><span class="card-title">Logarithmic axis</span><span class="card-fam">Cartesian</span></div>
+<div class="card-head"><span class="card-num">11</span><span class="card-title">Logarithmic axis</span><span class="card-fam">Cartesian</span><a class="card-code" href="./examples.html#fig-11">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">Axis.kind = .Log + powers of ten</code>
 </article>
 <article class="chart-card card" data-card="11" data-theme="0">
-<div class="card-head"><span class="card-num">12</span><span class="card-title">Dual Y axis</span><span class="card-fam">Cartesian</span></div>
+<div class="card-head"><span class="card-num">12</span><span class="card-title">Dual Y axis</span><span class="card-fam">Cartesian</span><a class="card-code" href="./examples.html#fig-12">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">Series.secondary + Chart.y2</code>
 </article>
@@ -235,32 +252,32 @@ td.muted{color:#8f8c86;font-size:11px}
 <div class="fam-head"><span class="fam-tag">B</span><h3>Statistical</h3><span class="fam-count">6 charts</span><span class="fam-note">distributions, quartiles, confidence intervals, density ridges & hexbins</span></div>
 <div class="grid">
 <article class="chart-card card" data-card="12" data-theme="1">
-<div class="card-head"><span class="card-num">13</span><span class="card-title">Histogram</span><span class="card-fam">Statistical</span></div>
+<div class="card-head"><span class="card-num">13</span><span class="card-title">Histogram</span><span class="card-fam">Statistical</span><a class="card-code" href="./examples.html#fig-13">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">histogram(44 samples, 10 bins)</code>
 </article>
 <article class="chart-card card" data-card="13" data-theme="1">
-<div class="card-head"><span class="card-num">14</span><span class="card-title">Boxplot</span><span class="card-fam">Statistical</span></div>
+<div class="card-head"><span class="card-num">14</span><span class="card-title">Boxplot</span><span class="card-fam">Statistical</span><a class="card-code" href="./examples.html#fig-14">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">boxplot(groups + outliers, opts, Theme.blood_vault())</code>
 </article>
 <article class="chart-card card" data-card="14" data-theme="0">
-<div class="card-head"><span class="card-num">15</span><span class="card-title">Error band</span><span class="card-fam">Statistical</span></div>
+<div class="card-head"><span class="card-num">15</span><span class="card-title">Error band</span><span class="card-fam">Statistical</span><a class="card-code" href="./examples.html#fig-15">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">error_band(confidence intervals, opts, Theme.blood())</code>
 </article>
 <article class="chart-card card" data-card="15" data-theme="1">
-<div class="card-head"><span class="card-num">16</span><span class="card-title">Violin</span><span class="card-fam">Statistical</span></div>
+<div class="card-head"><span class="card-num">16</span><span class="card-title">Violin</span><span class="card-fam">Statistical</span><a class="card-code" href="./examples.html#fig-16">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">violin(KDE groups, opts, Theme.blood_vault())</code>
 </article>
 <article class="chart-card card" data-card="28" data-theme="0">
-<div class="card-head"><span class="card-num">29</span><span class="card-title">Ridgeline</span><span class="card-fam">Statistical</span></div>
+<div class="card-head"><span class="card-num">29</span><span class="card-title">Ridgeline</span><span class="card-fam">Statistical</span><a class="card-code" href="./examples.html#fig-29">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">ridgeline(6 KDE groups, opts, Theme.blood())</code>
 </article>
 <article class="chart-card card" data-card="31" data-theme="1">
-<div class="card-head"><span class="card-num">32</span><span class="card-title">Hexbin</span><span class="card-fam">Statistical</span></div>
+<div class="card-head"><span class="card-num">32</span><span class="card-title">Hexbin</span><span class="card-fam">Statistical</span><a class="card-code" href="./examples.html#fig-32">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">hexbin(240 points, 22 cols, opts, Theme.blood_vault())</code>
 </article>
@@ -270,12 +287,12 @@ td.muted{color:#8f8c86;font-size:11px}
 <div class="fam-head"><span class="fam-tag">C</span><h3>Financial</h3><span class="fam-count">2 charts</span><span class="fam-note">OHLC sessions and cumulative deltas</span></div>
 <div class="grid">
 <article class="chart-card card" data-card="16" data-theme="0">
-<div class="card-head"><span class="card-num">17</span><span class="card-title">Candlestick</span><span class="card-fam">Financial</span></div>
+<div class="card-head"><span class="card-num">17</span><span class="card-title">Candlestick</span><span class="card-fam">Financial</span><a class="card-code" href="./examples.html#fig-17">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">candlestick(OHLC sessions, opts, Theme.blood())</code>
 </article>
 <article class="chart-card card" data-card="17" data-theme="1">
-<div class="card-head"><span class="card-num">18</span><span class="card-title">Waterfall</span><span class="card-fam">Financial</span></div>
+<div class="card-head"><span class="card-num">18</span><span class="card-title">Waterfall</span><span class="card-fam">Financial</span><a class="card-code" href="./examples.html#fig-18">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">waterfall(cumulative steps, opts, Theme.blood_vault())</code>
 </article>
@@ -285,17 +302,17 @@ td.muted{color:#8f8c86;font-size:11px}
 <div class="fam-head"><span class="fam-tag">D</span><h3>Radial</h3><span class="fam-count">3 charts</span><span class="fam-note">sectors, rings and spoke-labeled radar</span></div>
 <div class="grid">
 <article class="chart-card card" data-card="18" data-theme="0">
-<div class="card-head"><span class="card-num">19</span><span class="card-title">Pie</span><span class="card-fam">Radial</span></div>
+<div class="card-head"><span class="card-num">19</span><span class="card-title">Pie</span><span class="card-fam">Radial</span><a class="card-code" href="./examples.html#fig-19">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">pie_themed(slices, opts, Theme.blood())</code>
 </article>
 <article class="chart-card card" data-card="19" data-theme="0">
-<div class="card-head"><span class="card-num">20</span><span class="card-title">Doughnut</span><span class="card-fam">Radial</span></div>
+<div class="card-head"><span class="card-num">20</span><span class="card-title">Doughnut</span><span class="card-fam">Radial</span><a class="card-code" href="./examples.html#fig-20">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">doughnut_themed(slices, 0.55, opts, Theme.blood())</code>
 </article>
 <article class="chart-card card" data-card="20" data-theme="1">
-<div class="card-head"><span class="card-num">21</span><span class="card-title">Radar</span><span class="card-fam">Radial</span></div>
+<div class="card-head"><span class="card-num">21</span><span class="card-title">Radar</span><span class="card-fam">Radial</span><a class="card-code" href="./examples.html#fig-21">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">radar_labeled(series, labels, 10.0, opts, Theme.blood_vault())</code>
 </article>
@@ -305,32 +322,32 @@ td.muted{color:#8f8c86;font-size:11px}
 <div class="fam-head"><span class="fam-tag">E</span><h3>Relational / hierarchical</h3><span class="fam-count">6 charts</span><span class="fam-note">matrices, nested areas, networks, terms, flows & slopes</span></div>
 <div class="grid">
 <article class="chart-card card" data-card="21" data-theme="1">
-<div class="card-head"><span class="card-num">22</span><span class="card-title">Heatmap</span><span class="card-fam">Relational</span></div>
+<div class="card-head"><span class="card-num">22</span><span class="card-title">Heatmap</span><span class="card-fam">Relational</span><a class="card-code" href="./examples.html#fig-22">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">heatmap_themed(rows, opts, Theme.blood_vault())</code>
 </article>
 <article class="chart-card card" data-card="22" data-theme="1">
-<div class="card-head"><span class="card-num">23</span><span class="card-title">Treemap</span><span class="card-fam">Relational</span></div>
+<div class="card-head"><span class="card-num">23</span><span class="card-title">Treemap</span><span class="card-fam">Relational</span><a class="card-code" href="./examples.html#fig-23">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">treemap(weighted items, opts, Theme.blood_vault())</code>
 </article>
 <article class="chart-card card" data-card="23" data-theme="0">
-<div class="card-head"><span class="card-num">24</span><span class="card-title">Node-link graph</span><span class="card-fam">Relational</span></div>
+<div class="card-head"><span class="card-num">24</span><span class="card-title">Node-link graph</span><span class="card-fam">Relational</span><a class="card-code" href="./examples.html#fig-24">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">graph(nodes, weighted edges, opts, Theme.blood())</code>
 </article>
 <article class="chart-card card" data-card="24" data-theme="0">
-<div class="card-head"><span class="card-num">25</span><span class="card-title">Wordcloud</span><span class="card-fam">Relational</span></div>
+<div class="card-head"><span class="card-num">25</span><span class="card-title">Wordcloud</span><span class="card-fam">Relational</span><a class="card-code" href="./examples.html#fig-25">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">wordcloud(weighted terms, opts, Theme.blood())</code>
 </article>
 <article class="chart-card card" data-card="25" data-theme="0">
-<div class="card-head"><span class="card-num">26</span><span class="card-title">Sankey</span><span class="card-fam">Relational</span></div>
+<div class="card-head"><span class="card-num">26</span><span class="card-title">Sankey</span><span class="card-fam">Relational</span><a class="card-code" href="./examples.html#fig-26">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">sankey(layered nodes, flows, opts, Theme.blood())</code>
 </article>
 <article class="chart-card card" data-card="30" data-theme="0">
-<div class="card-head"><span class="card-num">31</span><span class="card-title">Slopegraph</span><span class="card-fam">Relational</span></div>
+<div class="card-head"><span class="card-num">31</span><span class="card-title">Slopegraph</span><span class="card-fam">Relational</span><a class="card-code" href="./examples.html#fig-31">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">slopegraph(left, right, 8 items, opts, Theme.blood())</code>
 </article>
@@ -340,17 +357,17 @@ td.muted{color:#8f8c86;font-size:11px}
 <div class="fam-head"><span class="fam-tag">F</span><h3>Temporal</h3><span class="fam-count">3 charts</span><span class="fam-note">UTC axes, contribution grids & centered streams</span></div>
 <div class="grid">
 <article class="chart-card card" data-card="26" data-theme="0">
-<div class="card-head"><span class="card-num">27</span><span class="card-title">UTC time series</span><span class="card-fam">Temporal</span></div>
+<div class="card-head"><span class="card-num">27</span><span class="card-title">UTC time series</span><span class="card-fam">Temporal</span><a class="card-code" href="./examples.html#fig-27">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">Axis.kind = .Time</code>
 </article>
 <article class="chart-card card" data-card="27" data-theme="0">
-<div class="card-head"><span class="card-num">28</span><span class="card-title">Contribution calendar</span><span class="card-fam">Temporal</span></div>
+<div class="card-head"><span class="card-num">28</span><span class="card-title">Contribution calendar</span><span class="card-fam">Temporal</span><a class="card-code" href="./examples.html#fig-28">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">calendar_matrix(140 days, 3u64, opts, Theme.blood())</code>
 </article>
 <article class="chart-card card" data-card="29" data-theme="1">
-<div class="card-head"><span class="card-num">30</span><span class="card-title">Streamgraph</span><span class="card-fam">Temporal</span></div>
+<div class="card-head"><span class="card-num">30</span><span class="card-title">Streamgraph</span><span class="card-fam">Temporal</span><a class="card-code" href="./examples.html#fig-30">Code ↗</a></div>
 <div class="card-plot"></div>
 <code class="card-api">streamgraph(labels, 4 series, opts, Theme.blood_vault())</code>
 </article>
@@ -364,95 +381,101 @@ td.muted{color:#8f8c86;font-size:11px}
 </div></div>
 <div class="api-grid">
 <article class="doc-card">
-<div class="doc-head"><span>Install with blood pkg</span><span class="tag">00 / INSTALL</span></div>
-<pre><code># Core package (zero external dependencies)
-blood pkg add https://github.com/fcaravaca/hemocharts.git --branch=main --path=packages/core --name=hemocharts
+<div class="doc-head"><span>Install with blood pkg <span class="tag">00 / INSTALL</span></span><button type="button" class="copy-btn" data-copy="1">Copy</button></div>
+<pre><code><span class="tok-com"># Core package (zero external dependencies)</span>
+<span class="tok-kw">blood</span> <span class="tok-fn">pkg</span> <span class="tok-fn">add</span> <span class="tok-str">https://github.com/fcaravaca/hemocharts.git</span> <span class="tok-enum">--branch=main</span> <span class="tok-enum">--path=packages/core</span> <span class="tok-enum">--name=hemocharts</span>
 
-# Optional: standalone SVG renderer
-blood pkg add https://github.com/fcaravaca/hemocharts.git --branch=main --path=packages/svg --name=hemocharts.svg
+<span class="tok-com"># Optional: standalone SVG renderer</span>
+<span class="tok-kw">blood</span> <span class="tok-fn">pkg</span> <span class="tok-fn">add</span> <span class="tok-str">https://github.com/fcaravaca/hemocharts.git</span> <span class="tok-enum">--branch=main</span> <span class="tok-enum">--path=packages/svg</span> <span class="tok-enum">--name=hemocharts.svg</span>
 
-# Resolve and lock dependencies
-blood pkg lock</code></pre>
+<span class="tok-com"># Resolve and lock dependencies</span>
+<span class="tok-kw">blood</span> <span class="tok-fn">pkg</span> <span class="tok-fn">lock</span>
+</code></pre>
 <div class="doc-note">Requires Blood 0.0.21; blood pkg add needs --branch=main, --tag or --rev (verified with --dry-run).</div>
 </article>
 <article class="doc-card">
-<div class="doc-head"><span>Quick Cartesian</span><span class="tag">01 / START HERE</span></div>
-<pre><code>let theme = hemocharts.Theme.blood()
+<div class="doc-head"><span>Quick Cartesian <span class="tag">01 / START HERE</span></span><button type="button" class="copy-btn" data-copy="1">Copy</button></div>
+<pre><code><span class="tok-kw">let</span> theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood</span>()
 
-let chart = hemocharts.Chart {
+<span class="tok-kw">let</span> chart = <span class="tok-type">hemocharts</span>.<span class="tok-type">Chart</span> {
     series: [
-        hemocharts.Series.bar(&quot;Compute&quot;, [28.0, 34.0, 26.0, 39.0]),
-        hemocharts.Series.line(&quot;Target&quot;, [30.0, 32.0, 35.0, 38.0])
+        <span class="tok-type">hemocharts</span>.<span class="tok-type">Series</span><span class="tok-enum">.bar</span>(<span class="tok-str">&quot;Compute&quot;</span>, [<span class="tok-num">28.0</span>, <span class="tok-num">34.0</span>, <span class="tok-num">26.0</span>, <span class="tok-num">39.0</span>]),
+        <span class="tok-type">hemocharts</span>.<span class="tok-type">Series</span><span class="tok-enum">.line</span>(<span class="tok-str">&quot;Target&quot;</span>, [<span class="tok-num">30.0</span>, <span class="tok-num">32.0</span>, <span class="tok-num">35.0</span>, <span class="tok-num">38.0</span>])
     ],
-    x: hemocharts.Axis { kind: .Category },
-    options: hemocharts.Options { width: 420, height: 240 }
+    x: <span class="tok-type">hemocharts</span>.<span class="tok-type">Axis</span> { kind: <span class="tok-enum">.Category</span> },
+    options: <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
 }
 
-let frame = chart.render(theme)       // hemocharts.Frame
-let drawing = hemocharts.svg.svg(frame) // standalone SVG</code></pre>
+<span class="tok-kw">let</span> frame = chart<span class="tok-enum">.render</span>(theme)       <span class="tok-com">// hemocharts.Frame</span>
+<span class="tok-kw">let</span> drawing = <span class="tok-type">hemocharts</span><span class="tok-enum">.svg</span><span class="tok-enum">.svg</span>(frame) <span class="tok-com">// standalone SVG</span>
+</code></pre>
 <div class="doc-note">Named constructors build ordinary Series values; Chart.render(theme) lays out a renderer-independent Frame.</div>
 </article>
 <article class="doc-card">
-<div class="doc-head"><span>Themes & FillPattern</span><span class="tag">02 / INK SYSTEM</span></div>
-<pre><code>let ink   = hemocharts.Theme.blood()
-let vault = hemocharts.Theme.blood_vault()
-let paper = hemocharts.Theme.blood_paper()
+<div class="doc-head"><span>Themes & FillPattern <span class="tag">02 / INK SYSTEM</span></span><button type="button" class="copy-btn" data-copy="1">Copy</button></div>
+<pre><code><span class="tok-kw">let</span> ink   = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood</span>()
+<span class="tok-kw">let</span> vault = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood_vault</span>()
+<span class="tok-kw">let</span> paper = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood_paper</span>()
 
-// Ink #090909, accent #ff4057, zero border-radius.
-let themed = hemocharts.themed(chart, vault)
+<span class="tok-com">// Ink #090909, accent #ff4057, zero border-radius.</span>
+<span class="tok-kw">let</span> themed = <span class="tok-type">hemocharts</span><span class="tok-enum">.themed</span>(chart, vault)
 
-// FillPattern: .Solid | .Halftone | .Scanlines | .Stipple | .Hatch
-let ink_theme = hemocharts.Theme.blood()
-ink_theme.pattern = .Hatch
-ink_theme.pattern_ink = &quot;#090909&quot;
-ink_theme.pattern_scale = 2.0
-let textured = chart.render(ink_theme)</code></pre>
+<span class="tok-com">// FillPattern: .Solid | .Halftone | .Scanlines | .Stipple | .Hatch</span>
+<span class="tok-kw">let</span> ink_theme = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood</span>()
+ink_theme<span class="tok-enum">.pattern</span> = <span class="tok-enum">.Hatch</span>
+ink_theme<span class="tok-enum">.pattern_ink</span> = <span class="tok-str">&quot;#090909&quot;</span>
+ink_theme<span class="tok-enum">.pattern_scale</span> = <span class="tok-num">2.0</span>
+<span class="tok-kw">let</span> textured = chart<span class="tok-enum">.render</span>(ink_theme)
+</code></pre>
 <div class="doc-note">hemocharts.svg collects non-solid patterns into &lt;defs&gt;&lt;pattern&gt; overlays; Canvas 2D paints halftone dots with a fillRect fast path.</div>
 </article>
 <article class="doc-card">
-<div class="doc-head"><span>Specialized plots</span><span class="tag">03 / 32 TYPES</span></div>
-<pre><code>let opts = hemocharts.Options { width: 420, height: 240 }
-let ink  = hemocharts.Theme.blood()
-let vault = hemocharts.Theme.blood_vault()
+<div class="doc-head"><span>Specialized plots <span class="tag">03 / 32 TYPES</span></span><button type="button" class="copy-btn" data-copy="1">Copy</button></div>
+<pre><code><span class="tok-kw">let</span> opts = <span class="tok-type">hemocharts</span>.<span class="tok-type">Options</span> { width: <span class="tok-num">420</span>, height: <span class="tok-num">240</span> }
+<span class="tok-kw">let</span> ink  = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood</span>()
+<span class="tok-kw">let</span> vault = <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood_vault</span>()
 
-hemocharts.boxplot(box_groups(), opts, vault)
-hemocharts.candlestick(candles, opts, ink)
-hemocharts.waterfall(steps, opts, vault)
-hemocharts.radar_labeled(series, labels, 10.0, opts, ink)
-hemocharts.sankey(nodes, links, opts, ink)
-hemocharts.violin(groups, opts, vault)
-hemocharts.calendar_matrix(days, 3u64, opts, ink)
-hemocharts.pie_themed(slices, opts, ink)
-hemocharts.heatmap_themed(rows, opts, vault)
-hemocharts.ridgeline(groups, opts, ink)
-hemocharts.streamgraph(labels, series, opts, vault)
-hemocharts.slopegraph(left_title, right_title, items, opts, ink)
-hemocharts.hexbin(points, 22u64, opts, vault)</code></pre>
+<span class="tok-type">hemocharts</span><span class="tok-enum">.boxplot</span>(<span class="tok-fn">box_groups</span>(), opts, vault)
+<span class="tok-type">hemocharts</span><span class="tok-enum">.candlestick</span>(candles, opts, ink)
+<span class="tok-type">hemocharts</span><span class="tok-enum">.waterfall</span>(steps, opts, vault)
+<span class="tok-type">hemocharts</span><span class="tok-enum">.radar_labeled</span>(series, labels, <span class="tok-num">10.0</span>, opts, ink)
+<span class="tok-type">hemocharts</span><span class="tok-enum">.sankey</span>(nodes, links, opts, ink)
+<span class="tok-type">hemocharts</span><span class="tok-enum">.violin</span>(groups, opts, vault)
+<span class="tok-type">hemocharts</span><span class="tok-enum">.calendar_matrix</span>(days, <span class="tok-num">3u64</span>, opts, ink)
+<span class="tok-type">hemocharts</span><span class="tok-enum">.pie_themed</span>(slices, opts, ink)
+<span class="tok-type">hemocharts</span><span class="tok-enum">.heatmap_themed</span>(rows, opts, vault)
+<span class="tok-type">hemocharts</span><span class="tok-enum">.ridgeline</span>(groups, opts, ink)
+<span class="tok-type">hemocharts</span><span class="tok-enum">.streamgraph</span>(labels, series, opts, vault)
+<span class="tok-type">hemocharts</span><span class="tok-enum">.slopegraph</span>(left_title, right_title, items, opts, ink)
+<span class="tok-type">hemocharts</span><span class="tok-enum">.hexbin</span>(points, <span class="tok-num">22u64</span>, opts, vault)
+</code></pre>
 <div class="doc-note">Density, financial, radial, flow, matrix and calendar builders all return the same Frame of prims and hits.</div>
 </article>
 <article class="doc-card">
-<div class="doc-head"><span>Animation & hit testing</span><span class="tag">04 / INTERACTION</span></div>
-<pre><code>let frame = chart.render(hemocharts.Theme.blood())
+<div class="doc-head"><span>Animation & hit testing <span class="tag">04 / INTERACTION</span></span><button type="button" class="copy-btn" data-copy="1">Copy</button></div>
+<pre><code><span class="tok-kw">let</span> frame = chart<span class="tok-enum">.render</span>(<span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood</span>())
 
-// Stagger bars, sectors and marks from zero geometry.
-let entering = hemocharts.reveal(frame, t, .EaseInOut)
+<span class="tok-com">// Stagger bars, sectors and marks from zero geometry.</span>
+<span class="tok-kw">let</span> entering = <span class="tok-type">hemocharts</span><span class="tok-enum">.reveal</span>(frame, t, <span class="tok-enum">.EaseInOut</span>)
 
-// Blend compatible frames, preserving hit identity and the spatial index.
-let next = hemocharts.interpolate_eased(frame, entering, t, .EaseOut)
+<span class="tok-com">// Blend compatible frames, preserving hit identity and the spatial index.</span>
+<span class="tok-kw">let</span> next = <span class="tok-type">hemocharts</span><span class="tok-enum">.interpolate_eased</span>(frame, entering, t, <span class="tok-enum">.EaseOut</span>)
 
-// Spatial hover / rectangular selection on the pure core.
-let hit = hemocharts.hit_test(frame, mx, my, 2.0)
-let chosen = hemocharts.select_rect(frame, x0, y0, x1, y1)</code></pre>
+<span class="tok-com">// Spatial hover / rectangular selection on the pure core.</span>
+<span class="tok-kw">let</span> hit = <span class="tok-type">hemocharts</span><span class="tok-enum">.hit_test</span>(frame, mx, my, <span class="tok-num">2.0</span>)
+<span class="tok-kw">let</span> chosen = <span class="tok-type">hemocharts</span><span class="tok-enum">.select_rect</span>(frame, x0, y0, x1, y1)
+</code></pre>
 <div class="doc-note">Easing curves: .Linear, .EaseIn, .EaseOut, .EaseInOut. Incompatible topologies switch discretely at the midpoint.</div>
 </article>
 <article class="doc-card">
-<div class="doc-head"><span>Architecture</span><span class="tag">05 / PIPELINE</span></div>
-<pre><code>data -&gt; hemocharts (core)
-        -&gt; Chart / Series / Axis / Theme
-        -&gt; layout(Chart) -&gt; Frame { prims, hits, legend_items }
-        -&gt; hemocharts.svg.svg(frame)       // standalone SVG
-        -&gt; hemocharts.ui.adapter_canvas    // Canvas 2D / WebGPU triangles
-        -&gt; hemocharts.web + ui.web         // wasm32 bridge for the playground</code></pre>
+<div class="doc-head"><span>Architecture <span class="tag">05 / PIPELINE</span></span><button type="button" class="copy-btn" data-copy="1">Copy</button></div>
+<pre><code>data -&gt; <span class="tok-type">hemocharts</span> (core)
+        -&gt; <span class="tok-type">Chart</span> / <span class="tok-type">Series</span> / <span class="tok-type">Axis</span> / <span class="tok-type">Theme</span>
+        -&gt; <span class="tok-fn">layout</span>(<span class="tok-type">Chart</span>) -&gt; <span class="tok-type">Frame</span> { prims, hits, legend_items }
+        -&gt; <span class="tok-type">hemocharts</span><span class="tok-enum">.svg</span><span class="tok-enum">.svg</span>(frame)       <span class="tok-com">// standalone SVG</span>
+        -&gt; <span class="tok-type">hemocharts</span><span class="tok-enum">.ui</span><span class="tok-enum">.adapter_canvas</span>    <span class="tok-com">// Canvas 2D / WebGPU triangles</span>
+        -&gt; <span class="tok-type">hemocharts</span><span class="tok-enum">.web</span> + ui<span class="tok-enum">.web</span>         <span class="tok-com">// wasm32 bridge for the playground</span>
+</code></pre>
 <div class="doc-note">Five primitives: Line, Rect, Text, Circle, Sector. The core has no DOM, GPU, UI or JS dependency.</div>
 </article>
 </div>
@@ -494,5 +517,22 @@ let chosen = hemocharts.select_rect(frame, x0, y0, x1, y1)</code></pre>
 </footer>
 </main>
 <script type="module" src="./playground/js/gallery.js"></script>
+<script>
+document.querySelectorAll('[data-copy]').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    const host = btn.closest('.code-cell, .doc-card');
+    const code = host ? host.querySelector('pre code') : null;
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      btn.textContent = 'Copied';
+    } catch {
+      btn.textContent = 'Copy failed';
+    }
+    btn.classList.add('done');
+    setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('done'); }, 1200);
+  });
+});
+</script>
 </body>
 </html>

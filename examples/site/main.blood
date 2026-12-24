@@ -28,10 +28,14 @@ priv fn hero_figure(num: str, title: str, theme: str, card: u64, note: str) -> s
     s
 }
 
+priv fn fig_num(index: u64) -> str {
+    if index < 9u64 { "0${index + 1u64}" } else { "${index + 1u64}" }
+}
+
 priv fn card(index: u64) -> str {
-    let num = if index < 9u64 { "0${index + 1u64}" } else { "${index + 1u64}" }
+    let num = fig_num(index)
     let s = "<article class=\"chart-card card\" data-card=\"${index}\" data-theme=\"${hemocharts.gallery.default_theme(index)}\">\n"
-    s.push("<div class=\"card-head\"><span class=\"card-num\">${num}</span><span class=\"card-title\">${esc(hemocharts.gallery.title(index))}</span><span class=\"card-fam\">${esc(hemocharts.gallery.family(index))}</span></div>\n")
+    s.push("<div class=\"card-head\"><span class=\"card-num\">${num}</span><span class=\"card-title\">${esc(hemocharts.gallery.title(index))}</span><span class=\"card-fam\">${esc(hemocharts.gallery.family(index))}</span><a class=\"card-code\" href=\"./examples.html#fig-${num}\">Code ↗</a></div>\n")
     s.push("<div class=\"card-plot\"></div>\n")
     s.push("<code class=\"card-api\">${esc(hemocharts.gallery.api(index))}</code>\n")
     s.push("</article>\n")
@@ -59,10 +63,10 @@ priv fn family_block(num: str, name: str, count: str, note: str, cards: Vec<str>
     s
 }
 
-priv fn doc_card(title: str, tag: str, code: str, note: str) -> str {
+priv fn doc_card(title: str, tag: str, body: str, note: str) -> str {
     let s = "<article class=\"doc-card\">\n"
-    s.push("<div class=\"doc-head\"><span>${title}</span><span class=\"tag\">${tag}</span></div>\n")
-    s.push("<pre><code>${esc(code)}</code></pre>\n")
+    s.push("<div class=\"doc-head\"><span>${title} <span class=\"tag\">${tag}</span></span><button type=\"button\" class=\"copy-btn\" data-copy=\"1\">Copy</button></div>\n")
+    s.push("<pre><code>${body}</code></pre>\n")
     s.push("<div class=\"doc-note\">${note}</div>\n")
     s.push("</article>\n")
     s
@@ -127,6 +131,8 @@ priv fn styles() -> str {
     s.push(".sec-num{color:#ff4057;font-size:11px;letter-spacing:.2em;padding-top:6px}\n")
     s.push("h2{margin:0 0 10px;font-family:'Arial Narrow','Helvetica Neue',Impact,sans-serif;font-size:clamp(30px,4vw,50px);font-weight:800;line-height:1;text-transform:uppercase;letter-spacing:-.01em;color:#fff}\n")
     s.push(".sec-desc{margin:0;max-width:80ch;font-size:12px;color:#8f8c86}\n")
+    s.push(".sec-cta{display:inline-block;margin-top:16px;padding:9px 14px;border:1px solid #ff4057;color:#ff4057;font-size:10px;letter-spacing:.12em;text-transform:uppercase;text-decoration:none}\n")
+    s.push(".sec-cta:hover,.sec-cta:focus-visible{background:#ff4057;color:#090909;font-weight:700;outline:none}\n")
     s.push(".pg-wrap{display:flex;flex-direction:column;align-items:center}\n")
     s.push(".pg-bar{display:flex;align-items:center;gap:12px;width:100%;max-width:980px;padding:10px 14px;border:1px solid #23211e;border-bottom:0;background:#111110;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#8f8c86}\n")
     s.push(".pg-bar .dot{width:7px;height:7px;background:#ff4057;display:inline-block}\n")
@@ -148,6 +154,8 @@ priv fn styles() -> str {
     s.push(".card-num{font-size:9px;color:#ff4057}\n")
     s.push(".card-title{font-size:12px;font-weight:700;color:#e3e1dd}\n")
     s.push(".card-fam{margin-left:auto;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:#8f8c86}\n")
+    s.push(".card-code{margin-left:10px;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:#8f8c86;text-decoration:none;white-space:nowrap;border-bottom:1px solid #343230;padding-bottom:1px}\n")
+    s.push(".card-code:hover,.card-code:focus-visible{color:#ff4057;border-color:#ff4057;outline:none}\n")
     s.push(".card-plot{padding:8px;background:#090909;flex:1;display:flex;align-items:center}\n")
     s.push(".card-plot canvas{display:block;width:100%;aspect-ratio:420/240;height:auto;cursor:crosshair}\n")
     s.push(".card-api{display:block;padding:8px 12px;border-top:1px solid #23211e;font-size:10px;color:#8f8c86;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n")
@@ -163,6 +171,16 @@ priv fn styles() -> str {
     s.push(".doc-head .tag{color:#ff4057}\n")
     s.push("pre{margin:0;padding:14px 16px;overflow-x:auto;background:#0c0c0c;font:12px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#e3e1dd}\n")
     s.push("pre code{font:inherit;white-space:pre}\n")
+    s.push(".copy-btn{flex:none;padding:5px 10px;border:1px solid #343230;background:transparent;color:#e3e1dd;font:9px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.14em;text-transform:uppercase;cursor:pointer}\n")
+    s.push(".copy-btn:hover,.copy-btn:focus-visible{border-color:#ff4057;color:#ff4057;outline:none}\n")
+    s.push(".copy-btn.done{border-color:#ff4057;background:#ff4057;color:#090909;font-weight:700}\n")
+    s.push(".tok-kw{color:#ff4057;font-weight:700}\n")
+    s.push(".tok-type{color:#ffe6a3}\n")
+    s.push(".tok-fn{color:#ff8fb1}\n")
+    s.push(".tok-str{color:#a6d8b8}\n")
+    s.push(".tok-num{color:#ffb27a}\n")
+    s.push(".tok-com{color:#6e6b66;font-style:italic}\n")
+    s.push(".tok-enum{color:#c4b8ff}\n")
     s.push(".doc-note{padding:10px 14px;border-top:1px solid #23211e;font-size:11px;color:#8f8c86}\n")
     s.push(".wide-note{margin:16px 0 0;padding:12px 16px;border:1px solid #23211e;background:#111110;font-size:11px;color:#8f8c86}\n")
     s.push(".wide-note strong{color:#e3e1dd}\n")
@@ -205,7 +223,7 @@ blood pkg add https://github.com/fcaravaca/hemocharts.git --branch=main --path=p
 
 # Resolve and lock dependencies
 blood pkg lock"#
-    s.push(doc_card("Install with blood pkg", "00 / INSTALL", install,
+    s.push(doc_card("Install with blood pkg", "00 / INSTALL", highlight_shell(install),
         "Requires Blood 0.0.21; blood pkg add needs --branch=main, --tag or --rev (verified with --dry-run)."))
 
     let quick = r#"let theme = hemocharts.Theme.blood()
@@ -221,7 +239,7 @@ let chart = hemocharts.Chart {
 
 let frame = chart.render(theme)       // hemocharts.Frame
 let drawing = hemocharts.svg.svg(frame) // standalone SVG"#
-    s.push(doc_card("Quick Cartesian", "01 / START HERE", quick,
+    s.push(doc_card("Quick Cartesian", "01 / START HERE", highlight(quick),
         "Named constructors build ordinary Series values; Chart.render(theme) lays out a renderer-independent Frame."))
 
     let themes = r##"let ink   = hemocharts.Theme.blood()
@@ -237,7 +255,7 @@ ink_theme.pattern = .Hatch
 ink_theme.pattern_ink = "#090909"
 ink_theme.pattern_scale = 2.0
 let textured = chart.render(ink_theme)"##
-    s.push(doc_card("Themes & FillPattern", "02 / INK SYSTEM", themes,
+    s.push(doc_card("Themes & FillPattern", "02 / INK SYSTEM", highlight(themes),
         "hemocharts.svg collects non-solid patterns into &lt;defs&gt;&lt;pattern&gt; overlays; Canvas 2D paints halftone dots with a fillRect fast path."))
 
     let specialized = r#"let opts = hemocharts.Options { width: 420, height: 240 }
@@ -257,7 +275,7 @@ hemocharts.ridgeline(groups, opts, ink)
 hemocharts.streamgraph(labels, series, opts, vault)
 hemocharts.slopegraph(left_title, right_title, items, opts, ink)
 hemocharts.hexbin(points, 22u64, opts, vault)"#
-    s.push(doc_card("Specialized plots", "03 / 32 TYPES", specialized,
+    s.push(doc_card("Specialized plots", "03 / 32 TYPES", highlight(specialized),
         "Density, financial, radial, flow, matrix and calendar builders all return the same Frame of prims and hits."))
 
     let motion = r#"let frame = chart.render(hemocharts.Theme.blood())
@@ -271,7 +289,7 @@ let next = hemocharts.interpolate_eased(frame, entering, t, .EaseOut)
 // Spatial hover / rectangular selection on the pure core.
 let hit = hemocharts.hit_test(frame, mx, my, 2.0)
 let chosen = hemocharts.select_rect(frame, x0, y0, x1, y1)"#
-    s.push(doc_card("Animation & hit testing", "04 / INTERACTION", motion,
+    s.push(doc_card("Animation & hit testing", "04 / INTERACTION", highlight(motion),
         "Easing curves: .Linear, .EaseIn, .EaseOut, .EaseInOut. Incompatible topologies switch discretely at the midpoint."))
 
     let arch = r#"data -> hemocharts (core)
@@ -280,7 +298,7 @@ let chosen = hemocharts.select_rect(frame, x0, y0, x1, y1)"#
         -> hemocharts.svg.svg(frame)       // standalone SVG
         -> hemocharts.ui.adapter_canvas    // Canvas 2D / WebGPU triangles
         -> hemocharts.web + ui.web         // wasm32 bridge for the playground"#
-    s.push(doc_card("Architecture", "05 / PIPELINE", arch,
+    s.push(doc_card("Architecture", "05 / PIPELINE", highlight(arch),
         "Five primitives: Line, Rect, Text, Circle, Sector. The core has no DOM, GPU, UI or JS dependency."))
 
     s.push("</div>\n")
@@ -338,6 +356,7 @@ priv fn highlight_line(line: str) -> str {
         let b = std.text.byte(line, i)
         if b == 47u8 && i + 1u64 < n && std.text.byte(line, i + 1u64) == 47u8 {
             out.push(esc(raw))
+            raw = ""
             out.push(tok_span("com", line[i..n].clone()))
             break
         }
@@ -425,6 +444,110 @@ priv fn highlight(code: str) -> str {
         out.push("\n")
     }
     out
+}
+
+// Clean shell highlighting for the `blood pkg` install recipe.
+priv fn highlight_shell_line(line: str) -> str {
+    let out = ""
+    let raw = ""
+    let i: u64 = 0
+    let n = line.len()
+    while i < n {
+        let b = std.text.byte(line, i)
+        if b == 35u8 {
+            out.push(esc(raw))
+            raw = ""
+            out.push(tok_span("com", line[i..n].clone()))
+            break
+        }
+        if b == 34u8 {
+            let j = i + 1u64
+            while j < n {
+                if std.text.byte(line, j) == 92u8 && j + 1u64 < n { j += 2u64; continue }
+                if std.text.byte(line, j) == 34u8 { j += 1u64; break }
+                j += 1u64
+            }
+            out.push(esc(raw))
+            raw = ""
+            out.push(tok_span("str", line[i..j].clone()))
+            i = j
+            continue
+        }
+        if b == 45u8 && i + 1u64 < n && std.text.byte(line, i + 1u64) == 45u8 {
+            let j = i + 2u64
+            while j < n && std.text.byte(line, j) != 32u8 && std.text.byte(line, j) != 9u8 {
+                j += 1u64
+            }
+            out.push(esc(raw))
+            raw = ""
+            out.push(tok_span("enum", line[i..j].clone()))
+            i = j
+            continue
+        }
+        if is_start_byte(b) {
+            let j = i + 1u64
+            while j < n && is_word_byte(std.text.byte(line, j)) { j += 1u64 }
+            let word = line[i..j].clone()
+            if word == "https" || word == "http" {
+                let k = j
+                while k < n && std.text.byte(line, k) != 32u8 && std.text.byte(line, k) != 9u8 {
+                    k += 1u64
+                }
+                out.push(esc(raw))
+                raw = ""
+                out.push(tok_span("str", line[i..k].clone()))
+                i = k
+                continue
+            }
+            let cls = if word == "blood" { "kw" }
+                else if word == "pkg" || word == "add" || word == "lock" { "fn" } else { "" }
+            if !cls.is_empty() {
+                out.push(esc(raw))
+                raw = ""
+                out.push(tok_span(cls, word))
+            } else {
+                raw.push(word)
+            }
+            i = j
+            continue
+        }
+        let step = if b < 128u8 { 1u64 } else if b < 224u8 { 2u64 }
+            else if b < 240u8 { 3u64 } else { 4u64 }
+        let end = if i + step < n { i + step } else { n }
+        raw.push(line[i..end].clone())
+        i = end
+    }
+    out.push(esc(raw))
+    out
+}
+
+priv fn highlight_shell(code: str) -> str {
+    let out = ""
+    for line in code.split("\n") {
+        out.push(highlight_shell_line(line))
+        out.push("\n")
+    }
+    out
+}
+
+// Shared clipboard handler for both the Cookbook and the API & quickstart cards.
+priv fn copy_script() -> str {
+    let s = "document.querySelectorAll('[data-copy]').forEach(btn => {\n"
+    s.push("  btn.addEventListener('click', async () => {\n")
+    s.push("    const host = btn.closest('.code-cell, .doc-card');\n")
+    s.push("    const code = host ? host.querySelector('pre code') : null;\n")
+    s.push("    if (!code) return;\n")
+    s.push("    try {\n")
+    s.push("      await navigator.clipboard.writeText(code.textContent);\n")
+    s.push("      btn.textContent = 'Copied';\n")
+    s.push("    } catch {\n")
+    s.push("      btn.textContent = 'Copy failed';\n")
+    s.push("    }\n")
+    s.push("    btn.classList.add('done');\n")
+    s.push("    setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('done'); }, 1200);\n")
+    s.push("  });\n")
+    s.push("});\n")
+    s
 }
 
 // ---------------------------------------------------------------------------
@@ -868,6 +991,7 @@ let frame = hemocharts.hexbin(pts, 22u64, opts, theme)"##
 
 priv fn cook_styles() -> str {
     let s = ""
+    s.push("html{scroll-padding-top:112px}\n")
     s.push("nav a.active{color:#fff;box-shadow:inset 0 -2px 0 #ff4057}\n")
     s.push(".cook-topbar-extras{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;width:100%;border-top:1px solid #23211e;padding-top:8px}\n")
     s.push(".cook-bar{margin-top:0}\n")
@@ -887,17 +1011,7 @@ priv fn cook_styles() -> str {
     s.push(".cook-body{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);min-width:0}\n")
     s.push(".code-cell{min-width:0;display:flex;flex-direction:column;border-right:1px solid #23211e;background:#0c0c0c}\n")
     s.push(".code-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-bottom:1px solid #23211e;font-size:9px;letter-spacing:.18em;text-transform:uppercase;color:#8f8c86}\n")
-    s.push(".copy-btn{flex:none;padding:5px 10px;border:1px solid #343230;background:transparent;color:#e3e1dd;font:9px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.14em;text-transform:uppercase;cursor:pointer}\n")
-    s.push(".copy-btn:hover,.copy-btn:focus-visible{border-color:#ff4057;color:#ff4057;outline:none}\n")
-    s.push(".copy-btn.done{border-color:#ff4057;background:#ff4057;color:#090909;font-weight:700}\n")
     s.push(".code-cell pre{flex:1;max-height:360px;overflow:auto;padding:12px 14px;font:11px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#e3e1dd;tab-size:4}\n")
-    s.push(".tok-kw{color:#ff4057;font-weight:700}\n")
-    s.push(".tok-type{color:#ffe6a3}\n")
-    s.push(".tok-fn{color:#ff8fb1}\n")
-    s.push(".tok-str{color:#a6d8b8}\n")
-    s.push(".tok-num{color:#ffb27a}\n")
-    s.push(".tok-com{color:#6e6b66;font-style:italic}\n")
-    s.push(".tok-enum{color:#c4b8ff}\n")
     s.push(".cook-cell .card-plot{min-width:0;display:flex;align-items:center;padding:10px;background:#090909}\n")
     s.push(".cook-cell .card-plot canvas{display:block;width:100%;aspect-ratio:420/240;height:auto;cursor:crosshair}\n")
     s.push("@media(max-width:900px){.cook-body{grid-template-columns:1fr}.code-cell{border-right:0;border-bottom:1px solid #23211e}.code-cell pre{max-height:260px}}\n")
@@ -906,10 +1020,10 @@ priv fn cook_styles() -> str {
 }
 
 priv fn cook_cell(index: u64) -> str {
-    let num = if index < 9u64 { "0${index + 1u64}" } else { "${index + 1u64}" }
+    let num = fig_num(index)
     let name = esc(hemocharts.gallery.title(index))
     let alt = hemocharts.gallery.default_theme(index)
-    let s = "<article class=\"chart-card card cook-cell\" data-card=\"${index}\" data-theme=\"${alt}\" data-alt-theme=\"${alt}\">\n"
+    let s = "<article class=\"chart-card card cook-cell\" id=\"fig-${num}\" data-card=\"${index}\" data-theme=\"${alt}\" data-alt-theme=\"${alt}\">\n"
     s.push("<div class=\"card-head\"><span class=\"card-num\">FIG. ${num}</span><span class=\"card-title\">${name}</span><span class=\"card-fam\">${esc(hemocharts.gallery.family(index))}</span><code class=\"card-api\">${esc(hemocharts.gallery.api(index))}</code></div>\n")
     s.push("<div class=\"cook-body\">\n")
     s.push("<div class=\"code-cell\"><div class=\"code-head\"><span>Blood · ${name}</span><button type=\"button\" class=\"copy-btn\" data-copy=\"1\">Copy</button></div><pre><code>${highlight(gallery_snippet(index))}</code></pre></div>\n")
@@ -990,19 +1104,7 @@ pub fn examples_html() -> str {
     s.push("</footer>\n</main>\n")
     s.push("<script type=\"module\" src=\"./playground/js/gallery.js\"></script>\n")
     s.push("<script>\n")
-    s.push("document.querySelectorAll('[data-copy]').forEach(btn => {\n")
-    s.push("  btn.addEventListener('click', async () => {\n")
-    s.push("    const code = btn.closest('.code-cell').querySelector('code');\n")
-    s.push("    try {\n")
-    s.push("      await navigator.clipboard.writeText(code.textContent);\n")
-    s.push("      btn.textContent = 'Copied';\n")
-    s.push("    } catch {\n")
-    s.push("      btn.textContent = 'Copy failed';\n")
-    s.push("    }\n")
-    s.push("    btn.classList.add('done');\n")
-    s.push("    setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('done'); }, 1200);\n")
-    s.push("  });\n")
-    s.push("});\n")
+    s.push(copy_script())
     s.push("document.querySelectorAll('[data-gallery-theme]').forEach(btn => {\n")
     s.push("  btn.addEventListener('click', () => {\n")
     s.push("    const v = btn.dataset.galleryTheme;\n")
@@ -1046,8 +1148,10 @@ pub fn site_html() -> str {
     s.push("<p class=\"hero-warn\"><strong>An honest experiment.</strong> This is an early pre-alpha built in Blood 0.0.21 to explore what data visualization looks like in a new language. The API, scales and charts are unaudited: expect sharp edges and breaking changes. Please do not use it to make decisions that matter.</p>\n")
     s.push("<div class=\"cta-row\">\n")
     s.push("<a class=\"btn\" href=\"#playground\">Try Live Playground</a>\n")
+    s.push("<a class=\"btn alt\" href=\"./examples.html\">Open Cookbook (32 snippets) →</a>\n")
     s.push("<a class=\"btn alt\" href=\"#gallery\">Explore 32 charts</a>\n")
     s.push("<a class=\"textlink\" href=\"./playground/index.html\">Open Fullscreen ↗</a>\n")
+    s.push("<a class=\"textlink\" href=\"https://github.com/fcaravaca/hemocharts\">GitHub ↗</a>\n")
     s.push("</div>\n")
     s.push("<div class=\"hero-figs\">\n")
     s.push(hero_figure("01", "Area · halftone ink", "Theme.blood_vault()", 6u64,
@@ -1073,6 +1177,7 @@ pub fn site_html() -> str {
     s.push("<div class=\"sec-head\"><div class=\"sec-num\">02</div><div>\n")
     s.push("<h2>32 interactive Wasm charts</h2>\n")
     s.push("<p class=\"sec-desc\">Six families (Cartesian 12, statistical 6, financial 2, radial 3, relational/hierarchical 6, temporal 3) rendered live by <strong>one shared <code>surface.wasm</code> instance</strong> into 32 Canvas 2D surfaces via <code>hemocharts.hit_test</code> and <code>hemocharts.ui.adapter_canvas.paint_colored</code>. Hover any bar, point, sector or cell for an exact Blood hit-test tooltip; click a legend entry to toggle a series and recompute axes live in Wasm. Themes default to <code>Theme.blood()</code> and the halftone <code>Theme.blood_vault()</code>; each card shows the core entry point that built it. The 2k and 20k stress-test clouds run only in the live Wasm playground above.</p>\n")
+    s.push("<a class=\"sec-cta\" href=\"./examples.html\">Want the Blood code for each chart? Open the Cookbook →</a>\n")
     s.push("<div class=\"gallery-bar\"><span class=\"gallery-label\">THEME</span>")
     for (val, label) in [("alternate", "Alternate"), ("0", "Ink"), ("1", "Vault"), ("2", "Paper"), ("3", "Light")] {
         let on = if val == "alternate" { " on" } else { "" }
@@ -1135,7 +1240,7 @@ pub fn site_html() -> str {
     s.push("<span>${PROJECT_NAME} · MIT License · Blood 0.0.21 experimental pre-alpha</span>\n")
     s.push("<span><a href=\"https://github.com/fcaravaca/hemocharts\">GitHub ↗</a> · <a href=\"./playground/index.html\">Playground ↗</a> · <a href=\"#top\">Back to top ↑</a></span>\n")
     s.push("</footer>\n")
-    s.push("</main>\n<script type=\"module\" src=\"./playground/js/gallery.js\"></script>\n</body>\n</html>\n")
+    s.push("</main>\n<script type=\"module\" src=\"./playground/js/gallery.js\"></script>\n<script>\n${copy_script()}</script>\n</body>\n</html>\n")
     s
 }
 
@@ -1170,6 +1275,21 @@ test "site_html renders the editorial page" {
     assert page.contains("<link rel=\"icon\" type=\"image/svg+xml\" href=\"./favicon.svg\">")
     assert page.contains("<img src=\"./favicon.svg\" alt=\"\" width=\"22\" height=\"22\">")
     assert page.contains("href=\"./examples.html\">Cookbook")
+    assert page.contains("href=\"./examples.html\">Open Cookbook (32 snippets) →")
+    assert page.contains("href=\"./examples.html\">Want the Blood code for each chart? Open the Cookbook →")
+    assert page.contains(".copy-btn{")
+    assert page.contains(".tok-kw{")
+    assert page.contains("navigator.clipboard.writeText")
+    assert page.contains("data-copy=\"1\">Copy</button>")
+    assert page.contains("<span class=\"tok-kw\">let</span>")
+    assert page.contains("<span class=\"tok-type\">Chart</span>")
+    assert page.contains("<span class=\"tok-com\"># Core package (zero external dependencies)</span>")
+    assert page.contains("<span class=\"tok-kw\">blood</span>")
+    assert page.contains("<span class=\"tok-fn\">pkg</span>")
+    for i in 1u64..33u64 {
+        let num = fig_num(i - 1u64)
+        assert page.contains("href=\"./examples.html#fig-${num}\">Code ↗</a>")
+    }
     // Zero inline chart SVGs: 2 hero figures + 32 gallery cards are all Canvas 2D hosts.
     let svg_count = page.split("<svg").len() - 1u64
     assert svg_count == 0u64
@@ -1180,6 +1300,8 @@ test "site_html renders the editorial page" {
     let hero_plots = page.split("<div class=\"fig-plot\">").len() - 1u64
     let card_plots = page.split("<div class=\"card-plot\">").len() - 1u64
     assert hero_plots + card_plots == 34u64
+    let copy_count = page.split("data-copy=\"1\"").len() - 1u64
+    assert copy_count == 6u64
 }
 
 test "examples_html renders 32 cookbook cells with highlighted Blood code" {
@@ -1207,6 +1329,10 @@ test "examples_html renders 32 cookbook cells with highlighted Blood code" {
     assert plot_count == 32u64
     let copy_count = page.split("data-copy=\"1\"").len() - 1u64
     assert copy_count == 32u64
+    for i in 1u64..33u64 {
+        let num = fig_num(i - 1u64)
+        assert page.contains("id=\"fig-${num}\"")
+    }
     assert page.contains("FIG. 01")
     assert page.contains("FIG. 32")
     assert page.contains("Ridgeline")
