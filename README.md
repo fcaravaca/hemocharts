@@ -25,8 +25,8 @@ native vector rendering on Canvas 2D.
 
 ```sh
 blood new demo && cd demo
-blood pkg add github:fcaravaca/hemocharts@v0.2.2-blood0.0.22 --path=packages/core --name=hemocharts
-blood pkg add github:fcaravaca/hemocharts@v0.2.2-blood0.0.22 --path=packages/svg --name=hemocharts.svg
+blood pkg add github:fcaravaca/hemocharts@v0.2.3-blood0.0.22 --path=packages/core --name=hemocharts
+blood pkg add github:fcaravaca/hemocharts@v0.2.3-blood0.0.22 --path=packages/svg --name=hemocharts.svg
 blood pkg lock
 ```
 
