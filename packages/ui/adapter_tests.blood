@@ -25,6 +25,22 @@ test "parse_color falls back on invalid strings" {
     assert (ink.r - 0.74).abs() < 0.001 && (ink.g - 0.82).abs() < 0.001 && (ink.b - 0.90).abs() < 0.001 && ink.a == 1.0
 }
 
+test "parse_color reads true alpha from 8-digit hex" {
+    let half = parse_color("#ff800080")
+    assert (half.r - 1.0).abs() < 0.001
+    assert (half.g - 0.21586).abs() < 0.001
+    assert half.b == 0.0 && (half.a - 128.0 / 255.0).abs() < 0.001
+
+    let opaque = parse_color("#ff8000ff")
+    assert (opaque.a - 1.0).abs() < 0.001
+    let clear = parse_color("#00000000")
+    assert clear.r == 0.0 && clear.g == 0.0 && clear.b == 0.0 && clear.a == 0.0
+
+    // Same RGB as the 6-digit form, differing only by the alpha channel.
+    let solid = parse_color("#ff8000")
+    assert (half.r - solid.r).abs() < 0.001 && (half.g - solid.g).abs() < 0.001 && (half.b - solid.b).abs() < 0.001
+}
+
 test "paint_colored emits vector TriInsts for Sector and diagonal Line" {
     let frame = hemocharts.doughnut(
         [

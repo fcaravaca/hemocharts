@@ -305,6 +305,50 @@ test "radar_labeled renders rings, spokes, anchored labels, and themed series" {
     assert hit is .Some(h0) && h0.series == 0 && h0.point == 0
 }
 
+test "radar_labeled uses true alpha and closes each series polygon and outline" {
+    let s1 = Series.line("A", [0.8, 0.6, 0.9, 0.5])
+    let s2 = Series { name: "B", color: "#00ff88", points: [
+        Point { x: 0.0, y: 0.4 }, Point { x: 1.0, y: 0.7 },
+        Point { x: 2.0, y: 0.3 }, Point { x: 3.0, y: 0.8 },
+    ] }
+    let theme = Theme.blood()
+    let f = radar_labeled([s1, s2], ["N", "E", "S", "W"], 1.0, Options {}, theme.clone())
+    let polys: u64 = 0u64
+    for p in f.prims {
+        if p is .Polygon { points, fill } {
+            polys += 1u64
+            assert points.len() == 4u64
+            assert fill.len() == 9u64 && fill.ends_with("38")
+        }
+    }
+    assert polys == 2u64
+    // Outline segments of each series form one closed loop through all N vertices.
+    let outlines: Vec<(f64, f64, f64, f64)> = []
+    for p in f.prims {
+        if p is .Line { x1, y1, x2, y2, stroke, .. } && (stroke == theme.palette[0] || stroke == "#00ff88") {
+            outlines.push((x1, y1, x2, y2))
+        }
+    }
+    assert outlines.len() == 8u64
+    for p in f.prims {
+        if p is .Polygon { points, .. } {
+            for i in 0..points.len() {
+                let a = points[i]
+                let b = points[(i + 1u64) % points.len()]
+                let matched = false
+                for seg in outlines {
+                    if (seg.0 - a.x).abs() < 0.001 && (seg.1 - a.y).abs() < 0.001
+                        && (seg.2 - b.x).abs() < 0.001 && (seg.3 - b.y).abs() < 0.001 {
+                        matched = true
+                        break
+                    }
+                }
+                assert matched
+            }
+        }
+    }
+}
+
 test "radar_labeled handles invalid inputs" {
     let f_empty = radar_labeled([], ["A", "B", "C"], 1.0, Options {}, Theme.light())
     assert f_empty.hits.is_empty()

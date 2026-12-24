@@ -1,12 +1,16 @@
 namespace hemocharts.ui
 
-/// Parse a `#rrggbb` core color into a UI color.
+/// Parse a `#rrggbb` or `#rrggbbaa` core color into a UI color.
+/// Eight-digit hex converts the trailing alpha byte with `aa / 255.0`.
 pub fn parse_color(s: str) -> ui.Color {
-    if s.len() >= 7 && std.text.byte(s, 0) == 0x23 {
+    if (s.len() == 7u64 || s.len() == 9u64) && std.text.byte(s, 0) == 0x23 {
         let r = srgb_to_linear(hex_byte(std.text.byte(s, 1), std.text.byte(s, 2)))
         let g = srgb_to_linear(hex_byte(std.text.byte(s, 3), std.text.byte(s, 4)))
         let b = srgb_to_linear(hex_byte(std.text.byte(s, 5), std.text.byte(s, 6)))
-        return ui.Color { r, g, b, a: 1.0 }
+        let a = if s.len() == 9u64 {
+            hex_byte(std.text.byte(s, 7), std.text.byte(s, 8)) / 255.0
+        } else { 1.0 }
+        return ui.Color { r, g, b, a }
     }
     ui.Color { r: 0.74, g: 0.82, b: 0.90, a: 1.0 }
 }

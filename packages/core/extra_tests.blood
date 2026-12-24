@@ -139,38 +139,16 @@ test "ridgeline respects custom colors and theme palettes" {
     }
     assert found
     let .Polygon { fill, .. } = f.prims[f.hits[1].prim] else { assert false; return }
-    assert fill == ex_test_hex_blend(Theme.blood_paper().palette[1], Theme.blood_paper().background, 0.30)
+    assert fill == "${Theme.blood_paper().palette[1]}ad"
+    assert fill.len() == 9u64
 }
 
-fn ex_test_hex_blend(c0: str, c1: str, t: f64) -> str {
-    let r0 = ex_test_channel(c0, 1u64)
-    let g0 = ex_test_channel(c0, 3u64)
-    let b0 = ex_test_channel(c0, 5u64)
-    let r1 = ex_test_channel(c1, 1u64)
-    let g1 = ex_test_channel(c1, 3u64)
-    let b1 = ex_test_channel(c1, 5u64)
-    let out = "#"
-    ex_test_push_byte(mut out, (r0 + (r1 - r0) * t).floor().to_u64())
-    ex_test_push_byte(mut out, (g0 + (g1 - g0) * t).floor().to_u64())
-    ex_test_push_byte(mut out, (b0 + (b1 - b0) * t).floor().to_u64())
-    out
-}
-
-fn ex_test_channel(c: str, at: u64) -> f64 {
-    let digit = ex_test_digit(c.byte(at))
-    (digit * 16u64 + ex_test_digit(c.byte(at + 1u64))).to_f64()
-}
-
-fn ex_test_digit(b: u8) -> u64 {
-    if b >= 48u8 && b <= 57u8 { return (b - 48u8).to_u64() }
-    if b >= 97u8 && b <= 102u8 { return (b - 97u8).to_u64() + 10u64 }
-    (b - 65u8).to_u64() + 10u64
-}
-
-fn ex_test_push_byte(mut s: str, v: u64) {
-    let digits: Vec<str> = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
-    s.push(digits[v / 16u64].clone())
-    s.push(digits[v % 16u64].clone())
+test "with_alpha appends a clamped alpha byte only to 6-digit hex" {
+    assert with_alpha("#ff4057", 0x38u64) == "#ff405738"
+    assert with_alpha("#ffe6a3", 0xadu64) == "#ffe6a3ad"
+    assert with_alpha("#00aa00", 0xccu64) == "#00aa00cc"
+    assert with_alpha("#ff4057", 300u64) == "#ff4057ff"
+    assert with_alpha("#fff", 0x38u64) == "#fff"
 }
 
 // ============================================================================
@@ -198,7 +176,7 @@ test "streamgraph centers stacked ribbons with palette hits, legend and axis lab
         assert f.hits[j].series == j
         let poly = f.prims[f.hits[j].prim]
         if poly is .Polygon { points, fill, .. } {
-            assert fill == theme.palette[j]
+            assert fill == "${theme.palette[j]}cc"
             assert points.len() > 8u64
             for pt in points {
                 if pt.y < y_min { y_min = pt.y }
@@ -210,7 +188,7 @@ test "streamgraph centers stacked ribbons with palette hits, legend and axis lab
         }
     }
     // Symmetric centered baseline around y = 0 (vertical midpoint of the plot).
-    let top = opts.pad + 6.0
+    let top = opts.pad + 32.0
     let bottom = opts.height.to_f64() - opts.pad - 4.0 - theme.font_size
     assert (y_min + y_max - (top + bottom)).abs() < 1.0
 
@@ -264,7 +242,7 @@ test "streamgraph uses smooth polygons and custom series colors" {
     let f = streamgraph(labels, series, Options { width: 400u64, height: 240u64, pad: 12.0 }, Theme.blood())
     assert f.hits.len() == 1u64
     let .Polygon { points, fill, .. } = f.prims[f.hits[0].prim] else { assert false; return }
-    assert fill == "#00aa00"
+    assert fill == "#00aa00cc"
     assert points.len() == 34u64
     assert ex_test_in_bounds(f)
 }
@@ -453,6 +431,77 @@ test "hexbin clamps cols and handles empty or non-finite inputs" {
     let high48 = hexbin(spread, 48u64, Options {}, theme)
     assert high.hits.len() == high48.hits.len()
     assert ex_test_in_bounds(high)
+}
+
+test "streamgraph keeps the legend above the top grid line" {
+    let labels: Vec<str> = ["Jan", "Feb", "Mar", "Apr"]
+    let series: Vec<Series> = [
+        Series { name: "Core", points: [Point { x: 0.0, y: 18.0 }, Point { x: 1.0, y: 22.0 }, Point { x: 2.0, y: 26.0 }, Point { x: 3.0, y: 23.0 }] },
+        Series { name: "Canvas", points: [Point { x: 0.0, y: 10.0 }, Point { x: 1.0, y: 12.0 }, Point { x: 2.0, y: 11.0 }, Point { x: 3.0, y: 16.0 }] },
+        Series { name: "Layout", points: [Point { x: 0.0, y: 8.0 }, Point { x: 1.0, y: 9.0 }, Point { x: 2.0, y: 13.0 }, Point { x: 3.0, y: 14.0 }] },
+        Series { name: "Wasm", points: [Point { x: 0.0, y: 5.0 }, Point { x: 1.0, y: 6.0 }, Point { x: 2.0, y: 8.0 }, Point { x: 3.0, y: 11.0 }] }
+    ]
+    let opts = Options { width: 420u64, height: 240u64 }
+    let vault = Theme.blood_vault()
+    let f = streamgraph(labels, series, opts, vault.clone())
+    assert f.legend_items.len() == 4u64
+    let .Some(ym) = f.y_map else { assert false; return }
+    let grid_top = ym.end
+    for item in f.legend_items {
+        assert item.y + item.height < grid_top
+    }
+    // Every horizontal grid line sits at or below the top plot edge.
+    for p in f.prims {
+        if p is .Line { y1, y2, stroke, .. } && stroke == vault.grid && y1 == y2 {
+            assert y1 >= grid_top - 0.01
+        }
+    }
+    assert ex_test_in_bounds(f)
+}
+
+test "slopegraph aligns column labels and titles without truncating long names" {
+    let items: Vec<SlopeItem> = [
+        SlopeItem { label: "HitIndex", left: 74.0, right: 88.0 },
+        SlopeItem { label: "Canvas", left: 39.0, right: 83.0 },
+        SlopeItem { label: "Bars", left: 62.0, right: 78.0 }
+    ]
+    let opts = Options { width: 420u64, height: 240u64 }
+    let theme = Theme.blood()
+    let f = slopegraph("v0.20", "v0.21", items, opts, theme.clone())
+    assert f.hits.len() == 3u64
+    assert ex_test_in_bounds(f)
+
+    let guides: Vec<f64> = []
+    for p in f.prims {
+        if p is .Line { x1, x2, .. } && x1 == x2 { guides.push(x1) }
+    }
+    let left_x = std.num.min(guides[0], guides[1])
+    let right_x = std.num.max(guides[0], guides[1])
+    assert left_x - 8.0 >= 105.0
+    assert opts.width.to_f64() - (right_x + 8.0) >= 105.0
+
+    let titles: u64 = 0u64
+    let left_labels: u64 = 0u64
+    let right_labels: u64 = 0u64
+    for p in f.prims {
+        if p is .Text { x, y, text, anchor, .. } {
+            if text == "v0.20" || text == "v0.21" {
+                titles += 1u64
+                assert anchor is .Middle
+                if text == "v0.20" { assert x == left_x } else { assert x == right_x }
+            } else if anchor is .End && x < left_x {
+                assert x == left_x - 8.0
+                assert !text.contains("…")
+                left_labels += 1u64
+            } else if anchor is .Start && x > right_x {
+                assert x == right_x + 8.0
+                assert !text.contains("…")
+                right_labels += 1u64
+            }
+        }
+    }
+    assert titles == 2u64
+    assert left_labels == 3u64 && right_labels == 3u64
 }
 
 test "hexbin maps multiple densities to a multi-step theme ramp across themes" {

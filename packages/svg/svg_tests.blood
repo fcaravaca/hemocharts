@@ -169,6 +169,23 @@ test "svg has role img and escaped data-tip attributes from hits" {
     assert out.ends_with("</g>\n</svg>\n")
 }
 
+test "8-digit hex colors emit 6-digit fill and opacity attributes" {
+    let prims: Vec<hemocharts.Prim> = [
+        hemocharts.Prim.Polygon {
+            points: [hemocharts.Point { x: 0.0, y: 0.0 }, hemocharts.Point { x: 4.0, y: 0.0 }, hemocharts.Point { x: 2.0, y: 4.0 }],
+            fill: "#ff405738"
+        },
+        hemocharts.Prim.Rect { x: 0.0, y: 0.0, w: 4.0, h: 4.0, fill: "#e3e1ddad", stroke: "#090909cc", width: 1.0 },
+        hemocharts.Prim.Line { x1: 0.0, y1: 0.0, x2: 4.0, y2: 4.0, stroke: "#ffe6a3cc", width: 2.0 },
+    ]
+    let out = svg(hemocharts.Frame { width: 10, height: 10, prims })
+    assert out.contains("<polygon points=\"0,0 4,0 2,4\" fill=\"#ff4057\" fill-opacity=\"0.22\"/>")
+    assert out.contains("fill=\"#e3e1dd\" fill-opacity=\"0.68\"")
+    assert out.contains("stroke=\"#090909\" stroke-opacity=\"0.8\"")
+    assert out.contains("stroke=\"#ffe6a3\" stroke-opacity=\"0.8\"")
+    assert !out.contains("#ff405738")
+}
+
 test "polygon renders as one polygon element with trimmed coordinates" {
     let prims: Vec<hemocharts.Prim> = [
         hemocharts.Prim.Polygon {

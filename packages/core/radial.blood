@@ -1,47 +1,5 @@
 namespace hemocharts
 
-priv fn rad_hex_digit(b: u8) -> Option<u64> {
-    if b >= 48u8 && b <= 57u8 { return .Some((b - 48u8).to_u64()) }
-    if b >= 97u8 && b <= 102u8 { return .Some((b - 97u8).to_u64() + 10u64) }
-    if b >= 65u8 && b <= 70u8 { return .Some((b - 65u8).to_u64() + 10u64) }
-    .None
-}
-
-priv fn rad_hex_channel(c: str, at: u64) -> Option<u64> {
-    let .Some(hi) = rad_hex_digit(c.byte(at)) else { return .None }
-    let .Some(lo) = rad_hex_digit(c.byte(at + 1u64)) else { return .None }
-    .Some(hi * 16u64 + lo)
-}
-
-priv fn rad_push_hex_byte(mut s: str, v: u64) {
-    let clamped = if v > 255u64 { 255u64 } else { v }
-    let digits: Vec<str> = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
-    s.push(digits[clamped / 16u64].clone())
-    s.push(digits[clamped % 16u64].clone())
-}
-
-// Linear blend of two `#rrggbb` colors; falls back to `c0` for other formats.
-priv fn rad_lerp_hex(c0: str, c1: str, t: f64) -> str {
-    let tc = t.clamp(0.0, 1.0)
-    if c0.len() == 7u64 && c0.byte(0u64) == 35u8 && c1.len() == 7u64 && c1.byte(0u64) == 35u8 {
-        let .Some(r0) = rad_hex_channel(c0, 1u64) else { return c0.clone() }
-        let .Some(g0) = rad_hex_channel(c0, 3u64) else { return c0.clone() }
-        let .Some(b0) = rad_hex_channel(c0, 5u64) else { return c0.clone() }
-        let .Some(r1) = rad_hex_channel(c1, 1u64) else { return c0.clone() }
-        let .Some(g1) = rad_hex_channel(c1, 3u64) else { return c0.clone() }
-        let .Some(b1) = rad_hex_channel(c1, 5u64) else { return c0.clone() }
-        let r = (r0.to_f64() + (r1.to_f64() - r0.to_f64()) * tc).floor().to_u64()
-        let g = (g0.to_f64() + (g1.to_f64() - g0.to_f64()) * tc).floor().to_u64()
-        let b = (b0.to_f64() + (b1.to_f64() - b0.to_f64()) * tc).floor().to_u64()
-        let out = "#"
-        rad_push_hex_byte(mut out, r)
-        rad_push_hex_byte(mut out, g)
-        rad_push_hex_byte(mut out, b)
-        return out
-    }
-    if tc < 0.5 { c0.clone() } else { c1.clone() }
-}
-
 /// Slice indices are preserved even when zero or negative weights are skipped.
 /// An empty `color` selects the next color from `theme.palette` in themed calls.
 pub struct Slice {
@@ -288,10 +246,11 @@ pub fn radar_labeled(series: Vec<Series>, labels: Vec<str>, maximum: f64, opts: 
             let ratio = if std.f64.is_finite(raw) { raw.clamp(0.0, 1.0) } else { 0.0 }
             vertices.push(Point { x: cx + unit_dirs[i].x * radius * ratio, y: cy + unit_dirs[i].y * radius * ratio })
         }
-        // Soft background-blended fill behind the crisp series outline so
-        // overlapping radar polygons stay legible.
-        let bg = if !theme.background.is_empty() { theme.background.clone() } else { "#ffffff" }
-        f.prims.push(.Polygon { points: vertices.clone(), fill: rad_lerp_hex(bg, color.clone(), 0.22) })
+        // True-alpha fill (~22%) so overlapping radar series show through
+        // each other without an opaque background-blended tint occluding the
+        // series painted earlier. The outline closes through all N vertices,
+        // ending with the segment from vertex N-1 back to vertex 0.
+        f.prims.push(.Polygon { points: vertices.clone(), fill: with_alpha(color.clone(), 0x38u64) })
         for i in 0..n {
             let a = vertices[i]
             let b = vertices[(i + 1) % n]

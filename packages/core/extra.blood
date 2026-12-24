@@ -260,7 +260,6 @@ pub fn ridgeline(groups: Vec<ViolinGroup>, opts: Options, theme: Theme) -> Frame
     let avail_h = bottom - top
     let pitch = avail_h / (n.to_f64() + 0.35)
     let amp = pitch * 1.35
-    let bg = ex_background(theme)
     let bins: u64 = 64u64
     let span = xr.hi - xr.lo
     let bw = ex_ridge_bandwidth(all, span)
@@ -278,7 +277,9 @@ pub fn ridgeline(groups: Vec<ViolinGroup>, opts: Options, theme: Theme) -> Frame
             if dens[b] > max_d { max_d = dens[b] }
         }
         let color = if !colors[i].is_empty() { colors[i].clone() } else { ex_palette_color(theme, orig_indices[i]) }
-        let fill = ex_lerp_hex(color.clone(), bg.clone(), 0.30)
+        // True alpha (~68%) lets overlapping ridges reveal the curves behind
+        // them while the full-opacity top ink contour stays crisp.
+        let fill = with_alpha(color.clone(), 0xadu64)
 
         // Closed silhouette: the smooth top edge followed by the baseline.
         let pts: Vec<Point> = []
@@ -359,7 +360,11 @@ pub fn streamgraph(labels: Vec<str>, series: Vec<Series>, opts: Options, theme: 
     let font = ex_font(theme)
     let left = pad + 44.0
     let right = opts.width.to_f64() - pad - 12.0
-    let top = pad + 6.0
+    // Reserve the legend row above the plot (matching layout.blood) so the
+    // legend never collides with the top grid line.
+    let has_legend = for s in series { if !s.name.is_empty() { break true } } else { false }
+    let legend_reserve = if has_legend { 26.0 } else { 0.0 }
+    let top = pad + 6.0 + legend_reserve
     let bottom = opts.height.to_f64() - pad - 4.0 - font
     if series.is_empty() || right - left < 40.0 || bottom - top < 30.0 {
         reindex(mut f)
@@ -490,7 +495,8 @@ pub fn streamgraph(labels: Vec<str>, series: Vec<Series>, opts: Options, theme: 
             pts.push(Point { x: px, y: scale(bots[q], yr.lo, yr.hi, bottom, top) })
         }
         f.hits.push(Hit { series: j, point: 0, prim: f.prims.len() })
-        f.prims.push(.Polygon { points: move pts, fill: color.clone() })
+        // Subtle true alpha (~80%) softens overlapping ribbons.
+        f.prims.push(.Polygon { points: move pts, fill: with_alpha(color.clone(), 0xccu64) })
     }
 
     // Legend entries in the top-left corner, indexed for `legend_hit`.
@@ -644,10 +650,13 @@ pub fn slopegraph(left_title: str, right_title: str, items: Vec<SlopeItem>, opts
         if lw > left_text_w { left_text_w = lw }
         if rw > right_text_w { right_text_w = rw }
     }
-    let avail = opts.width.to_f64() - pad * 2.0 - 70.0
-    let share = std.num.max(40.0, avail * 0.40)
-    let left_margin = std.num.clamp(left_text_w + 10.0, 40.0, share)
-    let right_margin = std.num.clamp(right_text_w + 10.0, 40.0, share)
+    // Reserve ~105px per column on a 420px canvas (proportional on other
+    // widths) so labels like "HitIndex  74" and "88  HitIndex" fit in full.
+    let avail = opts.width.to_f64() - pad * 2.0
+    let floor_margin = std.num.min(105.0, avail * 0.30)
+    let cap_margin = std.num.max(floor_margin, avail * 0.36)
+    let left_margin = std.num.clamp(left_text_w + 14.0, floor_margin, cap_margin)
+    let right_margin = std.num.clamp(right_text_w + 14.0, floor_margin, cap_margin)
     let left_x = pad + left_margin
     let right_x = opts.width.to_f64() - pad - right_margin
     let top = pad + font + 14.0
@@ -666,12 +675,14 @@ pub fn slopegraph(left_title: str, right_title: str, items: Vec<SlopeItem>, opts
         stroke: theme.axis.clone(), width: theme.axis_width
     })
     f.prims.push(.Text {
-        x: left_x - 6.0, y: top - font * 0.4, text: ex_fit_text(left_title.clone(), font, left_margin - 6.0),
-        size: font, fill: theme.text.clone(), anchor: .End
+        x: left_x, y: top - font * 0.4,
+        text: ex_fit_text(left_title.clone(), font, std.num.max(24.0, left_x - 4.0)),
+        size: font, fill: theme.text.clone(), anchor: .Middle
     })
     f.prims.push(.Text {
-        x: right_x + 6.0, y: top - font * 0.4, text: ex_fit_text(right_title.clone(), font, right_margin - 6.0),
-        size: font, fill: theme.text.clone(), anchor: .Start
+        x: right_x, y: top - font * 0.4,
+        text: ex_fit_text(right_title.clone(), font, std.num.max(24.0, opts.width.to_f64() - right_x - 4.0)),
+        size: font, fill: theme.text.clone(), anchor: .Middle
     })
     f.y_map = .Some(AxisMap { kind: .Linear, lo: yr.lo, hi: yr.hi, start: bottom, end: top })
 
@@ -704,11 +715,13 @@ pub fn slopegraph(left_title: str, right_title: str, items: Vec<SlopeItem>, opts
         let ltext = ex_slope_text(labels[i], left_vals[i], false)
         let rtext = ex_slope_text(labels[i], right_vals[i], true)
         f.prims.push(.Text {
-            x: left_x - 9.0, y: left_y[i], text: ex_fit_text(ltext, font, left_margin - 11.0),
+            x: left_x - 8.0, y: left_y[i],
+            text: ex_fit_text(ltext, font, std.num.max(24.0, left_x - 10.0)),
             size: font, fill: theme.text.clone(), anchor: .End
         })
         f.prims.push(.Text {
-            x: right_x + 9.0, y: right_y[i], text: ex_fit_text(rtext, font, right_margin - 11.0),
+            x: right_x + 8.0, y: right_y[i],
+            text: ex_fit_text(rtext, font, std.num.max(24.0, opts.width.to_f64() - right_x - 10.0)),
             size: font, fill: theme.text.clone(), anchor: .Start
         })
     }

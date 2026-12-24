@@ -12,6 +12,36 @@ priv fn num(v: f64) -> str {
     s
 }
 
+priv fn hex_digit(c: u8) -> u64 {
+    if c >= 0x30 && c <= 0x39 { return (c - 0x30).to_u64() }
+    if c >= 0x41 && c <= 0x46 { return (c - 0x41 + 10u8).to_u64() }
+    if c >= 0x61 && c <= 0x66 { return (c - 0x61 + 10u8).to_u64() }
+    0
+}
+
+// Split `#rrggbbaa` into a 6-digit RGB value and an opacity attribute so
+// every SVG renderer gets true alpha without relying on 8-digit hex support.
+priv fn color_value(c: str) -> str {
+    if c.len() == 9u64 && std.text.byte(c, 0u64) == 0x23 { c[0..7].clone() } else { c.clone() }
+}
+
+priv fn alpha_attr(c: str, attr: str) -> str {
+    if c.len() == 9u64 && std.text.byte(c, 0u64) == 0x23 {
+        let a = (hex_digit(std.text.byte(c, 7u64)) * 16u64 + hex_digit(std.text.byte(c, 8u64))).to_f64() / 255.0
+        let opacity = (a * 100.0).round() / 100.0
+        if opacity < 1.0 { return " ${attr}-opacity=\"${num(opacity)}\"" }
+    }
+    ""
+}
+
+priv fn fill_attrs(c: str) -> str {
+    " fill=\"${escape_xml(color_value(c))}\"${alpha_attr(c, "fill")}"
+}
+
+priv fn stroke_attrs(c: str) -> str {
+    " stroke=\"${escape_xml(color_value(c))}\"${alpha_attr(c, "stroke")}"
+}
+
 priv fn anchor_name(a: hemocharts.Anchor) -> str {
     match a {
         .Start => "start"
@@ -250,15 +280,15 @@ priv fn prim_tip(f: hemocharts.Frame, p: hemocharts.Prim, series: u64, point: u6
 priv fn push_prim(mut s: str, p: hemocharts.Prim, defs: Vec<PatternDef>) {
     match p {
         .Line { x1, y1, x2, y2, stroke, width } => {
-            s.push("<line x1=\"${num(x1)}\" y1=\"${num(y1)}\" x2=\"${num(x2)}\" y2=\"${num(y2)}\" stroke=\"${escape_xml(stroke)}\" stroke-width=\"${num(width)}\"/>\n")
+            s.push("<line x1=\"${num(x1)}\" y1=\"${num(y1)}\" x2=\"${num(x2)}\" y2=\"${num(y2)}\"${stroke_attrs(stroke)} stroke-width=\"${num(width)}\"/>\n")
         }
         .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale } => {
-            s.push("<rect x=\"${num(x)}\" y=\"${num(y)}\" width=\"${num(w)}\" height=\"${num(h)}\" fill=\"${escape_xml(fill)}\"")
+            s.push("<rect x=\"${num(x)}\" y=\"${num(y)}\" width=\"${num(w)}\" height=\"${num(h)}\"${fill_attrs(fill)}")
             if radius > 0.0 {
                 s.push(" rx=\"${num(radius)}\"")
             }
             if stroke.len() > 0 {
-                s.push(" stroke=\"${escape_xml(stroke)}\" stroke-width=\"${num(width)}\"")
+                s.push("${stroke_attrs(stroke)} stroke-width=\"${num(width)}\"")
             }
             s.push("/>\n")
             if !(pattern is .Solid) {
@@ -273,15 +303,15 @@ priv fn push_prim(mut s: str, p: hemocharts.Prim, defs: Vec<PatternDef>) {
             }
         }
         .Text { x, y, text, size, fill, anchor } => {
-            s.push("<text x=\"${num(x)}\" y=\"${num(y)}\" font-size=\"${num(size)}\" fill=\"${escape_xml(fill)}\" text-anchor=\"${anchor_name(anchor)}\">${escape_xml(text)}</text>\n")
+            s.push("<text x=\"${num(x)}\" y=\"${num(y)}\" font-size=\"${num(size)}\"${fill_attrs(fill)} text-anchor=\"${anchor_name(anchor)}\">${escape_xml(text)}</text>\n")
         }
         .Circle { cx, cy, r, fill } => {
-            s.push("<circle cx=\"${num(cx)}\" cy=\"${num(cy)}\" r=\"${num(r)}\" fill=\"${escape_xml(fill)}\"/>\n")
+            s.push("<circle cx=\"${num(cx)}\" cy=\"${num(cy)}\" r=\"${num(r)}\"${fill_attrs(fill)}/>\n")
         }
         .Sector { cx, cy, inner, outer, start, end, fill } => {
             let d = sector_d(cx, cy, inner, outer, start, end)
             if d.len() > 0 {
-                s.push("<path d=\"${d}\" fill=\"${escape_xml(fill)}\"/>\n")
+                s.push("<path d=\"${d}\"${fill_attrs(fill)}/>\n")
             }
         }
         .Polygon { points, fill } => {
@@ -291,7 +321,7 @@ priv fn push_prim(mut s: str, p: hemocharts.Prim, defs: Vec<PatternDef>) {
                 if i > 0 { coords.push(" ") }
                 coords.push("${num(points[i].x)},${num(points[i].y)}")
             }
-            s.push("<polygon points=\"${coords}\" fill=\"${escape_xml(fill)}\"/>\n")
+            s.push("<polygon points=\"${coords}\"${fill_attrs(fill)}/>\n")
         }
     }
 }

@@ -98,6 +98,20 @@ pub fn Theme.blood_vault() -> Theme {
     }
 }
 
+/// Append an alpha byte to a `#rrggbb` color, returning `#rrggbbaa`.
+/// Colors that are not 6-digit hex are returned unchanged.
+pub fn with_alpha(c: str, alpha: u64) -> str {
+    if c.len() == 7u64 && c.byte(0u64) == 35u8 {
+        let a = if alpha > 255u64 { 255u64 } else { alpha }
+        let digits: Vec<str> = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
+        let out = c.clone()
+        out.push(digits[a / 16u64].clone())
+        out.push(digits[a % 16u64].clone())
+        return out
+    }
+    c.clone()
+}
+
 /// Apply a theme to a chart and lay it out into a frame.
 /// A chart keeps its own background when it is not the default one, and a
 /// series keeps its own color when it is not the default one.

@@ -605,7 +605,10 @@ export function drawTris2d(ctx, frame, width, height, scale, layer = 'all', clea
     const flush = () => {
       if (!batchOpen) return
       try {
-        if (batchCount >= 2) {
+        // Stroking batched triangles seals subpixel seams in opaque fills,
+        // but with translucent inks it double-composites every shared edge
+        // into visible hatch lines. Only stroke fully opaque batches.
+        if (batchCount >= 2 && batchStyle.endsWith(',1)')) {
           ctx.lineWidth = 0.6
           ctx.lineJoin = 'round'
           ctx.strokeStyle = batchStyle
