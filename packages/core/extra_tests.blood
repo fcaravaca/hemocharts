@@ -1,0 +1,479 @@
+namespace hemocharts
+
+// Shared bounds check: every drawn primitive stays within the frame canvas.
+fn ex_test_in_bounds(f: Frame) -> bool {
+    let w = f.width.to_f64()
+    let h = f.height.to_f64()
+    let tol = 0.01
+    for p in f.prims {
+        match p {
+            .Rect { x, y, w: rw, h: rh, .. } => {
+                if x < -tol || y < -tol || x + rw > w + tol || y + rh > h + tol { return false }
+            }
+            .Line { x1, y1, x2, y2, width, .. } => {
+                let r = width.abs() * 0.5 + tol
+                if x1 < -r || x2 < -r || y1 < -r || y2 < -r { return false }
+                if x1 > w + r || x2 > w + r || y1 > h + r || y2 > h + r { return false }
+            }
+            .Circle { cx, cy, r, .. } => {
+                if cx - r < -tol || cy - r < -tol || cx + r > w + tol || cy + r > h + tol { return false }
+            }
+            .Text { x, y, .. } => {
+                if x < -tol || y < -tol || x > w + tol || y > h + tol { return false }
+            }
+            .Polygon { points, .. } => {
+                for pt in points {
+                    if pt.x < -tol || pt.y < -tol || pt.x > w + tol || pt.y > h + tol { return false }
+                }
+            }
+            .Sector { cx, cy, outer, .. } => {
+                if cx - outer < -tol || cy - outer < -tol || cx + outer > w + tol || cy + outer > h + tol { return false }
+            }
+        }
+    }
+    true
+}
+
+fn ex_test_poly_y(p: Prim) -> (f64, f64) {
+    if p is .Polygon { points, .. } {
+        let lo = std.f64.INFINITY
+        let hi = -std.f64.INFINITY
+        for pt in points {
+            if pt.y < lo { lo = pt.y }
+            if pt.y > hi { hi = pt.y }
+        }
+        return (lo, hi)
+    }
+    (0.0, 0.0)
+}
+
+// ============================================================================
+// Ridgeline tests
+// ============================================================================
+
+test "ridgeline stacks overlapping KDE ridges top to bottom with indexed hits" {
+    let groups: Vec<ViolinGroup> = [
+        ViolinGroup { label: "Low", samples: [1.0, 1.2, 1.4, 1.6, 1.8, 2.0] },
+        ViolinGroup { label: "Empty", samples: [std.f64.NAN, std.f64.INFINITY] },
+        ViolinGroup { label: "Mid", samples: [3.0, 3.5, 4.0, 4.2, 4.5, 5.0] },
+        ViolinGroup { label: "High", samples: [6.0, 6.5, 7.0, 7.2, 7.5, 8.0] },
+    ]
+    let opts = Options { width: 480u64, height: 320u64, pad: 20.0 }
+    let theme = Theme.blood()
+    let f = ridgeline(groups, opts, theme.clone())
+    assert f.hits.len() == 3
+    assert f.hits[0].point == 0u64 && f.hits[1].point == 2u64 && f.hits[2].point == 3u64
+    assert f.x_map.is_some()
+    assert ex_test_in_bounds(f)
+
+    let bounds: Vec<(f64, f64)> = []
+    for h in f.hits {
+        assert f.prims[h.prim] is .Polygon { points, .. } && points.len() >= 6u64
+        bounds.push(ex_test_poly_y(f.prims[h.prim]))
+    }
+    // Ridges run from top to bottom and overlap by roughly 0.35 of a row.
+    for i in 0..2u64 {
+        assert bounds[i + 1u64].0 > bounds[i].0
+        assert bounds[i + 1u64].1 > bounds[i].1
+        assert bounds[i].1 > bounds[i + 1u64].0
+    }
+
+    // Crisp top contour lines use the theme palette.
+    let contours: u64 = 0u64
+    for p in f.prims {
+        if p is .Line { stroke, width, .. } && stroke == theme.palette[0] && width >= 1.2 {
+            contours += 1u64
+        }
+    }
+    assert contours >= 20u64
+
+    // Left-aligned labels share the same x anchor and include every group.
+    let labels: u64 = 0u64
+    let label_x: f64 = -1.0
+    for p in f.prims {
+        if p is .Text { x, text, anchor, .. } && anchor is .Start {
+            if text == "Low" || text == "Mid" || text == "High" {
+                labels += 1u64
+                if label_x < 0.0 { label_x = x } else { assert x == label_x }
+            }
+        }
+    }
+    assert labels == 3u64
+    assert label_x == opts.pad
+
+    // A point near the bottom of the topmost (last drawn) ridge selects it.
+    let mid_x = opts.width.to_f64() * 0.5
+    let .Some(hit) = hit_test(f, mid_x, bounds[2].1 - 1.0, 0.5) else { assert false; return }
+    assert hit.point == 3u64
+}
+
+test "ridgeline handles empty, all-invalid and tiny canvases" {
+    let theme = Theme.light()
+    let empty = ridgeline([], Options {}, theme.clone())
+    assert empty.hits.is_empty()
+    assert !empty.prims.is_empty()
+    assert ex_test_in_bounds(empty)
+
+    let invalid: Vec<ViolinGroup> = [ViolinGroup { label: "Bad", samples: [std.f64.NAN, std.f64.INFINITY, -std.f64.INFINITY] }]
+    let f = ridgeline(invalid.clone(), Options {}, theme.clone())
+    assert f.hits.is_empty()
+    assert ex_test_in_bounds(f)
+
+    let tiny = ridgeline(invalid, Options { width: 40u64, height: 30u64, pad: 4.0 }, theme)
+    assert tiny.hits.is_empty()
+    assert ex_test_in_bounds(tiny)
+}
+
+test "ridgeline respects custom colors and theme palettes" {
+    let groups: Vec<ViolinGroup> = [
+        ViolinGroup { label: "Red", samples: [1.0, 2.0, 3.0], color: "#123456" },
+        ViolinGroup { label: "Blue", samples: [2.0, 3.0, 4.0] },
+    ]
+    let f = ridgeline(groups, Options {}, Theme.blood_paper())
+    assert f.hits.len() == 2u64
+    assert ex_test_in_bounds(f)
+    let custom = "#123456"
+    let found = false
+    for p in f.prims {
+        if p is .Line { stroke, .. } && stroke == custom { found = true }
+    }
+    assert found
+    let .Polygon { fill, .. } = f.prims[f.hits[1].prim] else { assert false; return }
+    assert fill == ex_test_hex_blend(Theme.blood_paper().palette[1], Theme.blood_paper().background, 0.30)
+}
+
+fn ex_test_hex_blend(c0: str, c1: str, t: f64) -> str {
+    let r0 = ex_test_channel(c0, 1u64)
+    let g0 = ex_test_channel(c0, 3u64)
+    let b0 = ex_test_channel(c0, 5u64)
+    let r1 = ex_test_channel(c1, 1u64)
+    let g1 = ex_test_channel(c1, 3u64)
+    let b1 = ex_test_channel(c1, 5u64)
+    let out = "#"
+    ex_test_push_byte(mut out, (r0 + (r1 - r0) * t).floor().to_u64())
+    ex_test_push_byte(mut out, (g0 + (g1 - g0) * t).floor().to_u64())
+    ex_test_push_byte(mut out, (b0 + (b1 - b0) * t).floor().to_u64())
+    out
+}
+
+fn ex_test_channel(c: str, at: u64) -> f64 {
+    let digit = ex_test_digit(c.byte(at))
+    (digit * 16u64 + ex_test_digit(c.byte(at + 1u64))).to_f64()
+}
+
+fn ex_test_digit(b: u8) -> u64 {
+    if b >= 48u8 && b <= 57u8 { return (b - 48u8).to_u64() }
+    if b >= 97u8 && b <= 102u8 { return (b - 97u8).to_u64() + 10u64 }
+    (b - 65u8).to_u64() + 10u64
+}
+
+fn ex_test_push_byte(mut s: str, v: u64) {
+    let digits: Vec<str> = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
+    s.push(digits[v / 16u64].clone())
+    s.push(digits[v % 16u64].clone())
+}
+
+// ============================================================================
+// Streamgraph tests
+// ============================================================================
+
+test "streamgraph centers stacked ribbons with palette hits, legend and axis labels" {
+    let labels: Vec<str> = ["Q1", "Q2", "Q3", "Q4"]
+    let series: Vec<Series> = [
+        Series { name: "Alpha", points: [Point { x: 0.0, y: 2.0 }, Point { x: 1.0, y: 4.0 }, Point { x: 2.0, y: 3.0 }, Point { x: 3.0, y: 5.0 }] },
+        Series { name: "Beta", points: [Point { x: 0.0, y: 3.0 }, Point { x: 1.0, y: 1.0 }, Point { x: 2.0, y: 4.0 }, Point { x: 3.0, y: 2.0 }] },
+        Series { name: "Gamma", points: [Point { x: 0.0, y: 1.0 }, Point { x: 1.0, y: 2.0 }, Point { x: 2.0, y: 2.0 }, Point { x: 3.0, y: 1.0 }] },
+    ]
+    let opts = Options { width: 480u64, height: 300u64, pad: 20.0 }
+    let theme = Theme.light()
+    let f = streamgraph(labels, series, opts, theme.clone())
+    assert f.hits.len() == 3u64
+    assert f.legend_items.len() == 3u64
+    assert f.x_map.is_some() && f.y_map.is_some()
+    assert ex_test_in_bounds(f)
+
+    let y_min = std.f64.INFINITY
+    let y_max = -std.f64.INFINITY
+    for j in 0..3u64 {
+        assert f.hits[j].series == j
+        let poly = f.prims[f.hits[j].prim]
+        if poly is .Polygon { points, fill, .. } {
+            assert fill == theme.palette[j]
+            assert points.len() > 8u64
+            for pt in points {
+                if pt.y < y_min { y_min = pt.y }
+                if pt.y > y_max { y_max = pt.y }
+            }
+        } else {
+            assert false
+            return
+        }
+    }
+    // Symmetric centered baseline around y = 0 (vertical midpoint of the plot).
+    let top = opts.pad + 6.0
+    let bottom = opts.height.to_f64() - opts.pad - 4.0 - theme.font_size
+    assert (y_min + y_max - (top + bottom)).abs() < 1.0
+
+    // Category labels and legend hit lookup.
+    let seen: u64 = 0u64
+    for p in f.prims {
+        if p is .Text { text, .. } && (text == "Q1" || text == "Q2" || text == "Q3" || text == "Q4") {
+            seen += 1u64
+        }
+    }
+    assert seen == 4u64
+    let item = f.legend_items[2]
+    let .Some(s) = legend_hit(f, item.x + 2.0, item.y + 2.0) else { assert false; return }
+    assert s == 2u64
+
+    // A click well inside the first ribbon selects series 0.
+    let .Polygon { points, .. } = f.prims[f.hits[0].prim] else { assert false; return }
+    let m = points.len() / 2u64
+    let q = m / 2u64
+    let upper = points[q]
+    let lower = points[points.len() - 1u64 - q]
+    let .Some(hit) = hit_test(f, upper.x, (upper.y + lower.y) * 0.5, 0.5) else { assert false; return }
+    assert hit.series == 0u64
+}
+
+test "streamgraph handles empty, zero and non-finite inputs" {
+    let empty = streamgraph([], [], Options {}, Theme.light())
+    assert empty.hits.is_empty() && empty.legend_items.is_empty()
+    assert ex_test_in_bounds(empty)
+
+    let zero = streamgraph(["A"], [Series { name: "Zero", points: [Point { x: 0.0, y: 0.0 }] }], Options {}, Theme.light())
+    assert zero.hits.is_empty()
+    assert ex_test_in_bounds(zero)
+
+    let messy: Vec<Series> = [
+        Series { name: "NaN", points: [Point { x: 0.0, y: std.f64.NAN }, Point { x: 1.0, y: 2.0 }] },
+        Series { name: "None", points: [] },
+    ]
+    let f = streamgraph(["A", "B"], messy, Options {}, Theme.dark())
+    assert f.hits.len() == 1u64
+    assert f.hits[0].series == 0u64
+    assert f.legend_items.len() == 2u64
+    assert ex_test_in_bounds(f)
+}
+
+test "streamgraph uses smooth polygons and custom series colors" {
+    let labels: Vec<str> = ["A", "B", "C"]
+    let series: Vec<Series> = [
+        Series { name: "One", color: "#00aa00", points: [Point { x: 0.0, y: 1.0 }, Point { x: 1.0, y: 3.0 }, Point { x: 2.0, y: 2.0 }] },
+    ]
+    let f = streamgraph(labels, series, Options { width: 400u64, height: 240u64, pad: 12.0 }, Theme.blood())
+    assert f.hits.len() == 1u64
+    let .Polygon { points, fill, .. } = f.prims[f.hits[0].prim] else { assert false; return }
+    assert fill == "#00aa00"
+    assert points.len() == 34u64
+    assert ex_test_in_bounds(f)
+}
+
+// ============================================================================
+// Slopegraph tests
+// ============================================================================
+
+test "slopegraph draws guides, headers, slopes, markers, labels and hits" {
+    let items: Vec<SlopeItem> = [
+        SlopeItem { label: "Alpha", left: 10.0, right: 30.0 },
+        SlopeItem { label: "Beta", left: 10.2, right: 10.4 },
+        SlopeItem { label: "Gamma", left: 10.3, right: 25.0 },
+        SlopeItem { label: "Delta", left: 20.0, right: 10.1, color: "#00aa00" },
+    ]
+    let opts = Options { width: 480u64, height: 300u64, pad: 20.0 }
+    let theme = Theme.blood_paper()
+    let f = slopegraph("Before", "After", items, opts, theme.clone())
+    assert f.hits.len() == 4u64
+    assert f.y_map.is_some()
+    assert ex_test_in_bounds(f)
+
+    let guides: Vec<f64> = []
+    for p in f.prims {
+        if p is .Line { x1, x2, .. } && x1 == x2 { guides.push(x1) }
+    }
+    assert guides.len() == 2u64
+    let left_x = std.num.min(guides[0], guides[1])
+    let right_x = std.num.max(guides[0], guides[1])
+    assert right_x - left_x > 40.0
+
+    let circles: u64 = 0u64
+    let left_labels: Vec<f64> = []
+    let right_labels: Vec<f64> = []
+    let headers: u64 = 0u64
+    for p in f.prims {
+        match p {
+            .Circle { .. } => circles += 1u64,
+            .Text { x, y, text, anchor, .. } => {
+                if text == "Before" || text == "After" {
+                    headers += 1u64
+                } else if anchor is .End && x < left_x {
+                    left_labels.push(y)
+                } else if anchor is .Start && x > right_x {
+                    right_labels.push(y)
+                }
+            }
+            _ => {}
+        }
+    }
+    assert circles == 8u64
+    assert headers == 2u64
+    assert left_labels.len() == 4u64
+    assert right_labels.len() == 4u64
+
+    // Each column's value+name labels are separated by at least font + 3.
+    let gap = theme.font_size + 2.9
+    for i in 1..left_labels.len() {
+        let k = i
+        while k > 0u64 && left_labels[k - 1u64] > left_labels[k] {
+            let tmp = left_labels[k]
+            left_labels[k] = left_labels[k - 1u64]
+            left_labels[k - 1u64] = tmp
+            k -= 1u64
+        }
+    }
+    for i in 1..right_labels.len() {
+        let k = i
+        while k > 0u64 && right_labels[k - 1u64] > right_labels[k] {
+            let tmp = right_labels[k]
+            right_labels[k] = right_labels[k - 1u64]
+            right_labels[k - 1u64] = tmp
+            k -= 1u64
+        }
+    }
+    for i in 1..left_labels.len() {
+        assert left_labels[i] - left_labels[i - 1u64] >= gap
+    }
+    for i in 1..right_labels.len() {
+        assert right_labels[i] - right_labels[i - 1u64] >= gap
+    }
+
+    // Connecting lines carry the hits and the custom color.
+    let custom = false
+    for i in 0..4u64 {
+        let .Line { x1, x2, stroke, .. } = f.prims[f.hits[i].prim] else { assert false; return }
+        assert x1 == left_x && x2 == right_x
+        if stroke == "#00aa00" && f.hits[i].point == 3u64 { custom = true }
+    }
+    assert custom
+
+    let .Line { y1, y2, .. } = f.prims[f.hits[0].prim] else { assert false; return }
+    let .Some(hit) = hit_test(f, (left_x + right_x) * 0.5, (y1 + y2) * 0.5, 2.0) else { assert false; return }
+    assert hit.point <= 3u64
+}
+
+test "slopegraph handles empty, invalid and long labels within bounds" {
+    let empty = slopegraph("L", "R", [], Options {}, Theme.light())
+    assert empty.hits.is_empty()
+    assert ex_test_in_bounds(empty)
+
+    let items: Vec<SlopeItem> = [
+        SlopeItem { label: "BadLeft", left: std.f64.NAN, right: 5.0 },
+        SlopeItem { label: "BadRight", left: 5.0, right: std.f64.INFINITY },
+        SlopeItem { label: "VeryLongItemNameThatMustBeTruncated", left: 1.0, right: 100.0 },
+    ]
+    let f = slopegraph("Long Left Header", "Long Right Header", items, Options { width: 320u64, height: 200u64, pad: 12.0 }, Theme.dark())
+    assert f.hits.len() == 1u64
+    assert f.hits[0].point == 2u64
+    assert ex_test_in_bounds(f)
+}
+
+// ============================================================================
+// Hexbin tests
+// ============================================================================
+
+test "hexbin emits six-vertex pointy-top cells, density ramp and indexed hits" {
+    let pts: Vec<Point> = []
+    for i in 0..30u64 {
+        pts.push(Point { x: 2.0, y: 3.0 })
+    }
+    for i in 0..5u64 {
+        pts.push(Point { x: 8.0, y: 8.0 })
+    }
+    let opts = Options { width: 480u64, height: 320u64, pad: 20.0 }
+    let theme = Theme.light()
+    let f = hexbin(pts, 10u64, opts, theme.clone())
+    assert f.hits.len() == 2u64
+    assert f.x_map.is_some() && f.y_map.is_some()
+    assert ex_test_in_bounds(f)
+
+    let fills: Vec<str> = []
+    let hit_points: Vec<u64> = []
+    for h in f.hits {
+        hit_points.push(h.point)
+        let .Polygon { points, fill, .. } = f.prims[h.prim] else { assert false; return }
+        assert points.len() == 6u64
+        assert fill.len() == 7u64 && fill != theme.background
+        fills.push(fill.clone())
+        // Pointy top: the topmost vertex is horizontally aligned with the center.
+        let cx: f64 = 0.0
+        for pt in points { cx += pt.x }
+        cx /= 6.0
+        let top_x: f64 = 0.0
+        let top_y = std.f64.INFINITY
+        for pt in points {
+            if pt.y < top_y {
+                top_y = pt.y
+                top_x = pt.x
+            }
+        }
+        assert (top_x - cx).abs() < 0.01
+    }
+    assert fills[0] != fills[1]
+    assert hit_points.contains(0u64) && hit_points.contains(30u64)
+    let .Polygon { points, .. } = f.prims[f.hits[0].prim] else { assert false; return }
+    let cx: f64 = 0.0
+    let cy: f64 = 0.0
+    for pt in points { cx += pt.x; cy += pt.y }
+    let .Some(hit) = hit_test(f, cx / 6.0, cy / 6.0, 0.0) else { assert false; return }
+    assert hit.point == f.hits[0].point
+}
+
+test "hexbin clamps cols and handles empty or non-finite inputs" {
+    let theme = Theme.blood()
+    let empty = hexbin([], 10u64, Options {}, theme.clone())
+    assert empty.hits.is_empty()
+    assert empty.x_map.is_some() && empty.y_map.is_some()
+    assert ex_test_in_bounds(empty)
+
+    let pts: Vec<Point> = [Point { x: std.f64.NAN, y: 1.0 }, Point { x: 1.0, y: std.f64.INFINITY }]
+    let invalid = hexbin(pts, 10u64, Options {}, theme.clone())
+    assert invalid.hits.is_empty()
+    assert ex_test_in_bounds(invalid)
+
+    let spread: Vec<Point> = []
+    for i in 0..60u64 {
+        spread.push(Point { x: i.to_f64(), y: (i * 7u64 % 11u64).to_f64() })
+    }
+    let low = hexbin(spread.clone(), 0u64, Options {}, theme.clone())
+    let low4 = hexbin(spread.clone(), 4u64, Options {}, theme.clone())
+    assert low.hits.len() == low4.hits.len() && low.hits.len() >= 4u64
+    assert ex_test_in_bounds(low)
+
+    let high = hexbin(spread.clone(), 999u64, Options {}, theme.clone())
+    let high48 = hexbin(spread, 48u64, Options {}, theme)
+    assert high.hits.len() == high48.hits.len()
+    assert ex_test_in_bounds(high)
+}
+
+test "hexbin maps multiple densities to a multi-step theme ramp across themes" {
+    let pts: Vec<Point> = []
+    let levels: Vec<u64> = [1u64, 2u64, 3u64, 4u64, 5u64]
+    for k in 0..levels.len() {
+        for i in 0..levels[k] {
+            pts.push(Point { x: 1.0 + k.to_f64() * 2.0, y: 1.0 })
+        }
+    }
+    let themes: Vec<Theme> = [Theme.light(), Theme.dark(), Theme.blood(), Theme.blood_paper(), Theme.blood_vault()]
+    for t in themes {
+        let f = hexbin(pts.clone(), 12u64, Options { width: 420u64, height: 260u64, pad: 16.0 }, t)
+        assert f.hits.len() >= 4u64
+        assert ex_test_in_bounds(f)
+        let fills: Vec<str> = []
+        for h in f.hits {
+            let .Polygon { fill, .. } = f.prims[h.prim] else { assert false; return }
+            assert fill.len() == 7u64
+            if !fills.contains(fill.clone()) { fills.push(fill.clone()) }
+        }
+        assert fills.len() >= 3u64
+    }
+}
