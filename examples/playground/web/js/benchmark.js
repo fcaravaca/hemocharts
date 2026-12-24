@@ -1,0 +1,668 @@
+// Live four-engine browser benchmark.
+//
+// One deterministic (x, y, radius) dataset is fed to all four engines on this
+// page only; index.html and examples.html have zero external JS dependencies.
+// Each card is timed sequentially with requestAnimationFrame between cards so
+// the engines never compete for CPU or the Canvas 2D backend.
+
+const LOGICAL_W = 420
+const LOGICAL_H = 240
+const HIT_QUERIES = 1000
+const FP = 1024
+const COLORS = ['#ff4057', '#4dabf7', '#69db7c']
+const NAMES = ['Core', 'Edge', 'Cloud']
+const ENGINE_COLORS = {
+  hemocharts: '#ff4057',
+  chartjs: '#4dabf7',
+  echarts: '#69db7c',
+  uplot: '#ffe6a3',
+}
+
+const CLUSTERS = [
+  { cx: 1.6, cy: 68, rx: 0.9, ry: 16, rMin: 1.6, rSpan: 2.2 },
+  { cx: 5.0, cy: 38, rx: 0.9, ry: 12, rMin: 1.6, rSpan: 2.2 },
+  { cx: 8.4, cy: 80, rx: 0.9, ry: 15, rMin: 1.6, rSpan: 2.2 },
+]
+
+const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
+
+function lcg(state) {
+  state = (state * 48271) % 2147483647
+  return [state / 2147483647, state]
+}
+
+function makeDataset(count) {
+  const g0 = Math.floor(count / 3)
+  const g1 = Math.floor(count / 3)
+  const sizes = [g0, g1, count - g0 - g1]
+  const series = []
+  let seed = 12345
+  for (let g = 0; g < 3; g++) {
+    const c = CLUSTERS[g]
+    const pts = []
+    for (let i = 0; i < sizes[g]; i++) {
+      let u1, u2, u3, u4, ur
+      ;[u1, seed] = lcg(seed)
+      ;[u2, seed] = lcg(seed)
+      ;[u3, seed] = lcg(seed)
+      ;[u4, seed] = lcg(seed)
+      ;[ur, seed] = lcg(seed)
+      pts.push({
+        x: c.cx + (u1 + u2 - 1) * c.rx,
+        y: c.cy + (u3 + u4 - 1) * c.ry,
+        r: c.rMin + ur * c.rSpan,
+      })
+    }
+    pts.sort((a, b) => a.x - b.x)
+    series.push(pts)
+  }
+  const flat = new Float64Array(count * 3)
+  let k = 0
+  for (let g = 0; g < 3; g++) {
+    for (const p of series[g]) {
+      flat[k++] = p.x
+      flat[k++] = p.y
+      flat[k++] = p.r
+    }
+  }
+  return { series, flat }
+}
+
+// Same normalized query sequence as bench_hit1000 inside Wasm (seed 246813579).
+function makeQueries() {
+  const out = []
+  let seed = 246813579
+  let u1, u2
+  for (let i = 0; i < HIT_QUERIES; i++) {
+    ;[u1, seed] = lcg(seed)
+    ;[u2, seed] = lcg(seed)
+    out.push([u1, u2])
+  }
+  return out
+}
+
+const QUERIES = makeQueries()
+
+function alloc(e, len, align = 16) {
+  const ptr = e.blood_alloc(len, align) >>> 0
+  if (!ptr || ptr + len > e.memory.buffer.byteLength) {
+    throw Error(`Wasm allocation failed (${len} bytes)`)
+  }
+  return ptr
+}
+
+function nextFrame() {
+  return new Promise(resolve => requestAnimationFrame(() => resolve()))
+}
+
+function fmt(ms) {
+  return ms.toFixed(2)
+}
+
+function mergeForUPlot(series) {
+  const all = []
+  for (let g = 0; g < 3; g++) {
+    for (const p of series[g]) all.push({ x: p.x, y: p.y, r: p.r, g })
+  }
+  all.sort((a, b) => a.x - b.x)
+  const xs = new Array(all.length)
+  const ys = [[], [], []]
+  const rs = [[], [], []]
+  for (let i = 0; i < all.length; i++) {
+    const p = all[i]
+    xs[i] = p.x
+    for (let g = 0; g < 3; g++) {
+      ys[g].push(p.g === g ? p.y : null)
+      rs[g].push(p.g === g ? p.r : 0)
+    }
+  }
+  return { xs, ys, rs }
+}
+
+// ---------------------------------------------------------------------------
+// hemocharts Wasm: Chart.render layout + spatial HitIndex + resolved axis maps
+// ---------------------------------------------------------------------------
+
+function paintPacked(ctx, dv, base, primCount, strings, polyBase, sx, sy) {
+  ctx.save()
+  ctx.setTransform(sx, 0, 0, sy, 0, 0)
+  ctx.lineJoin = 'miter'
+  const f = slot => dv.getInt32(base + slot * 4, true) / FP
+  const u = slot => dv.getUint32(base + slot * 4, true)
+  for (let i = 0; i < primCount; i++) {
+    base = 72 + i * 48
+    const kind = u(0)
+    if (kind === 0) {
+      ctx.strokeStyle = strings[u(5)] || '#343230'
+      ctx.lineWidth = Math.max(0.25, f(6))
+      ctx.beginPath()
+      ctx.moveTo(f(1), f(2))
+      ctx.lineTo(f(3), f(4))
+      ctx.stroke()
+    } else if (kind === 1) {
+      const x = f(1), y = f(2), w = f(3), h = f(4)
+      const fill = strings[u(5)] || ''
+      if (fill) {
+        ctx.fillStyle = fill
+        ctx.fillRect(x, y, w, h)
+      }
+      const stroke = strings[u(6)] || ''
+      if (stroke && f(7) > 0) {
+        ctx.strokeStyle = stroke
+        ctx.lineWidth = f(7)
+        ctx.strokeRect(x, y, w, h)
+      }
+    } else if (kind === 2) {
+      const size = f(4)
+      ctx.font = `${size}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`
+      ctx.fillStyle = strings[u(5)] || '#e3e1dd'
+      ctx.textAlign = ['left', 'center', 'right'][u(6)] || 'left'
+      ctx.textBaseline = 'alphabetic'
+      ctx.fillText(strings[u(3)] || '', f(1), f(2))
+    } else if (kind === 3) {
+      ctx.fillStyle = strings[u(4)] || '#ff4057'
+      ctx.beginPath()
+      ctx.arc(f(1), f(2), Math.max(0.1, f(3)), 0, Math.PI * 2)
+      ctx.fill()
+    } else if (kind === 4) {
+      const cx = f(1), cy = f(2), inner = f(3), outer = f(4)
+      const start = f(5), end = f(6)
+      ctx.fillStyle = strings[u(7)] || '#ff4057'
+      ctx.beginPath()
+      ctx.arc(cx, cy, outer, start, end, false)
+      ctx.arc(cx, cy, inner, end, start, true)
+      ctx.closePath()
+      ctx.fill()
+    } else if (kind === 5) {
+      const off = u(1) * 2, count = u(2)
+      ctx.fillStyle = strings[u(3)] || '#ff4057'
+      ctx.beginPath()
+      for (let j = 0; j < count; j++) {
+        const x = dv.getInt32(polyBase + (off + j * 2) * 4, true) / FP
+        const y = dv.getInt32(polyBase + (off + j * 2 + 1) * 4, true) / FP
+        if (j === 0) ctx.moveTo(x, y)
+        else ctx.lineTo(x, y)
+      }
+      ctx.closePath()
+      ctx.fill()
+    }
+  }
+  ctx.restore()
+}
+
+function makeHemochartsRunner(e) {
+  const hitPtr = alloc(e, HIT_QUERIES * 4, 4)
+  let bufPtr = 0
+  let bufCap = 0
+  let ptsPtr = 0
+  let ptsCap = 0
+
+  return function runHemocharts(ctx) {
+    const { canvas, cssW, cssH, dpr, flat, count } = ctx
+    canvas.width = Math.round(cssW * dpr)
+    canvas.height = Math.round(cssH * dpr)
+    const needPts = flat.length * 8
+    if (needPts > ptsCap) {
+      if (ptsPtr) e.blood_free(ptsPtr, ptsCap)
+      ptsCap = Math.max(needPts, ptsCap * 2)
+      ptsPtr = alloc(e, ptsCap, 8)
+    }
+    new Float64Array(e.memory.buffer, ptsPtr, flat.length).set(flat)
+    const needBuf = count * 128 + 256 * 1024
+    if (needBuf > bufCap) {
+      if (bufPtr) e.blood_free(bufPtr, bufCap)
+      bufCap = Math.max(needBuf, bufCap * 2)
+      bufPtr = alloc(e, bufCap, 1)
+    }
+
+    const t0 = performance.now()
+    const handle = e.bench_render(count, LOGICAL_W, LOGICAL_H, ptsPtr, flat.length, bufPtr, bufCap)
+    if (!handle) throw Error('bench_render failed (output buffer too small)')
+    const dv = new DataView(e.memory.buffer, bufPtr, bufCap)
+    const byteLen = dv.getUint32(8, true)
+    const primCount = dv.getUint32(12, true)
+    const hitCount = dv.getUint32(16, true)
+    const indexSide = dv.getUint32(20, true)
+    const polyBase = 72 + primCount * 48
+    const stringOffset = dv.getUint32(32, true)
+    const stringBytes = dv.getUint32(36, true)
+    const strings = []
+    let p = stringOffset
+    const end = stringOffset + stringBytes
+    while (p < end) {
+      const len = dv.getUint32(p, true)
+      p += 4
+      strings.push(decoder.decode(new Uint8Array(e.memory.buffer, bufPtr + p, len)))
+      p += len
+    }
+    paintPacked(
+      canvas.getContext('2d'), dv, 72, primCount, strings, polyBase,
+      canvas.width / LOGICAL_W, canvas.height / LOGICAL_H,
+    )
+    const renderMs = performance.now() - t0
+
+    const t1 = performance.now()
+    const found = e.bench_hit1000(handle, hitPtr, HIT_QUERIES)
+    const hitMs = performance.now() - t1
+    let checksum = 0
+    const hitView = new Uint32Array(e.memory.buffer, hitPtr, HIT_QUERIES)
+    for (let i = 0; i < HIT_QUERIES; i++) {
+      checksum = (checksum + hitView[i] * (i + 1)) >>> 0
+    }
+    e.bench_close(handle)
+    return { renderMs, hitMs, hits: found, prims: primCount, indexedHits: hitCount, indexSide, checksum }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Chart.js 4.4.9
+// ---------------------------------------------------------------------------
+
+let chartjsChart = null
+
+function runChartjs(ctx) {
+  const { canvas, cssW, cssH, dpr, series } = ctx
+  canvas.width = Math.round(cssW * dpr)
+  canvas.height = Math.round(cssH * dpr)
+  canvas.style.width = `${cssW}px`
+  canvas.style.height = `${cssH}px`
+  if (chartjsChart) chartjsChart.destroy()
+  const scale = cssW / LOGICAL_W
+  const t0 = performance.now()
+  chartjsChart = new window.Chart(canvas.getContext('2d'), {
+    type: 'scatter',
+    data: {
+      datasets: series.map((pts, g) => ({
+        label: NAMES[g],
+        data: pts.map(p => ({ x: p.x, y: p.y, r: p.r })),
+        backgroundColor: COLORS[g],
+        borderWidth: 0,
+        pointRadius: c => (c.raw ? c.raw.r : 2) * scale,
+        pointHitRadius: 2,
+        showLine: false,
+        parsing: false,
+      })),
+    },
+    responsive: false,
+    maintainAspectRatio: false,
+    devicePixelRatio: dpr,
+    animation: false,
+    events: [],
+    backgroundColor: '#090909',
+    color: '#e3e1dd',
+    plugins: {
+      legend: {
+        display: true,
+        position: 'right',
+        labels: {
+          color: '#e3e1dd',
+          boxWidth: 8,
+          boxHeight: 8,
+          padding: 8,
+          font: { family: 'ui-monospace, monospace', size: 9 },
+        },
+      },
+      tooltip: { enabled: false },
+    },
+    scales: {
+      x: {
+        type: 'linear', min: 0, max: 10,
+        grid: { color: '#23211e' },
+        border: { color: '#343230' },
+        ticks: { color: '#8f8c86', font: { family: 'ui-monospace, monospace', size: 9 }, maxTicksLimit: 6 },
+      },
+      y: {
+        type: 'linear', min: 0, max: 100,
+        grid: { color: '#23211e' },
+        border: { color: '#343230' },
+        ticks: { color: '#8f8c86', font: { family: 'ui-monospace, monospace', size: 9 }, maxTicksLimit: 6 },
+      },
+    },
+  })
+  if (chartjsChart._resize) chartjsChart._resize(cssW, cssH)
+  else chartjsChart.resize(cssW, cssH)
+  chartjsChart.update('none')
+  const renderMs = performance.now() - t0
+
+  const ca = chartjsChart.chartArea
+  const t1 = performance.now()
+  let hits = 0
+  let checksum = 0
+  for (let i = 0; i < HIT_QUERIES; i++) {
+    const [u1, u2] = QUERIES[i]
+    const x = ca.left + u1 * (ca.right - ca.left)
+    const y = ca.top + u2 * (ca.bottom - ca.top)
+    const els = chartjsChart.getElementsAtEventForMode(
+      { native: true, x, y }, 'nearest', { intersect: false }, true,
+    )
+    if (els.length) {
+      hits++
+      checksum = (checksum + (els[0].index + 1) * (i + 1)) >>> 0
+    }
+  }
+  const hitMs = performance.now() - t1
+  return { renderMs, hitMs, hits, checksum }
+}
+
+// ---------------------------------------------------------------------------
+// ECharts 5.6.0
+// ---------------------------------------------------------------------------
+
+let echartsChart = null
+
+function runECharts(ctx) {
+  const { canvas, cssW, cssH, dpr, series } = ctx
+  canvas.style.width = `${cssW}px`
+  canvas.style.height = `${cssH}px`
+  if (echartsChart) echartsChart.dispose()
+  const scale = cssW / LOGICAL_W
+  const t0 = performance.now()
+  echartsChart = window.echarts.init(canvas, null, {
+    renderer: 'canvas', width: cssW, height: cssH, devicePixelRatio: dpr,
+  })
+  echartsChart.setOption({
+    animation: false,
+    backgroundColor: '#090909',
+    grid: { left: 36, right: 12, top: 10, bottom: 32, containLabel: false },
+    xAxis: {
+      type: 'value', min: 0, max: 10,
+      splitLine: { lineStyle: { color: '#23211e', width: 1 } },
+      axisLine: { lineStyle: { color: '#343230', width: 1 } },
+      axisTick: { show: false },
+      axisLabel: { color: '#8f8c86', fontFamily: 'ui-monospace, monospace', fontSize: 9 },
+    },
+    yAxis: {
+      type: 'value', min: 0, max: 100,
+      splitLine: { lineStyle: { color: '#23211e', width: 1 } },
+      axisLine: { lineStyle: { color: '#343230', width: 1 } },
+      axisTick: { show: false },
+      axisLabel: { color: '#8f8c86', fontFamily: 'ui-monospace, monospace', fontSize: 9 },
+    },
+    legend: {
+      show: true, bottom: 0, itemWidth: 8, itemHeight: 8, icon: 'roundRect',
+      textStyle: { color: '#e3e1dd', fontFamily: 'ui-monospace, monospace', fontSize: 9 },
+    },
+    series: series.map((pts, g) => ({
+      name: NAMES[g],
+      type: 'scatter',
+      data: pts.map(p => [p.x, p.y, p.r]),
+      symbolSize: v => v[2] * 2 * scale,
+      itemStyle: { color: COLORS[g] },
+      progressive: 0,
+    })),
+  }, { notMerge: true, lazyUpdate: false })
+  echartsChart.getZr().flush()
+  const renderMs = performance.now() - t0
+
+  const p0 = echartsChart.convertToPixel({ xAxisIndex: 0, yAxisIndex: 0 }, [0, 100])
+  const p1 = echartsChart.convertToPixel({ xAxisIndex: 0, yAxisIndex: 0 }, [10, 0])
+  const handler = echartsChart.getZr().handler
+  const t1 = performance.now()
+  let hits = 0
+  let checksum = 0
+  for (let i = 0; i < HIT_QUERIES; i++) {
+    const [u1, u2] = QUERIES[i]
+    const x = p0[0] + u1 * (p1[0] - p0[0])
+    const y = p0[1] + u2 * (p1[1] - p0[1])
+    const hover = handler.findHover(x, y, null)
+    if (hover && hover.target) {
+      hits++
+      checksum = (checksum + (i + 1)) >>> 0
+    }
+  }
+  const hitMs = performance.now() - t1
+  return { renderMs, hitMs, hits, checksum }
+}
+
+// ---------------------------------------------------------------------------
+// uPlot 1.6.32
+// ---------------------------------------------------------------------------
+
+let uplotChart = null
+
+function runUPlot(ctx) {
+  const { canvas, plot, cssW, cssH, dpr, series } = ctx
+  if (canvas && canvas.parentNode === plot) canvas.remove()
+  if (uplotChart) uplotChart.destroy()
+  const merged = mergeForUPlot(series)
+  const scale = cssW / LOGICAL_W
+  const paths = (u, sidx) => {
+    const path = new Path2D()
+    const xs = u.data[0]
+    const ys = u.data[sidx]
+    const rs = merged.rs[sidx - 1]
+    const pxRatio = uPlot.pxRatio || dpr
+    const k = (u.bbox.width / LOGICAL_W) * pxRatio
+    for (let i = 0; i < xs.length; i++) {
+      const y = ys[i]
+      if (y == null) continue
+      const px = u.valToPos(xs[i], 'x', true)
+      const py = u.valToPos(y, 'y', true)
+      const r = Math.max(0.4, rs[i] * k)
+      path.moveTo(px + r, py)
+      path.arc(px, py, r, 0, Math.PI * 2)
+    }
+    return { fill: path }
+  }
+  const t0 = performance.now()
+  uplotChart = new window.uPlot({
+    width: cssW,
+    height: cssH,
+    padding: [8, 10, 0, 0],
+    legend: { show: false },
+    scales: {
+      x: { time: false, range: () => [0, 10] },
+      y: { range: () => [0, 100] },
+    },
+    axes: [
+      {
+        stroke: '#8f8c86', font: '9px ui-monospace, monospace', size: 30,
+        grid: { stroke: '#23211e', width: 1 },
+        ticks: { stroke: '#343230', width: 1 },
+      },
+      {
+        stroke: '#8f8c86', font: '9px ui-monospace, monospace', size: 40,
+        grid: { stroke: '#23211e', width: 1 },
+        ticks: { stroke: '#343230', width: 1 },
+      },
+    ],
+    series: [
+      {},
+      ...COLORS.map((color, g) => ({
+        label: NAMES[g],
+        stroke: color,
+        fill: color,
+        width: 0,
+        paths,
+        points: { show: false },
+      })),
+    ],
+    cursor: { drag: { x: false, y: false, setScale: false }, points: { show: false } },
+  }, [merged.xs, ...merged.ys], plot)
+  // uPlot defers its first commit to a microtask; batch() forces a synchronous
+  // scale resolve and Canvas 2D paint so the measured interval is complete.
+  uplotChart.batch(() => {})
+  const renderMs = performance.now() - t0
+
+  const u = uplotChart
+  const pxRatio = uPlot.pxRatio || dpr
+  const offX = u.bbox.left / pxRatio
+  const offY = u.bbox.top / pxRatio
+  const radiusPx = 6 * scale
+  const t1 = performance.now()
+  let hits = 0
+  let checksum = 0
+  for (let i = 0; i < HIT_QUERIES; i++) {
+    const [u1, u2] = QUERIES[i]
+    const x = offX + u.valToPos(u1 * 10, 'x', false)
+    const y = offY + u.valToPos((1 - u2) * 100, 'y', false)
+    u.setCursor({ left: x, top: y }, false)
+    const idx = u.cursor.idx
+    if (idx != null) {
+      let best = Infinity
+      for (let g = 0; g < 3; g++) {
+        const yv = merged.ys[g][idx]
+        if (yv == null) continue
+        best = Math.min(best, Math.abs(offY + u.valToPos(yv, 'y', false) - y))
+      }
+      if (best <= radiusPx) {
+        hits++
+        checksum = (checksum + (i + 1)) >>> 0
+      }
+    }
+  }
+  const hitMs = performance.now() - t1
+  u.setCursor({ left: -10, top: -10 }, false)
+  return { renderMs, hitMs, hits, checksum }
+}
+
+// ---------------------------------------------------------------------------
+// Page orchestration
+// ---------------------------------------------------------------------------
+
+async function start() {
+  const runBtn = document.getElementById('run-bench')
+  const statusEl = document.getElementById('bench-status')
+  const sizeBtns = Array.from(document.querySelectorAll('[data-size]'))
+  const cards = {}
+  for (const el of document.querySelectorAll('.bench-card[data-engine]')) {
+    cards[el.dataset.engine] = {
+      el,
+      canvas: el.querySelector('canvas'),
+      plot: el.querySelector('.bench-plot'),
+      status: el.querySelector('[data-status]'),
+      render: el.querySelector('[data-render]'),
+      hit: el.querySelector('[data-hit]'),
+      detail: el.querySelector('[data-detail]'),
+    }
+  }
+  if (!runBtn || !statusEl || Object.keys(cards).length !== 4) return
+
+  const wasmUrl = new URL('../surface.wasm', import.meta.url)
+  const bytes = await (await fetch(wasmUrl)).arrayBuffer()
+  const { instance: { exports: e } } = await WebAssembly.instantiate(bytes, {})
+  if (WebAssembly.Module.imports(new WebAssembly.Module(bytes)).length) {
+    throw Error('Unexpected Wasm imports')
+  }
+  e.__wasm_call_ctors?.()
+
+  const runHemocharts = makeHemochartsRunner(e)
+  const engines = [
+    { id: 'hemocharts', run: runHemocharts },
+    { id: 'chartjs', run: runChartjs },
+    { id: 'echarts', run: runECharts },
+    { id: 'uplot', run: runUPlot },
+  ]
+
+  let selected = 1000
+  let running = false
+  const results = {}
+
+  function setCardStatus(id, text) {
+    cards[id].status.textContent = text
+    cards[id].el.dataset.state = text.toLowerCase().replace(/[^a-z]/g, '')
+  }
+
+  function resetCards() {
+    for (const eng of engines) {
+      setCardStatus(eng.id, 'Idle')
+      cards[eng.id].render.textContent = '—'
+      cards[eng.id].hit.textContent = '—'
+      cards[eng.id].detail.textContent = 'Waiting for run'
+    }
+    for (const row of document.querySelectorAll('[data-sum]')) {
+      row.querySelector('.sum-val').textContent = '—'
+      row.querySelector('.sum-bar').style.width = '0%'
+    }
+  }
+
+  function updateSummary() {
+    for (const [metric, key] of [['render', 'renderMs'], ['hit', 'hitMs']]) {
+      const max = Math.max(...engines.map(eng => results[eng.id]?.[key] || 0))
+      for (const eng of engines) {
+        const row = document.querySelector(`[data-sum="${eng.id}"][data-metric="${metric}"]`)
+        if (!row) continue
+        const val = results[eng.id]?.[key]
+        if (typeof val !== 'number') continue
+        row.querySelector('.sum-val').textContent = `${fmt(val)} ms`
+        row.querySelector('.sum-bar').style.width = `${max > 0 ? (val / max) * 100 : 0}%`
+      }
+    }
+  }
+
+  async function runAll() {
+    if (running) return
+    running = true
+    runBtn.disabled = true
+    resetCards()
+    const dataset = makeDataset(selected)
+    const cssW = Math.max(240, Math.min(460, Math.floor(cards.hemocharts.plot.clientWidth)))
+    const cssH = Math.round(cssW * LOGICAL_H / LOGICAL_W)
+    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    const ctx = {
+      series: dataset.series,
+      flat: dataset.flat,
+      count: selected,
+      cssW,
+      cssH,
+      dpr,
+    }
+    statusEl.textContent = `Running ${selected.toLocaleString()} points · sequential, one engine at a time`
+
+    for (const eng of engines) {
+      const card = cards[eng.id]
+      ctx.canvas = card.canvas
+      ctx.plot = card.plot
+      setCardStatus(eng.id, 'Running...')
+      card.detail.textContent = 'Preparing + painting...'
+      await nextFrame()
+      try {
+        const res = eng.run(ctx)
+        results[eng.id] = res
+        card.render.textContent = fmt(res.renderMs)
+        card.hit.textContent = fmt(res.hitMs)
+        const extra = res.indexSide
+          ? `${res.prims.toLocaleString()} prims · index side ${res.indexSide}`
+          : `${res.hits} / ${HIT_QUERIES} nearest hits`
+        card.detail.textContent = `${extra} · checksum ${res.checksum}`
+        setCardStatus(eng.id, 'Done')
+      } catch (err) {
+        results[eng.id] = null
+        card.detail.textContent = String(err?.message || err)
+        setCardStatus(eng.id, 'Error')
+        console.error(`Benchmark engine ${eng.id} failed:`, err)
+      }
+      await nextFrame()
+    }
+    updateSummary()
+    statusEl.textContent = `Done · ${selected.toLocaleString()} identical points · 4 sequential runs`
+    running = false
+    runBtn.disabled = false
+  }
+
+  sizeBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (running) return
+      selected = Number(btn.dataset.size)
+      sizeBtns.forEach(b => {
+        const on = b === btn
+        b.classList.toggle('on', on)
+        b.setAttribute('aria-pressed', on ? 'true' : 'false')
+      })
+      resetCards()
+      statusEl.textContent = `Ready · ${selected.toLocaleString()} points · click Run benchmark`
+    })
+  })
+  runBtn.addEventListener('click', () => { runAll() })
+
+  resetCards()
+  statusEl.textContent = `Ready · ${selected.toLocaleString()} points · click Run benchmark`
+  document.documentElement.dataset.benchReady = '1'
+}
+
+start().catch(err => {
+  console.error('Benchmark init failed:', err)
+  const statusEl = document.getElementById('bench-status')
+  if (statusEl) statusEl.textContent = `Initialization failed: ${err?.message || err}`
+  document.documentElement.dataset.benchError = String(err?.message || err)
+})
