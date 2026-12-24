@@ -573,6 +573,44 @@ priv fn hexbin_points() -> Vec<hemocharts.Point> {
     out
 }
 
+priv fn horizon_rows() -> Vec<hemocharts.HorizonRow> {
+    [
+        hemocharts.HorizonRow { label: "Ingest", values: [2.0, 5.0, 8.0, 11.0, 9.0, 14.0, 18.0, 21.0, 17.0, 12.0, 8.0, 6.0] },
+        hemocharts.HorizonRow { label: "Parse", values: [4.0, 7.0, 12.0, 16.0, 14.0, 10.0, 8.0, 13.0, 19.0, 24.0, 20.0, 15.0] },
+        hemocharts.HorizonRow { label: "Layout", values: [1.0, -3.0, -6.0, -9.0, -12.0, -8.0, -4.0, 2.0, 7.0, 11.0, 9.0, 5.0] },
+        hemocharts.HorizonRow { label: "Paint", values: [6.0, 9.0, 13.0, 10.0, 7.0, 12.0, 16.0, 20.0, 18.0, 14.0, 11.0, 8.0] },
+        hemocharts.HorizonRow { label: "HitIndex", values: [-2.0, -5.0, -8.0, -11.0, -7.0, -3.0, 4.0, 9.0, 14.0, 18.0, 13.0, 7.0] }
+    ]
+}
+
+priv fn dumbbell_items() -> Vec<hemocharts.DumbbellItem> {
+    [
+        hemocharts.DumbbellItem { label: "Bars", start: 18.0, end: 34.0 },
+        hemocharts.DumbbellItem { label: "Line", start: 26.0, end: 21.0 },
+        hemocharts.DumbbellItem { label: "Radar", start: 14.0, end: 29.0 },
+        hemocharts.DumbbellItem { label: "Treemap", start: 32.0, end: 45.0 },
+        hemocharts.DumbbellItem { label: "Sankey", start: 41.0, end: 30.0 },
+        hemocharts.DumbbellItem { label: "Wasm", start: 22.0, end: 52.0 }
+    ]
+}
+
+priv fn venn_sets() -> Vec<hemocharts.VennSet> {
+    [
+        hemocharts.VennSet { label: "Canvas", size: 46.0 },
+        hemocharts.VennSet { label: "SVG", size: 38.0 },
+        hemocharts.VennSet { label: "Wasm", size: 34.0 }
+    ]
+}
+
+priv fn venn_overlaps() -> Vec<hemocharts.VennOverlap> {
+    [
+        hemocharts.VennOverlap { a: 0u64, b: 1u64, size: 18.0 },
+        hemocharts.VennOverlap { a: 0u64, b: 2u64, size: 14.0 },
+        hemocharts.VennOverlap { a: 1u64, b: 2u64, size: 12.0 },
+        hemocharts.VennOverlap { a: 0u64, b: 0u64, size: 6.0 }
+    ]
+}
+
 priv fn sankey_nodes() -> Vec<hemocharts.SankeyNode> {
     [
         hemocharts.SankeyNode { label: "Web", layer: 0u64 },
@@ -648,11 +686,29 @@ priv fn advanced_values(s: Model) -> Vec<f64> {
         for p in hexbin_points() { out.push(p.y) }
         return out
     }
+    if s.kind == 34u64 {
+        for g in horizon_rows() {
+            for v in g.values { out.push(v) }
+        }
+        return out
+    }
+    if s.kind == 35u64 {
+        for it in dumbbell_items() {
+            out.push(it.start)
+            out.push(it.end)
+        }
+        return out
+    }
+    if s.kind == 36u64 {
+        for it in venn_sets() { out.push(it.size) }
+        for o in venn_overlaps() { out.push(o.size) }
+        return out
+    }
     for l in sankey_links() { out.push(l.value) }
     out
 }
 
-priv fn kind_count() -> u64 { 34 }
+priv fn kind_count() -> u64 { 37 }
 
 /// Slice values and labels: empty colors let the active theme pick palette inks.
 /// The same data drives the frame, the strip and JSON.
@@ -712,7 +768,10 @@ priv fn picker_label(k: u64) -> str {
         30 => "Ridgeline"
         31 => "Stream"
         32 => "Slope"
-        _ => "Hexbin"
+        33 => "Hexbin"
+        34 => "Horizon"
+        35 => "Dumbbell"
+        _ => "Venn"
     }
 }
 
@@ -751,7 +810,10 @@ priv fn kind_name(k: u64) -> str {
         30 => "Ridgeline"
         31 => "Streamgraph"
         32 => "Slopegraph"
-        _ => "Hexbin"
+        33 => "Hexbin"
+        34 => "Horizon"
+        35 => "Dumbbell"
+        _ => "Venn"
     }
 }
 
@@ -790,7 +852,10 @@ priv fn kind_api(k: u64) -> str {
         30 => "ridgeline(6 KDE groups, opts, theme)"
         31 => "streamgraph(12 labels, 4 series, opts, theme)"
         32 => "slopegraph(v0.20, v0.21, 8 items, opts, theme)"
-        _ => "hexbin(240 points, 22 cols, opts, theme)"
+        33 => "hexbin(240 points, 22 cols, opts, theme)"
+        34 => "horizon(5 rows, 3 bands, opts, theme)"
+        35 => "dumbbell(6 before/after items, opts, theme)"
+        _ => "venn(3 sets, 4 overlaps, opts, theme)"
     }
 }
 
@@ -1039,6 +1104,15 @@ priv fn frame_for_sized(s: Model, width: u64, height: u64) -> hemocharts.Frame {
     if s.kind == 33u64 {
         return hemocharts.hexbin(hexbin_points(), 22u64, opts, theme)
     }
+    if s.kind == 34u64 {
+        return hemocharts.horizon(horizon_rows(), 3u64, opts, theme)
+    }
+    if s.kind == 35u64 {
+        return hemocharts.dumbbell(dumbbell_items(), opts, theme)
+    }
+    if s.kind == 36u64 {
+        return hemocharts.venn(venn_sets(), venn_overlaps(), opts, theme)
+    }
     let chart = base_chart(s, width, height)
     if s.zoom_level == 0 && s.pan_step == 0 {
         return chart.render(theme)
@@ -1267,6 +1341,9 @@ priv fn strip_label(s: Model) -> str {
     if s.kind == 31u64 { return "ribbons" }
     if s.kind == 32u64 { return "slopes" }
     if s.kind == 33u64 { return "density" }
+    if s.kind == 34u64 { return "bands" }
+    if s.kind == 35u64 { return "deltas" }
+    if s.kind == 36u64 { return "sets" }
     "week"
 }
 
@@ -1596,6 +1673,31 @@ priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
             return "Hexbin · point #${hit.point + 1u64} · x ${fmt_value(p.x)} · y ${fmt_value(p.y)}"
         }
         return "Hexbin · point #${hit.point + 1u64}"
+    }
+    if s.kind == 34u64 {
+        let rows = horizon_rows()
+        if hit.point < rows.len() {
+            let (lo, hi) = hemocharts.extent(rows[hit.point].values) ?? (0.0, 0.0)
+            return "${rows[hit.point].label} · ${fmt_value(lo)}..${fmt_value(hi)} · ${rows[hit.point].values.len()} samples"
+        }
+        return "Band #${hit.point + 1u64}"
+    }
+    if s.kind == 35u64 {
+        let items = dumbbell_items()
+        if hit.point < items.len() {
+            let it = items[hit.point]
+            let d = it.end - it.start
+            let sign = if d >= 0.0 { "+" } else { "" }
+            return "${it.label} · ${fmt_value(it.start)} → ${fmt_value(it.end)} (${sign}${fmt_value(d)})"
+        }
+        return "Item #${hit.point + 1u64}"
+    }
+    if s.kind == 36u64 {
+        let sets = venn_sets()
+        if hit.point < sets.len() {
+            return "${sets[hit.point].label} · ${fmt_value(sets[hit.point].size)} total"
+        }
+        return "Set #${hit.point + 1u64}"
     }
     let chart = base_chart(s, 320u64, 230u64)
     if hit.series < chart.series.len() {
@@ -2003,7 +2105,7 @@ priv fn code_lines(s: Model) -> Vec<str> {
             out.push("]")
             out.push("let frame = hemocharts.slopegraph(\"v0.20\", \"v0.21\", items, opts, theme)")
         }
-        _ => {
+        33 => {
             out.push("// 240 deterministic points in three density clusters")
             out.push("let pts: Vec<Point> = []")
             out.push("let seed: u64 = 99173")
@@ -2015,6 +2117,38 @@ priv fn code_lines(s: Model) -> Vec<str> {
             out.push("                  y: 30.0 + (u2 + u3 - 1.0) * 11.0 })")
             out.push("}")
             out.push("let frame = hemocharts.hexbin(pts, 22u64, opts, theme)")
+        }
+        34 => {
+            out.push("// Folded positive/negative intensity bands over a shared X axis")
+            out.push("let rows = [")
+            out.push("    hemocharts.HorizonRow { label: \"Ingest\", values: [2.0, 5.0, 8.0, 11.0, 9.0, 14.0, 18.0, 21.0, 17.0, 12.0, 8.0, 6.0] },")
+            out.push("    hemocharts.HorizonRow { label: \"Layout\", values: [1.0, -3.0, -6.0, -9.0, -12.0, -8.0, -4.0, 2.0, 7.0, 11.0, 9.0, 5.0] },")
+            out.push("    hemocharts.HorizonRow { label: \"HitIndex\", values: [-2.0, -5.0, -8.0, -11.0, -7.0, -3.0, 4.0, 9.0, 14.0, 18.0, 13.0, 7.0] }")
+            out.push("]")
+            out.push("let frame = hemocharts.horizon(rows, 3u64, opts, theme)")
+        }
+        35 => {
+            out.push("let items = [")
+            out.push("    hemocharts.DumbbellItem { label: \"Bars\", start: 18.0, end: 34.0 },")
+            out.push("    hemocharts.DumbbellItem { label: \"Line\", start: 26.0, end: 21.0 },")
+            out.push("    hemocharts.DumbbellItem { label: \"Radar\", start: 14.0, end: 29.0 },")
+            out.push("    hemocharts.DumbbellItem { label: \"Wasm\", start: 22.0, end: 52.0 }")
+            out.push("]")
+            out.push("let frame = hemocharts.dumbbell(items, opts, theme)")
+        }
+        _ => {
+            out.push("let sets = [")
+            out.push("    hemocharts.VennSet { label: \"Canvas\", size: 46.0 },")
+            out.push("    hemocharts.VennSet { label: \"SVG\", size: 38.0 },")
+            out.push("    hemocharts.VennSet { label: \"Wasm\", size: 34.0 }")
+            out.push("]")
+            out.push("let overlaps = [")
+            out.push("    hemocharts.VennOverlap { a: 0u64, b: 1u64, size: 18.0 },")
+            out.push("    hemocharts.VennOverlap { a: 0u64, b: 2u64, size: 14.0 },")
+            out.push("    hemocharts.VennOverlap { a: 1u64, b: 2u64, size: 12.0 },")
+            out.push("    hemocharts.VennOverlap { a: 0u64, b: 0u64, size: 6.0 }")
+            out.push("]")
+            out.push("let frame = hemocharts.venn(sets, overlaps, opts, theme)")
         }
     }
     if s.zoom_level > 0u64 || s.pan_step != 0i64 {
@@ -2260,11 +2394,11 @@ impl ui.App<Msg> for Model {
             })
             v.col("chart_picker", ui.Box { gap: if compact { 0.0 } else { 2.0 } }, |mut v| {
                 let rows: Vec<(u64, u64)> = if wide {
-                    [(0u64, 10u64), (10u64, 20u64), (20u64, 30u64), (30u64, 34u64)]
+                    [(0u64, 10u64), (10u64, 20u64), (20u64, 30u64), (30u64, 37u64)]
                 } else if !compact {
-                    [(0u64, 8u64), (8u64, 16u64), (16u64, 23u64), (23u64, 30u64), (30u64, 34u64)]
+                    [(0u64, 8u64), (8u64, 16u64), (16u64, 23u64), (23u64, 30u64), (30u64, 37u64)]
                 } else {
-                    [(0u64, 6u64), (6u64, 12u64), (12u64, 18u64), (18u64, 24u64), (24u64, 30u64), (30u64, 34u64)]
+                    [(0u64, 6u64), (6u64, 12u64), (12u64, 18u64), (18u64, 24u64), (24u64, 30u64), (30u64, 34u64), (34u64, 37u64)]
                 }
                 let r: u64 = 0
                 for (lo, hi) in rows {
@@ -2667,8 +2801,8 @@ test "strip mirrors the current chart data" {
     assert values_max(strip_values(Model {})) == 95
 }
 
-test "workbench has 34 chart kinds and 4 curated patterns" {
-    assert kind_count() == 34u64
+test "workbench has 37 chart kinds and 4 curated patterns" {
+    assert kind_count() == 37u64
     assert pattern_enum(0u64) is .Halftone
     assert pattern_enum(1u64) is .Hatch
     assert pattern_enum(2u64) is .Crosshatch
@@ -2695,6 +2829,19 @@ test "workbench has 34 chart kinds and 4 curated patterns" {
     assert frame_for(Model { kind: 31u64 }, 900).hits.len() == 4u64
     assert frame_for(Model { kind: 32u64 }, 900).hits.len() == 8u64
     assert frame_for(Model { kind: 33u64 }, 900).hits.len() > 20u64
+    assert frame_for(Model { kind: 34u64 }, 900).hits.len() == 5u64
+    assert frame_for(Model { kind: 35u64 }, 900).hits.len() == 6u64
+    assert frame_for(Model { kind: 36u64 }, 900).hits.len() == 3u64
+    let fh = frame_for(Model { kind: 34u64 }, 900)
+    assert hover_label(Model { kind: 34u64 }, fh.hits[0]).contains("Ingest")
+    let fd = frame_for(Model { kind: 35u64 }, 900)
+    assert hover_label(Model { kind: 35u64 }, fd.hits[0]).contains("Bars")
+    let fv = frame_for(Model { kind: 36u64 }, 900)
+    assert hover_label(Model { kind: 36u64 }, fv.hits[0]).contains("total")
+    assert std.text.join(code_lines(Model { kind: 34u64 }), "\n").contains("hemocharts.horizon")
+    assert std.text.join(code_lines(Model { kind: 35u64 }), "\n").contains("hemocharts.dumbbell")
+    assert std.text.join(code_lines(Model { kind: 36u64 }), "\n").contains("hemocharts.venn")
+    assert std.text.join(json_lines(Model { kind: 36u64 }, 900, fv), "\n").contains("Venn")
 }
 
 test "+ data appends points and reset restores the original frame" {
@@ -2927,7 +3074,7 @@ pub fn read_surface_surfaces(handle: u64, mut out: [ui.web.SurfaceWire]) -> u32 
 }
 
 // ---------------------------------------------------------------------------
-// Shared gallery surface: all 32 site cards driven by one Wasm instance and
+// Shared gallery surface: all 35 site cards driven by one Wasm instance and
 // one ui.web.Surface, switched card-by-card from the JS host.
 // ---------------------------------------------------------------------------
 

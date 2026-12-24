@@ -1,9 +1,9 @@
 namespace hemocharts.gallery
 
-// Single source of truth for the 32 gallery charts shown on the public site and rendered
+// Single source of truth for the 35 gallery charts shown on the public site and rendered
 // by the shared Wasm surface. Deterministic data, zero external assets.
 
-pub const COUNT: u64 = 32u64
+pub const COUNT: u64 = 35u64
 
 // 0 = blood ink, 1 = blood vault, 2 = blood paper, 3 = light.
 pub fn theme(t: u64) -> hemocharts.Theme {
@@ -47,14 +47,17 @@ pub fn title(card: u64) -> str {
         28 => "Ridgeline"
         29 => "Streamgraph"
         30 => "Slopegraph"
-        _ => "Hexbin"
+        31 => "Hexbin"
+        32 => "Horizon"
+        33 => "Dumbbell"
+        _ => "Venn"
     }
 }
 
 pub fn family(card: u64) -> str {
-    if card == 28u64 || card == 31u64 { "Statistical" }
-    else if card == 29u64 { "Temporal" }
-    else if card == 30u64 { "Relational" }
+    if card == 28u64 || card == 31u64 || card == 33u64 { "Statistical" }
+    else if card == 29u64 || card == 32u64 { "Temporal" }
+    else if card == 30u64 || card == 34u64 { "Relational" }
     else if card < 12u64 { "Cartesian" }
     else if card < 16u64 { "Statistical" }
     else if card < 18u64 { "Financial" }
@@ -96,13 +99,16 @@ pub fn api(card: u64) -> str {
         28 => "ridgeline(6 KDE groups, opts, Theme.blood())"
         29 => "streamgraph(labels, 4 series, opts, Theme.blood_vault())"
         30 => "slopegraph(left, right, 8 items, opts, Theme.blood())"
-        _ => "hexbin(240 points, 22 cols, opts, Theme.blood_vault())"
+        31 => "hexbin(240 points, 22 cols, opts, Theme.blood_vault())"
+        32 => "horizon(5 rows, 3 bands, opts, Theme.blood())"
+        33 => "dumbbell(6 before/after items, opts, Theme.blood_vault())"
+        _ => "venn(3 sets, 4 overlaps, opts, Theme.blood())"
     }
 }
 
 // The editorial alternating ink/vault rhythm of the original SVG gallery.
 pub fn default_theme(card: u64) -> u64 {
-    let vault: Vec<u64> = [2u64, 5u64, 6u64, 10u64, 12u64, 13u64, 15u64, 17u64, 20u64, 21u64, 22u64, 29u64, 31u64]
+    let vault: Vec<u64> = [2u64, 5u64, 6u64, 10u64, 12u64, 13u64, 15u64, 17u64, 20u64, 21u64, 22u64, 29u64, 31u64, 33u64]
     for v in vault {
         if card == v { return 1u64 }
     }
@@ -415,6 +421,44 @@ priv fn hexbin_points() -> Vec<hemocharts.Point> {
     out
 }
 
+priv fn horizon_rows() -> Vec<hemocharts.HorizonRow> {
+    [
+        hemocharts.HorizonRow { label: "Ingest", values: [2.0, 5.0, 8.0, 11.0, 9.0, 14.0, 18.0, 21.0, 17.0, 12.0, 8.0, 6.0] },
+        hemocharts.HorizonRow { label: "Parse", values: [4.0, 7.0, 12.0, 16.0, 14.0, 10.0, 8.0, 13.0, 19.0, 24.0, 20.0, 15.0] },
+        hemocharts.HorizonRow { label: "Layout", values: [1.0, -3.0, -6.0, -9.0, -12.0, -8.0, -4.0, 2.0, 7.0, 11.0, 9.0, 5.0] },
+        hemocharts.HorizonRow { label: "Paint", values: [6.0, 9.0, 13.0, 10.0, 7.0, 12.0, 16.0, 20.0, 18.0, 14.0, 11.0, 8.0] },
+        hemocharts.HorizonRow { label: "HitIndex", values: [-2.0, -5.0, -8.0, -11.0, -7.0, -3.0, 4.0, 9.0, 14.0, 18.0, 13.0, 7.0] }
+    ]
+}
+
+priv fn dumbbell_items() -> Vec<hemocharts.DumbbellItem> {
+    [
+        hemocharts.DumbbellItem { label: "Bars", start: 18.0, end: 34.0 },
+        hemocharts.DumbbellItem { label: "Line", start: 26.0, end: 21.0 },
+        hemocharts.DumbbellItem { label: "Radar", start: 14.0, end: 29.0 },
+        hemocharts.DumbbellItem { label: "Treemap", start: 32.0, end: 45.0 },
+        hemocharts.DumbbellItem { label: "Sankey", start: 41.0, end: 30.0 },
+        hemocharts.DumbbellItem { label: "Wasm", start: 22.0, end: 52.0 }
+    ]
+}
+
+priv fn venn_sets() -> Vec<hemocharts.VennSet> {
+    [
+        hemocharts.VennSet { label: "Canvas", size: 46.0 },
+        hemocharts.VennSet { label: "SVG", size: 38.0 },
+        hemocharts.VennSet { label: "Wasm", size: 34.0 }
+    ]
+}
+
+priv fn venn_overlaps() -> Vec<hemocharts.VennOverlap> {
+    [
+        hemocharts.VennOverlap { a: 0u64, b: 1u64, size: 18.0 },
+        hemocharts.VennOverlap { a: 0u64, b: 2u64, size: 14.0 },
+        hemocharts.VennOverlap { a: 1u64, b: 2u64, size: 12.0 },
+        hemocharts.VennOverlap { a: 0u64, b: 0u64, size: 6.0 }
+    ]
+}
+
 // ---------------------------------------------------------------------------
 // Chart / Frame construction
 // ---------------------------------------------------------------------------
@@ -563,6 +607,9 @@ pub fn frame(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64) -> 
     if card == 29 { return hemocharts.streamgraph(stream_labels(), stream_series(), opts, th) }
     if card == 30 { return hemocharts.slopegraph("v0.20", "v0.21", slope_items(), opts, th) }
     if card == 31 { return hemocharts.hexbin(hexbin_points(), 22u64, opts, th) }
+    if card == 32 { return hemocharts.horizon(horizon_rows(), 3u64, opts, th) }
+    if card == 33 { return hemocharts.dumbbell(dumbbell_items(), opts, th) }
+    if card == 34 { return hemocharts.venn(venn_sets(), venn_overlaps(), opts, th) }
     chart(card, theme_id, hidden, width, height).render(th)
 }
 
@@ -710,6 +757,28 @@ pub fn tooltip(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64, h
             return "Hexbin · point #${h.point + 1u64} · x ${fmt(p.x)} · y ${fmt(p.y)}"
         }
     }
+    if card == 32u64 {
+        let rows = horizon_rows()
+        if h.point < rows.len() {
+            let (lo, hi) = hemocharts.extent(rows[h.point].values) ?? (0.0, 0.0)
+            return "${rows[h.point].label} · ${fmt(lo)}..${fmt(hi)} · ${rows[h.point].values.len()} samples"
+        }
+    }
+    if card == 33u64 {
+        let items = dumbbell_items()
+        if h.point < items.len() {
+            let it = items[h.point]
+            let d = it.end - it.start
+            let sign = if d >= 0.0 { "+" } else { "" }
+            return "${it.label} · ${fmt(it.start)} → ${fmt(it.end)} (${sign}${fmt(d)})"
+        }
+    }
+    if card == 34u64 {
+        let sets = venn_sets()
+        if h.point < sets.len() {
+            return "${sets[h.point].label} · ${fmt(sets[h.point].size)} total"
+        }
+    }
     let c = chart(card, theme_id, hidden, width, height)
     if card == 12u64 {
         let lo = 11.0 + h.point.to_f64() * 8.0
@@ -737,7 +806,7 @@ pub fn tooltip(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64, h
 // Tests
 // ---------------------------------------------------------------------------
 
-test "gallery builds all 32 interactive frames" {
+test "gallery builds all 35 interactive frames" {
     let total_hits: u64 = 0
     let legend_cards: u64 = 0
     for i in 0..COUNT {
@@ -758,10 +827,22 @@ test "gallery builds all 32 interactive frames" {
     assert title(29u64) == "Streamgraph" && family(29u64) == "Temporal"
     assert title(30u64) == "Slopegraph" && family(30u64) == "Relational"
     assert title(31u64) == "Hexbin" && family(31u64) == "Statistical"
+    assert title(32u64) == "Horizon" && family(32u64) == "Temporal"
+    assert title(33u64) == "Dumbbell" && family(33u64) == "Statistical"
+    assert title(34u64) == "Venn" && family(34u64) == "Relational"
     assert frame(28u64, 0u64, 0u64, 420u64, 240u64).hits.len() == 6u64
     assert frame(29u64, 1u64, 0u64, 420u64, 240u64).hits.len() == 4u64
     assert frame(30u64, 0u64, 0u64, 420u64, 240u64).hits.len() == 8u64
     assert frame(31u64, 1u64, 0u64, 420u64, 240u64).hits.len() > 20u64
+    assert frame(32u64, 0u64, 0u64, 420u64, 240u64).hits.len() == 5u64
+    assert frame(33u64, 1u64, 0u64, 420u64, 240u64).hits.len() == 6u64
+    assert frame(34u64, 0u64, 0u64, 420u64, 240u64).hits.len() == 3u64
+    let f32 = frame(32u64, 0u64, 0u64, 420u64, 240u64)
+    let f33 = frame(33u64, 1u64, 0u64, 420u64, 240u64)
+    let f34 = frame(34u64, 0u64, 0u64, 420u64, 240u64)
+    assert tooltip(32u64, 0u64, 0u64, 420u64, 240u64, f32.hits[0]).contains("Ingest")
+    assert tooltip(33u64, 1u64, 0u64, 420u64, 240u64, f33.hits[0]).contains("Bars")
+    assert tooltip(34u64, 0u64, 0u64, 420u64, 240u64, f34.hits[0]).contains("total")
 }
 
 test "gallery legend toggles series hidden and recomputes axes" {

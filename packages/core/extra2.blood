@@ -400,3 +400,221 @@ pub fn dumbbell(items: Vec<DumbbellItem>, opts: Options, theme: Theme) -> Frame 
     reindex(mut f)
     f
 }
+
+// ============================================================================
+// 3. Venn Diagram
+// ============================================================================
+
+/// One labeled set in a Venn diagram. `size` is the total count of items in
+/// the set, including any overlap with other sets. An empty `color` resolves
+/// from the active theme palette.
+pub struct VennSet {
+    pub label: str
+    pub size: f64
+    pub color: str = ""
+}
+
+/// Overlap between two sets, indexed into the `sets` vector passed to `venn`.
+/// For three sets, an entry with `a == b` declares the three-way intersection
+/// count; without one, the three-way count defaults to half the smallest
+/// pairwise overlap.
+pub struct VennOverlap {
+    pub a: u64
+    pub b: u64
+    pub size: f64
+}
+
+// Strip an alpha byte so `with_alpha` always produces a true 8-digit hex fill.
+priv fn e2_venn_base_hex(color: str) -> str {
+    if color.len() == 9u64 && color.byte(0u64) == 35u8 { color[0..7].clone() }
+    else { color.clone() }
+}
+
+priv fn e2_venn_count(v: f64) -> str {
+    let n = if std.f64.is_finite(v) && v > 0.0 { v.round().to_u64() } else { 0u64 }
+    "${n}"
+}
+
+// Crisp full-opacity outline ring drawn as short line segments around a circle,
+// leaving the alpha-filled disk underneath free to blend in intersections.
+priv fn e2_venn_ring(mut f: Frame, cx: f64, cy: f64, r: f64, stroke: str, width: f64) {
+    let steps: u64 = 64u64
+    let tau: f64 = 6.283185307179586
+    let i: u64 = 0u64
+    while i < steps {
+        let a0 = tau * i.to_f64() / steps.to_f64()
+        let a1 = tau * (i + 1u64).to_f64() / steps.to_f64()
+        f.prims.push(.Line {
+            x1: cx + a0.cos() * r, y1: cy + a0.sin() * r,
+            x2: cx + a1.cos() * r, y2: cy + a1.sin() * r,
+            stroke: stroke.clone(), width
+        })
+        i += 1u64
+    }
+}
+
+// Two-line lobe annotation: set name and exclusive count in theme ink.
+priv fn e2_venn_lobe_label(mut f: Frame, x: f64, y: f64, label: str, count: f64, font: f64, ink: str, room: f64) {
+    f.prims.push(.Text {
+        x, y: y - font * 0.35, text: e2_fit_text(label, font * 1.05, room),
+        size: font * 1.05, fill: ink.clone(), anchor: .Middle
+    })
+    f.prims.push(.Text {
+        x, y: y + font * 0.95, text: e2_venn_count(count),
+        size: font * 0.95, fill: ink.clone(), anchor: .Middle
+    })
+}
+
+priv fn e2_venn_zone_label(mut f: Frame, x: f64, y: f64, count: f64, font: f64, ink: str) {
+    f.prims.push(.Text {
+        x, y: y + font * 0.35, text: e2_venn_count(count),
+        size: font * 0.95, fill: ink.clone(), anchor: .Middle
+    })
+}
+
+/// Two or three large overlapping sets drawn with true-alpha disks and crisp
+/// full-opacity outline rings so intersections blend naturally. Exclusive
+/// counts sit near each outer lobe and intersection counts sit in their zones.
+/// Sets clamp to at most three; fewer than two valid sets returns an empty
+/// frame. Emits 1 hit per set, indexed via `reindex`.
+pub fn venn(sets: Vec<VennSet>, overlaps: Vec<VennOverlap>, opts: Options, theme: Theme) -> Frame {
+    let f = e2_init_frame(opts, theme.clone())
+    let labels: Vec<str> = []
+    let sizes: Vec<f64> = []
+    let colors: Vec<str> = []
+    let orig: Vec<u64> = []
+    let k: u64 = 0u64
+    for i in 0..sets.len() {
+        if k >= 3u64 { break }
+        let s = sets[i]
+        if !std.f64.is_finite(s.size) || s.size < 0.0 { continue }
+        let base = e2_venn_base_hex(s.color)
+        let color = if base.is_empty() { e2_palette_color(theme.clone(), k) } else { base }
+        labels.push(s.label.clone())
+        sizes.push(s.size)
+        colors.push(color)
+        orig.push(i)
+        k += 1u64
+    }
+    let m = labels.len()
+    if m < 2u64 {
+        reindex(mut f)
+        return f
+    }
+
+    // Pairwise overlaps (symmetric matrix, inclusive of the three-way zone)
+    // plus an optional explicit three-way intersection (a == b).
+    let pair: Vec<f64> = []
+    let i: u64 = 0u64
+    while i < m * m { pair.push(0.0); i += 1u64 }
+    let triple: f64 = -1.0
+    for o in overlaps {
+        if !std.f64.is_finite(o.size) || o.size <= 0.0 || o.a >= m || o.b >= m { continue }
+        if o.a == o.b {
+            if o.size > triple { triple = o.size }
+        } else {
+            let cap = std.num.min(sizes[o.a], sizes[o.b])
+            let v = std.num.min(o.size, cap)
+            let ij = o.a * m + o.b
+            let ji = o.b * m + o.a
+            pair[ij] = std.num.max(pair[ij], v)
+            pair[ji] = pair[ij]
+        }
+    }
+    if m == 3u64 && triple < 0.0 {
+        triple = std.num.min(pair[1u64], std.num.min(pair[2u64], pair[5u64])) * 0.5
+    }
+    if m == 3u64 {
+        let cap = std.num.min(sizes[0u64], std.num.min(sizes[1u64], sizes[2u64]))
+        triple = std.num.min(std.num.max(triple, 0.0), cap)
+    }
+
+    // Exclusive lobe counts: total minus overlapping zones (pairwise overlaps
+    // count the three-way zone twice, so add it back once for three sets).
+    let exclusive: Vec<f64> = []
+    for a in 0..m {
+        let used: f64 = 0.0
+        for b in 0..m {
+            if a != b { used += pair[a * m + b] }
+        }
+        if m == 3u64 { used -= triple }
+        exclusive.push(std.num.max(sizes[a] - used, 0.0))
+    }
+
+    let w = opts.width.to_f64()
+    let h = opts.height.to_f64()
+    let pad = e2_pad(opts)
+    let font = e2_font(theme)
+    let ring_w = std.num.max(1.4, theme.axis_width * 1.4)
+    let clear = pad + ring_w + 2.0
+    let cx = w * 0.5
+    let cy = h * 0.5
+
+    let (r, centers) = if m == 2u64 {
+        let sep = 0.46
+        let rr = std.num.min((w - 2.0 * clear) / (2.0 + 2.0 * sep), (h - 2.0 * clear) / 2.08)
+        let cs: Vec<(f64, f64)> = [(cx - sep * rr, cy), (cx + sep * rr, cy)]
+        (rr, cs)
+    } else {
+        let rr = std.num.min((w - 2.0 * clear) / 3.0, (h - 2.0 * clear) / 2.86)
+        let rad = rr * 0.56
+        let mid_y = cy + rad * 0.25
+        let cs: Vec<(f64, f64)> = [
+            (cx, mid_y - rad),
+            (cx - rad * 0.8660254037844386, mid_y + rad * 0.5),
+            (cx + rad * 0.8660254037844386, mid_y + rad * 0.5)
+        ]
+        (rr, cs)
+    }
+    if r < 12.0 {
+        reindex(mut f)
+        return f
+    }
+
+    // Alpha-filled disks first: later circles composite transparently over
+    // earlier ones, so overlaps naturally mix their colors.
+    for i in 0..m {
+        f.hits.push(Hit { series: 0, point: orig[i], prim: f.prims.len() })
+        f.prims.push(.Circle {
+            cx: centers[i].0, cy: centers[i].1, r,
+            fill: with_alpha(colors[i].clone(), 0x58u64)
+        })
+    }
+    // Full-opacity rings on top of all fills for a crisp silhouette.
+    for i in 0..m {
+        e2_venn_ring(mut f, centers[i].0, centers[i].1, r, colors[i].clone(), ring_w)
+    }
+
+    let ink = theme.text.clone()
+    if m == 2u64 {
+        e2_venn_lobe_label(mut f, centers[0u64].0 - r * 0.52, cy, labels[0u64].clone(), exclusive[0u64], font, ink.clone(), r * 1.15)
+        e2_venn_lobe_label(mut f, centers[1u64].0 + r * 0.52, cy, labels[1u64].clone(), exclusive[1u64], font, ink.clone(), r * 1.15)
+        e2_venn_zone_label(mut f, cx, cy, pair[1u64], font, ink)
+    } else {
+        // Outer lobe annotations for each of the three sets.
+        e2_venn_lobe_label(mut f, centers[0u64].0, centers[0u64].1 - r * 0.62,
+            labels[0u64].clone(), exclusive[0u64], font, ink.clone(), r * 1.1)
+        e2_venn_lobe_label(mut f, centers[1u64].0 - r * 0.42, centers[1u64].1 + r * 0.45,
+            labels[1u64].clone(), exclusive[1u64], font, ink.clone(), r * 1.1)
+        e2_venn_lobe_label(mut f, centers[2u64].0 + r * 0.42, centers[2u64].1 + r * 0.45,
+            labels[2u64].clone(), exclusive[2u64], font, ink.clone(), r * 1.1)
+
+        // Pairwise-only zones sit between two centers, nudged away from the
+        // third set; the three-way zone sits at the triangle centroid.
+        let pairs: Vec<(u64, u64, u64)> = [(0u64, 1u64, 2u64), (0u64, 2u64, 1u64), (1u64, 2u64, 0u64)]
+        for (a, b, other) in pairs {
+            let mx = (centers[a].0 + centers[b].0) * 0.5
+            let my = (centers[a].1 + centers[b].1) * 0.5
+            let vx = mx - centers[other].0
+            let vy = my - centers[other].1
+            let len = (vx * vx + vy * vy).sqrt()
+            let shift = if len > 1e-9 { r * 0.2 / len } else { 0.0 }
+            let zone = std.num.max(pair[a * m + b] - triple, 0.0)
+            e2_venn_zone_label(mut f, mx + vx * shift, my + vy * shift, zone, font, ink.clone())
+        }
+        e2_venn_zone_label(mut f, cx, cy, triple, font, ink)
+    }
+
+    reindex(mut f)
+    f
+}
