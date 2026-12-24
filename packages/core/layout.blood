@@ -456,7 +456,7 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
             prims.push(.Text { x: right + 8.0, y: ty + 3.0, text: c.y2.tick_text(t, yr2.step), size: ink.font_size, fill: ink.text.clone() })
         }
         if !c.y2.label.is_empty() {
-            prims.push(.Text { x: right, y: top - 5.0, text: c.y2.label.clone(), anchor: .End, size: ink.font_size, fill: ink.text.clone() })
+            prims.push(.Text { x: right + 8.0, y: top - 5.0, text: c.y2.label.clone(), anchor: .Start, size: ink.font_size, fill: ink.text.clone() })
         }
     }
     if c.x.label.len() > 0 {

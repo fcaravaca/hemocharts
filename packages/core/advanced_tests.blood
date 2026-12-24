@@ -478,7 +478,7 @@ test "violin renders a smooth KDE polygon, IQR whiskers, median dot, y_map, and 
         assert false
         return
     }
-    assert fill == "#123456"
+    assert fill == "#708599"
     assert points.len() == 57u64
     let cx = points[0].x
     assert (points[28].x - cx).abs() < 1e-9

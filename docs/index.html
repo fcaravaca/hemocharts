@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="hemocharts: a zero-dependency charting IR and renderer suite written in Blood, with 30 live interactive Wasm charts (2 hero + 28 gallery), hover tooltips, and a WebAssembly playground.">
+<meta name="description" content="hemocharts: a zero-dependency charting IR and renderer suite written in Blood, with 34 live interactive Wasm charts (2 hero + 32 gallery), hover tooltips, and a WebAssembly playground.">
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-<title>hemocharts · charts for Blood 0.0.20</title>
+<title>hemocharts · charts for Blood 0.0.21</title>
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box;border-radius:0}
@@ -119,7 +119,7 @@ td.muted{color:#8f8c86;font-size:11px}
 </head>
 <body>
 <header class="topbar">
-<a class="brand" href="#top"><img src="./favicon.svg" alt="" width="22" height="22">hemocharts<span class="slash"> / </span>BLOOD 0.0.20</a>
+<a class="brand" href="#top"><img src="./favicon.svg" alt="" width="22" height="22">hemocharts<span class="slash"> / </span>BLOOD 0.0.21</a>
 <span class="top-meta">Experimental pre-alpha</span>
 <nav aria-label="Sections">
 <a href="#playground">Playground</a><a href="#gallery">Gallery</a><a href="./examples.html">Cookbook</a><a href="#api">API</a><a href="#status">Status</a>
@@ -127,13 +127,13 @@ td.muted{color:#8f8c86;font-size:11px}
 </header>
 <main id="top" class="wrap">
 <section class="hero">
-<div class="kicker"><span class="name">hemocharts</span><span class="slash">/</span><span>BLOOD 0.0.20</span><span class="badge">Experimental pre-alpha</span><span class="rule"></span><span>Zero JS dependencies · 1 shared Wasm instance</span></div>
+<div class="kicker"><span class="name">hemocharts</span><span class="slash">/</span><span>BLOOD 0.0.21</span><span class="badge">Experimental pre-alpha</span><span class="rule"></span><span>Zero JS dependencies · 1 shared Wasm instance</span></div>
 <h1 class="display">A zero-dependency charting <em>IR</em> and renderer suite written in Blood.</h1>
-<p class="hero-lede">hemocharts turns data into a renderer-independent <code>Frame</code> of drawing primitives in pure Blood, then paints it as standalone SVG or native vector geometry on Canvas 2D. 30 live interactive Wasm charts (2 hero + 28 gallery) in six families, four themes, customizable fill patterns, eased animations and a live WebAssembly playground — with no JavaScript charting library, framework or runtime dependency.</p>
-<p class="hero-warn"><strong>An honest experiment.</strong> This is an early pre-alpha built in Blood 0.0.20 to explore what data visualization looks like in a new language. The API, scales and charts are unaudited: expect sharp edges and breaking changes. Please do not use it to make decisions that matter.</p>
+<p class="hero-lede">hemocharts turns data into a renderer-independent <code>Frame</code> of drawing primitives in pure Blood, then paints it as standalone SVG or native vector geometry on Canvas 2D. 34 live interactive Wasm charts (2 hero + 32 gallery) in six families, four themes, customizable fill patterns, eased animations and a live WebAssembly playground — with no JavaScript charting library, framework or runtime dependency.</p>
+<p class="hero-warn"><strong>An honest experiment.</strong> This is an early pre-alpha built in Blood 0.0.21 to explore what data visualization looks like in a new language. The API, scales and charts are unaudited: expect sharp edges and breaking changes. Please do not use it to make decisions that matter.</p>
 <div class="cta-row">
 <a class="btn" href="#playground">Try Live Playground</a>
-<a class="btn alt" href="#gallery">Explore 28 charts</a>
+<a class="btn alt" href="#gallery">Explore 32 charts</a>
 <a class="textlink" href="./playground/index.html">Open Fullscreen ↗</a>
 </div>
 <div class="hero-figs">
@@ -152,18 +152,18 @@ td.muted{color:#8f8c86;font-size:11px}
 <section class="section" id="playground">
 <div class="sec-head"><div class="sec-num">01</div><div>
 <h2>Live WebAssembly playground</h2>
-<p class="sec-desc">Blood compiled to <code>wasm32</code> driving Canvas 2D directly in your browser. Step through 28 chart types and 2 interactive stress-test clouds, cycle themes and fill patterns, toggle series in the legend, zoom and pan, replay eased animations and inspect prims / hits counters — no server required after the page loads.</p>
+<p class="sec-desc">Blood compiled to <code>wasm32</code> driving Canvas 2D directly in your browser. Step through 32 chart types and 2 interactive stress-test clouds, cycle themes and fill patterns, toggle series in the legend, zoom and pan, replay eased animations and inspect prims / hits counters — no server required after the page loads.</p>
 </div></div>
 <div class="pg-wrap">
-<div class="pg-bar"><span class="dot"></span><span class="ok">hemocharts / surface.wasm</span><span>28 chart types + 2 stress clouds · 4 themes · Canvas 2D</span><span class="right"><a href="#playground">Embed</a><a href="./playground/index.html">Open Fullscreen ↗</a></span></div>
+<div class="pg-bar"><span class="dot"></span><span class="ok">hemocharts / surface.wasm</span><span>32 chart types + 2 stress clouds · 4 themes · Canvas 2D</span><span class="right"><a href="#playground">Embed</a><a href="./playground/index.html">Open Fullscreen ↗</a></span></div>
 <iframe src="./playground/index.html" title="hemocharts WebAssembly playground" style="width:100%;max-width:980px;height:760px;border:1px solid #23211e;background:#090909;display:block;"></iframe>
 <div class="pg-caption"><span>Rendered by <code>hemocharts.ui.adapter_canvas.paint_colored</code> · vector triangles, <code>fillRect</code> fast path, batched circles</span><span><code>&lt; / &gt;</code> step charts · <code>theme</code> · <code>pattern</code> · <code>Replay</code></span></div>
 </div>
 </section>
 <section class="section" id="gallery">
 <div class="sec-head"><div class="sec-num">02</div><div>
-<h2>28 interactive Wasm charts</h2>
-<p class="sec-desc">Six families (Cartesian 12, statistical 4, financial 2, radial 3, relational/hierarchical 5, temporal 2) rendered live by <strong>one shared <code>surface.wasm</code> instance</strong> into 28 Canvas 2D surfaces via <code>hemocharts.hit_test</code> and <code>hemocharts.ui.adapter_canvas.paint_colored</code>. Hover any bar, point, sector or cell for an exact Blood hit-test tooltip; click a legend entry to toggle a series and recompute axes live in Wasm. Themes default to <code>Theme.blood()</code> and the halftone <code>Theme.blood_vault()</code>; each card shows the core entry point that built it. The 2k and 20k stress-test clouds run only in the live Wasm playground above.</p>
+<h2>32 interactive Wasm charts</h2>
+<p class="sec-desc">Six families (Cartesian 12, statistical 6, financial 2, radial 3, relational/hierarchical 6, temporal 3) rendered live by <strong>one shared <code>surface.wasm</code> instance</strong> into 32 Canvas 2D surfaces via <code>hemocharts.hit_test</code> and <code>hemocharts.ui.adapter_canvas.paint_colored</code>. Hover any bar, point, sector or cell for an exact Blood hit-test tooltip; click a legend entry to toggle a series and recompute axes live in Wasm. Themes default to <code>Theme.blood()</code> and the halftone <code>Theme.blood_vault()</code>; each card shows the core entry point that built it. The 2k and 20k stress-test clouds run only in the live Wasm playground above.</p>
 <div class="gallery-bar"><span class="gallery-label">THEME</span><button type="button" data-gallery-theme="alternate" class="gallery-theme on">Alternate</button><button type="button" data-gallery-theme="0" class="gallery-theme">Ink</button><button type="button" data-gallery-theme="1" class="gallery-theme">Vault</button><button type="button" data-gallery-theme="2" class="gallery-theme">Paper</button><button type="button" data-gallery-theme="3" class="gallery-theme">Light</button></div>
 </div></div>
 <div class="fam" id="fam-A">
@@ -232,7 +232,7 @@ td.muted{color:#8f8c86;font-size:11px}
 </div>
 </div>
 <div class="fam" id="fam-B">
-<div class="fam-head"><span class="fam-tag">B</span><h3>Statistical</h3><span class="fam-count">4 charts</span><span class="fam-note">distributions, quartiles, confidence intervals, density</span></div>
+<div class="fam-head"><span class="fam-tag">B</span><h3>Statistical</h3><span class="fam-count">6 charts</span><span class="fam-note">distributions, quartiles, confidence intervals, density ridges & hexbins</span></div>
 <div class="grid">
 <article class="chart-card card" data-card="12" data-theme="1">
 <div class="card-head"><span class="card-num">13</span><span class="card-title">Histogram</span><span class="card-fam">Statistical</span></div>
@@ -253,6 +253,16 @@ td.muted{color:#8f8c86;font-size:11px}
 <div class="card-head"><span class="card-num">16</span><span class="card-title">Violin</span><span class="card-fam">Statistical</span></div>
 <div class="card-plot"></div>
 <code class="card-api">violin(KDE groups, opts, Theme.blood_vault())</code>
+</article>
+<article class="chart-card card" data-card="28" data-theme="0">
+<div class="card-head"><span class="card-num">29</span><span class="card-title">Ridgeline</span><span class="card-fam">Statistical</span></div>
+<div class="card-plot"></div>
+<code class="card-api">ridgeline(6 KDE groups, opts, Theme.blood())</code>
+</article>
+<article class="chart-card card" data-card="31" data-theme="1">
+<div class="card-head"><span class="card-num">32</span><span class="card-title">Hexbin</span><span class="card-fam">Statistical</span></div>
+<div class="card-plot"></div>
+<code class="card-api">hexbin(240 points, 22 cols, opts, Theme.blood_vault())</code>
 </article>
 </div>
 </div>
@@ -292,7 +302,7 @@ td.muted{color:#8f8c86;font-size:11px}
 </div>
 </div>
 <div class="fam" id="fam-E">
-<div class="fam-head"><span class="fam-tag">E</span><h3>Relational / hierarchical</h3><span class="fam-count">5 charts</span><span class="fam-note">matrices, nested areas, networks, terms, flows</span></div>
+<div class="fam-head"><span class="fam-tag">E</span><h3>Relational / hierarchical</h3><span class="fam-count">6 charts</span><span class="fam-note">matrices, nested areas, networks, terms, flows & slopes</span></div>
 <div class="grid">
 <article class="chart-card card" data-card="21" data-theme="1">
 <div class="card-head"><span class="card-num">22</span><span class="card-title">Heatmap</span><span class="card-fam">Relational</span></div>
@@ -319,10 +329,15 @@ td.muted{color:#8f8c86;font-size:11px}
 <div class="card-plot"></div>
 <code class="card-api">sankey(layered nodes, flows, opts, Theme.blood())</code>
 </article>
+<article class="chart-card card" data-card="30" data-theme="0">
+<div class="card-head"><span class="card-num">31</span><span class="card-title">Slopegraph</span><span class="card-fam">Relational</span></div>
+<div class="card-plot"></div>
+<code class="card-api">slopegraph(left, right, 8 items, opts, Theme.blood())</code>
+</article>
 </div>
 </div>
 <div class="fam" id="fam-F">
-<div class="fam-head"><span class="fam-tag">F</span><h3>Temporal</h3><span class="fam-count">2 charts</span><span class="fam-note">UTC axes and day-of-week contribution grids</span></div>
+<div class="fam-head"><span class="fam-tag">F</span><h3>Temporal</h3><span class="fam-count">3 charts</span><span class="fam-note">UTC axes, contribution grids & centered streams</span></div>
 <div class="grid">
 <article class="chart-card card" data-card="26" data-theme="0">
 <div class="card-head"><span class="card-num">27</span><span class="card-title">UTC time series</span><span class="card-fam">Temporal</span></div>
@@ -333,6 +348,11 @@ td.muted{color:#8f8c86;font-size:11px}
 <div class="card-head"><span class="card-num">28</span><span class="card-title">Contribution calendar</span><span class="card-fam">Temporal</span></div>
 <div class="card-plot"></div>
 <code class="card-api">calendar_matrix(140 days, 3u64, opts, Theme.blood())</code>
+</article>
+<article class="chart-card card" data-card="29" data-theme="1">
+<div class="card-head"><span class="card-num">30</span><span class="card-title">Streamgraph</span><span class="card-fam">Temporal</span></div>
+<div class="card-plot"></div>
+<code class="card-api">streamgraph(labels, 4 series, opts, Theme.blood_vault())</code>
 </article>
 </div>
 </div>
@@ -353,7 +373,7 @@ blood pkg add https://github.com/fcaravaca/hemocharts.git --branch=main --path=p
 
 # Resolve and lock dependencies
 blood pkg lock</code></pre>
-<div class="doc-note">Requires Blood 0.0.20; blood pkg add needs --branch=main, --tag or --rev (verified with --dry-run).</div>
+<div class="doc-note">Requires Blood 0.0.21; blood pkg add needs --branch=main, --tag or --rev (verified with --dry-run).</div>
 </article>
 <article class="doc-card">
 <div class="doc-head"><span>Quick Cartesian</span><span class="tag">01 / START HERE</span></div>
@@ -390,7 +410,7 @@ let textured = chart.render(ink_theme)</code></pre>
 <div class="doc-note">hemocharts.svg collects non-solid patterns into &lt;defs&gt;&lt;pattern&gt; overlays; Canvas 2D paints halftone dots with a fillRect fast path.</div>
 </article>
 <article class="doc-card">
-<div class="doc-head"><span>Specialized plots</span><span class="tag">03 / 28 TYPES</span></div>
+<div class="doc-head"><span>Specialized plots</span><span class="tag">03 / 32 TYPES</span></div>
 <pre><code>let opts = hemocharts.Options { width: 420, height: 240 }
 let ink  = hemocharts.Theme.blood()
 let vault = hemocharts.Theme.blood_vault()
@@ -403,7 +423,11 @@ hemocharts.sankey(nodes, links, opts, ink)
 hemocharts.violin(groups, opts, vault)
 hemocharts.calendar_matrix(days, 3u64, opts, ink)
 hemocharts.pie_themed(slices, opts, ink)
-hemocharts.heatmap_themed(rows, opts, vault)</code></pre>
+hemocharts.heatmap_themed(rows, opts, vault)
+hemocharts.ridgeline(groups, opts, ink)
+hemocharts.streamgraph(labels, series, opts, vault)
+hemocharts.slopegraph(left_title, right_title, items, opts, ink)
+hemocharts.hexbin(points, 22u64, opts, vault)</code></pre>
 <div class="doc-note">Density, financial, radial, flow, matrix and calendar builders all return the same Frame of prims and hits.</div>
 </article>
 <article class="doc-card">
@@ -437,11 +461,11 @@ let chosen = hemocharts.select_rect(frame, x0, y0, x1, y1)</code></pre>
 <section class="section" id="status">
 <div class="sec-head"><div class="sec-num">04</div><div>
 <h2>Status &amp; packages</h2>
-<p class="sec-desc">A transparent snapshot of what exists today in Blood 0.0.19, what is experimental, and how the workspace packages fit together.</p>
+<p class="sec-desc">A transparent snapshot of what exists today in Blood 0.0.21, what is experimental, and how the workspace packages fit together.</p>
 </div></div>
 <div class="status-grid">
 <div class="status-card"><h3>Works today</h3><ul>
-<li><span>30 live Wasm canvases</span> — 2 hero figures + 28 gallery charts across 6 families, sharing 1 Wasm instance, with hit-test tooltips &amp; clickable legends</li>
+<li><span>34 live Wasm canvases</span> — 2 hero figures + 32 gallery charts across 6 families, sharing 1 Wasm instance, with hit-test tooltips &amp; clickable legends</li>
 <li><span>Theme.blood()</span>, <span>blood_vault()</span>, <span>blood_paper()</span>, light &amp; dark</li>
 <li><span>FillPattern</span>: Solid, Halftone, Scanlines, Stipple, Hatch</li>
 <li><span>Reveal</span> &amp; <span>interpolate_eased</span> animations</li>
@@ -449,7 +473,7 @@ let chosen = hemocharts.select_rect(frame, x0, y0, x1, y1)</code></pre>
 <li><span>Wasm32</span> Canvas 2D playground and SVG renderer</li>
 </ul></div>
 <div class="status-card"><h3>Pre-alpha caveats</h3><ul>
-<li>Experimental <span>Blood 0.0.19</span> project; APIs may change without notice</li>
+<li>Experimental <span>Blood 0.0.21</span> project; APIs may change without notice</li>
 <li>Charts are <span>unaudited</span> — verify scales and statistics independently</li>
 <li>No accessibility or print audit yet</li>
 <li>The 2k/20k stress clouds are only available in the live Wasm playground above</li>
@@ -465,7 +489,7 @@ let chosen = hemocharts.select_rect(frame, x0, y0, x1, y1)</code></pre>
 </div>
 </section>
 <footer class="footer">
-<span>hemocharts · MIT License · Blood 0.0.19 experimental pre-alpha</span>
+<span>hemocharts · MIT License · Blood 0.0.21 experimental pre-alpha</span>
 <span><a href="https://github.com/fcaravaca/hemocharts">GitHub ↗</a> · <a href="./playground/index.html">Playground ↗</a> · <a href="#top">Back to top ↑</a></span>
 </footer>
 </main>

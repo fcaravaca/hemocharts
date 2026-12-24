@@ -1,9 +1,9 @@
 namespace hemocharts.gallery
 
-// Single source of truth for the 28 gallery charts shown on the public site and rendered
+// Single source of truth for the 32 gallery charts shown on the public site and rendered
 // by the shared Wasm surface. Deterministic data, zero external assets.
 
-pub const COUNT: u64 = 28u64
+pub const COUNT: u64 = 32u64
 
 // 0 = blood ink, 1 = blood vault, 2 = blood paper, 3 = light.
 pub fn theme(t: u64) -> hemocharts.Theme {
@@ -43,12 +43,19 @@ pub fn title(card: u64) -> str {
         24 => "Wordcloud"
         25 => "Sankey"
         26 => "UTC time series"
-        _ => "Contribution calendar"
+        27 => "Contribution calendar"
+        28 => "Ridgeline"
+        29 => "Streamgraph"
+        30 => "Slopegraph"
+        _ => "Hexbin"
     }
 }
 
 pub fn family(card: u64) -> str {
-    if card < 12u64 { "Cartesian" }
+    if card == 28u64 || card == 31u64 { "Statistical" }
+    else if card == 29u64 { "Temporal" }
+    else if card == 30u64 { "Relational" }
+    else if card < 12u64 { "Cartesian" }
     else if card < 16u64 { "Statistical" }
     else if card < 18u64 { "Financial" }
     else if card < 21u64 { "Radial" }
@@ -85,13 +92,17 @@ pub fn api(card: u64) -> str {
         24 => "wordcloud(weighted terms, opts, Theme.blood())"
         25 => "sankey(layered nodes, flows, opts, Theme.blood())"
         26 => "Axis.kind = .Time"
-        _ => "calendar_matrix(140 days, 3u64, opts, Theme.blood())"
+        27 => "calendar_matrix(140 days, 3u64, opts, Theme.blood())"
+        28 => "ridgeline(6 KDE groups, opts, Theme.blood())"
+        29 => "streamgraph(labels, 4 series, opts, Theme.blood_vault())"
+        30 => "slopegraph(left, right, 8 items, opts, Theme.blood())"
+        _ => "hexbin(240 points, 22 cols, opts, Theme.blood_vault())"
     }
 }
 
 // The editorial alternating ink/vault rhythm of the original SVG gallery.
 pub fn default_theme(card: u64) -> u64 {
-    let vault: Vec<u64> = [2u64, 5u64, 6u64, 10u64, 12u64, 13u64, 15u64, 17u64, 20u64, 21u64, 22u64]
+    let vault: Vec<u64> = [2u64, 5u64, 6u64, 10u64, 12u64, 13u64, 15u64, 17u64, 20u64, 21u64, 22u64, 29u64, 31u64]
     for v in vault {
         if card == v { return 1u64 }
     }
@@ -347,6 +358,63 @@ pub fn sankey_links() -> Vec<hemocharts.SankeyLink> {
     ]
 }
 
+priv fn ridgeline_groups() -> Vec<hemocharts.ViolinGroup> {
+    [
+        hemocharts.ViolinGroup { label: "Cache", samples: [6.0, 8.0, 9.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 18.0, 19.0, 21.0, 23.0, 26.0] },
+        hemocharts.ViolinGroup { label: "Edge", samples: [12.0, 15.0, 17.0, 19.0, 21.0, 22.0, 24.0, 26.0, 28.0, 31.0, 33.0, 36.0, 40.0, 44.0] },
+        hemocharts.ViolinGroup { label: "API", samples: [22.0, 27.0, 30.0, 34.0, 38.0, 41.0, 44.0, 47.0, 52.0, 57.0, 62.0, 68.0, 74.0, 80.0] },
+        hemocharts.ViolinGroup { label: "Auth", samples: [30.0, 34.0, 37.0, 40.0, 42.0, 45.0, 47.0, 49.0, 52.0, 55.0, 58.0, 62.0, 66.0, 71.0] },
+        hemocharts.ViolinGroup { label: "DB", samples: [38.0, 43.0, 47.0, 51.0, 55.0, 59.0, 63.0, 67.0, 71.0, 75.0, 79.0, 84.0, 88.0, 93.0] },
+        hemocharts.ViolinGroup { label: "Wasm", samples: [16.0, 20.0, 24.0, 29.0, 34.0, 40.0, 46.0, 52.0, 58.0, 64.0, 70.0, 76.0, 82.0, 88.0] }
+    ]
+}
+
+priv fn stream_labels() -> Vec<str> {
+    ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+}
+
+priv fn stream_series() -> Vec<hemocharts.Series> {
+    [
+        hemocharts.Series { name: "Core", color: "", points: ys([18.0, 22.0, 26.0, 23.0, 19.0, 15.0, 14.0, 18.0, 25.0, 31.0, 34.0, 30.0]) },
+        hemocharts.Series { name: "Canvas", color: "", points: ys([10.0, 12.0, 11.0, 16.0, 22.0, 28.0, 32.0, 29.0, 23.0, 17.0, 13.0, 11.0]) },
+        hemocharts.Series { name: "Layout", color: "", points: ys([8.0, 9.0, 13.0, 14.0, 12.0, 10.0, 9.0, 12.0, 16.0, 18.0, 15.0, 12.0]) },
+        hemocharts.Series { name: "Wasm", color: "", points: ys([5.0, 6.0, 8.0, 11.0, 15.0, 20.0, 24.0, 26.0, 22.0, 18.0, 14.0, 9.0]) }
+    ]
+}
+
+priv fn slope_items() -> Vec<hemocharts.SlopeItem> {
+    [
+        hemocharts.SlopeItem { label: "Bars", left: 62.0, right: 78.0, color: "" },
+        hemocharts.SlopeItem { label: "Violin", left: 54.0, right: 71.0, color: "" },
+        hemocharts.SlopeItem { label: "Radar", left: 81.0, right: 68.0, color: "" },
+        hemocharts.SlopeItem { label: "Sankey", left: 47.0, right: 64.0, color: "" },
+        hemocharts.SlopeItem { label: "Index", left: 73.0, right: 88.0, color: "" },
+        hemocharts.SlopeItem { label: "SVG", left: 66.0, right: 59.0, color: "" },
+        hemocharts.SlopeItem { label: "Canvas", left: 39.0, right: 83.0, color: "" },
+        hemocharts.SlopeItem { label: "Wasm", left: 58.0, right: 92.0, color: "" }
+    ]
+}
+
+priv fn hexbin_points() -> Vec<hemocharts.Point> {
+    let out: Vec<hemocharts.Point> = Vec.with_capacity<hemocharts.Point>(240u64)
+    let seed: u64 = 99173u64
+    let i: u64 = 0u64
+    while i < 240u64 {
+        let u1 = lcg_step(mut seed)
+        let u2 = lcg_step(mut seed)
+        let u3 = lcg_step(mut seed)
+        let cx = if i % 3u64 == 0u64 { 28.0 } else if i % 3u64 == 1u64 { 68.0 } else { 52.0 }
+        let cy = if i % 3u64 == 0u64 { 30.0 } else if i % 3u64 == 1u64 { 62.0 } else { 22.0 }
+        let spread = if i % 3u64 == 1u64 { 13.0 } else if i % 3u64 == 0u64 { 11.0 } else { 8.0 }
+        // Deterministic triangular jitter produces three soft density clusters.
+        let x = cx + (u1 + u2 - 1.0) * spread
+        let y = cy + (u2 + u3 - 1.0) * spread
+        out.push(hemocharts.Point { x, y })
+        i += 1u64
+    }
+    out
+}
+
 // ---------------------------------------------------------------------------
 // Chart / Frame construction
 // ---------------------------------------------------------------------------
@@ -491,6 +559,10 @@ pub fn frame(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64) -> 
     if card == 24 { return hemocharts.wordcloud(word_items(), opts, th) }
     if card == 25 { return hemocharts.sankey(sankey_nodes(), sankey_links(), opts, th) }
     if card == 27 { return hemocharts.calendar_matrix(calendar_values(), 3u64, opts, th) }
+    if card == 28 { return hemocharts.ridgeline(ridgeline_groups(), opts, th) }
+    if card == 29 { return hemocharts.streamgraph(stream_labels(), stream_series(), opts, th) }
+    if card == 30 { return hemocharts.slopegraph("v0.20", "v0.21", slope_items(), opts, th) }
+    if card == 31 { return hemocharts.hexbin(hexbin_points(), 22u64, opts, th) }
     chart(card, theme_id, hidden, width, height).render(th)
 }
 
@@ -605,6 +677,32 @@ pub fn tooltip(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64, h
         let vals = calendar_values()
         if h.point < vals.len() { return "Calendar · day #${h.point + 1u64} · ${fmt(vals[h.point])} commits" }
     }
+    if card == 28u64 {
+        let gs = ridgeline_groups()
+        if h.point < gs.len() { return "${gs[h.point].label} · ${gs[h.point].samples.len()} samples" }
+    }
+    if card == 29u64 {
+        let ss = stream_series()
+        if h.series < ss.len() {
+            let total: f64 = 0.0
+            for p in ss[h.series].points { total += p.y }
+            return "${ss[h.series].name} · ${fmt(total)} total flow"
+        }
+    }
+    if card == 30u64 {
+        let items = slope_items()
+        if h.point < items.len() {
+            let it = items[h.point]
+            return "${it.label} · ${fmt(it.left)} → ${fmt(it.right)}"
+        }
+    }
+    if card == 31u64 {
+        let pts = hexbin_points()
+        if h.point < pts.len() {
+            let p = pts[h.point]
+            return "Hexbin · point #${h.point + 1u64} · x ${fmt(p.x)} · y ${fmt(p.y)}"
+        }
+    }
     let c = chart(card, theme_id, hidden, width, height)
     if card == 12u64 {
         let lo = 11.0 + h.point.to_f64() * 8.0
@@ -632,7 +730,7 @@ pub fn tooltip(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64, h
 // Tests
 // ---------------------------------------------------------------------------
 
-test "gallery builds all 28 interactive frames" {
+test "gallery builds all 32 interactive frames" {
     let total_hits: u64 = 0
     let legend_cards: u64 = 0
     for i in 0..COUNT {
@@ -649,6 +747,14 @@ test "gallery builds all 28 interactive frames" {
     }
     assert total_hits > 150u64
     assert legend_cards >= 3u64
+    assert title(28u64) == "Ridgeline" && family(28u64) == "Statistical"
+    assert title(29u64) == "Streamgraph" && family(29u64) == "Temporal"
+    assert title(30u64) == "Slopegraph" && family(30u64) == "Relational"
+    assert title(31u64) == "Hexbin" && family(31u64) == "Statistical"
+    assert frame(28u64, 0u64, 0u64, 420u64, 240u64).hits.len() == 6u64
+    assert frame(29u64, 1u64, 0u64, 420u64, 240u64).hits.len() == 4u64
+    assert frame(30u64, 0u64, 0u64, 420u64, 240u64).hits.len() == 8u64
+    assert frame(31u64, 1u64, 0u64, 420u64, 240u64).hits.len() > 20u64
 }
 
 test "gallery legend toggles series hidden and recomputes axes" {

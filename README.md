@@ -3,7 +3,7 @@
 </p>
 
 > [!NOTE]
-> **Just an experiment.** Built out of curiosity to see what data visualization looks like in Blood `0.0.20` — not necessarily the most natural use case for the language, and not intended as a serious production library (APIs, scales, and charts are unaudited). If people find it useful, happy to take it further; otherwise, enjoy exploring it for what it is.
+> **Just an experiment.** Built out of curiosity to see what data visualization looks like in Blood `0.0.21` — not necessarily the most natural use case for the language, and not intended as a serious production library (APIs, scales, and charts are unaudited). If people find it useful, happy to take it further; otherwise, enjoy exploring it for what it is.
 >
 > **Live docs & WebAssembly playground:** https://fcaravaca.github.io/hemocharts/
 
@@ -11,9 +11,9 @@ A charting library written in Blood: a pure core turns data into a `Frame` of
 renderer-independent drawing primitives, pluggable renderers draw that frame as
 SVG or through Blood UI, and an interactive playground compiles to WebAssembly.
 
-The library ships **28 chart types** across six families — Cartesian (12),
-statistical (4), financial (2), radial (3), hierarchical/relational (5) and
-temporal (2) — plus **2 interactive stress-test clouds** (`Bench 2k`,
+The library ships **32 chart types** across six families — Cartesian (12),
+statistical (6), financial (2), radial (3), hierarchical/relational (6) and
+temporal (3) — plus **2 interactive stress-test clouds** (`Bench 2k`,
 `Bench 20k`) in the playground and gallery, with a themed palette system,
 customizable `FillPattern` textures, eased animations, and native vector
 rendering on Canvas 2D.
@@ -32,18 +32,18 @@ blood pkg lock
 ```
 
 `blood pkg add` requires `--branch=main`, `--tag` or `--rev` (verified with
-`blood pkg add --dry-run` on Blood 0.0.20).
+`blood pkg add --dry-run` on Blood 0.0.21).
 
-## 28 chart types
+## 32 chart types
 
 | Family | Chart types | Core entry points |
 | --- | --- | --- |
 | Cartesian (12) | Bars, grouped bars, stacked bars, horizontal bars, line, smooth, step, area, stem, scatter, bubble, dual Y | `categories_with`, `hbar`, `Series.bar`, `Series.line`, `Series.smooth`, `Series.step`, `Series.area`, `Series.scatter`, `.Stem`, `.Bubble`, `Series.secondary` + `Chart.y2` |
-| Statistical (4) | Histogram, boxplot, error band, violin | `histogram`, `boxplot`, `error_band`, `violin` |
+| Statistical (6) | Histogram, boxplot, error band, violin, ridgeline, hexbin | `histogram`, `boxplot`, `error_band`, `violin`, `ridgeline`, `hexbin` |
 | Financial (2) | Candlestick, waterfall | `candlestick`, `waterfall` |
 | Radial (3) | Pie, doughnut, radar | `pie`, `doughnut`, `radar`, `radar_labeled` |
-| Hierarchical, relational & matrix (5) | Heatmap, treemap, node-link graph, wordcloud, Sankey | `heatmap`, `treemap`, `graph`, `wordcloud`, `sankey` |
-| Temporal (2) | UTC time series, contribution calendar | `Axis.kind = .Time`, `calendar_matrix` |
+| Hierarchical, relational & matrix (6) | Heatmap, treemap, node-link graph, wordcloud, Sankey, slopegraph | `heatmap`, `treemap`, `graph`, `wordcloud`, `sankey`, `slopegraph` |
+| Temporal (3) | UTC time series, contribution calendar, streamgraph | `Axis.kind = .Time`, `calendar_matrix`, `streamgraph` |
 
 ### Interactive stress-test clouds (2)
 
@@ -140,12 +140,12 @@ hover and rectangular selection:
 
 | Path | Package | Contents |
 | --- | --- | --- |
-| `packages/core` | `hemocharts` | Model (`Chart`, `Series`, `Axis`, `Annotation`, `Theme`, `FillPattern`), scales, ticks, layout to `Frame`/`Prim`, all 28 chart builders, `hit_test`, `select_rect`, zoom/pan, patterns and interpolation. Zero dependencies or rendering. |
+| `packages/core` | `hemocharts` | Model (`Chart`, `Series`, `Axis`, `Annotation`, `Theme`, `FillPattern`), scales, ticks, layout to `Frame`/`Prim`, all 32 chart builders, `hit_test`, `select_rect`, zoom/pan, patterns and interpolation. Zero dependencies or rendering. |
 | `packages/svg` | `hemocharts.svg` | SVG renderer (`svg(Frame) -> str`) and helpers (`render`, `bar_chart`, `line_chart`). |
 | `packages/ui` | `hemocharts.ui` | `Frame` -> `ui.View` adapters: `adapter_canvas` (`parse_color`, `paint_prim`, `paint_colored`) paints using the frame's colors and vector triangles, and `adapter` (`paint`) uses the app's own styles. |
 | `packages/web` | `hemocharts.web` | Reusable bridge over `ui.web`: state in `std.hot` boxes and `open`/`close`/`step`/`edit`/`read_*` helpers for wasm `@export` entry points. |
-| `examples/playground` | `playground` | Interactive web app over `adapter_canvas`: 28 chart types + 2 stress-test clouds, 4 themes, zoom/pan, `FillPattern` textures, hover, clickable legend, JSON/code views, eased animations, and prims/hits benchmarks. |
-| `examples/gallery` | `gallery` | SVG gallery of all 28 chart types plus 2 separately labeled stress clouds (`html()`; `web.html` is the generated page). |
+| `examples/playground` | `playground` | interactive web app over `adapter_canvas`: 32 chart types + 2 stress-test clouds, 4 themes, zoom/pan, `FillPattern` textures, hover, clickable legend, JSON/code views, eased animations, and prims/hits benchmarks. |
+| `examples/gallery` | `gallery` | SVG gallery of all 32 chart types plus 2 separately labeled stress clouds (`html()`; `web.html` is the generated page). |
 | `examples/preview` | `preview` | Showcase page in Blood ink/paper style (`preview.html`) with prims/hits metrics. |
 
 ## Benchmarks
@@ -156,7 +156,7 @@ ECharts, and uPlot benchmark results — along with reproducible scripts — liv
 
 ## Dependencies
 
-- [Blood](https://github.com/anomalyco/blood) `0.0.20` (compiler and stdlib)
+- [Blood](https://github.com/anomalyco/blood) `0.0.21` (compiler and stdlib)
 - Clang 16+ and `lld` (native compilation; `wasm-ld` for the wasm32 target)
 - Python 3 only to serve the playground and run the smoke test
 
@@ -186,7 +186,7 @@ python3 examples/playground/serve.py 8124
 SVG examples (no UI or Wasm required):
 
 ```sh
-blood run gallery.main    # writes the 28-chart HTML gallery (+ 2 stress clouds) to stdout (examples/gallery/web.html)
+blood run gallery.main    # writes the 32-chart HTML gallery (+ 2 stress clouds) to stdout (examples/gallery/web.html)
 blood run preview.main    # writes preview.html
 ```
 
@@ -194,7 +194,7 @@ Playground:
 
 - `ink` / `vault` / `paper` / `light` themes and `JSON` view; `theme` button
   cycles through all four themes, `pattern` cycles halftone / hatch / solid.
-- `<` / `>` step through the 28 chart types and 2 stress-test clouds; `prev week` / `this week`,
+- `<` / `>` step through the 32 chart types and 2 stress-test clouds; `prev week` / `this week`,
   `labels off` / `labels on`, `zoom +/-`, `pan </>`, `reset`, and `View code`
   control the view; `Replay` animates the chart with `reveal` / `interpolate_eased`.
 - Hover over geometry and click legend items to toggle series; the bar strip
@@ -209,7 +209,7 @@ LD_LIBRARY_PATH=/tmp/hg-browser-libs/usr/lib/x86_64-linux-gnu python3 examples/p
 ## Integrating the core
 
 Stability note: the core IR (`Frame`, `Prim`, `Hit`, `Theme`) is the contract for
-integrators; the 28 chart builders are experimental and subject to change.
+integrators; the 32 chart builders are experimental and subject to change.
 
 To compute geometry, you only need the `hemocharts` package:
 

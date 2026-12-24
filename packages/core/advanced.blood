@@ -782,7 +782,11 @@ pub fn violin(groups: Vec<ViolinGroup>, opts: Options, theme: Theme) -> Frame {
         reindex(mut f)
         return f
     }
-    let yr = Axis { kind: .Linear, tick_target: 5 }.range(ext)
+    let (data_lo, data_hi) = ext ?? (0.0, 1.0)
+    let data_span = std.num.max(data_hi - data_lo, 0.001)
+    // Leave headroom so every KDE silhouette can taper to a point inside the
+    // plot instead of being clipped flat by the Y axis bounds.
+    let yr = Axis { kind: .Linear, tick_target: 5 }.range(.Some((data_lo - data_span * 0.20, data_hi + data_span * 0.20)))
     if theme.show_grid {
         for t in yr.ticks {
             let ty = scale(t, yr.lo, yr.hi, bottom, top)
@@ -846,10 +850,14 @@ pub fn violin(groups: Vec<ViolinGroup>, opts: Options, theme: Theme) -> Frame {
         }
         let std_dev = (var_sum / vals.len().to_f64()).sqrt()
         let span = v_max - v_min
-        let k_lo = if span > 0.0 { v_min } else { v_min - 1.0 }
-        let k_hi = if span > 0.0 { v_max } else { v_max + 1.0 }
+        let base_lo = if span > 0.0 { v_min } else { v_min - 1.0 }
+        let base_hi = if span > 0.0 { v_max } else { v_max + 1.0 }
         let bw_silverman = 1.06 * std_dev * vals.len().to_f64().pow(-0.2)
-        let bw = std.num.max(bw_silverman, (k_hi - k_lo) * 0.12)
+        let bw = std.num.max(bw_silverman, (base_hi - base_lo) * 0.12)
+        // Evaluate the KDE slightly past the sample extremes so both tips
+        // taper smoothly to a point rather than forming flat-topped sausages.
+        let k_lo = std.num.max(yr.lo, base_lo - 1.5 * bw)
+        let k_hi = std.num.min(yr.hi, base_hi + 1.5 * bw)
 
         // Sample the Gaussian KDE at `bins + 1` evenly spaced heights so the
         // outline tapers to a point at both ends of the support.
@@ -884,6 +892,10 @@ pub fn violin(groups: Vec<ViolinGroup>, opts: Options, theme: Theme) -> Frame {
         }
 
         // One closed, smooth KDE silhouette: up the right edge, down the left.
+        // Soften the fill toward the background so the inner whisker, IQR bar
+        // and median dot read sharply against a full-color contour outline.
+        let bg = if !theme.background.is_empty() { theme.background.clone() } else { "#ffffff" }
+        let fill = adv_lerp_hex(color.clone(), bg.clone(), 0.40)
         let pts: Vec<Point> = []
         for b in 0..=bins {
             pts.push(Point { x: cx + half_w[b], y: ys_kde[b] })
@@ -894,7 +906,20 @@ pub fn violin(groups: Vec<ViolinGroup>, opts: Options, theme: Theme) -> Frame {
             pts.push(Point { x: cx - half_w[b], y: ys_kde[b] })
         }
         f.hits.push(Hit { series: 0, point: i, prim: f.prims.len() })
-        f.prims.push(.Polygon { points: move pts, fill: color.clone() })
+        f.prims.push(.Polygon { points: move pts, fill })
+        let contour_w = std.num.max(1.2, theme.line_width * 0.85)
+        for b in 0..bins {
+            f.prims.push(Prim.Line {
+                x1: cx + half_w[b], y1: ys_kde[b],
+                x2: cx + half_w[b + 1u64], y2: ys_kde[b + 1u64],
+                stroke: color.clone(), width: contour_w
+            })
+            f.prims.push(Prim.Line {
+                x1: cx - half_w[b], y1: ys_kde[b],
+                x2: cx - half_w[b + 1u64], y2: ys_kde[b + 1u64],
+                stroke: color.clone(), width: contour_w
+            })
+        }
 
         let y_min = scale(v_min, yr.lo, yr.hi, bottom, top)
         let y_max = scale(v_max, yr.lo, yr.hi, bottom, top)
