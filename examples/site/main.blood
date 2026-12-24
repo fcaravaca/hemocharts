@@ -227,6 +227,11 @@ priv fn styles() -> str {
     s
 }
 
+// Showcase-only CSS: wrap long quickstart commands instead of scrolling sideways.
+priv fn site_styles() -> str {
+    ".doc-card pre,.doc-card pre code{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}\n"
+}
+
 // ---------------------------------------------------------------------------
 // Documentation snippets (idiomatic Blood, escaped for <pre><code>)
 // ---------------------------------------------------------------------------
@@ -234,32 +239,37 @@ priv fn styles() -> str {
 priv fn docs() -> str {
     let s = "<div class=\"api-grid\">\n"
 
-    let install = r#"# Core package (zero external dependencies)
-blood pkg add https://github.com/fcaravaca/hemocharts.git --branch=main --path=packages/core --name=hemocharts
+    let install = r#"# 1. Create a Blood project and pin the tested toolchain
+blood new demo && cd demo
+blood toolchain use 0.0.22
 
-# Optional: standalone SVG renderer
-blood pkg add https://github.com/fcaravaca/hemocharts.git --branch=main --path=packages/svg --name=hemocharts.svg
+# 2. Add the core package (zero external dependencies)
+blood pkg add https://github.com/fcaravaca/hemocharts.git --tag=v0.2.1-blood0.0.22 --path=packages/core --name=hemocharts
 
-# Resolve and lock dependencies
+# 3. Optional: standalone SVG renderer
+blood pkg add https://github.com/fcaravaca/hemocharts.git --tag=v0.2.1-blood0.0.22 --path=packages/svg --name=hemocharts.svg
+
+# 4. Resolve and lock dependencies
 blood pkg lock"#
     s.push(doc_card("Install with blood pkg", "00 / INSTALL", highlight_shell(install),
-        "Requires Blood 0.0.22; blood pkg add needs --branch=main, --tag or --rev (verified with --dry-run)."))
+        "Requires Blood 0.0.22; pin a tag, branch or revision with blood pkg add."))
 
-    let quick = r#"let theme = hemocharts.Theme.blood()
+    let quick = r#"namespace demo
 
-let chart = hemocharts.Chart {
-    series: [
-        hemocharts.Series.bar("Compute", [28.0, 34.0, 26.0, 39.0]),
-        hemocharts.Series.line("Target", [30.0, 32.0, 35.0, 38.0])
-    ],
-    x: hemocharts.Axis { kind: .Category },
-    options: hemocharts.Options { width: 420, height: 240 }
-}
-
-let frame = chart.render(theme)       // hemocharts.Frame
-let drawing = hemocharts.svg.svg(frame) // standalone SVG"#
-    s.push(doc_card("Quick Cartesian", "01 / START HERE", highlight(quick),
-        "Named constructors build ordinary Series values; Chart.render(theme) lays out a renderer-independent Frame."))
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let chart = hemocharts.Chart {
+        series: [
+            hemocharts.Series.bar("Compute", [28.0, 34.0, 26.0, 39.0]),
+            hemocharts.Series.line("Target", [30.0, 32.0, 35.0, 38.0])
+        ],
+        x: hemocharts.Axis { kind: .Category },
+        options: hemocharts.Options { width: 420, height: 240 }
+    }
+    let doc = hemocharts.svg.render_themed(chart, hemocharts.Theme.blood())
+    std.sys.Stdio.write_out("${doc}\n")?
+}"#
+    s.push(doc_card("Quick Cartesian", "01 / QUICK CARTESIAN", highlight(quick),
+        "Run with blood run &gt; chart.svg"))
 
     let themes = r##"let ink   = hemocharts.Theme.blood()
 let vault = hemocharts.Theme.blood_vault()
@@ -341,7 +351,7 @@ priv fn is_type_name(word: str) -> bool {
         "Chart", "Series", "Axis", "Theme", "Point", "Options", "Frame", "Vec",
         "str", "u64", "f64", "bool", "Slice", "BoxGroup", "Candle", "WaterfallStep",
         "BandPoint", "TreeItem", "GraphNode", "GraphEdge", "WordItem", "ViolinGroup",
-        "SankeyNode", "SankeyLink", "SlopeItem", "hemocharts"
+        "SankeyNode", "SankeyLink", "SlopeItem", "Stdio", "IoError", "hemocharts"
     ]
     for t in types {
         if word == t { return true }
@@ -353,7 +363,8 @@ priv fn tok_class(word: str) -> str {
     let keywords: Vec<str> = [
         "let", "pub", "priv", "fn", "use", "if", "else", "for", "in", "while",
         "return", "match", "mut", "move", "namespace", "struct", "enum", "const",
-        "test", "assert", "true", "false", "break", "continue"
+        "test", "assert", "true", "false", "break", "continue",
+        "needs", "fails"
     ]
     for k in keywords {
         if word == k { return "kw" }
@@ -1145,7 +1156,7 @@ pub fn site_html() -> str {
     s.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
     s.push("<meta name=\"description\" content=\"${PROJECT_NAME}: a zero-dependency charting IR and renderer suite written in Blood, with 34 live interactive Wasm charts (2 hero + 32 gallery), hover tooltips, and a WebAssembly playground.\">\n")
     s.push("<link rel=\"icon\" type=\"image/svg+xml\" href=\"./favicon.svg\">\n")
-    s.push("<title>${title}</title>\n<style>\n${styles()}</style>\n</head>\n<body>\n")
+    s.push("<title>${title}</title>\n<style>\n${styles()}${site_styles()}</style>\n</head>\n<body>\n")
 
     // Sticky navigation
     s.push("<header class=\"topbar\">\n")
@@ -1213,7 +1224,7 @@ pub fn site_html() -> str {
     s.push("<section class=\"section\" id=\"api\">\n")
     s.push("<div class=\"sec-head\"><div class=\"sec-num\">03</div><div>\n")
     s.push("<h2>API &amp; quickstart</h2>\n")
-    s.push("<p class=\"sec-desc\">Six copyable recipes covering the whole pipeline: install with <code>blood pkg</code>, build a <code>Chart</code>, render a <code>Frame</code>, choose a theme and pattern, call a specialized plot, animate with eased interpolation, hit-test, and swap renderers.</p>\n")
+    s.push("<p class=\"sec-desc\">Six copyable recipes covering the whole pipeline: install with <code>blood pkg</code>, run a complete <code>main.blood</code>, build a <code>Chart</code>, render a <code>Frame</code>, choose a theme and pattern, call a specialized plot, animate with eased interpolation, hit-test, and swap renderers.</p>\n")
     s.push("</div></div>\n")
     s.push(docs())
     s.push("<p class=\"wide-note\"><strong>Zero JavaScript dependencies.</strong> The core depends only on the Blood standard library. <code>hemocharts.svg</code> emits standalone SVG documents; <code>hemocharts.ui.adapter_canvas</code> maps the same <code>Frame</code> onto Blood UI primitives; <code>hemocharts.web</code> bridges state to the <code>wasm32</code> playground.</p>\n")
@@ -1294,12 +1305,27 @@ test "site_html renders the editorial page" {
     assert page.contains("href=\"./examples.html\">Open Cookbook (32 snippets) →")
     assert page.contains("href=\"./examples.html\">Want the Blood code for each chart? Open the Cookbook →")
     assert page.contains(".copy-btn{")
+    assert page.contains(".doc-card pre,.doc-card pre code{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}")
     assert page.contains(".tok-kw{")
     assert page.contains("navigator.clipboard.writeText")
     assert page.contains("data-copy=\"1\">Copy</button>")
     assert page.contains("<span class=\"tok-kw\">let</span>")
     assert page.contains("<span class=\"tok-type\">Chart</span>")
-    assert page.contains("<span class=\"tok-com\"># Core package (zero external dependencies)</span>")
+    assert page.contains("<span class=\"tok-kw\">namespace</span> demo")
+    assert page.contains("<span class=\"tok-kw\">needs</span>")
+    assert page.contains("<span class=\"tok-kw\">fails</span>")
+    assert page.contains("<span class=\"tok-type\">Stdio</span>")
+    assert page.contains("<span class=\"tok-type\">IoError</span>")
+    assert page.contains("<span class=\"tok-enum\">.render_themed</span>")
+    assert page.contains("\\n&quot;</span>)?")
+    assert page.contains("Run with blood run &gt; chart.svg")
+    assert page.contains("01 / QUICK CARTESIAN")
+    assert page.contains("<span class=\"tok-com\"># 2. Add the core package (zero external dependencies)</span>")
+    assert page.contains("new demo &amp;&amp; cd demo")
+    assert page.contains("toolchain use 0.0.22")
+    assert page.contains("blood pkg add")
+    assert page.contains("--tag=v0.2.1-blood0.0.22")
+    assert !page.contains("--branch=main")
     assert page.contains("<span class=\"tok-kw\">blood</span>")
     assert page.contains("<span class=\"tok-fn\">pkg</span>")
     for i in 1u64..33u64 {
