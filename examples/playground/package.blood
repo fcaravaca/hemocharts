@@ -18,5 +18,6 @@ Package {
         "read_gallery_quads", "read_gallery_tris", "read_gallery_icons", "read_gallery_runs",
         "read_gallery_glyphs", "read_gallery_strokes", "read_gallery_images", "read_gallery_clips",
         "read_gallery_text", "read_gallery_controls", "read_gallery_names", "read_gallery_surfaces",
+        "bench_render", "bench_hit1000", "bench_close",
     ] }
 }

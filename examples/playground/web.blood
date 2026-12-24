@@ -2972,3 +2972,304 @@ pub fn read_gallery_names(handle: u64, mut out: [u8]) -> u32 {
 pub fn read_gallery_surfaces(handle: u64, mut out: [ui.web.SurfaceWire]) -> u32 {
     hemocharts.web.read_surfaces<GalleryMsg, GalleryModel>(handle, mut out)
 }
+
+// ---------------------------------------------------------------------------
+// Live browser benchmark bridge.
+//
+// `bench_render` builds a real hemocharts.Chart from the same deterministic
+// (x, y, radius) triples used by the other engines, calls `Chart.render` to
+// lay out a Frame with its spatial HitIndex and resolved axis maps, and packs
+// the Frame's prims into a flat display list for Canvas 2D painting. The
+// returned opaque handle keeps the Frame alive in a std.hot box so that
+// `bench_hit1000` can run 1,000 exact `hemocharts.hit_test` queries on it.
+//
+// Wire format (all little-endian, coordinates in 1/1024 fixed point):
+//   header: 72 bytes (magic, version, byte_len, prim_count, hit_count,
+//           index_side, poly_point_count, poly_offset, string_offset,
+//           string_bytes, x_lo/x_hi/x_start/x_end, y_lo/y_hi/y_start/y_end)
+//   prims: prim_count * 48 bytes (12 u32 slots per Prim)
+//   polygon points: poly_point_count * 8 bytes (x, y pairs)
+//   strings: [u32 len][utf8 bytes] entries indexed by the prim slots
+// ---------------------------------------------------------------------------
+
+const BENCH_MAGIC: u32 = 0x4843424eu32
+const BENCH_VERSION: u32 = 1u32
+const BENCH_HEADER_BYTES: u64 = 72u64
+const BENCH_RECORD_SLOTS: u64 = 12u64
+const BENCH_FP: f64 = 1024.0
+
+priv fn bench_fp(v: f64) -> u32 {
+    (v * BENCH_FP).round().to_i32().to_u32()
+}
+
+priv fn bench_map_axis(a: Option<hemocharts.AxisMap>, lo: f64, hi: f64) -> (u32, u32, u32, u32) {
+    if a is .Some(m) {
+        (bench_fp(m.lo), bench_fp(m.hi), bench_fp(m.start), bench_fp(m.end))
+    } else {
+        (bench_fp(lo), bench_fp(hi), 0u32, 0u32)
+    }
+}
+
+struct BenchEncoder {
+    buf: Vec<u8> = []
+    poly: Vec<u8> = []
+    strings: Vec<str> = []
+    lookup: std.Map<str, u32> = Map.new<str, u32>()
+}
+
+priv fn bench_intern(mut e: BenchEncoder, s: str) -> u32 {
+    match e.lookup.lookup(s) {
+        .Some(id) => id
+        .None => {
+            let id = e.strings.len().to_u32()
+            e.strings.push(s.clone())
+            e.lookup.insert(s.clone(), id)
+            id
+        }
+    }
+}
+
+priv fn bench_encode(f: hemocharts.Frame) -> Vec<u8> {
+    let e = BenchEncoder {}
+    let i: u64 = 0
+    while i < BENCH_HEADER_BYTES {
+        e.buf.push_u32_le(0u32)
+        i += 4u64
+    }
+    let blank: [u32; 12] = [
+        0u32, 0u32, 0u32, 0u32, 0u32, 0u32,
+        0u32, 0u32, 0u32, 0u32, 0u32, 0u32
+    ]
+    for p in f.prims {
+        let s = blank
+        match p {
+            .Line { x1, y1, x2, y2, stroke, width } => {
+                s[0] = 0u32
+                s[1] = bench_fp(x1)
+                s[2] = bench_fp(y1)
+                s[3] = bench_fp(x2)
+                s[4] = bench_fp(y2)
+                s[5] = bench_intern(mut e, stroke)
+                s[6] = bench_fp(width)
+            }
+            .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale } => {
+                s[0] = 1u32
+                s[1] = bench_fp(x)
+                s[2] = bench_fp(y)
+                s[3] = bench_fp(w)
+                s[4] = bench_fp(h)
+                s[5] = bench_intern(mut e, fill)
+                s[6] = bench_intern(mut e, stroke)
+                s[7] = bench_fp(width)
+                s[8] = bench_fp(radius)
+                s[9] = match pattern {
+                    .Solid => 0u32
+                    .Halftone => 1u32
+                    .Scanlines => 2u32
+                    .Stipple => 3u32
+                    .Hatch => 4u32
+                }
+                s[10] = bench_intern(mut e, pattern_ink)
+                s[11] = bench_fp(pattern_scale)
+            }
+            .Text { x, y, text, size, fill, anchor } => {
+                s[0] = 2u32
+                s[1] = bench_fp(x)
+                s[2] = bench_fp(y)
+                s[3] = bench_intern(mut e, text)
+                s[4] = bench_fp(size)
+                s[5] = bench_intern(mut e, fill)
+                s[6] = match anchor {
+                    .Start => 0u32
+                    .Middle => 1u32
+                    .End => 2u32
+                }
+            }
+            .Circle { cx, cy, r, fill } => {
+                s[0] = 3u32
+                s[1] = bench_fp(cx)
+                s[2] = bench_fp(cy)
+                s[3] = bench_fp(r)
+                s[4] = bench_intern(mut e, fill)
+            }
+            .Sector { cx, cy, inner, outer, start, end, fill } => {
+                s[0] = 4u32
+                s[1] = bench_fp(cx)
+                s[2] = bench_fp(cy)
+                s[3] = bench_fp(inner)
+                s[4] = bench_fp(outer)
+                s[5] = bench_fp(start)
+                s[6] = bench_fp(end)
+                s[7] = bench_intern(mut e, fill)
+            }
+            .Polygon { points, fill } => {
+                let off = (e.poly.len() / 8u64).to_u32()
+                let cnt = points.len().to_u32()
+                for pt in points {
+                    e.poly.push_u32_le(bench_fp(pt.x))
+                    e.poly.push_u32_le(bench_fp(pt.y))
+                }
+                s[0] = 5u32
+                s[1] = off
+                s[2] = cnt
+                s[3] = bench_intern(mut e, fill)
+            }
+        }
+        let j: u64 = 0
+        while j < BENCH_RECORD_SLOTS {
+            e.buf.push_u32_le(s[j])
+            j += 1u64
+        }
+    }
+    let poly_offset = e.buf.len()
+    let poly = e.poly.clone()
+    e.buf.push_bytes(poly.view_of())
+    let string_offset = e.buf.len()
+    for s in e.strings {
+        let owned = s.clone()
+        e.buf.push_u32_le(owned.len().to_u32())
+        e.buf.push_str(owned)
+    }
+    let (xl, xh, xs, xe) = bench_map_axis(f.x_map, 0.0, 10.0)
+    let (yl, yh, ys, ye) = bench_map_axis(f.y_map, 0.0, 100.0)
+    e.buf.put_u32_le(0u64, BENCH_MAGIC)
+    e.buf.put_u32_le(4u64, BENCH_VERSION)
+    e.buf.put_u32_le(8u64, e.buf.len().to_u32())
+    e.buf.put_u32_le(12u64, f.prims.len().to_u32())
+    e.buf.put_u32_le(16u64, f.hits.len().to_u32())
+    e.buf.put_u32_le(20u64, f.index.side.to_u32())
+    e.buf.put_u32_le(24u64, (poly.len() / 8u64).to_u32())
+    e.buf.put_u32_le(28u64, poly_offset.to_u32())
+    e.buf.put_u32_le(32u64, string_offset.to_u32())
+    e.buf.put_u32_le(36u64, (e.buf.len() - string_offset).to_u32())
+    e.buf.put_u32_le(40u64, xl)
+    e.buf.put_u32_le(44u64, xh)
+    e.buf.put_u32_le(48u64, xs)
+    e.buf.put_u32_le(52u64, xe)
+    e.buf.put_u32_le(56u64, yl)
+    e.buf.put_u32_le(60u64, yh)
+    e.buf.put_u32_le(64u64, ys)
+    e.buf.put_u32_le(68u64, ye)
+    e.buf
+}
+
+priv fn bench_series_group(points: [f64], start: u64, count: u64, name: str, color: str) -> hemocharts.Series {
+    let pts: Vec<hemocharts.Point> = Vec.with_capacity<hemocharts.Point>(count)
+    let i: u64 = 0
+    while i < count {
+        let at = (start + i) * 3u64
+        pts.push(hemocharts.Point {
+            x: points[at], y: points[at + 1u64], radius: points[at + 2u64]
+        })
+        i += 1u64
+    }
+    hemocharts.Series { name: name.clone(), color: color.clone(), kind: .Bubble, points: move pts }
+}
+
+priv fn bench_chart(width: u64, height: u64, points: [f64]) -> hemocharts.Chart {
+    let n = points.len() / 3u64
+    let g0 = n / 3u64
+    let g1 = n / 3u64
+    let g2 = n - g0 - g1
+    hemocharts.Chart {
+        series: [
+            bench_series_group(points, 0u64, g0, "Core", "#ff4057"),
+            bench_series_group(points, g0, g1, "Edge", "#4dabf7"),
+            bench_series_group(points, g0 + g1, g2, "Cloud", "#69db7c")
+        ],
+        x: hemocharts.Axis { kind: .Linear, min: .Some(0.0), max: .Some(10.0) },
+        y: hemocharts.Axis { kind: .Linear, min: .Some(0.0), max: .Some(100.0) },
+        options: hemocharts.Options { width, height, pad: 12.0 }
+    }
+}
+
+@export("bench_render")
+pub fn bench_render(
+    count: u32, width: u32, height: u32, points: [f64], mut out: [u8],
+) -> u64 {
+    let needed = count.to_u64() * 3u64
+    if count == 0u32 || points.len() < needed || width == 0u32 || height == 0u32 {
+        return 0u64
+    }
+    let f = bench_chart(width.to_u64(), height.to_u64(), points).render(hemocharts.Theme.blood())
+    let packed = bench_encode(f)
+    if out.len() < packed.len() { return 0u64 }
+    let i: u64 = 0
+    while i < packed.len() {
+        out[i] = packed[i]
+        i += 1u64
+    }
+    std.hot.box_new<hemocharts.Frame>(move f)
+}
+
+@export("bench_hit1000")
+pub fn bench_hit1000(handle: u64, mut out: [u32]) -> u32 {
+    let f = std.hot.box_take<hemocharts.Frame>(handle)
+    let n = std.num.min(out.len(), 1000u64)
+    let (_, _, xs, xe) = bench_map_axis(f.x_map, 0.0, f.width.to_f64())
+    let (_, _, ys, ye) = bench_map_axis(f.y_map, 0.0, f.height.to_f64())
+    let seed: u64 = 246813579u64
+    let found: u32 = 0u32
+    let i: u64 = 0
+    while i < n {
+        seed = (seed * 48271u64) % 2147483647u64
+        let u1 = seed.to_f64() / 2147483647.0
+        seed = (seed * 48271u64) % 2147483647u64
+        let u2 = seed.to_f64() / 2147483647.0
+        let x = (xs.to_f64() + u1 * (xe.to_f64() - xs.to_f64())) / BENCH_FP
+        let y = (ys.to_f64() + u2 * (ye.to_f64() - ys.to_f64())) / BENCH_FP
+        match hemocharts.hit_test(f, x, y, 2.0) {
+            .Some(h) => {
+                out[i] = (h.point + 1u64).to_u32()
+                found += 1u32
+            }
+            .None => out[i] = 0u32
+        }
+        i += 1u64
+    }
+    std.hot.box_put<hemocharts.Frame>(handle, move f)
+    found
+}
+
+@export("bench_close")
+pub fn bench_close(handle: u64) {
+    if handle != 0u64 { std.hot.box_drop<hemocharts.Frame>(handle) }
+}
+
+test "benchmark bridge packs a real indexed Frame and answers 1,000 hit queries" {
+    let pts: Vec<f64> = []
+    let seed: u64 = 12345u64
+    let i: u64 = 0
+    while i < 1000u64 {
+        seed = (seed * 48271u64) % 2147483647u64
+        let x = seed.to_f64() / 2147483647.0 * 10.0
+        seed = (seed * 48271u64) % 2147483647u64
+        let y = seed.to_f64() / 2147483647.0 * 100.0
+        pts.push(x)
+        pts.push(y)
+        pts.push(2.5)
+        i += 1u64
+    }
+    let queries: Vec<u32> = []
+    let j: u64 = 0
+    while j < 1000u64 {
+        queries.push(0u32)
+        j += 1u64
+    }
+    let buf = Vec.zeroed_u8(1000000u64)
+    let handle = bench_render(1000u32, 420u32, 240u32, pts.view_of(), mut buf)
+    assert handle != 0u64
+    let found = bench_hit1000(handle, mut queries)
+    assert found > 0u32 && found <= 1000u32
+    let packed: Vec<u8> = buf
+    assert packed.len() >= BENCH_HEADER_BYTES
+    assert packed[0] == 0x4eu8 && packed[1] == 0x42u8 && packed[2] == 0x43u8 && packed[3] == 0x48u8
+    let f = bench_chart(420u64, 240u64, pts.view_of()).render(hemocharts.Theme.blood())
+    assert f.hits.len() >= 1000u64
+    assert f.index.side > 0u64
+    let .Some(xm) = f.x_map else { assert false; return }
+    let .Some(ym) = f.y_map else { assert false; return }
+    assert xm.lo == 0.0 && xm.hi == 10.0
+    assert ym.lo == 0.0 && ym.hi == 100.0
+    bench_close(handle)
+}
