@@ -415,7 +415,7 @@ test "venn draws two alpha disks, crisp outline rings, counts and one rim hit pe
         let at = f.hits[i].prim
         if f.prims[at] is .Sector { cx, cy, inner, outer, start, end, fill } {
             assert cx == cs[i].0 && cy == cs[i].1
-            assert inner == cs[i].2 - 2.2 && outer == cs[i].2
+            assert inner == cs[i].2 - 2.0 && outer == cs[i].2
             assert start == 0.0 && end == 6.283185307179586
             assert fill.len() == 7u64
             rings += 1u64
@@ -437,6 +437,9 @@ test "venn draws two alpha disks, crisp outline rings, counts and one rim hit pe
     let .Some(h1) = hit_test(f, cs[1].0 + (cs[1].2 - 1.1), cs[1].1, 0.5) else { assert false; return }
     assert h1.point == 1u64
     assert hit_test(f, cs[0].0 - cs[0].2 * 0.7, cs[0].1, 0.5) is .None
+    // The rim never extends past the circle edge.
+    assert hit_test(f, cs[0].0 - (cs[0].2 + 2.5), cs[0].1, 0.5) is .None
+    assert hit_test(f, cs[1].0 + (cs[1].2 + 2.5), cs[1].1, 0.5) is .None
 }
 
 test "venn lays out three sets with pairwise-only and three-way counts" {

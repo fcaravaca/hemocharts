@@ -198,14 +198,15 @@ td.muted{color:#8f8c86;font-size:11px}
 <p class="sec-desc">The scatter Frame carries one selectable circle hit per point. <code>select_rect</code> normalizes any drag direction and returns deduplicated hits; their Y coordinates feed the histogram builder on every move.</p>
 </div></div>
 <div class="brush-code">
-<div class="doc-head"><span>Brush bridge <span class="tag">examples/playground/brush.blood</span></span></div>
-<pre><code>let hits = hemocharts.select_rect(frame, x0, y0, x1, y1)
-let ys: Vec&lt;f64&gt; = []
-for h in hits {
-    ys.push(points[h.point].y)
+<div class="doc-head"><span>Brush bridge <span class="tag">examples/playground/brush.blood</span></span><button type="button" class="copy-btn" data-copy="1">Copy</button></div>
+<pre><code><span class="tok-kw">let</span> hits = <span class="tok-type">hemocharts</span><span class="tok-enum">.select_rect</span>(frame, x0, y0, x1, y1)
+<span class="tok-kw">let</span> ys: <span class="tok-type">Vec</span>&lt;<span class="tok-type">f64</span>&gt; = []
+<span class="tok-kw">for</span> h <span class="tok-kw">in</span> hits {
+    ys<span class="tok-enum">.push</span>(points[h<span class="tok-enum">.point</span>]<span class="tok-enum">.y</span>)
 }
-let hist = hemocharts.histogram(ys, 16, opts)
-let linked = hemocharts.themed(hist, hemocharts.Theme.blood())</code></pre>
+<span class="tok-kw">let</span> hist = <span class="tok-type">hemocharts</span><span class="tok-enum">.histogram</span>(ys, <span class="tok-num">16</span>, opts)
+<span class="tok-kw">let</span> linked = <span class="tok-type">hemocharts</span><span class="tok-enum">.themed</span>(hist, <span class="tok-type">hemocharts</span>.<span class="tok-type">Theme</span><span class="tok-enum">.blood</span>())
+</code></pre>
 </div>
 <div class="wide-note"><strong>Shared Wasm surface.</strong> This page loads the same <code>./playground/surface.wasm</code> as the <a href="./index.html">Showcase</a>, <a href="./examples.html">Cookbook</a> and <a href="./benchmark.html">Benchmark</a>, with five dedicated <code>brush_*</code> exports and zero external JS dependencies.</div>
 </section>
@@ -215,5 +216,22 @@ let linked = hemocharts.themed(hist, hemocharts.Theme.blood())</code></pre>
 </footer>
 </main>
 <script type="module" src="./playground/js/brush.js"></script>
+<script>
+document.querySelectorAll('[data-copy]').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    const host = btn.closest('.code-cell, .doc-card, .brush-code');
+    const code = host ? host.querySelector('pre code') : null;
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      btn.textContent = 'Copied';
+    } catch {
+      btn.textContent = 'Copy failed';
+    }
+    btn.classList.add('done');
+    setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('done'); }, 1200);
+  });
+});
+</script>
 </body>
 </html>

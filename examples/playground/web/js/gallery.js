@@ -1,5 +1,5 @@
 // Shared Wasm gallery bridge: one `surface.wasm` instance and one `ui.web.Surface`
-// drive the 2 hero figures and all 35 gallery cards. Zero external JS dependencies, zero idle CPU.
+// drive the 2 hero figures and all 34 gallery cards. Zero external JS dependencies, zero idle CPU.
 
 import {
   ABI_VERSION, HEADER_WORDS, HEADER_BYTES, HEADER, STRIDE, EV, decodeWakeup,

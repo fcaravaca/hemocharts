@@ -181,13 +181,15 @@ priv fn extra_name(names: Vec<str>, i: u64, prefix: str) -> str {
 
 priv fn extra_group_names() -> Vec<str> { ["Queue", "Proxy", "Edge", "Worker"] }
 
+priv fn extra_source_names() -> Vec<str> { ["Cron", "Hook", "Batch", "Queue"] }
+
 priv fn extra_word_names() -> Vec<str> {
-    ["Stream", "Brush", "Venn", "Dumbbell", "Horizon", "Alpha", "Ring", "Ribbon",
+    ["Stream", "Brush", "Venn", "Dumbbell", "Bands", "Alpha", "Ring", "Ribbon",
      "Pixel", "Motif", "Prism", "Flux", "Stamp", "Kernel", "Quant", "Mono"]
 }
 
 priv fn extra_slope_names() -> Vec<str> {
-    ["Horizon", "Dumbbell", "Venn", "Brush", "Stream", "Ribbon", "Alpha", "Ring", "Quant", "Pixel"]
+    ["Bands", "Dumbbell", "Venn", "Brush", "Stream", "Ribbon", "Alpha", "Ring", "Quant", "Pixel"]
 }
 
 priv fn scatter_cluster_a() -> Vec<hemocharts.Point> {
@@ -723,22 +725,6 @@ priv fn hexbin_points(extra: u64) -> Vec<hemocharts.Point> {
     out
 }
 
-priv fn horizon_rows(extra: u64) -> Vec<hemocharts.HorizonRow> {
-    let rows: Vec<hemocharts.HorizonRow> = [
-        hemocharts.HorizonRow { label: "Ingest", values: [2.0, 5.0, 8.0, 11.0, 9.0, 14.0, 18.0, 21.0, 17.0, 12.0, 8.0, 6.0] },
-        hemocharts.HorizonRow { label: "Parse", values: [4.0, 7.0, 12.0, 16.0, 14.0, 10.0, 8.0, 13.0, 19.0, 24.0, 20.0, 15.0] },
-        hemocharts.HorizonRow { label: "Layout", values: [1.0, -3.0, -6.0, -9.0, -12.0, -8.0, -4.0, 2.0, 7.0, 11.0, 9.0, 5.0] },
-        hemocharts.HorizonRow { label: "Paint", values: [6.0, 9.0, 13.0, 10.0, 7.0, 12.0, 16.0, 20.0, 18.0, 14.0, 11.0, 8.0] },
-        hemocharts.HorizonRow { label: "HitIndex", values: [-2.0, -5.0, -8.0, -11.0, -7.0, -3.0, 4.0, 9.0, 14.0, 18.0, 13.0, 7.0] }
-    ]
-    for i in 0..extra_cap(extra) {
-        let vals: Vec<f64> = []
-        for k in 0..12u64 { vals.push((extra_value(34u64, i, k) - 52.0) * 0.40) }
-        rows.push(hemocharts.HorizonRow { label: extra_name(extra_group_names(), i, "Band"), values: move vals })
-    }
-    rows
-}
-
 priv fn dumbbell_items(extra: u64) -> Vec<hemocharts.DumbbellItem> {
     let items: Vec<hemocharts.DumbbellItem> = [
         hemocharts.DumbbellItem { label: "Bars", start: 18.0, end: 34.0 },
@@ -758,22 +744,35 @@ priv fn dumbbell_items(extra: u64) -> Vec<hemocharts.DumbbellItem> {
     items
 }
 
+// Alternating two-set and three-set layouts make every "+ data" click resize
+// and shift the disks visibly, with asymmetric sizes and overlap counts.
 priv fn venn_sets(extra: u64) -> Vec<hemocharts.VennSet> {
-    let grow = extra_cap(extra).to_f64() * 4.0
+    let cap = extra_cap(extra)
+    let grow = cap.to_f64()
+    if cap > 0u64 && cap % 2u64 == 1u64 {
+        return [
+            hemocharts.VennSet { label: "Canvas", size: 46.0 + grow * 9.0 },
+            hemocharts.VennSet { label: "SVG", size: 28.0 + grow * 4.0 }
+        ]
+    }
     [
-        hemocharts.VennSet { label: "Canvas", size: 46.0 + grow },
-        hemocharts.VennSet { label: "SVG", size: 38.0 + grow },
-        hemocharts.VennSet { label: "Wasm", size: 34.0 + grow }
+        hemocharts.VennSet { label: "Canvas", size: 46.0 + grow * 3.0 },
+        hemocharts.VennSet { label: "SVG", size: 38.0 + grow * 7.0 },
+        hemocharts.VennSet { label: "Wasm", size: 34.0 + grow * 5.0 }
     ]
 }
 
 priv fn venn_overlaps(extra: u64) -> Vec<hemocharts.VennOverlap> {
-    let grow = extra_cap(extra).to_f64() * 2.0
+    let cap = extra_cap(extra)
+    let grow = cap.to_f64()
+    if cap > 0u64 && cap % 2u64 == 1u64 {
+        return [hemocharts.VennOverlap { a: 0u64, b: 1u64, size: 14.0 + grow * 3.0 }]
+    }
     [
-        hemocharts.VennOverlap { a: 0u64, b: 1u64, size: 18.0 + grow },
-        hemocharts.VennOverlap { a: 0u64, b: 2u64, size: 14.0 + grow },
-        hemocharts.VennOverlap { a: 1u64, b: 2u64, size: 12.0 + grow },
-        hemocharts.VennOverlap { a: 0u64, b: 0u64, size: 6.0 + grow }
+        hemocharts.VennOverlap { a: 0u64, b: 1u64, size: 18.0 + grow * 2.0 },
+        hemocharts.VennOverlap { a: 0u64, b: 2u64, size: 14.0 + grow * 4.0 },
+        hemocharts.VennOverlap { a: 1u64, b: 2u64, size: 12.0 + grow * 3.0 },
+        hemocharts.VennOverlap { a: 0u64, b: 0u64, size: 6.0 + grow * 2.0 }
     ]
 }
 
@@ -788,12 +787,12 @@ priv fn sankey_nodes(extra: u64) -> Vec<hemocharts.SankeyNode> {
         hemocharts.SankeyNode { label: "SVG", layer: 2u64 },
         hemocharts.SankeyNode { label: "Wasm", layer: 2u64 }
     ]
-    // Three nodes per click, one in each existing layer, linked with conserved flow.
+    // One new source per click; the existing interior and sink nodes absorb
+    // the flow so the diagram keeps its three-layer structure.
     for i in 0..extra_cap(extra) {
-        let n = i + 1u64
-        nodes.push(hemocharts.SankeyNode { label: "Feed ${n}", layer: 0u64 })
-        nodes.push(hemocharts.SankeyNode { label: "Route ${n}", layer: 1u64 })
-        nodes.push(hemocharts.SankeyNode { label: "Sink ${n}", layer: 2u64 })
+        nodes.push(hemocharts.SankeyNode {
+            label: extra_name(extra_source_names(), i, "Feed"), layer: 0u64
+        })
     }
     nodes
 }
@@ -812,12 +811,14 @@ priv fn sankey_links(extra: u64) -> Vec<hemocharts.SankeyLink> {
         hemocharts.SankeyLink { from: 4u64, to: 7u64, value: 24.0 }
     ]
     for i in 0..extra_cap(extra) {
-        let src = 8u64 + i * 3u64
-        let mid = src + 1u64
-        let dst = src + 2u64
-        let v = 8.0 + extra_value(29u64, 0u64, i) % 12.0
-        links.push(hemocharts.SankeyLink { from: src, to: mid, value: v })
-        links.push(hemocharts.SankeyLink { from: mid, to: dst, value: v })
+        let src = 8u64 + i
+        // v = 20.0 splits into 12 -> Core and 8 -> Cache; the matching
+        // outgoing flows are 10 + 2 from Core and 8 from Cache.
+        links.push(hemocharts.SankeyLink { from: src, to: 3u64, value: 12.0 })
+        links.push(hemocharts.SankeyLink { from: src, to: 4u64, value: 8.0 })
+        links.push(hemocharts.SankeyLink { from: 3u64, to: 5u64, value: 10.0 })
+        links.push(hemocharts.SankeyLink { from: 3u64, to: 7u64, value: 2.0 })
+        links.push(hemocharts.SankeyLink { from: 4u64, to: 6u64, value: 8.0 })
     }
     links
 }
@@ -871,19 +872,13 @@ priv fn advanced_values(s: Model) -> Vec<f64> {
         return out
     }
     if s.kind == 34u64 {
-        for g in horizon_rows(e) {
-            for v in g.values { out.push(v) }
-        }
-        return out
-    }
-    if s.kind == 35u64 {
         for it in dumbbell_items(e) {
             out.push(it.start)
             out.push(it.end)
         }
         return out
     }
-    if s.kind == 36u64 {
+    if s.kind == 35u64 {
         for it in venn_sets(e) { out.push(it.size) }
         for o in venn_overlaps(e) { out.push(o.size) }
         return out
@@ -892,7 +887,7 @@ priv fn advanced_values(s: Model) -> Vec<f64> {
     out
 }
 
-priv fn kind_count() -> u64 { 37 }
+priv fn kind_count() -> u64 { 36 }
 
 /// Slice values and labels: empty colors let the active theme pick palette inks.
 /// The same data drives the frame, the strip and JSON.
@@ -965,8 +960,7 @@ priv fn picker_label(k: u64) -> str {
         31 => "Stream"
         32 => "Slope"
         33 => "Hexbin"
-        34 => "Horizon"
-        35 => "Dumbbell"
+        34 => "Dumbbell"
         _ => "Venn"
     }
 }
@@ -1007,8 +1001,7 @@ priv fn kind_name(k: u64) -> str {
         31 => "Streamgraph"
         32 => "Slopegraph"
         33 => "Hexbin"
-        34 => "Horizon"
-        35 => "Dumbbell"
+        34 => "Dumbbell"
         _ => "Venn"
     }
 }
@@ -1049,8 +1042,7 @@ priv fn kind_api(k: u64) -> str {
         31 => "streamgraph(12 labels, 4 series, opts, theme)"
         32 => "slopegraph(v0.20, v0.21, 8 items, opts, theme)"
         33 => "hexbin(240 points, 22 cols, opts, theme)"
-        34 => "horizon(5 rows, 3 bands, opts, theme)"
-        35 => "dumbbell(6 before/after items, opts, theme)"
+        34 => "dumbbell(6 before/after items, opts, theme)"
         _ => "venn(3 sets, 4 overlaps, opts, theme)"
     }
 }
@@ -1302,12 +1294,9 @@ priv fn frame_for_sized(s: Model, width: u64, height: u64) -> hemocharts.Frame {
         return hemocharts.hexbin(hexbin_points(s.extra_points), 22u64, opts, theme)
     }
     if s.kind == 34u64 {
-        return hemocharts.horizon(horizon_rows(e), 3u64, opts, theme)
-    }
-    if s.kind == 35u64 {
         return hemocharts.dumbbell(dumbbell_items(e), opts, theme)
     }
-    if s.kind == 36u64 {
+    if s.kind == 35u64 {
         return hemocharts.venn(venn_sets(e), venn_overlaps(e), opts, theme)
     }
     let chart = base_chart(s, width, height)
@@ -1539,9 +1528,8 @@ priv fn strip_label(s: Model) -> str {
     if s.kind == 31u64 { return "ribbons" }
     if s.kind == 32u64 { return "slopes" }
     if s.kind == 33u64 { return "density" }
-    if s.kind == 34u64 { return "bands" }
-    if s.kind == 35u64 { return "deltas" }
-    if s.kind == 36u64 { return "sets" }
+    if s.kind == 34u64 { return "deltas" }
+    if s.kind == 35u64 { return "sets" }
     "week"
 }
 
@@ -1874,14 +1862,6 @@ priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
         return "Hexbin · point #${hit.point + 1u64}"
     }
     if s.kind == 34u64 {
-        let rows = horizon_rows(e)
-        if hit.point < rows.len() {
-            let (lo, hi) = hemocharts.extent(rows[hit.point].values) ?? (0.0, 0.0)
-            return "${rows[hit.point].label} · ${fmt_value(lo)}..${fmt_value(hi)} · ${rows[hit.point].values.len()} samples"
-        }
-        return "Band #${hit.point + 1u64}"
-    }
-    if s.kind == 35u64 {
         let items = dumbbell_items(e)
         if hit.point < items.len() {
             let it = items[hit.point]
@@ -1890,7 +1870,7 @@ priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
         }
         return "Item #${hit.point + 1u64}"
     }
-    if s.kind == 36u64 {
+    if s.kind == 35u64 {
         let sets = venn_sets(e)
         if hit.point < sets.len() {
             return "${sets[hit.point].label} · ${fmt_value(sets[hit.point].size)} total"
@@ -1938,8 +1918,16 @@ priv fn paint_hover_shape<Msg>(mut v: ui.View<Msg>, prim: hemocharts.Prim, hi_st
             hemocharts.ui.paint_prim(mut v, .Circle { cx, cy, r: r + 2.5, fill: hi_str.clone() }, 1.0)
             hemocharts.ui.paint_prim(mut v, .Circle { cx, cy, r, fill: fill.clone() }, 1.0)
         }
-        .Sector { cx, cy, inner: _, outer, start, end, .. } => {
-            hemocharts.ui.paint_prim(mut v, .Sector { cx, cy, inner: outer + 3.0, outer: outer + 7.0, start, end, fill: hi_str.clone() }, 1.0)
+        .Sector { cx, cy, inner, outer, start, end, .. } => {
+            if (end - start).abs() >= 6.283185307179586 - 1e-6 {
+                // Full-circle rim (Venn): highlight flush inside the circle edge.
+                hemocharts.ui.paint_prim(mut v, .Sector {
+                    cx, cy, inner: std.num.max(inner, outer - 2.0), outer,
+                    start, end, fill: hi_str.clone()
+                }, 1.0)
+            } else {
+                hemocharts.ui.paint_prim(mut v, .Sector { cx, cy, inner: outer + 3.0, outer: outer + 7.0, start, end, fill: hi_str.clone() }, 1.0)
+            }
         }
         .Polygon { .. } => ()
         .Text { .. } => ()
@@ -2317,15 +2305,6 @@ priv fn code_lines(s: Model) -> Vec<str> {
             out.push("let frame = hemocharts.hexbin(pts, 22u64, opts, theme)")
         }
         34 => {
-            out.push("// Folded positive/negative intensity bands over a shared X axis")
-            out.push("let rows = [")
-            out.push("    hemocharts.HorizonRow { label: \"Ingest\", values: [2.0, 5.0, 8.0, 11.0, 9.0, 14.0, 18.0, 21.0, 17.0, 12.0, 8.0, 6.0] },")
-            out.push("    hemocharts.HorizonRow { label: \"Layout\", values: [1.0, -3.0, -6.0, -9.0, -12.0, -8.0, -4.0, 2.0, 7.0, 11.0, 9.0, 5.0] },")
-            out.push("    hemocharts.HorizonRow { label: \"HitIndex\", values: [-2.0, -5.0, -8.0, -11.0, -7.0, -3.0, 4.0, 9.0, 14.0, 18.0, 13.0, 7.0] }")
-            out.push("]")
-            out.push("let frame = hemocharts.horizon(rows, 3u64, opts, theme)")
-        }
-        35 => {
             out.push("let items = [")
             out.push("    hemocharts.DumbbellItem { label: \"Bars\", start: 18.0, end: 34.0 },")
             out.push("    hemocharts.DumbbellItem { label: \"Line\", start: 26.0, end: 21.0 },")
@@ -2592,11 +2571,11 @@ impl ui.App<Msg> for Model {
             })
             v.col("chart_picker", ui.Box { gap: if compact { 0.0 } else { 2.0 } }, |mut v| {
                 let rows: Vec<(u64, u64)> = if wide {
-                    [(0u64, 10u64), (10u64, 20u64), (20u64, 30u64), (30u64, 37u64)]
+                    [(0u64, 10u64), (10u64, 20u64), (20u64, 30u64), (30u64, 36u64)]
                 } else if !compact {
-                    [(0u64, 8u64), (8u64, 16u64), (16u64, 23u64), (23u64, 30u64), (30u64, 37u64)]
+                    [(0u64, 8u64), (8u64, 16u64), (16u64, 23u64), (23u64, 30u64), (30u64, 36u64)]
                 } else {
-                    [(0u64, 6u64), (6u64, 12u64), (12u64, 18u64), (18u64, 24u64), (24u64, 30u64), (30u64, 34u64), (34u64, 37u64)]
+                    [(0u64, 6u64), (6u64, 12u64), (12u64, 18u64), (18u64, 24u64), (24u64, 30u64), (30u64, 33u64), (33u64, 36u64)]
                 }
                 let r: u64 = 0
                 for (lo, hi) in rows {
@@ -2999,8 +2978,8 @@ test "strip mirrors the current chart data" {
     assert values_max(strip_values(Model {})) == 95
 }
 
-test "workbench has 37 chart kinds and 4 curated patterns" {
-    assert kind_count() == 37u64
+test "workbench has 36 chart kinds and 4 curated patterns" {
+    assert kind_count() == 36u64
     assert pattern_enum(0u64) is .Halftone
     assert pattern_enum(1u64) is .Hatch
     assert pattern_enum(2u64) is .Crosshatch
@@ -3027,20 +3006,17 @@ test "workbench has 37 chart kinds and 4 curated patterns" {
     assert frame_for(Model { kind: 31u64 }, 900).hits.len() == 4u64
     assert frame_for(Model { kind: 32u64 }, 900).hits.len() == 8u64
     assert frame_for(Model { kind: 33u64 }, 900).hits.len() > 20u64
-    assert frame_for(Model { kind: 34u64 }, 900).hits.len() == 5u64
-    assert frame_for(Model { kind: 35u64 }, 900).hits.len() == 12u64
-    assert frame_for(Model { kind: 36u64 }, 900).hits.len() == 3u64
-    let fh = frame_for(Model { kind: 34u64 }, 900)
-    assert hover_label(Model { kind: 34u64 }, fh.hits[0]).contains("Ingest")
-    let fd = frame_for(Model { kind: 35u64 }, 900)
-    assert hover_label(Model { kind: 35u64 }, fd.hits[0]) == "Bars · start 18"
-    assert hover_label(Model { kind: 35u64 }, fd.hits[1]) == "Bars · end 34"
-    let fv = frame_for(Model { kind: 36u64 }, 900)
-    assert hover_label(Model { kind: 36u64 }, fv.hits[0]).contains("total")
-    assert std.text.join(code_lines(Model { kind: 34u64 }), "\n").contains("hemocharts.horizon")
-    assert std.text.join(code_lines(Model { kind: 35u64 }), "\n").contains("hemocharts.dumbbell")
-    assert std.text.join(code_lines(Model { kind: 36u64 }), "\n").contains("hemocharts.venn")
-    assert std.text.join(json_lines(Model { kind: 36u64 }, 900, fv), "\n").contains("Venn")
+    assert frame_for(Model { kind: 34u64 }, 900).hits.len() == 12u64
+    assert frame_for(Model { kind: 35u64 }, 900).hits.len() == 3u64
+    let fd = frame_for(Model { kind: 34u64 }, 900)
+    assert hover_label(Model { kind: 34u64 }, fd.hits[0]) == "Bars · start 18"
+    assert hover_label(Model { kind: 34u64 }, fd.hits[1]) == "Bars · end 34"
+    let fv = frame_for(Model { kind: 35u64 }, 900)
+    assert hover_label(Model { kind: 35u64 }, fv.hits[0]).contains("total")
+    assert std.text.join(code_lines(Model { kind: 34u64 }), "\n").contains("hemocharts.dumbbell")
+    assert !std.text.join(code_lines(Model { kind: 34u64 }), "\n").contains("hemocharts.horizon")
+    assert std.text.join(code_lines(Model { kind: 35u64 }), "\n").contains("hemocharts.venn")
+    assert std.text.join(json_lines(Model { kind: 35u64 }, 900, fv), "\n").contains("Venn")
 }
 
 test "+ data appends points and reset restores the original frame" {
@@ -3102,12 +3078,11 @@ test "+ data grows every non-Cartesian chart and reset restores the base" {
     // Violin and Ridgeline gain density groups.
     assert violin_groups(1u64).len() == violin_groups(0u64).len() + 1u64
     assert ridgeline_groups(1u64).len() == ridgeline_groups(0u64).len() + 1u64
-    // Horizon and Dumbbell gain rows.
-    assert horizon_rows(1u64).len() == horizon_rows(0u64).len() + 1u64
+    // Dumbbell gains rows.
     assert dumbbell_items(1u64).len() == dumbbell_items(0u64).len() + 1u64
     // Slopegraph gains labeled slopes.
     assert slope_items(1u64).len() == slope_items(0u64).len() + 1u64
-    assert slope_items(1u64)[8u64].label == "Horizon"
+    assert slope_items(1u64)[8u64].label == "Bands"
     // Hexbin densifies with 200 deterministic scatter points per click.
     assert hexbin_points(add_data_step(33u64)).len() == hexbin_points(0u64).len() + 200u64
 
@@ -3142,18 +3117,31 @@ test "+ data grows every non-Cartesian chart and reset restores the base" {
     assert wc2.hits.len() > wc0.hits.len()
     assert wc2.prims.len() > wc0.prims.len()
 
-    // Sankey adds conserved nodes and links in existing layers.
+    // Sankey adds one source per click into existing layer 1 and 2 nodes,
+    // preserving flow conservation at every interior node.
     let sk0 = frame_for(Model { kind: 29u64 }, 900)
     let sk2 = frame_for(Model { kind: 29u64, extra_points: 2u64 }, 900)
-    assert sankey_nodes(2u64).len() == sankey_nodes(0u64).len() + 6u64
-    assert sankey_links(2u64).len() == sankey_links(0u64).len() + 4u64
+    assert sankey_nodes(2u64).len() == sankey_nodes(0u64).len() + 2u64
+    assert sankey_links(2u64).len() == sankey_links(0u64).len() + 10u64
     assert sankey_nodes(1u64)[8u64].layer == 0u64
-    assert sankey_nodes(1u64)[9u64].layer == 1u64
-    assert sankey_nodes(1u64)[10u64].layer == 2u64
-    assert sankey_links(1u64)[10u64].from == 8u64 && sankey_links(1u64)[10u64].to == 9u64
-    assert sankey_links(1u64)[11u64].from == 9u64 && sankey_links(1u64)[11u64].to == 10u64
-    assert sankey_links(1u64)[10u64].value == sankey_links(1u64)[11u64].value
-    assert sk2.hits.len() == sk0.hits.len() + 6u64
+    assert sankey_nodes(1u64)[8u64].label == "Cron"
+    assert sankey_nodes(2u64)[9u64].label == "Hook"
+    let ns = sankey_nodes(2u64)
+    let ls = sankey_links(2u64)
+    assert ls[10u64].from == 8u64 && ls[10u64].to == 3u64 && ls[10u64].value == 12.0
+    assert ls[11u64].from == 8u64 && ls[11u64].to == 4u64 && ls[11u64].value == 8.0
+    for i in 0..ns.len() {
+        let vin: f64 = 0.0
+        let vout: f64 = 0.0
+        for l in ls {
+            if l.to == i { vin += l.value }
+            if l.from == i { vout += l.value }
+        }
+        if ns[i].layer > 0u64 && ns[i].layer < 2u64 {
+            assert vin == vout
+        }
+    }
+    assert sk2.hits.len() == sk0.hits.len() + 2u64
     assert sk2.prims.len() > sk0.prims.len()
 
     // Ridgeline, Slopegraph and Hexbin gain visible prims alongside hits.
@@ -3179,18 +3167,29 @@ test "+ data grows every non-Cartesian chart and reset restores the base" {
     assert st2.hits.len() == st0.hits.len() + 2u64
     assert st2.prims.len() > st0.prims.len()
 
-    // Venn grows set and overlap counts deterministically.
-    let vn0 = strip_values(Model { kind: 36u64 })
-    let vn2 = strip_values(Model { kind: 36u64, extra_points: 2u64 })
+    // Venn alternates 3-set and 2-set geometry and grows counts asymmetrically.
+    let vn0 = strip_values(Model { kind: 35u64 })
+    let vn2 = strip_values(Model { kind: 35u64, extra_points: 2u64 })
+    let vf0 = frame_for(Model { kind: 35u64 }, 900)
+    let vf1 = frame_for(Model { kind: 35u64, extra_points: 1u64 }, 900)
+    let vf2 = frame_for(Model { kind: 35u64, extra_points: 2u64 }, 900)
+    assert vf0.hits.len() == 3u64 && vf1.hits.len() == 2u64 && vf2.hits.len() == 3u64
+    assert venn_sets(1u64).len() == 2u64 && venn_sets(2u64).len() == 3u64
     assert venn_sets(2u64)[0u64].size > venn_sets(0u64)[0u64].size
     assert venn_overlaps(2u64)[0u64].size > venn_overlaps(0u64)[0u64].size
     assert total(vn2) > total(vn0)
+    // The disk radius visibly differs between the 3-set and 2-set layouts.
+    let r0: f64 = 0.0
+    let r1: f64 = 0.0
+    for p in vf0.prims { if p is .Circle { r, .. } { r0 = r } }
+    for p in vf1.prims { if p is .Circle { r, .. } { r1 = r } }
+    assert r0 > 0.0 && r1 > 0.0 && (r1 - r0).abs() > 4.0
 
     // Every non-Cartesian chart grows interactive geometry over 1..8 clicks,
     // and reset restores the exact base frame.
     for k in [13u64, 14u64, 15u64, 16u64, 17u64, 18u64, 19u64, 20u64,
               24u64, 25u64, 26u64, 27u64, 28u64, 29u64, 30u64, 31u64,
-              32u64, 33u64, 34u64, 35u64] {
+              32u64, 33u64, 34u64] {
         let base = frame_for(Model { kind: k }, 900)
         let one = frame_for(Model { kind: k, extra_points: add_data_step(k) }, 900)
         assert one.hits.len() > base.hits.len()
@@ -3407,7 +3406,7 @@ pub fn read_surface_surfaces(handle: u64, mut out: [ui.web.SurfaceWire]) -> u32 
 }
 
 // ---------------------------------------------------------------------------
-// Shared gallery surface: all 35 site cards driven by one Wasm instance and
+// Shared gallery surface: all 34 site cards driven by one Wasm instance and
 // one ui.web.Surface, switched card-by-card from the JS host.
 // ---------------------------------------------------------------------------
 

@@ -83,7 +83,7 @@ pub fn brush_html() -> str {
     s.push("<p class=\"sec-desc\">The scatter Frame carries one selectable circle hit per point. <code>select_rect</code> normalizes any drag direction and returns deduplicated hits; their Y coordinates feed the histogram builder on every move.</p>\n")
     s.push("</div></div>\n")
     s.push("<div class=\"brush-code\">\n")
-    s.push("<div class=\"doc-head\"><span>Brush bridge <span class=\"tag\">examples/playground/brush.blood</span></span></div>\n")
+    s.push("<div class=\"doc-head\"><span>Brush bridge <span class=\"tag\">examples/playground/brush.blood</span></span><button type=\"button\" class=\"copy-btn\" data-copy=\"1\">Copy</button></div>\n")
     let snippet = r#"let hits = hemocharts.select_rect(frame, x0, y0, x1, y1)
 let ys: Vec<f64> = []
 for h in hits {
@@ -91,7 +91,7 @@ for h in hits {
 }
 let hist = hemocharts.histogram(ys, 16, opts)
 let linked = hemocharts.themed(hist, hemocharts.Theme.blood())"#
-    s.push("<pre><code>${esc(snippet)}</code></pre>\n")
+    s.push("<pre><code>${highlight(snippet)}</code></pre>\n")
     s.push("</div>\n")
     s.push("<div class=\"wide-note\"><strong>Shared Wasm surface.</strong> This page loads the same <code>./playground/surface.wasm</code> as the <a href=\"./index.html\">Showcase</a>, <a href=\"./examples.html\">Cookbook</a> and <a href=\"./benchmark.html\">Benchmark</a>, with five dedicated <code>brush_*</code> exports and zero external JS dependencies.</div>\n")
     s.push("</section>\n")
@@ -101,6 +101,7 @@ let linked = hemocharts.themed(hist, hemocharts.Theme.blood())"#
     s.push("<span><a href=\"https://github.com/fcaravaca/hemocharts\">GitHub ↗</a> · <a href=\"./index.html\">Showcase ↗</a> · <a href=\"./benchmark.html\">Benchmark ↗</a> · <a href=\"#top\">Back to top ↑</a></span>\n")
     s.push("</footer>\n</main>\n")
     s.push("<script type=\"module\" src=\"./playground/js/brush.js\"></script>\n")
+    s.push("<script>\n${copy_script()}</script>\n")
     s.push("</body>\n</html>\n")
     s
 }
@@ -118,5 +119,10 @@ test "brush_html renders the interactive linked-views demo" {
     assert page.contains("hemocharts.select_rect")
     assert page.contains("hemocharts.histogram")
     assert page.contains("#090909") && page.contains("#ff4057") && page.contains("#e3e1dd")
+    assert page.contains("data-copy=\"1\">Copy</button>")
+    assert page.contains("navigator.clipboard.writeText")
+    assert page.contains(".brush-code")
+    assert page.contains("<span class=\"tok-kw\">let</span> hits =")
+    assert page.contains("<span class=\"tok-type\">hemocharts</span><span class=\"tok-enum\">.select_rect</span>")
     assert !page.contains("cdn.jsdelivr.net")
 }

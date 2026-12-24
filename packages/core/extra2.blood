@@ -484,13 +484,13 @@ priv fn e2_venn_count(v: f64) -> str {
     "${n}"
 }
 
-// Crisp full-opacity outline ring as a thin annular Sector drawn around a
-// circle, leaving the alpha-filled disk underneath free to blend in
-// intersections and giving hover a narrow rim target instead of a huge fill.
+// Crisp full-opacity outline ring as a thin annular Sector sitting flush
+// inside the circle edge, leaving the alpha-filled disk underneath free to
+// blend in intersections and giving hover a narrow rim target.
 priv fn e2_venn_ring(mut f: Frame, cx: f64, cy: f64, r: f64, fill: str, point: u64) {
     f.hits.push(Hit { series: 0, point, prim: f.prims.len() })
     f.prims.push(.Sector {
-        cx, cy, inner: r - 2.2, outer: r,
+        cx, cy, inner: r - 2.0, outer: r,
         start: 0.0, end: TAU, fill: fill.clone()
     })
 }
