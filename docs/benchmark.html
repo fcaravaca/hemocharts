@@ -157,16 +157,12 @@ td.muted{color:#8f8c86;font-size:11px}
 .bench-detail{padding:8px 14px;font-size:10px;color:#8f8c86;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sum-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .sum-group{border:1px solid #23211e;background:#111110;padding:14px 16px}
-.sum-title{margin:0 0 12px;font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:#ff4057}
-.sum-row{display:grid;grid-template-columns:118px 1fr 76px;align-items:center;gap:10px;padding:5px 0;font-size:11px}
-.sum-name{color:#e3e1dd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sum-track{height:8px;background:#090909;border:1px solid #23211e}
-.sum-bar{height:100%;width:0;background:#8f8c86;transition:width .25s ease-out}
-.sum-row[data-sum="hemocharts"] .sum-bar{background:#ff4057}
-.sum-row[data-sum="chartjs"] .sum-bar{background:#4dabf7}
-.sum-row[data-sum="echarts"] .sum-bar{background:#69db7c}
-.sum-row[data-sum="uplot"] .sum-bar{background:#ffe6a3}
-.sum-val{text-align:right;color:#e3e1dd;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sum-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px}
+.sum-title{margin:0;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:#ff4057}
+.sum-fastest{padding:3px 8px;border:1px solid #343230;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:#8f8c86;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sum-fastest strong{color:#ff4057;font-weight:700}
+.sum-canvas{display:block;width:100%;height:176px;background:#090909;border:1px solid #23211e}
+.sum-caption{margin:8px 0 0;font-size:9px;letter-spacing:.1em;color:#8f8c86}
 .method{border:1px solid #23211e;background:#111110;padding:18px 20px;font-size:12px;color:#8f8c86}
 .method h3{margin:0 0 10px;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#ff4057}
 .method p{margin:0 0 10px;max-width:96ch;line-height:1.75}
@@ -184,7 +180,7 @@ td.muted{color:#8f8c86;font-size:11px}
 .stream-plot canvas{display:block;width:100%;height:240px;background:#090909}
 .stream-foot{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:8px 14px;border-top:1px solid #23211e;font-size:10px;color:#8f8c86}
 @media(max-width:900px){.bench-grid,.sum-groups{grid-template-columns:1fr}.bench-status{margin-left:0;width:100%}}
-@media(max-width:640px){.bench-intro{padding:38px 0 30px}.sum-row{grid-template-columns:96px 1fr 66px;font-size:10px}.stream-readouts{margin-left:0;gap:12px}.stream-plot canvas{height:180px}}
+@media(max-width:640px){.bench-intro{padding:38px 0 30px}.sum-canvas{height:148px}.stream-readouts{margin-left:0;gap:12px}.stream-plot canvas{height:180px}}
 </style>
 </head>
 <body>
@@ -242,20 +238,18 @@ td.muted{color:#8f8c86;font-size:11px}
 <section class="section" id="summary">
 <div class="sec-head"><div class="sec-num">02</div><div>
 <h2>Summary comparison</h2>
-<p class="sec-desc">Lower is better. Bars scale against the slowest engine in each metric for the currently selected dataset.</p>
+<p class="sec-desc">Lower is better. Both charts are laid out in Wasm by <code>hemocharts.hbar</code> from the four engine timings for the currently selected dataset; value labels show each exact millisecond reading.</p>
 </div></div>
 <div class="sum-groups">
-<div class="sum-group"><h3 class="sum-title">Render (ms) · prepare + Canvas 2D paint</h3>
-<div class="sum-row" data-sum="hemocharts" data-metric="render"><span class="sum-name">hemocharts Wasm</span><div class="sum-track"><div class="sum-bar"></div></div><span class="sum-val">—</span></div>
-<div class="sum-row" data-sum="chartjs" data-metric="render"><span class="sum-name">Chart.js 4.4.9</span><div class="sum-track"><div class="sum-bar"></div></div><span class="sum-val">—</span></div>
-<div class="sum-row" data-sum="echarts" data-metric="render"><span class="sum-name">ECharts 5.6.0</span><div class="sum-track"><div class="sum-bar"></div></div><span class="sum-val">—</span></div>
-<div class="sum-row" data-sum="uplot" data-metric="render"><span class="sum-name">uPlot 1.6.32</span><div class="sum-track"><div class="sum-bar"></div></div><span class="sum-val">—</span></div>
+<div class="sum-group">
+<div class="sum-head"><h3 class="sum-title">Render (ms) · prepare + Canvas 2D paint</h3><span class="sum-fastest" data-sum-fastest="render">Fastest: —</span></div>
+<canvas class="sum-canvas" data-sum-canvas="render" aria-label="Render (ms) · prepare + Canvas 2D paint comparison chart"></canvas>
+<p class="sum-caption">Rendered with hemocharts.hbar (Wasm)</p>
 </div>
-<div class="sum-group"><h3 class="sum-title">1,000 hit_test (ms) · point lookups</h3>
-<div class="sum-row" data-sum="hemocharts" data-metric="hit"><span class="sum-name">hemocharts Wasm</span><div class="sum-track"><div class="sum-bar"></div></div><span class="sum-val">—</span></div>
-<div class="sum-row" data-sum="chartjs" data-metric="hit"><span class="sum-name">Chart.js 4.4.9</span><div class="sum-track"><div class="sum-bar"></div></div><span class="sum-val">—</span></div>
-<div class="sum-row" data-sum="echarts" data-metric="hit"><span class="sum-name">ECharts 5.6.0</span><div class="sum-track"><div class="sum-bar"></div></div><span class="sum-val">—</span></div>
-<div class="sum-row" data-sum="uplot" data-metric="hit"><span class="sum-name">uPlot 1.6.32</span><div class="sum-track"><div class="sum-bar"></div></div><span class="sum-val">—</span></div>
+<div class="sum-group">
+<div class="sum-head"><h3 class="sum-title">1,000 hit_test (ms) · point lookups</h3><span class="sum-fastest" data-sum-fastest="hit">Fastest: —</span></div>
+<canvas class="sum-canvas" data-sum-canvas="hit" aria-label="1,000 hit_test (ms) · point lookups comparison chart"></canvas>
+<p class="sum-caption">Rendered with hemocharts.hbar (Wasm)</p>
 </div>
 </div>
 </section>

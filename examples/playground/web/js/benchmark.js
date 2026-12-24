@@ -17,6 +17,13 @@ const ENGINE_COLORS = {
   echarts: '#69db7c',
   uplot: '#ffe6a3',
 }
+const SUM_ENGINES = [
+  { id: 'hemocharts', label: 'hemocharts Wasm' },
+  { id: 'chartjs', label: 'Chart.js 4.4.9' },
+  { id: 'echarts', label: 'ECharts 5.6.0' },
+  { id: 'uplot', label: 'uPlot 1.6.32' },
+]
+const BENCH_MAGIC = 0x4843424e
 
 const CLUSTERS = [
   { cx: 1.6, cy: 68, rx: 0.9, ry: 16, rMin: 1.6, rSpan: 2.2 },
@@ -127,6 +134,7 @@ function paintPacked(ctx, dv, base, primCount, strings, polyBase, sx, sy, batchL
   ctx.save()
   ctx.setTransform(sx, 0, 0, sy, 0, 0)
   ctx.lineJoin = 'miter'
+  const start = base
   const f = slot => dv.getInt32(base + slot * 4, true) / FP
   const u = slot => dv.getUint32(base + slot * 4, true)
   let pathStroke = ''
@@ -144,7 +152,7 @@ function paintPacked(ctx, dv, base, primCount, strings, polyBase, sx, sy, batchL
     lastY = NaN
   }
   for (let i = 0; i < primCount; i++) {
-    base = 72 + i * 48
+    base = start + i * 48
     const kind = u(0)
     if (kind === 0) {
       const stroke = strings[u(5)] || '#343230'
@@ -864,6 +872,93 @@ function startStream(e) {
 }
 
 // ---------------------------------------------------------------------------
+// Summary charts: real hemocharts.hbar frames laid out in Wasm and painted
+// into the two summary <canvas> elements with the same packed display list.
+// ---------------------------------------------------------------------------
+
+function makeSummaryPainter(e) {
+  const canvases = {
+    render: document.querySelector('[data-sum-canvas="render"]'),
+    hit: document.querySelector('[data-sum-canvas="hit"]'),
+  }
+  const badges = {
+    render: document.querySelector('[data-sum-fastest="render"]'),
+    hit: document.querySelector('[data-sum-fastest="hit"]'),
+  }
+  let bufPtr = 0
+  let bufCap = 0
+
+  function clear() {
+    for (const metric of ['render', 'hit']) {
+      const canvas = canvases[metric]
+      if (canvas) canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height)
+      if (badges[metric]) badges[metric].textContent = 'Fastest: —'
+    }
+  }
+
+  function paintOne(metric, key, results) {
+    const canvas = canvases[metric]
+    if (!canvas) return
+    const badge = badges[metric]
+    const vals = SUM_ENGINES.map(eng => results[eng.id]?.[key])
+    if (vals.every(v => typeof v !== 'number')) {
+      canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height)
+      if (badge) badge.textContent = 'Fastest: —'
+      return
+    }
+    let best = Infinity
+    let bestLabel = ''
+    for (let i = 0; i < SUM_ENGINES.length; i++) {
+      if (typeof vals[i] === 'number' && vals[i] < best) {
+        best = vals[i]
+        bestLabel = SUM_ENGINES[i].label
+      }
+    }
+    if (badge) badge.textContent = `Fastest: ${bestLabel} (${fmt(best)} ms)`
+    const v = vals.map(x => typeof x === 'number' ? x : 0)
+    const cssW = Math.max(280, Math.round(canvas.clientWidth || 520))
+    const cssH = Math.max(140, Math.round(canvas.clientHeight || 176))
+    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    canvas.width = Math.round(cssW * dpr)
+    canvas.height = Math.round(cssH * dpr)
+    const len = e.bench_hbar(v[0], v[1], v[2], v[3], cssW, cssH) >>> 0
+    if (!len) return
+    if (len > bufCap) {
+      if (bufPtr) e.blood_free(bufPtr, bufCap)
+      bufCap = Math.max(len, bufCap * 2)
+      bufPtr = alloc(e, bufCap, 1)
+    }
+    const got = e.bench_hbar_read(v[0], v[1], v[2], v[3], cssW, cssH, bufPtr, len) >>> 0
+    if (got < 72) return
+    const dv = new DataView(e.memory.buffer, bufPtr, got)
+    if (dv.getUint32(0, true) !== BENCH_MAGIC) return
+    const primCount = dv.getUint32(12, true)
+    const polyBase = 72 + primCount * 48
+    const stringOffset = dv.getUint32(32, true)
+    const stringBytes = dv.getUint32(36, true)
+    const strings = []
+    let p = stringOffset
+    const end = stringOffset + stringBytes
+    while (p < end) {
+      const slen = dv.getUint32(p, true)
+      p += 4
+      strings.push(decoder.decode(new Uint8Array(e.memory.buffer, bufPtr + p, slen)))
+      p += slen
+    }
+    paintPacked(canvas.getContext('2d'), dv, 72, primCount, strings, polyBase,
+      canvas.width / cssW, canvas.height / cssH)
+  }
+
+  return {
+    update(results) {
+      paintOne('render', 'renderMs', results)
+      paintOne('hit', 'hitMs', results)
+    },
+    clear,
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Page orchestration
 // ---------------------------------------------------------------------------
 
@@ -896,6 +991,7 @@ async function start() {
   startStream(e)
 
   const hemocharts = makeHemochartsRunner(e)
+  const summary = makeSummaryPainter(e)
   const engines = [
     { id: 'hemocharts', run: hemocharts.run },
     { id: 'chartjs', run: runChartjs },
@@ -920,24 +1016,11 @@ async function start() {
       cards[eng.id].hit.textContent = '—'
       cards[eng.id].detail.textContent = 'Waiting for run'
     }
-    for (const row of document.querySelectorAll('[data-sum]')) {
-      row.querySelector('.sum-val').textContent = '—'
-      row.querySelector('.sum-bar').style.width = '0%'
-    }
+    summary.clear()
   }
 
   function updateSummary() {
-    for (const [metric, key] of [['render', 'renderMs'], ['hit', 'hitMs']]) {
-      const max = Math.max(...engines.map(eng => results[eng.id]?.[key] || 0))
-      for (const eng of engines) {
-        const row = document.querySelector(`[data-sum="${eng.id}"][data-metric="${metric}"]`)
-        if (!row) continue
-        const val = results[eng.id]?.[key]
-        if (typeof val !== 'number') continue
-        row.querySelector('.sum-val').textContent = `${fmt(val)} ms`
-        row.querySelector('.sum-bar').style.width = `${max > 0 ? (val / max) * 100 : 0}%`
-      }
-    }
+    summary.update(results)
   }
 
   async function runAll() {
@@ -984,6 +1067,7 @@ async function start() {
           : `${res.hits} / ${HIT_QUERIES} nearest hits`
         card.detail.textContent = `${extra} · checksum ${res.checksum}`
         setCardStatus(eng.id, 'Done')
+        updateSummary()
       } catch (err) {
         results[eng.id] = null
         card.detail.textContent = String(err?.message || err)

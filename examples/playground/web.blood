@@ -3250,6 +3250,42 @@ pub fn bench_close(handle: u64) {
     if handle != 0u64 { std.hot.box_drop<hemocharts.Frame>(handle) }
 }
 
+// Summary charts: `bench_hbar` lays out the four engine timings with
+// `hemocharts.hbar` and reports the packed display-list byte length. hbar emits
+// a value label beside every bar (up to two decimals), so the exact ms numbers
+// are readable right on the chart. `bench_hbar_read` writes the same display
+// list into JS memory using the shared fixed-point wire format; both exports
+// are stateless, so no box handle or cached Wasm state is needed.
+priv fn bench_hbar_pack(v0: f64, v1: f64, v2: f64, v3: f64, width: u32, height: u32) -> Vec<u8> {
+    let opts = hemocharts.Options { width: width.to_u64(), height: height.to_u64(), pad: 14.0 }
+    let f = hemocharts.hbar(
+        ["hemocharts", "Chart.js", "ECharts", "uPlot"],
+        [v0, v1, v2, v3],
+        opts,
+        hemocharts.Theme.blood()
+    )
+    bench_encode(f)
+}
+
+@export("bench_hbar")
+pub fn bench_hbar(v0: f64, v1: f64, v2: f64, v3: f64, width: u32, height: u32) -> u32 {
+    if width == 0u32 || height == 0u32 { return 0u32 }
+    bench_hbar_pack(v0, v1, v2, v3, width, height).len().to_u32()
+}
+
+@export("bench_hbar_read")
+pub fn bench_hbar_read(v0: f64, v1: f64, v2: f64, v3: f64, width: u32, height: u32, mut out: [u8]) -> u32 {
+    if width == 0u32 || height == 0u32 { return 0u32 }
+    let packed = bench_hbar_pack(v0, v1, v2, v3, width, height)
+    let n = std.num.min(packed.len(), out.len())
+    let i: u64 = 0
+    while i < n {
+        out[i] = packed[i]
+        i += 1u64
+    }
+    n.to_u32()
+}
+
 test "benchmark bridge packs a real indexed Frame and answers 1,000 hit queries" {
     let pts: Vec<f64> = []
     let seed: u64 = 12345u64
@@ -3306,6 +3342,38 @@ test "bench_pick resolves a rendered point and leaves the handle reusable" {
     assert bench_pick(handle, px, py) == (3u64 * 65536u64).to_i32()
     assert bench_pick(handle, 0.0, 0.0) == 0i32
     bench_close(handle)
+}
+
+test "bench_hbar returns a valid non-empty display list with value labels" {
+    let width = 520u32
+    let height = 176u32
+    let n = bench_hbar(12.34, 45.67, 8.9, 23.45, width, height)
+    assert n > BENCH_HEADER_BYTES
+    let buf = Vec.zeroed_u8(n.to_u64())
+    assert bench_hbar_read(12.34, 45.67, 8.9, 23.45, width, height, mut buf) == n
+    assert std.bytes.load_u32_le(buf.view_of(), 0u64) == BENCH_MAGIC
+    assert std.bytes.load_u32_le(buf.view_of(), 4u64) == BENCH_VERSION
+    assert std.bytes.load_u32_le(buf.view_of(), 8u64) == n
+    assert std.bytes.load_u32_le(buf.view_of(), 12u64) > 10u32
+    let f = hemocharts.hbar(
+        ["hemocharts", "Chart.js", "ECharts", "uPlot"],
+        [12.34, 45.67, 8.9, 23.45],
+        hemocharts.Options { width: width.to_u64(), height: height.to_u64(), pad: 14.0 },
+        hemocharts.Theme.blood()
+    )
+    let labels = 0u64
+    let cats = 0u64
+    for p in f.prims {
+        match p {
+            .Text { text, .. } => {
+                if text == "12.34" || text == "45.67" || text == "8.9" || text == "23.45" { labels += 1u64 }
+                if text == "hemocharts" || text == "Chart.js" || text == "ECharts" || text == "uPlot" { cats += 1u64 }
+            }
+            _ => (),
+        }
+    }
+    assert labels == 4u64
+    assert cats == 4u64
 }
 
 // ---------------------------------------------------------------------------

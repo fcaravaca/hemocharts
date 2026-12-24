@@ -1418,16 +1418,12 @@ priv fn bench_styles() -> str {
     s.push(".bench-detail{padding:8px 14px;font-size:10px;color:#8f8c86;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n")
     s.push(".sum-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}\n")
     s.push(".sum-group{border:1px solid #23211e;background:#111110;padding:14px 16px}\n")
-    s.push(".sum-title{margin:0 0 12px;font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:#ff4057}\n")
-    s.push(".sum-row{display:grid;grid-template-columns:118px 1fr 76px;align-items:center;gap:10px;padding:5px 0;font-size:11px}\n")
-    s.push(".sum-name{color:#e3e1dd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n")
-    s.push(".sum-track{height:8px;background:#090909;border:1px solid #23211e}\n")
-    s.push(".sum-bar{height:100%;width:0;background:#8f8c86;transition:width .25s ease-out}\n")
-    s.push(".sum-row[data-sum=\"hemocharts\"] .sum-bar{background:#ff4057}\n")
-    s.push(".sum-row[data-sum=\"chartjs\"] .sum-bar{background:#4dabf7}\n")
-    s.push(".sum-row[data-sum=\"echarts\"] .sum-bar{background:#69db7c}\n")
-    s.push(".sum-row[data-sum=\"uplot\"] .sum-bar{background:#ffe6a3}\n")
-    s.push(".sum-val{text-align:right;color:#e3e1dd;font-variant-numeric:tabular-nums;white-space:nowrap}\n")
+    s.push(".sum-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px}\n")
+    s.push(".sum-title{margin:0;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:#ff4057}\n")
+    s.push(".sum-fastest{padding:3px 8px;border:1px solid #343230;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:#8f8c86;white-space:nowrap;font-variant-numeric:tabular-nums}\n")
+    s.push(".sum-fastest strong{color:#ff4057;font-weight:700}\n")
+    s.push(".sum-canvas{display:block;width:100%;height:176px;background:#090909;border:1px solid #23211e}\n")
+    s.push(".sum-caption{margin:8px 0 0;font-size:9px;letter-spacing:.1em;color:#8f8c86}\n")
     s.push(".method{border:1px solid #23211e;background:#111110;padding:18px 20px;font-size:12px;color:#8f8c86}\n")
     s.push(".method h3{margin:0 0 10px;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#ff4057}\n")
     s.push(".method p{margin:0 0 10px;max-width:96ch;line-height:1.75}\n")
@@ -1445,7 +1441,7 @@ priv fn bench_styles() -> str {
     s.push(".stream-plot canvas{display:block;width:100%;height:240px;background:#090909}\n")
     s.push(".stream-foot{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:8px 14px;border-top:1px solid #23211e;font-size:10px;color:#8f8c86}\n")
     s.push("@media(max-width:900px){.bench-grid,.sum-groups{grid-template-columns:1fr}.bench-status{margin-left:0;width:100%}}\n")
-    s.push("@media(max-width:640px){.bench-intro{padding:38px 0 30px}.sum-row{grid-template-columns:96px 1fr 66px;font-size:10px}.stream-readouts{margin-left:0;gap:12px}.stream-plot canvas{height:180px}}\n")
+    s.push("@media(max-width:640px){.bench-intro{padding:38px 0 30px}.sum-canvas{height:148px}.stream-readouts{margin-left:0;gap:12px}.stream-plot canvas{height:180px}}\n")
     s
 }
 
@@ -1459,8 +1455,13 @@ priv fn bench_card(num: str, id: str, title: str, fam: str) -> str {
     s
 }
 
-priv fn bench_sum_row(id: str, name: str, metric: str) -> str {
-    "<div class=\"sum-row\" data-sum=\"${id}\" data-metric=\"${metric}\"><span class=\"sum-name\">${name}</span><div class=\"sum-track\"><div class=\"sum-bar\"></div></div><span class=\"sum-val\">—</span></div>\n"
+priv fn bench_sum_card(title: str, metric: str) -> str {
+    let s = "<div class=\"sum-group\">\n"
+    s.push("<div class=\"sum-head\"><h3 class=\"sum-title\">${title}</h3><span class=\"sum-fastest\" data-sum-fastest=\"${metric}\">Fastest: —</span></div>\n")
+    s.push("<canvas class=\"sum-canvas\" data-sum-canvas=\"${metric}\" aria-label=\"${title} comparison chart\"></canvas>\n")
+    s.push("<p class=\"sum-caption\">Rendered with hemocharts.hbar (Wasm)</p>\n")
+    s.push("</div>\n")
+    s
 }
 
 pub fn benchmark_html() -> str {
@@ -1510,19 +1511,12 @@ pub fn benchmark_html() -> str {
     s.push("<section class=\"section\" id=\"summary\">\n")
     s.push("<div class=\"sec-head\"><div class=\"sec-num\">02</div><div>\n")
     s.push("<h2>Summary comparison</h2>\n")
-    s.push("<p class=\"sec-desc\">Lower is better. Bars scale against the slowest engine in each metric for the currently selected dataset.</p>\n")
+    s.push("<p class=\"sec-desc\">Lower is better. Both charts are laid out in Wasm by <code>hemocharts.hbar</code> from the four engine timings for the currently selected dataset; value labels show each exact millisecond reading.</p>\n")
     s.push("</div></div>\n")
     s.push("<div class=\"sum-groups\">\n")
-    s.push("<div class=\"sum-group\"><h3 class=\"sum-title\">Render (ms) · prepare + Canvas 2D paint</h3>\n")
-    for (id, name) in [("hemocharts", "hemocharts Wasm"), ("chartjs", "Chart.js 4.4.9"), ("echarts", "ECharts 5.6.0"), ("uplot", "uPlot 1.6.32")] {
-        s.push(bench_sum_row(id, name, "render"))
-    }
-    s.push("</div>\n")
-    s.push("<div class=\"sum-group\"><h3 class=\"sum-title\">1,000 hit_test (ms) · point lookups</h3>\n")
-    for (id, name) in [("hemocharts", "hemocharts Wasm"), ("chartjs", "Chart.js 4.4.9"), ("echarts", "ECharts 5.6.0"), ("uplot", "uPlot 1.6.32")] {
-        s.push(bench_sum_row(id, name, "hit"))
-    }
-    s.push("</div>\n</div>\n</section>\n")
+    s.push(bench_sum_card("Render (ms) · prepare + Canvas 2D paint", "render"))
+    s.push(bench_sum_card("1,000 hit_test (ms) · point lookups", "hit"))
+    s.push("</div>\n</section>\n")
 
     s.push("<section class=\"section\" id=\"methodology\">\n")
     s.push("<div class=\"sec-head\"><div class=\"sec-num\">03</div><div>\n")
@@ -1612,8 +1606,13 @@ test "benchmark_html renders the four-engine live benchmark" {
     }
     for id in ["hemocharts", "chartjs", "echarts", "uplot"] {
         assert page.contains("data-engine=\"${id}\"")
-        assert page.contains("data-sum=\"${id}\"")
     }
+    assert page.contains("data-sum-canvas=\"render\"")
+    assert page.contains("data-sum-canvas=\"hit\"")
+    assert page.contains("data-sum-fastest=\"render\"")
+    assert page.contains("data-sum-fastest=\"hit\"")
+    assert page.contains("Fastest: —")
+    assert page.contains("Rendered with hemocharts.hbar (Wasm)")
     assert page.contains("hemocharts Wasm")
     assert page.contains("Chart.js 4.4.9")
     assert page.contains("ECharts 5.6.0")
@@ -1643,8 +1642,9 @@ test "benchmark_html renders the four-engine live benchmark" {
     assert page.contains("#090909") && page.contains("#ff4057") && page.contains("#e3e1dd")
     let card_count = page.split("class=\"bench-card\"").len() - 1u64
     assert card_count == 4u64
-    let sum_count = page.split("class=\"sum-row\"").len() - 1u64
-    assert sum_count == 8u64
+    let sum_count = page.split("class=\"sum-canvas\"").len() - 1u64
+    assert sum_count == 2u64
+    assert !page.contains("class=\"sum-row\"")
 }
 
 pub fn main() needs { std.sys.Fs } fails { std.sys.IoError } {
