@@ -39,6 +39,59 @@ priv fn e2_palette_color(theme: Theme, idx: u64) -> str {
     }
 }
 
+// Parse one hex byte at `at` from a `#rrggbb` string.
+priv fn e2_hex_byte(c: str, at: u64) -> Option<u64> {
+    let hi = c.byte(at)
+    let lo = c.byte(at + 1u64)
+    let hv = if hi >= 48u8 && hi <= 57u8 { (hi - 48u8).to_u64() }
+             else if hi >= 97u8 && hi <= 102u8 { (hi - 97u8).to_u64() + 10u64 }
+             else if hi >= 65u8 && hi <= 70u8 { (hi - 65u8).to_u64() + 10u64 }
+             else { return .None }
+    let lv = if lo >= 48u8 && lo <= 57u8 { (lo - 48u8).to_u64() }
+             else if lo >= 97u8 && lo <= 102u8 { (lo - 97u8).to_u64() + 10u64 }
+             else if lo >= 65u8 && lo <= 70u8 { (lo - 65u8).to_u64() + 10u64 }
+             else { return .None }
+    .Some(hv * 16u64 + lv)
+}
+
+priv fn e2_push_hex_byte(mut s: str, v: u64) {
+    let clamped = if v > 255u64 { 255u64 } else { v }
+    let digits: Vec<str> = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
+    s.push(digits[clamped / 16u64].clone())
+    s.push(digits[clamped % 16u64].clone())
+}
+
+// Strip an alpha byte so colors normalize to six-digit `#rrggbb` hex.
+priv fn e2_base_hex(color: str) -> str {
+    if color.len() == 9u64 && color.byte(0u64) == 35u8 { color[0..7].clone() }
+    else { color.clone() }
+}
+
+// Pre-blend `ink` over `bg` at `t` into a fully opaque `#rrggbb` solid.
+// Avoids translucent overlays that muddy adjacent bands.
+priv fn e2_solid_blend(bg: str, ink: str, t: f64) -> str {
+    let base = e2_base_hex(bg)
+    let hue = e2_base_hex(ink)
+    if base.len() == 7u64 && base.byte(0u64) == 35u8 && hue.len() == 7u64 && hue.byte(0u64) == 35u8 {
+        let .Some(r0) = e2_hex_byte(base, 1u64) else { return base.clone() }
+        let .Some(g0) = e2_hex_byte(base, 3u64) else { return base.clone() }
+        let .Some(b0) = e2_hex_byte(base, 5u64) else { return base.clone() }
+        let .Some(r1) = e2_hex_byte(hue, 1u64) else { return base.clone() }
+        let .Some(g1) = e2_hex_byte(hue, 3u64) else { return base.clone() }
+        let .Some(b1) = e2_hex_byte(hue, 5u64) else { return base.clone() }
+        let tc = t.clamp(0.0, 1.0)
+        let r = (r0.to_f64() + (r1.to_f64() - r0.to_f64()) * tc).floor().to_u64()
+        let g = (g0.to_f64() + (g1.to_f64() - g0.to_f64()) * tc).floor().to_u64()
+        let b = (b0.to_f64() + (b1.to_f64() - b0.to_f64()) * tc).floor().to_u64()
+        let out = "#"
+        e2_push_hex_byte(mut out, r)
+        e2_push_hex_byte(mut out, g)
+        e2_push_hex_byte(mut out, b)
+        return out
+    }
+    if t < 0.5 { base.clone() } else { hue.clone() }
+}
+
 priv fn e2_estimated_width(text: str, size: f64) -> f64 {
     let n: f64 = 0.0
     for ch in text.chars() {
@@ -108,27 +161,28 @@ pub struct HorizonRow {
     pub values: Vec<f64>
 }
 
-// Progressive true alpha for folded bands: 0.25 / 0.55 / 0.88 for the
-// default three bands, with clamped 2- and 4-band siblings.
-priv fn e2_band_alpha(bands: u64, b: u64) -> u64 {
+// Progressive solid-step intensity for folded bands: 0.28 / 0.62 / 1.0 for
+// the default three bands, with clamped 2- and 4-band siblings.
+priv fn e2_band_intensity(bands: u64, b: u64) -> f64 {
     if bands <= 2u64 {
-        return if b == 0u64 { 0x66u64 } else { 0xe0u64 }
+        return if b == 0u64 { 0.45 } else { 1.0 }
     }
     if bands == 3u64 {
-        if b == 0u64 { return 0x40u64 }
-        if b == 1u64 { return 0x8cu64 }
-        return 0xe0u64
+        if b == 0u64 { return 0.28 }
+        if b == 1u64 { return 0.62 }
+        return 1.0
     }
-    if b == 0u64 { return 0x33u64 }
-    if b == 1u64 { return 0x73u64 }
-    if b == 2u64 { return 0xadu64 }
-    0xe0u64
+    if b == 0u64 { return 0.20 }
+    if b == 1u64 { return 0.45 }
+    if b == 2u64 { return 0.72 }
+    1.0
 }
 
 /// Layered folded intensity bands stacked as horizon rows: positive values
-/// fold upward in the theme accent with progressive true alpha, negative
-/// values fold downward in a contrasting secondary hue. Emits left-aligned
-/// row labels, crisp row dividers, a shared tight X axis and 1 hit per row.
+/// fold upward in the theme accent with progressive opaque solid steps
+/// pre-blended against the background, negative values fold downward in a
+/// contrasting secondary hue. Emits left-aligned row labels, crisp row
+/// dividers, a shared tight X axis and 1 hit per row.
 pub fn horizon(rows: Vec<HorizonRow>, bands: u64, opts: Options, theme: Theme) -> Frame {
     let f = e2_init_frame(opts, theme.clone())
     // Keep row length and original index even when individual values are invalid.
@@ -195,8 +249,8 @@ pub fn horizon(rows: Vec<HorizonRow>, bands: u64, opts: Options, theme: Theme) -
     e2_draw_x_axis(mut f, xr, left, right, bottom, theme.clone(), font)
 
     let (accent, secondary) = e2_inks(theme.clone())
-    let faint = with_alpha(accent.clone(), 0x0au64)
-    let row_fill = if faint.len() == 9u64 { faint } else { e2_background(theme.clone()) }
+    let bg = e2_background(theme.clone())
+    let row_fill = e2_solid_blend(bg.clone(), accent.clone(), 0.04)
     let pitch = (bottom - top) / n.to_f64()
 
     for i in 0..n {
@@ -227,11 +281,11 @@ pub fn horizon(rows: Vec<HorizonRow>, bands: u64, opts: Options, theme: Theme) -
             let x0 = scale(0.0, xr.lo, xr.hi, left, right)
             let xlast = scale((vals.len() - 1u64).to_f64(), xr.lo, xr.hi, left, right)
 
-            // Positive bands fold upward, one intensity strip above the baseline.
+            // Positive bands fold upward, one opaque solid strip above the baseline.
             for b in 0..nb {
                 if step_pos <= 0.0 { break }
                 let strip = baseline - b.to_f64() * band_h
-                let fill = with_alpha(accent.clone(), e2_band_alpha(nb, b))
+                let fill = e2_solid_blend(bg.clone(), accent.clone(), e2_band_intensity(nb, b))
                 let pts: Vec<Point> = []
                 pts.push(Point { x: x0, y: strip })
                 let any = false
@@ -250,7 +304,7 @@ pub fn horizon(rows: Vec<HorizonRow>, bands: u64, opts: Options, theme: Theme) -
             for b in 0..nb {
                 if step_neg <= 0.0 { break }
                 let strip = baseline + b.to_f64() * band_h
-                let fill = with_alpha(secondary.clone(), e2_band_alpha(nb, b))
+                let fill = e2_solid_blend(bg.clone(), secondary.clone(), e2_band_intensity(nb, b))
                 let pts: Vec<Point> = []
                 pts.push(Point { x: x0, y: strip })
                 let any = false
@@ -300,7 +354,7 @@ pub struct DumbbellItem {
 /// Horizontal before/after comparison rows with left-aligned category labels,
 /// a shared numeric X axis with grid and ticks, a connecting line and two
 /// endpoint circles per item (hollow secondary start, solid accent end), a
-/// concise signed delta and 1 hit per item.
+/// concise signed delta and 2 hits per item (one on each endpoint dot).
 pub fn dumbbell(items: Vec<DumbbellItem>, opts: Options, theme: Theme) -> Frame {
     let f = e2_init_frame(opts, theme.clone())
     let labels: Vec<str> = []
@@ -373,15 +427,16 @@ pub fn dumbbell(items: Vec<DumbbellItem>, opts: Options, theme: Theme) -> Frame 
             f.prims.push(.Line { x1: left, y1: cy, x2: right, y2: cy, stroke: theme.grid.clone(), width: 0.6 })
         }
 
-        f.hits.push(Hit { series: 0, point: orig[i], prim: f.prims.len() })
         f.prims.push(.Line {
             x1: sx, y1: cy, x2: ex, y2: cy,
             stroke: link_stroke.clone(), width: link_w
         })
         // Hollow-style start marker: secondary-colored ring with a background core.
+        f.hits.push(Hit { series: 0, point: orig[i], prim: f.prims.len() })
         f.prims.push(.Circle { cx: sx, cy, r: 4.5, fill: secondary.clone() })
         f.prims.push(.Circle { cx: sx, cy, r: 2.2, fill: bg.clone() })
         // Prominent full-opacity end marker in the theme accent.
+        f.hits.push(Hit { series: 1, point: orig[i], prim: f.prims.len() })
         f.prims.push(.Circle { cx: ex, cy, r: 5.0, fill: accent.clone() })
 
         f.prims.push(.Text {
@@ -424,33 +479,20 @@ pub struct VennOverlap {
     pub size: f64
 }
 
-// Strip an alpha byte so `with_alpha` always produces a true 8-digit hex fill.
-priv fn e2_venn_base_hex(color: str) -> str {
-    if color.len() == 9u64 && color.byte(0u64) == 35u8 { color[0..7].clone() }
-    else { color.clone() }
-}
-
 priv fn e2_venn_count(v: f64) -> str {
     let n = if std.f64.is_finite(v) && v > 0.0 { v.round().to_u64() } else { 0u64 }
     "${n}"
 }
 
-// Crisp full-opacity outline ring drawn as short line segments around a circle,
-// leaving the alpha-filled disk underneath free to blend in intersections.
-priv fn e2_venn_ring(mut f: Frame, cx: f64, cy: f64, r: f64, stroke: str, width: f64) {
-    let steps: u64 = 64u64
-    let tau: f64 = 6.283185307179586
-    let i: u64 = 0u64
-    while i < steps {
-        let a0 = tau * i.to_f64() / steps.to_f64()
-        let a1 = tau * (i + 1u64).to_f64() / steps.to_f64()
-        f.prims.push(.Line {
-            x1: cx + a0.cos() * r, y1: cy + a0.sin() * r,
-            x2: cx + a1.cos() * r, y2: cy + a1.sin() * r,
-            stroke: stroke.clone(), width
-        })
-        i += 1u64
-    }
+// Crisp full-opacity outline ring as a thin annular Sector drawn around a
+// circle, leaving the alpha-filled disk underneath free to blend in
+// intersections and giving hover a narrow rim target instead of a huge fill.
+priv fn e2_venn_ring(mut f: Frame, cx: f64, cy: f64, r: f64, fill: str, point: u64) {
+    f.hits.push(Hit { series: 0, point, prim: f.prims.len() })
+    f.prims.push(.Sector {
+        cx, cy, inner: r - 2.2, outer: r,
+        start: 0.0, end: TAU, fill: fill.clone()
+    })
 }
 
 // Two-line lobe annotation: set name and exclusive count in theme ink.
@@ -476,7 +518,7 @@ priv fn e2_venn_zone_label(mut f: Frame, x: f64, y: f64, count: f64, font: f64, 
 /// full-opacity outline rings so intersections blend naturally. Exclusive
 /// counts sit near each outer lobe and intersection counts sit in their zones.
 /// Sets clamp to at most three; fewer than two valid sets returns an empty
-/// frame. Emits 1 hit per set, indexed via `reindex`.
+/// frame. Emits 1 hit per set on its outline ring, indexed via `reindex`.
 pub fn venn(sets: Vec<VennSet>, overlaps: Vec<VennOverlap>, opts: Options, theme: Theme) -> Frame {
     let f = e2_init_frame(opts, theme.clone())
     let labels: Vec<str> = []
@@ -488,7 +530,7 @@ pub fn venn(sets: Vec<VennSet>, overlaps: Vec<VennOverlap>, opts: Options, theme
         if k >= 3u64 { break }
         let s = sets[i]
         if !std.f64.is_finite(s.size) || s.size < 0.0 { continue }
-        let base = e2_venn_base_hex(s.color)
+        let base = e2_base_hex(s.color)
         let color = if base.is_empty() { e2_palette_color(theme.clone(), k) } else { base }
         labels.push(s.label.clone())
         sizes.push(s.size)
@@ -574,15 +616,15 @@ pub fn venn(sets: Vec<VennSet>, overlaps: Vec<VennOverlap>, opts: Options, theme
     // Alpha-filled disks first: later circles composite transparently over
     // earlier ones, so overlaps naturally mix their colors.
     for i in 0..m {
-        f.hits.push(Hit { series: 0, point: orig[i], prim: f.prims.len() })
         f.prims.push(.Circle {
             cx: centers[i].0, cy: centers[i].1, r,
             fill: with_alpha(colors[i].clone(), 0x58u64)
         })
     }
-    // Full-opacity rings on top of all fills for a crisp silhouette.
+    // Full-opacity outline rings on top of all fills for a crisp silhouette.
+    // Only the rings are hit targets, so hovering highlights a rim cleanly.
     for i in 0..m {
-        e2_venn_ring(mut f, centers[i].0, centers[i].1, r, colors[i].clone(), ring_w)
+        e2_venn_ring(mut f, centers[i].0, centers[i].1, r, colors[i].clone(), orig[i])
     }
 
     let ink = theme.text.clone()

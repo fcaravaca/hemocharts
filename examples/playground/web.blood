@@ -1885,9 +1885,8 @@ priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
         let items = dumbbell_items(e)
         if hit.point < items.len() {
             let it = items[hit.point]
-            let d = it.end - it.start
-            let sign = if d >= 0.0 { "+" } else { "" }
-            return "${it.label} · ${fmt_value(it.start)} → ${fmt_value(it.end)} (${sign}${fmt_value(d)})"
+            if hit.series == 0u64 { return "${it.label} · start ${fmt_value(it.start)}" }
+            return "${it.label} · end ${fmt_value(it.end)}"
         }
         return "Item #${hit.point + 1u64}"
     }
@@ -3029,12 +3028,13 @@ test "workbench has 37 chart kinds and 4 curated patterns" {
     assert frame_for(Model { kind: 32u64 }, 900).hits.len() == 8u64
     assert frame_for(Model { kind: 33u64 }, 900).hits.len() > 20u64
     assert frame_for(Model { kind: 34u64 }, 900).hits.len() == 5u64
-    assert frame_for(Model { kind: 35u64 }, 900).hits.len() == 6u64
+    assert frame_for(Model { kind: 35u64 }, 900).hits.len() == 12u64
     assert frame_for(Model { kind: 36u64 }, 900).hits.len() == 3u64
     let fh = frame_for(Model { kind: 34u64 }, 900)
     assert hover_label(Model { kind: 34u64 }, fh.hits[0]).contains("Ingest")
     let fd = frame_for(Model { kind: 35u64 }, 900)
-    assert hover_label(Model { kind: 35u64 }, fd.hits[0]).contains("Bars")
+    assert hover_label(Model { kind: 35u64 }, fd.hits[0]) == "Bars · start 18"
+    assert hover_label(Model { kind: 35u64 }, fd.hits[1]) == "Bars · end 34"
     let fv = frame_for(Model { kind: 36u64 }, 900)
     assert hover_label(Model { kind: 36u64 }, fv.hits[0]).contains("total")
     assert std.text.join(code_lines(Model { kind: 34u64 }), "\n").contains("hemocharts.horizon")

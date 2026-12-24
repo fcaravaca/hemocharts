@@ -768,9 +768,8 @@ pub fn tooltip(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64, h
         let items = dumbbell_items()
         if h.point < items.len() {
             let it = items[h.point]
-            let d = it.end - it.start
-            let sign = if d >= 0.0 { "+" } else { "" }
-            return "${it.label} · ${fmt(it.start)} → ${fmt(it.end)} (${sign}${fmt(d)})"
+            if h.series == 0u64 { return "${it.label} · start ${fmt(it.start)}" }
+            return "${it.label} · end ${fmt(it.end)}"
         }
     }
     if card == 34u64 {
@@ -835,13 +834,14 @@ test "gallery builds all 35 interactive frames" {
     assert frame(30u64, 0u64, 0u64, 420u64, 240u64).hits.len() == 8u64
     assert frame(31u64, 1u64, 0u64, 420u64, 240u64).hits.len() > 20u64
     assert frame(32u64, 0u64, 0u64, 420u64, 240u64).hits.len() == 5u64
-    assert frame(33u64, 1u64, 0u64, 420u64, 240u64).hits.len() == 6u64
+    assert frame(33u64, 1u64, 0u64, 420u64, 240u64).hits.len() == 12u64
     assert frame(34u64, 0u64, 0u64, 420u64, 240u64).hits.len() == 3u64
     let f32 = frame(32u64, 0u64, 0u64, 420u64, 240u64)
     let f33 = frame(33u64, 1u64, 0u64, 420u64, 240u64)
     let f34 = frame(34u64, 0u64, 0u64, 420u64, 240u64)
     assert tooltip(32u64, 0u64, 0u64, 420u64, 240u64, f32.hits[0]).contains("Ingest")
-    assert tooltip(33u64, 1u64, 0u64, 420u64, 240u64, f33.hits[0]).contains("Bars")
+    assert tooltip(33u64, 1u64, 0u64, 420u64, 240u64, f33.hits[0]) == "Bars · start 18"
+    assert tooltip(33u64, 1u64, 0u64, 420u64, 240u64, f33.hits[1]) == "Bars · end 34"
     assert tooltip(34u64, 0u64, 0u64, 420u64, 240u64, f34.hits[0]).contains("total")
 }
 

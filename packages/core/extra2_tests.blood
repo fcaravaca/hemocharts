@@ -59,7 +59,7 @@ fn e2_test_poly_count(f: Frame) -> u64 {
 // Horizon tests
 // ============================================================================
 
-test "horizon folds positive and negative values into progressive alpha bands" {
+test "horizon folds positive and negative values into opaque solid stepped bands" {
     let rows: Vec<HorizonRow> = [
         HorizonRow { label: "Alpha", values: [0.0, 1.0, 2.0, 4.0, 6.0, 9.0, 12.0, 9.0, 4.0, 1.0] },
         HorizonRow { label: "Invalid", values: [std.f64.NAN, std.f64.INFINITY] },
@@ -74,15 +74,17 @@ test "horizon folds positive and negative values into progressive alpha bands" {
     assert f.x_map.is_some()
     assert e2_test_in_bounds(f)
 
-    // True alpha ramp 0.25 / 0.55 / 0.88 for both the accent and the
-    // contrasting negative hue.
+    // Opaque solid steps pre-blended against the background at 0.28 / 0.62 /
+    // 1.0 for both the accent and the contrasting negative hue.
     let accent = theme.accent
     let secondary = theme.palette[1]
-    let a0 = with_alpha(accent.clone(), 0x40u64)
-    let a1 = with_alpha(accent.clone(), 0x8cu64)
-    let a2 = with_alpha(accent.clone(), 0xe0u64)
-    let s0 = with_alpha(secondary.clone(), 0x40u64)
-    let s2 = with_alpha(secondary.clone(), 0xe0u64)
+    let a0 = e2_solid_blend(theme.background.clone(), accent.clone(), 0.28)
+    let a1 = e2_solid_blend(theme.background.clone(), accent.clone(), 0.62)
+    let a2 = e2_solid_blend(theme.background.clone(), accent.clone(), 1.0)
+    let s0 = e2_solid_blend(theme.background.clone(), secondary.clone(), 0.28)
+    let s2 = e2_solid_blend(theme.background.clone(), secondary.clone(), 1.0)
+    assert a0 == "#4d181e" && a1 == "#a12b39" && a2 == "#ff4057"
+    assert s0 == "#4d2e38" && s2 == "#ff8fb1"
     let n_a0 = 0u64
     let n_a1 = 0u64
     let n_a2 = 0u64
@@ -90,6 +92,8 @@ test "horizon folds positive and negative values into progressive alpha bands" {
     let n_s2 = 0u64
     for p in f.prims {
         if p is .Polygon { fill, .. } {
+            // Every stepped band is a crisp 7-character solid, never an alpha veil.
+            assert fill.len() == 7u64 && fill.byte(0u64) == 35u8
             if fill == a0 { n_a0 += 1u64 }
             if fill == a1 { n_a1 += 1u64 }
             if fill == a2 { n_a2 += 1u64 }
@@ -167,7 +171,7 @@ test "horizon folds positive and negative values into progressive alpha bands" {
     assert hit.point == 2u64
 }
 
-test "horizon clamps bands to two through four and uses matching alpha ramps" {
+test "horizon clamps bands to two through four and uses matching solid ramps" {
     let rows: Vec<HorizonRow> = [
         HorizonRow { label: "Wave", values: [1.0, 3.0, 6.0, 10.0, 15.0, 21.0, 28.0, 36.0] },
     ]
@@ -182,8 +186,9 @@ test "horizon clamps bands to two through four and uses matching alpha ramps" {
     let hi2 = false
     for p in f2.prims {
         if p is .Polygon { fill, .. } {
-            if fill == with_alpha(accent.clone(), 0x66u64) { lo2 = true }
-            if fill == with_alpha(accent.clone(), 0xe0u64) { hi2 = true }
+            assert fill.len() == 7u64
+            if fill == e2_solid_blend(theme.background.clone(), accent.clone(), 0.45) { lo2 = true }
+            if fill == e2_solid_blend(theme.background.clone(), accent.clone(), 1.0) { hi2 = true }
         }
     }
     assert lo2 && hi2
@@ -195,7 +200,10 @@ test "horizon clamps bands to two through four and uses matching alpha ramps" {
     assert e2_test_in_bounds(f4)
     let a4 = false
     for p in f4.prims {
-        if p is .Polygon { fill, .. } && fill == with_alpha(accent.clone(), 0xadu64) { a4 = true }
+        if p is .Polygon { fill, .. } {
+            assert fill.len() == 7u64
+            if fill == e2_solid_blend(theme.background.clone(), accent.clone(), 0.72) { a4 = true }
+        }
     }
     assert a4
 
@@ -251,8 +259,14 @@ test "dumbbell draws connecting lines, hollow starts, accent ends and deltas" {
     let opts = Options { width: 480u64, height: 300u64, pad: 20.0 }
     let theme = Theme.light()
     let f = dumbbell(items, opts, theme.clone())
-    assert f.hits.len() == 3u64
-    assert f.hits[0].point == 0u64 && f.hits[1].point == 1u64 && f.hits[2].point == 3u64
+    // Two hits per item: series 0 on the start dot, series 1 on the end dot.
+    assert f.hits.len() == 6u64
+    assert f.hits[0].point == 0u64 && f.hits[0].series == 0u64
+    assert f.hits[1].point == 0u64 && f.hits[1].series == 1u64
+    assert f.hits[2].point == 1u64 && f.hits[2].series == 0u64
+    assert f.hits[3].point == 1u64 && f.hits[3].series == 1u64
+    assert f.hits[4].point == 3u64 && f.hits[4].series == 0u64
+    assert f.hits[5].point == 3u64 && f.hits[5].series == 1u64
     assert f.x_map.is_some()
     assert e2_test_in_bounds(f)
 
@@ -261,22 +275,24 @@ test "dumbbell draws connecting lines, hollow starts, accent ends and deltas" {
     let bg = theme.background
     let link = with_alpha(accent.clone(), 0xb3u64)
 
-    // Each hit points at its horizontal connector, followed by the three
-    // endpoint circles: secondary ring, background core, accent end dot.
+    // Each item draws a horizontal connector, a hollow start marker
+    // (secondary ring, background core), and the full-opacity end dot.
+    // The two hits point at the start and end Circles respectively.
     for i in 0..3u64 {
-        let at = f.hits[i].prim
+        let at = f.hits[i * 2u64].prim - 1u64
         let .Line { x1, x2, y1, y2, stroke, width, .. } = f.prims[at] else { assert false; return }
         assert y1 == y2
         assert stroke == link && width >= 1.5
-        if f.prims[at + 1u64] is .Circle { r, fill, .. } {
-            assert r == 4.5 && fill == secondary
+        if f.prims[at + 1u64] is .Circle { cx, cy, r, fill, .. } {
+            assert cx == x1 && cy == y1 && r == 4.5 && fill == secondary
         } else { assert false }
-        if f.prims[at + 2u64] is .Circle { r, fill, .. } {
-            assert r == 2.2 && fill == bg
+        if f.prims[at + 2u64] is .Circle { cx, cy, r, fill, .. } {
+            assert cx == x1 && cy == y1 && r == 2.2 && fill == bg
         } else { assert false }
-        if f.prims[at + 3u64] is .Circle { r, fill, .. } {
-            assert r == 5.0 && fill == accent
+        if f.prims[at + 3u64] is .Circle { cx, cy, r, fill, .. } {
+            assert cx == x2 && cy == y1 && r == 5.0 && fill == accent
         } else { assert false }
+        assert f.hits[i * 2u64 + 1u64].prim == at + 3u64
     }
 
     // Left-aligned labels, signed deltas, X ticks and vertical grid lines.
@@ -307,10 +323,13 @@ test "dumbbell draws connecting lines, hollow starts, accent ends and deltas" {
     assert delta_pos == 2u64 && delta_neg == 1u64
     assert ticks >= 6u64
 
-    // Hit testing on a connector returns the item's original index.
-    let .Line { x1, x2, y1, .. } = f.prims[f.hits[0].prim] else { assert false; return }
-    let .Some(hit) = hit_test(f, (x1 + x2) * 0.5, y1, 1.0) else { assert false; return }
-    assert hit.point == 0u64
+    // Hovering either endpoint dot resolves to that dot's series and item.
+    let .Circle { cx: sx, cy: sy, .. } = f.prims[f.hits[0].prim] else { assert false; return }
+    let .Some(h0) = hit_test(f, sx, sy, 0.0) else { assert false; return }
+    assert h0.series == 0u64 && h0.point == 0u64
+    let .Circle { cx: ex, cy: ey, .. } = f.prims[f.hits[1].prim] else { assert false; return }
+    let .Some(h1) = hit_test(f, ex, ey, 0.0) else { assert false; return }
+    assert h1.series == 1u64 && h1.point == 0u64
 }
 
 test "dumbbell handles empty, invalid, long labels, tiny canvases and no grid" {
@@ -333,7 +352,7 @@ test "dumbbell handles empty, invalid, long labels, tiny canvases and no grid" {
     ]
     let theme_no_grid = Theme { show_grid: false, ..theme.clone() }
     let f = dumbbell(items, Options { width: 360u64, height: 180u64, pad: 14.0 }, theme_no_grid)
-    assert f.hits.len() == 1u64
+    assert f.hits.len() == 2u64
     assert e2_test_in_bounds(f)
     let grids = 0u64
     for p in f.prims {
@@ -367,7 +386,7 @@ priv fn e2_test_text_count(f: Frame, needle: str) -> u64 {
     k
 }
 
-test "venn draws two alpha disks, crisp rings, counts and one hit per set" {
+test "venn draws two alpha disks, crisp outline rings, counts and one rim hit per set" {
     let sets: Vec<VennSet> = [
         VennSet { label: "Core", size: 46.0 },
         VennSet { label: "Canvas", size: 38.0, color: "#1f77b4" },
@@ -377,7 +396,8 @@ test "venn draws two alpha disks, crisp rings, counts and one hit per set" {
     let theme = Theme.light()
     let f = venn(sets, overlaps, opts, theme.clone())
     assert f.hits.len() == 2u64
-    assert f.hits[0].point == 0u64 && f.hits[1].point == 1u64
+    assert f.hits[0].point == 0u64 && f.hits[0].series == 0u64
+    assert f.hits[1].point == 1u64 && f.hits[1].series == 0u64
     assert e2_test_in_bounds(f)
 
     // True alpha fills (~35% opacity) composite in the shared lens.
@@ -388,20 +408,20 @@ test "venn draws two alpha disks, crisp rings, counts and one hit per set" {
     assert cs[0].2 > 40.0 && cs[0].2 == cs[1].2
     assert (cs[1].0 - cs[0].0) < cs[0].2 * 2.0
 
-    // Every hit points at its alpha-filled circle; full-opacity rings follow.
-    let ring_lines: u64 = 0u64
+    // Each hit points at its own thin full-opacity outline Sector, never at
+    // the giant filled Circle, so hover cannot paint a blinding white disk.
+    let rings: u64 = 0u64
     for i in 0..2u64 {
         let at = f.hits[i].prim
-        if f.prims[at] is .Circle { cx, cy, .. } {
+        if f.prims[at] is .Sector { cx, cy, inner, outer, start, end, fill } {
             assert cx == cs[i].0 && cy == cs[i].1
+            assert inner == cs[i].2 - 2.2 && outer == cs[i].2
+            assert start == 0.0 && end == 6.283185307179586
+            assert fill.len() == 7u64
+            rings += 1u64
         } else { assert false; return }
     }
-    for p in f.prims {
-        if p is .Line { stroke, width, .. } && (stroke == theme.palette[0] || stroke == "#1f77b4") && width >= 1.4 {
-            ring_lines += 1u64
-        }
-    }
-    assert ring_lines == 128u64
+    assert rings == 2u64
 
     // Label + exclusive count on each outer lobe, pairwise count in the lens.
     assert e2_test_text_count(f, "Core") == 1u64
@@ -410,11 +430,13 @@ test "venn draws two alpha disks, crisp rings, counts and one hit per set" {
     assert e2_test_text_count(f, "22") == 1u64
     assert e2_test_text_count(f, "16") == 1u64
 
-    // Hovering the outer lobes resolves to their respective sets.
-    let .Some(h0) = hit_test(f, cs[0].0 - cs[0].2 * 0.7, cs[0].1, 0.5) else { assert false; return }
+    // Hovering the outline rims resolves to their respective sets, while the
+    // transparent disk interiors are not hit targets.
+    let .Some(h0) = hit_test(f, cs[0].0 - (cs[0].2 - 1.1), cs[0].1, 0.5) else { assert false; return }
     assert h0.point == 0u64
-    let .Some(h1) = hit_test(f, cs[1].0 + cs[1].2 * 0.7, cs[1].1, 0.5) else { assert false; return }
+    let .Some(h1) = hit_test(f, cs[1].0 + (cs[1].2 - 1.1), cs[1].1, 0.5) else { assert false; return }
     assert h1.point == 1u64
+    assert hit_test(f, cs[0].0 - cs[0].2 * 0.7, cs[0].1, 0.5) is .None
 }
 
 test "venn lays out three sets with pairwise-only and three-way counts" {
