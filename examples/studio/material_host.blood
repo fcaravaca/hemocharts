@@ -18,7 +18,7 @@ if(hero){
   canvas.setAttribute('aria-keyshortcuts','Space')
   $('#hint').textContent='Use arrow keys to select a bar, Escape to clear and Space to pause or resume.'
 }
-let fx=1,kind=document.documentElement.classList.contains('embedded')?1:0,hour=-1,hover=-1,program,boxes,marks,time=0,last=0,raf=0,paused=reduced.matches,visible=true
+let fx=1,kind=0,hour=-1,hover=-1,program,boxes,marks,time=0,last=0,raf=0,paused=reduced.matches,visible=true
 const cache=[],starts=new Float32Array(64).fill(-100)
 function fail(message){document.documentElement.classList.add("failed");$('#note').textContent=message;throw Error(message)}
 if(!gl)fail('This preview requires WebGL2. Open the Cookbook for Canvas charts.')
