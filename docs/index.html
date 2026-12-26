@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="hemocharts: a zero-dependency charting IR and renderer suite written in Blood, with 35 live interactive Wasm charts and an animated WebGL2 preview, hover tooltips, and a WebAssembly playground.">
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-<title>hemocharts · charts for Blood 0.0.22</title>
+<title>hemocharts · charts for Blood 0.0.23</title>
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box;border-radius:0}
@@ -145,7 +145,7 @@ td.muted{color:#8f8c86;font-size:11px}
 </head>
 <body>
 <header class="topbar">
-<span class="brand-lockup"><a class="brand" href="./index.html"><img src="./favicon.svg" alt="" width="22" height="22">hemocharts</a><span class="slash"> / </span><a class="brand-tool" href="https://github.com/anomalyco/blood" target="_blank" rel="noopener noreferrer">BLOOD 0.0.22</a></span>
+<span class="brand-lockup"><a class="brand" href="./index.html"><img src="./favicon.svg" alt="" width="22" height="22">hemocharts</a><span class="slash"> / </span><a class="brand-tool" href="https://github.com/anomalyco/blood" target="_blank" rel="noopener noreferrer">BLOOD 0.0.23</a></span>
 <span class="top-meta">Experimental pre-alpha</span>
 <nav aria-label="Pages">
 <a class="active" href="./index.html" aria-current="page">Showcase</a><a href="./examples.html">Cookbook</a><a href="./fx.html">FX</a><a href="./demos.html">Demos</a><a href="https://github.com/fcaravaca/hemocharts">GitHub ↗</a>
@@ -153,10 +153,10 @@ td.muted{color:#8f8c86;font-size:11px}
 </header>
 <main id="top" class="wrap">
 <section class="hero">
-<div class="kicker"><span class="name">hemocharts</span><span class="slash">/</span><span>BLOOD 0.0.22</span><span class="badge">Experimental pre-alpha</span><span class="rule"></span><span>Zero JS dependencies · 1 shared Wasm instance</span></div>
+<div class="kicker"><span class="name">hemocharts</span><span class="slash">/</span><span>BLOOD 0.0.23</span><span class="badge">Experimental pre-alpha</span><span class="rule"></span><span>Zero JS dependencies · 1 shared Wasm instance</span></div>
 <h1 class="display">A zero-dependency charting <em>IR</em> and renderer suite written in <em>Blood</em>.</h1>
 <p class="hero-lede">hemocharts turns data into a renderer-independent <code>Frame</code> of drawing primitives in pure Blood, then paints it as standalone SVG or native vector geometry on Canvas 2D. 35 live interactive Wasm charts in six families, four themes, customizable fill patterns, eased animations and a live WebAssembly playground — with no JavaScript charting library, framework or runtime dependency.</p>
-<p class="hero-warn"><strong>An honest experiment.</strong> This is an early pre-alpha built in Blood 0.0.22 to explore what data visualization looks like in a new language. The API, scales and charts are unaudited: expect sharp edges and breaking changes. Please do not use it to make decisions that matter.</p>
+<p class="hero-warn"><strong>An honest experiment.</strong> This is an early pre-alpha built in Blood 0.0.23 to explore what data visualization looks like in a new language. The API, scales and charts are unaudited: expect sharp edges and breaking changes. Please do not use it to make decisions that matter.</p>
 <div class="cta-row">
 <a class="btn" href="#playground">Try Live Playground</a>
 <a class="btn alt" href="./examples.html">Open Cookbook (35 snippets) →</a>
@@ -422,7 +422,7 @@ td.muted{color:#8f8c86;font-size:11px}
 <span class="tok-kw">blood</span> <span class="tok-fn">pkg</span> <span class="tok-fn">add</span> github:fcaravaca/hemocharts@v0.2.3-blood0.0.22 <span class="tok-enum">--path=packages/svg</span> <span class="tok-enum">--name=hemocharts.svg</span>
 <span class="tok-kw">blood</span> <span class="tok-fn">pkg</span> <span class="tok-fn">lock</span>
 </code></pre>
-<div class="doc-note">Requires Blood 0.0.22; use blood pkg add with github:owner/repo@tag.</div>
+<div class="doc-note">Requires Blood 0.0.23; use blood pkg add with github:owner/repo@tag.</div>
 </article>
 <article class="doc-card">
 <div class="doc-head"><span>Quick Cartesian <span class="tag">01 / QUICK CARTESIAN</span></span><button type="button" class="copy-btn" data-copy="1">Copy</button></div>
@@ -515,7 +515,7 @@ ink_theme<span class="tok-enum">.pattern_scale</span> = <span class="tok-num">2.
 <section class="section" id="status">
 <div class="sec-head"><div class="sec-num">04</div><div>
 <h2>Project status</h2>
-<p class="sec-desc">Features and limitations of the Blood 0.0.22 pre-alpha.</p>
+<p class="sec-desc">Features and limitations of the Blood 0.0.23 pre-alpha.</p>
 </div></div>
 <div class="status-grid">
 <div class="status-card"><h3>Works today</h3><ul>
@@ -527,7 +527,7 @@ ink_theme<span class="tok-enum">.pattern_scale</span> = <span class="tok-num">2.
 <li><span>Wasm32</span> Canvas 2D playground and SVG renderer</li>
 </ul></div>
 <div class="status-card"><h3>Pre-alpha caveats</h3><ul>
-<li>Experimental <span>Blood 0.0.22</span> project; APIs may change without notice</li>
+<li>Experimental <span>Blood 0.0.23</span> project; APIs may change without notice</li>
 <li>Charts are <span>unaudited</span> — verify scales and statistics independently</li>
 <li>No accessibility or print audit yet</li>
 <li>The 2k/20k stress clouds are only available in the live Wasm playground above</li>
@@ -536,7 +536,7 @@ ink_theme<span class="tok-enum">.pattern_scale</span> = <span class="tok-num">2.
 </div>
 </section>
 <footer class="footer">
-<span>hemocharts · MIT License · Blood 0.0.22 experimental pre-alpha</span>
+<span>hemocharts · MIT License · Blood 0.0.23 experimental pre-alpha</span>
 <span><a href="https://github.com/fcaravaca/hemocharts">GitHub ↗</a> · <a href="./playground/index.html">Playground ↗</a> · <a href="#top">Back to top ↑</a></span>
 </footer>
 </main>

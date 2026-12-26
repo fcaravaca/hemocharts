@@ -44,7 +44,7 @@ pub fn brush_html() -> str {
 
     s.push("<main id=\"top\" class=\"wrap\">\n")
     s.push("<section class=\"brush-intro\">\n")
-    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>BRUSH + LINKED VIEWS</span><span class=\"badge\">PURE CORE</span><span class=\"rule\"></span><span>Blood 0.0.22 · 2,000 deterministic points</span></div>\n")
+    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>BRUSH + LINKED VIEWS</span><span class=\"badge\">PURE CORE</span><span class=\"rule\"></span><span>Blood 0.0.23 · 2,000 deterministic points</span></div>\n")
     s.push("<h1 class=\"display\">Brush once, <em>linked views</em>.</h1>\n")
     s.push("<p class=\"hero-lede\">Drag a selection rectangle directly on the left canvas. On every <code>pointermove</code>, Blood Wasm filters the scatter Frame with <code>hemocharts.select_rect</code>, takes the Y values of the selected points and rebuilds the right-hand histogram with <code>hemocharts.histogram</code> + <code>hemocharts.layout</code>. Both views are painted from packed Frame display lists.</p>\n")
     s.push("<p class=\"hero-warn\"><strong>Zero chart libraries.</strong> No Canvas charting framework, no JS hit-testing: the 2,000 point hits, the rectangular selection and the 16-bin distribution all come from the pure <code>hemocharts</code> core compiled to Wasm.</p>\n")
@@ -97,7 +97,7 @@ let linked = hemocharts.themed(hist, hemocharts.Theme.blood())"#
     s.push("</section>\n")
 
     s.push("<footer class=\"footer\">\n")
-    s.push("<span>${PROJECT_NAME} · MIT License · Blood 0.0.22 experimental pre-alpha</span>\n")
+    s.push("<span>${PROJECT_NAME} · MIT License · Blood 0.0.23 experimental pre-alpha</span>\n")
     s.push("<span><a href=\"https://github.com/fcaravaca/hemocharts\">GitHub ↗</a> · <a href=\"./index.html\">Showcase ↗</a> · <a href=\"./benchmark.html\">Benchmark ↗</a> · <a href=\"#top\">Back to top ↑</a></span>\n")
     s.push("</footer>\n</main>\n")
     s.push("<script type=\"module\" src=\"./playground/js/brush.js\"></script>\n")
