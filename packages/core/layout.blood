@@ -24,7 +24,7 @@ pub enum FillPattern {
 pub enum Prim {
     Line { x1: f64, y1: f64, x2: f64, y2: f64, stroke: str, width: f64 = 1.0 }
     Rect { x: f64, y: f64, w: f64, h: f64, fill: str, stroke: str = "", width: f64 = 0.0, radius: f64 = 0.0, pattern: FillPattern = .Solid, pattern_ink: str = "", pattern_scale: f64 = 0.0, pattern_horizontal: bool = false }
-    Text { x: f64, y: f64, text: str, size: f64 = 10.0, fill: str = "#333333", anchor: Anchor = .Start }
+    Text { x: f64, y: f64, text: str, size: f64 = 10.0, fill: str = "#333333", anchor: Anchor = .Start, bold: bool = false }
     Circle { cx: f64, cy: f64, r: f64, fill: str }
     /// Annular sector: `inner` is 0 for a pie slice, `outer > inner`.
     /// Angles are radians from the positive x axis, growing clockwise on
@@ -256,10 +256,10 @@ priv fn push_visible(mut f: Frame, move prim: Prim, j: u64, i: u64, b: Plot, sel
             f.prims.push(.Polygon { points: move clipped, fill: move fill })
             if selectable { f.hits.push(Hit { series: j, point: i, prim: at }) }
         }
-        .Text { x, y, text, size, fill, anchor } => {
+        .Text { x, y, text, size, fill, anchor, bold } => {
             if !std.f64.is_finite(x) || !std.f64.is_finite(y) { return }
             if x < b.left || x > b.right || y < b.top || y > b.bottom { return }
-            f.prims.push(.Text { x, y, text: move text, size, fill: move fill, anchor })
+            f.prims.push(.Text { x, y, text: move text, size, fill: move fill, anchor, bold })
         }
     }
 }

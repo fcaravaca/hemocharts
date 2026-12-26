@@ -341,8 +341,9 @@ priv fn push_prim(mut s: str, p: hemocharts.Prim, defs: Vec<PatternDef>) {
                 }
             }
         }
-        .Text { x, y, text, size, fill, anchor } => {
-            s.push("<text x=\"${num(x)}\" y=\"${num(y)}\" font-size=\"${num(size)}\"${fill_attrs(fill)} text-anchor=\"${anchor_name(anchor)}\">${escape_xml(text)}</text>\n")
+        .Text { x, y, text, size, fill, anchor, bold } => {
+            let wt = if bold { " font-weight=\"700\"" } else { "" }
+            s.push("<text x=\"${num(x)}\" y=\"${num(y)}\" font-size=\"${num(size)}\"${wt}${fill_attrs(fill)} text-anchor=\"${anchor_name(anchor)}\">${escape_xml(text)}</text>\n")
         }
         .Circle { cx, cy, r, fill } => {
             s.push("<circle cx=\"${num(cx)}\" cy=\"${num(cy)}\" r=\"${num(r)}\"${fill_attrs(fill)}/>\n")

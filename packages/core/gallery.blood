@@ -307,7 +307,30 @@ priv fn word_items() -> Vec<hemocharts.WordItem> {
         hemocharts.WordItem { text: "Ribbon", weight: 21.0 },
         hemocharts.WordItem { text: "KDE", weight: 19.0 },
         hemocharts.WordItem { text: "Axis", weight: 17.0 },
-        hemocharts.WordItem { text: "Ink", weight: 15.0 }
+        hemocharts.WordItem { text: "Ink", weight: 15.0 },
+        hemocharts.WordItem { text: "WebGL2", weight: 78.0 },
+        hemocharts.WordItem { text: "GeoJSON", weight: 66.0 },
+        hemocharts.WordItem { text: "Choropleth", weight: 58.0 },
+        hemocharts.WordItem { text: "Hexbin", weight: 54.0 },
+        hemocharts.WordItem { text: "Ridgeline", weight: 50.0 },
+        hemocharts.WordItem { text: "Stream", weight: 46.0 },
+        hemocharts.WordItem { text: "Boxplot", weight: 44.0 },
+        hemocharts.WordItem { text: "Dumbbell", weight: 40.0 },
+        hemocharts.WordItem { text: "Slope", weight: 38.0 },
+        hemocharts.WordItem { text: "Radar", weight: 35.0 },
+        hemocharts.WordItem { text: "Heatmap", weight: 34.0 },
+        hemocharts.WordItem { text: "Waterfall", weight: 32.0 },
+        hemocharts.WordItem { text: "Candle", weight: 29.0 },
+        hemocharts.WordItem { text: "Venn", weight: 28.0 },
+        hemocharts.WordItem { text: "Brush", weight: 26.0 },
+        hemocharts.WordItem { text: "Mercator", weight: 24.0 },
+        hemocharts.WordItem { text: "Hatch", weight: 22.0 },
+        hemocharts.WordItem { text: "GLSL", weight: 20.0 },
+        hemocharts.WordItem { text: "Shader", weight: 18.0 },
+        hemocharts.WordItem { text: "ECG", weight: 16.0 },
+        hemocharts.WordItem { text: "Quartile", weight: 14.0 },
+        hemocharts.WordItem { text: "Bezier", weight: 13.0 },
+        hemocharts.WordItem { text: "Polygon", weight: 12.0 }
     ]
 }
 
@@ -334,6 +357,17 @@ priv fn violin_groups() -> Vec<hemocharts.ViolinGroup> {
             samples: [14.0, 19.0, 24.0, 30.0, 35.0, 42.0, 55.0, 61.0, 66.0, 72.0, 77.0, 83.0]
         }
     ]
+}
+
+pub fn stem_points(count: u64) -> Vec<hemocharts.Point> {
+    let out: Vec<hemocharts.Point> = []
+    for i in 0..count {
+        let x = i.to_f64()
+        let env = 1.0 / (1.0 + 0.018 * x)
+        let y = (42.0 * (x * 0.24).cos() + 18.0 * (x * 0.53 + 0.7).sin() + 9.0 * (x * 0.11).sin()) * env
+        out.push(hemocharts.Point { x, y: (y * 10.0).round() / 10.0 })
+    }
+    out
 }
 
 pub fn sankey_nodes() -> Vec<hemocharts.SankeyNode> {
@@ -560,7 +594,7 @@ pub fn chart(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64) -> 
             options: opts
         }
         8 => hemocharts.Chart { series: [hemocharts.Series { kind: .Bubble, color: "#ff4057", name: "bubbles", points: bubble_points() }], options: opts }
-        9 => hemocharts.Chart { series: [hemocharts.Series { kind: .Stem, color: "#ffe6a3", name: "stems", points: ys([4.0, 9.0, 6.0, 13.0, 11.0, 16.0, 8.0]) }], options: opts }
+        9 => hemocharts.Chart { series: [hemocharts.Series { kind: .Stem, color: "#ffe6a3", name: "stems", points: stem_points(50u64) }], x: hemocharts.Axis { tight: true }, options: opts }
         10 => hemocharts.Chart {
             series: [hemocharts.Series { kind: .Scatter, color: "#ff8fb1", name: "log", points: [
                 hemocharts.Point { x: 1.0, y: 1.0 }, hemocharts.Point { x: 2.0, y: 10.0 },

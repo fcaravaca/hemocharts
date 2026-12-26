@@ -733,7 +733,7 @@ pub fn wordcloud(words: Vec<WordItem>, opts: Options, theme: Theme) -> Frame {
             })
             f.prims.push(Prim.Text {
                 x: best_x, y: best_y + size * 0.35, text: e.text.clone(),
-                size, fill, anchor: .Middle
+                size, fill, anchor: .Middle, bold: true
             })
         }
     }

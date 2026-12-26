@@ -629,11 +629,12 @@ priv fn text_box(x: f64, width: f64, anchor: hemocharts.Anchor) -> (f64, f64, ui
 /// current stack without opening a group, so callers can overpaint a shape
 /// (a hover highlight, for example) inside their own stack.
 pub fn paint_prim<Msg>(mut v: ui.View<Msg>, prim: hemocharts.Prim, font_scale: f32) {
-    if prim is .Text { x, y, text, size: fs, fill, anchor } {
+    if prim is .Text { x, y, text, size: fs, fill, anchor, bold } {
         let size_pt = std.num.max(fs.to_f32() * font_scale, 1.0)
-        let measured = v.measure_text(text, ui.Font { size_pt })
+        let face = if bold { ui.FACE_BOLD } else { ui.FACE_REGULAR }
+        let measured = v.measure_text(text, ui.Font { size_pt, face })
         let (left, box_w, align) = text_box(x, measured.to_f64(), anchor)
-        let font = ui.Font { size_pt, align }
+        let font = ui.Font { size_pt, face, align }
         let box_h = std.num.max(fs.to_f32() * font_scale * 1.6, 12.0)
         let _ = v.paint_text(text, ui.PaintText {
             at: ui.Rect.new(left.to_f32(), (y - fs - 1.0).to_f32(), box_w.to_f32(), box_h),
@@ -671,11 +672,12 @@ pub fn paint_colored<Msg>(mut v: ui.View<Msg>, frame: hemocharts.Frame, font_sca
     })
     for i in 0..frame.prims.len() {
         match frame.prims[i] {
-            .Text { x, y, text, size: fs, fill, anchor } => {
+            .Text { x, y, text, size: fs, fill, anchor, bold } => {
                 let size_pt = std.num.max(fs.to_f32() * font_scale, 1.0)
-                let measured = v.measure_text(text, ui.Font { size_pt })
+                let face = if bold { ui.FACE_BOLD } else { ui.FACE_REGULAR }
+                let measured = v.measure_text(text, ui.Font { size_pt, face })
                 let (left, box_w, align) = text_box(x, measured.to_f64(), anchor)
-                let font = ui.Font { size_pt, align }
+                let font = ui.Font { size_pt, face, align }
                 let box_h = std.num.max(fs.to_f32() * font_scale * 1.6, 12.0)
                 v.stack("txt$i", ui.Box.fixed(w, h), |mut v| {
                     let _ = v.paint_text(text, ui.PaintText {
