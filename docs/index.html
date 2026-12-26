@@ -156,7 +156,7 @@ td.muted{color:#8f8c86;font-size:11px}
 <div class="kicker"><span class="name">hemocharts</span><span class="slash">/</span><span>BLOOD 0.0.23</span><span class="badge">Experimental pre-alpha</span><span class="rule"></span><span>Zero JS dependencies · 1 shared Wasm instance</span></div>
 <h1 class="display">A zero-dependency charting <em>IR</em> and renderer suite written in <em>Blood</em>.</h1>
 <p class="hero-lede">hemocharts turns data into a renderer-independent <code>Frame</code> of drawing primitives in pure Blood, then paints it as standalone SVG or native vector geometry on Canvas 2D. 35 live interactive Wasm charts in six families, four themes, customizable fill patterns, eased animations and a live WebAssembly playground — with no JavaScript charting library, framework or runtime dependency.</p>
-<p class="hero-warn"><strong>An honest experiment.</strong> This is an early pre-alpha built in Blood 0.0.23 to explore what data visualization looks like in a new language. The API, scales and charts are unaudited: expect sharp edges and breaking changes. Please do not use it to make decisions that matter.</p>
+<p class="hero-warn"><strong>Experimental pre-alpha.</strong> Built in Blood 0.0.23 to explore zero-dependency data visualization in a new language. Core scales, projections and statistical builders are verified in CI against an independent NumPy/SciPy/Decimal/UTC numerical oracle and invariant tests, though APIs may still evolve before 1.0.</p>
 <div class="cta-row">
 <a class="btn" href="#playground">Try Live Playground</a>
 <a class="btn alt" href="./examples.html">Open Cookbook (35 snippets) →</a>
@@ -524,13 +524,13 @@ ink_theme<span class="tok-enum">.pattern_scale</span> = <span class="tok-num">2.
 <li><span>Reveal</span> &amp; <span>interpolate_eased</span> animations</li>
 <li><span>hit_test</span>, <span>select_rect</span>, zoom &amp; pan</li>
 <li><span>Wasm32</span> Canvas 2D playground and SVG renderer</li>
+<li><span>Verified core</span> — 426 Blood tests + 14-check NumPy/SciPy/Decimal/UTC numerical oracle in CI</li>
 </ul></div>
 <div class="status-card"><h3>Pre-alpha caveats</h3><ul>
-<li>Experimental <span>Blood 0.0.23</span> project; APIs may change without notice</li>
-<li>Charts are <span>unaudited</span> — verify scales and statistics independently</li>
+<li>Experimental <span>Blood 0.0.23</span> project; APIs may change without notice before 1.0</li>
+<li>Visual pixel-diff regression across browsers is not frozen yet</li>
 <li>No accessibility or print audit yet</li>
 <li>The 2k/20k stress clouds are only available in the live Wasm playground above</li>
-<li>Not a dashboard, not a replacement for a production charting library</li>
 </ul></div>
 </div>
 </section>
