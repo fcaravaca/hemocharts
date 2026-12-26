@@ -210,9 +210,9 @@ priv fn brush_rand(seed: u64) -> (f64, u64) {
 // 0..10 x 0..100 plot domain so every point carries a selectable hit.
 priv fn brush_points() -> Vec<hemocharts.Point> {
     let clusters: Vec<(f64, f64, f64, f64)> = [
-        (1.6, 68.0, 0.9, 16.0),
-        (5.0, 38.0, 0.9, 12.0),
-        (8.4, 80.0, 0.9, 15.0)
+        (1.8, 20.0, 0.95, 15.5),
+        (5.0, 50.0, 0.90, 16.0),
+        (8.2, 81.0, 0.95, 15.5)
     ]
     let sizes: Vec<u64> = [666u64, 667u64, 667u64]
     let out: Vec<hemocharts.Point> = Vec.with_capacity<hemocharts.Point>(BRUSH_COUNT)
