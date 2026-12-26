@@ -1,0 +1,19 @@
+namespace studio
+
+test "FX guide renders a reusable bar frame and shader sources" {
+    let frame = hemocharts.layout(hemocharts.Chart {
+        series: [hemocharts.Series.bar("Demand", [22.0, 58.0, 94.0, 37.0])]
+        x: hemocharts.Axis { kind: .Category }
+        options: hemocharts.Options { width: 480, height: 240 }
+    })
+    let bars = hemocharts.fx.bars(frame)
+    assert bars.len() == 4u64
+    assert bars[2].h > bars[1].h
+    assert hemocharts.fx.vessel_vertex().contains("gl_Position")
+    let effects: Vec<hemocharts.fx.Material> = [.Neon, .Aurora, .Ember, .Sanguine]
+    for effect in effects {
+        let fragment = hemocharts.fx.material_fragment(effect)
+        assert fragment.contains("#version 300 es")
+        assert fragment.contains("paintMaterial")
+    }
+}

@@ -1,0 +1,182 @@
+namespace hemocharts.fx
+
+/// WebGL2 material presets for an existing chart frame.
+pub enum Material { Neon, Aurora, Ember, Sanguine }
+
+/// Shapes: 0 bars, 1 area, 2 polyline, 3 discs, 4 sectors, 5 ribbons, 6 regions, 7 gallery ink, 8 candles.
+/// The lab uploads ordered samples (xy) or sector angles and radius ratio (xyz).
+pub fn material_fragment(material: Material) -> str {
+    let source = match material {
+        .Neon => neon_fragment()
+        .Aurora => aurora_fragment()
+        .Ember => ember_fragment()
+        .Sanguine => sanguine_vessel_fragment()
+    }
+    let output = if material is .Sanguine { "fragColor" } else { "color" }
+    wrap_material_fragment(source, output, material is .Sanguine)
+}
+
+/// Wrap a user-supplied GLSL ES 3.00 fragment shader with the shared chart
+/// shape, mask, candle, and hover/focus pipeline so external callers can
+/// define custom FX materials without modifying `packages/fx`.
+/// `output_var` is the shader's `out vec4` identifier (defaults to `"color"` if empty).
+pub fn custom_material_fragment(source: str, output_var: str) -> str {
+    let out = if output_var.is_empty() { "color" } else { output_var }
+    wrap_material_fragment(source, out, false)
+}
+
+priv fn wrap_material_fragment(source: str, output: str, blood_surface: bool) -> str {
+    let shader = source.replace("#version 300 es", "#version 300 es\n#define main paintMaterial")
+    shader.push("\n#undef main\n#define pixel ${output}\n")
+    if blood_surface {
+        shader.push("#define BLOOD_SURFACE\n")
+        shader.push(sanguine_map_light())
+    }
+    shader.push(r##"
+uniform int shape, count;
+uniform sampler2D regions;
+uniform vec3 scaleInk;
+uniform vec3 samples[64];
+uniform float focusId, pointerId;
+uniform vec3 sectorInk[6];
+#ifdef BLOOD_SURFACE
+// Sample in chart units rather than stretching one column's optical model.
+vec3 bloodSurface(vec2 point){
+    vec2 p=point*vec2(.011,.026);
+    float t=time*.23;
+    vec2 drift=vec2(sgNoiseD(p*.55+vec2(t,0.)).x,sgNoiseD(p*.71-vec2(0.,t)).x);
+    p+=drift*1.35;
+    float current=sgNoiseD(p+vec2(-t,.21*t)).x;
+    float fine=sgNoiseD(p*2.7+vec2(t,current)).x;
+    float filament=exp(-abs(current+.13*fine-.08)*33.);
+    float light=clamp(.65+current*.47+.11*fine-point.y*.0011,0.,1.);
+    vec3 dye=mix(vec3(.16,.003,.052),vec3(.99,.026,.13),light);
+    return dye+vec3(.30,.025,.037)*filament*(.25+light);
+}
+#endif
+void main(){
+#ifdef BLOOD_SURFACE
+    if(shape==6)pixel=vec4(0.);
+    else if(shape==1 || shape==2 || (shape>=4 && shape<=7))pixel=vec4(bloodSurface(pos),1.);
+    else paintMaterial();
+#else
+    paintMaterial();
+#endif
+    if(shape==8){
+        // Each candle receives its own local fill, tinted by the OHLC direction.
+        vec3 tint=sectorInk[int(samples[int(seed)].x)];
+        float light=dot(pixel.rgb,vec3(.30,.59,.11));
+        pixel.rgb=.34*pixel.rgb+tint*(.32+.94*light);
+    }
+    if(shape>=5 && shape<=7){
+        vec2 uv=(pos-box.xy)/box.zw;
+        vec4 mask=texture(regions,uv);
+        if(shape==7){
+            // Preserve the neutral grid, labels and the original series contrast.
+            float high=max(mask.r,max(mask.g,mask.b));
+            float low=min(mask.r,min(mask.g,mask.b));
+            float weight=smoothstep(.03,.24,high-low);
+            float light=clamp(dot(pixel.rgb,vec3(.3,.6,.1)),0.,1.4);
+            vec3 material=mask.rgb*(.54+.62*light)+pixel.rgb*.38*high;
+            pixel=vec4(mix(mask.rgb,material,weight),mask.a);
+            return;
+        }
+        if(mask.a<.1)discard;
+        float id=floor(mask.r*255.+.5)-1.;
+        float activeIndex=pointerId>=0.?pointerId:focusId;
+        float focus=1.-step(.4,abs(id-activeIndex));
+        vec3 mark=samples[int(clamp(id,0.,63.))];
+        if(shape==6){
+            // The base tint encodes the value independently of the light field.
+            vec3 tint=mix(vec3(.085,.105,.18),scaleInk,mark.x);
+#ifdef BLOOD_SURFACE
+            pixel.rgb=perfusion(pos,tint,id,focus);
+#else
+            pixel.rgb=tint*(.86+.16*clamp(length(pixel.rgb),0.,1.5))+.07*pixel.rgb;
+            pixel.rgb+=vec3(.11)*focus;
+#endif
+        }else{
+            float route=mark.y;
+            float related=1.-step(.4,min(abs(route-activeIndex),abs(mark.z-activeIndex)));
+            float wave=pow(.5+.5*cos(pos.x*.043-time*3.5+id),10.);
+            vec3 tint=sectorInk[int(route)%6];
+            pixel.rgb=.56*pixel.rgb+.56*tint+wave*(.10+.18*focus);
+            pixel.rgb*=.76+.25*focus+.23*related;
+            if(mask.g>.5)pixel.rgb=tint*.85+.15+focus*.3;
+        }
+        pixel.rgb=mix(pixel.rgb,vec3(.025,.034,.07),mask.b*.82);
+        pixel.a=mask.a;
+        return;
+    }
+    if(shape==0 || shape==8){
+        if(abs(seed-focusId)<.4 || abs(seed-pointerId)<.4)
+            pixel.rgb+=vec3(.21,.17,.13);
+        return;
+    }
+    vec2 local=pos-box.xy;
+    vec2 centre=box.zw*.5;
+    float distanceIn=0.;
+
+    if(shape==3){
+        vec2 uv=(local-centre)/centre;
+        distanceIn=centre.x-length(local-centre);
+        float diffuse=sqrt(max(0.,1.-dot(uv,uv)));
+        pixel.rgb*=.49+.65*diffuse;
+        pixel.rgb+=vec3(.78,.89,1.)*exp(-24.*dot(uv+vec2(.31,.44),uv+vec2(.31,.44)));
+    }else if(shape==4){
+        vec2 v=local-centre;
+        vec3 arc=samples[int(seed)];
+        float a=mod(atan(v.y,v.x)-arc.x+6.2831853,6.2831853);
+        float r=length(v);
+        float span=arc.y-arc.x;
+        if(a>span)discard;
+        float gap=min(a,span-a)*r;
+        distanceIn=min(min(centre.x-r,r-arc.z),gap-1.6);
+        vec3 ink=sectorInk[int(seed)%6];
+        float luminance=dot(pixel.rgb,vec3(.30,.59,.11));
+        pixel.rgb=mix(pixel.rgb,ink*(.63+.99*luminance),.74);
+    }else{
+        float nearest=1e6;
+        float top=box.y+box.w;
+
+        for(int i=0;i<64;i++){
+            if(i>=count)break;
+            vec2 start=samples[i].xy;
+
+            if(i+1>=count)break;
+            vec2 seg=samples[i+1].xy-start;
+            vec2 rel=pos-start;
+            float t=clamp(dot(rel,seg)/max(.001,dot(seg,seg)),0.,1.);
+            nearest=min(nearest,length(rel-seg*t));
+            if(rel.x>=0. && rel.x<=seg.x)top=start.y+seg.y*rel.x/max(.001,seg.x);
+        }
+        distanceIn=shape==1 ? min(pos.y-top,box.w-local.y) : 5.-nearest;
+#ifdef BLOOD_SURFACE
+        pixel.rgb+=vec3(.43,.025,.038)*exp(-nearest*.066)+vec3(.8,.33,.23)*exp(-nearest*.72);
+#else
+        pixel.rgb+=vec3(.55,.65,.76)*exp(-nearest*.56);
+#endif
+        if(shape==2)pixel.rgb*=1.5;
+    }
+    // The host draws a single marker for continuous series.
+    float focus=(shape==1 || shape==2)?0.:1.-step(.4,min(abs(seed-pointerId),abs(seed-focusId)));
+    float aa=max(.65,(shape==4?fwidth(pos.x):fwidth(distanceIn))*.65);
+    float rim=exp(-abs(distanceIn)*.45);
+    pixel.rgb+=rim*(.15+.46*focus)+vec3(.22,.22,.18)*focus;
+    pixel.a=max(smoothstep(-aa,aa,distanceIn),rim*(.25+.45*focus));
+}"##)
+    shader
+}
+
+test "custom_material_fragment wraps external GLSL without modifying Material" {
+    let src = "#version 300 es\nprecision highp float;\nout vec4 outCol;\nvoid main(){ outCol = vec4(1.0); }"
+    let wrapped = custom_material_fragment(src, "outCol")
+    assert wrapped.contains("#define main paintMaterial")
+    assert wrapped.contains("#define pixel outCol")
+    assert wrapped.contains("paintMaterial();")
+    assert wrapped.contains("uniform int shape, count;")
+    assert !wrapped.contains("#define BLOOD_SURFACE")
+
+    let fallback = custom_material_fragment(src, "")
+    assert fallback.contains("#define pixel color")
+}

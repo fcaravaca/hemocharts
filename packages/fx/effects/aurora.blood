@@ -1,0 +1,44 @@
+namespace hemocharts.fx
+
+/// Luminous curtains run across a continuous chart-space field, clipped per bar.
+pub fn aurora_fragment() -> str {
+    r##"#version 300 es
+precision highp float;
+in vec2 pos;
+flat in vec4 box;
+flat in float seed;
+flat in float impact;
+uniform float time,chosen,hovered,stir;
+out vec4 color;
+
+void main(){
+    vec2 p=pos-box.xy;
+    vec2 q=abs(p-box.zw*.5)-box.zw*.5+2.5;
+    float d=length(max(q,0.))+min(max(q.x,q.y),0.)-2.5;
+    float aa=max(.55,fwidth(d)*.62);
+    float mask=1.-smoothstep(-aa,aa,d);
+    float selected=1.-step(.4,abs(seed-chosen));
+    float focus=max(selected,1.-step(.4,abs(seed-hovered)));
+    float shock=exp(-impact*2.7)*sin(impact*11.)+selected*stir;
+    float t=time*.52;
+    float u=pos.x*.016;
+    float y=(box.w-p.y)*.019;
+    float z=clamp(p.y/max(box.w,1.),0.,1.);
+    float fold=sin(u*1.7+t)+.36*cos(u*3.1-t*.7);
+    float a=y+.7*fold+.28*sin(3.*u+y*1.7-t)+shock*.57;
+    float hair=.68+.32*sin(pos.x*1.41+sin(y+u+t)*1.8);
+    vec3 rgb=mix(vec3(.055,.04,.24),vec3(.09,.16,.51),1.-z);
+    for(int k=0;k<3;k++){
+        float i=float(k);
+        float arc=a+.4*sin(u*2.4+i+t*.7)-i*1.64-.6;
+        float falloff=exp(-abs(arc)*(arc<0.?4.5:1.55));
+        vec3 hue=mix(vec3(.01,1.,.72),vec3(.63,.12,1.),.5+.5*sin(u*.58+i*2.-t));
+        rgb+=hue*(falloff*hair+.44*exp(-abs(arc)*12.));
+    }
+    float sweep=exp(-abs(p.y-36.*impact)*.13)*exp(-impact*.72);
+    rgb+=vec3(.19,.62,.65)*(.18+.7*focus)*pow(1.-z,3.);
+    rgb+=vec3(.47,.98,.85)*(sweep+.7*exp(-abs(p.y-1.)*.7));
+    rgb+=vec3(.17,.5,.5)*exp(-abs(d)*1.7)*(.3+focus);
+    color=vec4(rgb,mask+(1.-mask)*exp(-abs(d)*.65)*(.13+.28*focus));
+}"##
+}

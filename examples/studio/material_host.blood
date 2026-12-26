@@ -1,0 +1,207 @@
+namespace studio
+
+priv fn material_host() -> str {
+    r##"
+const $=q=>document.querySelector(q),canvas=$('canvas'), gl=canvas.getContext('webgl2',{premultipliedAlpha:false})
+const names=['Neon','Aurora','Ember','Sanguine'],colors=['#ba8bff','#70f9d1','#ff9841','#ff4962']
+const palettes=[
+  ['37ebff','6539ed','ff78c4','3455ff','cb57ff','28a8d7'],
+  ['47f8d5','6735cb','75baff','128989','c999ff','3154cd'],
+  ['ffbd45','b12615','ff8142','852548','ffe090','eb4916'],
+  ['ff8f87','850e3d','ff4052','6a1335','ffad96','c01733']
+]
+const shapes=['Bars','Area','Line','Bubble','Doughnut','Sankey','Map']
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+const hero=document.documentElement.classList.contains('hero')
+if(hero){
+  canvas.setAttribute('aria-valuemin','-1')
+  canvas.setAttribute('aria-keyshortcuts','Space')
+  $('#hint').textContent='Use arrow keys to select a bar, Escape to clear and Space to pause or resume.'
+}
+let fx=1,kind=document.documentElement.classList.contains('embedded')?1:0,hour=hero?-1:18,hover=-1,program,boxes,marks,time=0,last=0,raf=0,paused=reduced.matches,visible=true
+const cache=[],starts=new Float32Array(64).fill(-100)
+function fail(message){document.documentElement.classList.add("failed");$('#note').textContent=message;throw Error(message)}
+if(!gl)fail('This preview requires WebGL2. Open the Cookbook for Canvas charts.')
+function compile(type,source){
+  const shader=gl.createShader(type)
+  gl.shaderSource(shader,source)
+  gl.compileShader(shader)
+  if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))fail(gl.getShaderInfoLog(shader))
+  return shader
+}
+function link(i){
+  const p=gl.createProgram()
+  gl.attachShader(p,compile(gl.VERTEX_SHADER,vertex))
+  gl.attachShader(p,compile(gl.FRAGMENT_SHADER,shaders[i]))
+  gl.linkProgram(p)
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS))fail(gl.getProgramInfoLog(p))
+  const u={}
+  for(const name of ['size','time','chosen','hovered','stir','shape','count','samples[0]','sectorInk[0]','pointerId','focusId','scaleInk'])u[name]=gl.getUniformLocation(p,name)
+  return {p,u}
+}
+function buffer(index,n){
+  const b=gl.createBuffer()
+  gl.bindBuffer(gl.ARRAY_BUFFER,b)
+  gl.enableVertexAttribArray(index)
+  gl.vertexAttribPointer(index,n,gl.FLOAT,false,0,0)
+  gl.vertexAttribDivisor(index,1)
+  return b
+}
+const geometry=buffer(0,4), motion=buffer(1,1)
+gl.enable(gl.BLEND)
+gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
+// region helpers
+function selected(){return kind>=7?(galleryPins.get(kind)??0):kind>=5?pinned[kind-5]:kind===4?Math.floor(hour/4):hour}
+function show(){
+  const j=hover<0?selected():hover
+  const fmt=n=>String(n).padStart(2,'0')+':00'
+  const text=j<0?'':kind>=7?marks[j][5]:kind>=5?marks[j][5]+' · '+marks[j][4]:(kind===4?fmt(j*4)+'–'+fmt(j*4+4):fmt(j))+' · '+marks[j][4]
+  if(kind===5||kind===6)$('#legend select').value=selected()
+  outline()
+  const m=marks[Math.max(j,0)], dot=$('#marker')
+  dot.hidden=kind!==1&&kind!==2
+  dot.style.left=m[0]/960*100+'%'
+  dot.style.top=m[1]/420*100+'%'
+  $('#summary').hidden=kind!==4
+  if(kind===4)$('#summary').innerHTML=m[4]+'<small>'+Math.round(100*m[4]/marks.reduce((s,v)=>s+v[4],0))+'% of day</small>'
+  canvas.setAttribute('aria-valuenow',j)
+  canvas.setAttribute('aria-valuetext',text||'No bar selected')
+  canvas.setAttribute('aria-valuemax',marks.length-1)
+  $('#motion').textContent=paused?'Play':'Pause'
+  request()
+}
+function setup(){
+  hover=-1
+  marks=scenes[kind]
+  backdrop.hidden=true
+  shaderShape=Math.min(kind,7)
+  $('#labels').replaceChildren()
+  $('#legend').hidden=true
+  if(kind===4)marks.forEach(([x,y,r,h,v,a,b],j)=>{
+    const label=document.createElement('span'),mid=(a+b)/2,radius=r+28
+    label.className='sector'
+    label.style.left=(x+radius*Math.cos(mid))/960*100+'%'
+    label.style.top=(y+radius*Math.sin(mid))/420*100+'%'
+    label.textContent=String(j*4).padStart(2,'0')+'h'
+    $('#labels').append(label)
+  })
+  else if(kind<4)marks.forEach((m,j)=>{
+    if(j%4)return
+    const l=document.createElement('span')
+    l.style.left=(m[0]+(kind===0?m[2]/2:0))/960*100+'%'
+    l.textContent=String(j).padStart(2,'0')+':00'
+    $('#labels').append(l)
+  })
+  const line=kind===1||kind===2
+  boxes=kind>=5?[[0,0,960,420]]:line?[[marks[0][0],0,marks.at(-1)[0]-marks[0][0],scenes[0][0][1]+scenes[0][0][3]]]:
+    marks.map(([x,y,r,h])=>kind===0?[x,y,r,h]:[x-r,y-r,2*r,2*r])
+  const coords=kind>=7?galleryMask():kind>=5?regions():marks.flatMap(m=>kind===4?[m[5],m[6],m[3]]:[m[0],m[1],0])
+  program=cache[fx]??=link(fx)
+  gl.useProgram(program.p)
+  const u=program.u
+  gl.uniform2f(u.size,960,420)
+  gl.uniform3fv(u.scaleInk,new Float32Array(scales[fx].slice(1).match(/../g).map(c=>parseInt(c,16)/255)))
+  gl.uniform1i(u.shape,shaderShape)
+  gl.uniform3fv(u['sectorInk[0]'],new Float32Array(palettes[fx].flatMap(hex=>hex.match(/../g).map(c=>parseInt(c,16)/255))))
+  gl.uniform1i(u.count,marks.length)
+  if(coords.length)gl.uniform3fv(u['samples[0]'],new Float32Array(coords))
+  gl.bindBuffer(gl.ARRAY_BUFFER,geometry)
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(boxes.flat()),gl.STATIC_DRAW)
+  gl.bindBuffer(gl.ARRAY_BUFFER,motion)
+  gl.bufferData(gl.ARRAY_BUFFER,starts.fill(-100),gl.DYNAMIC_DRAW)
+  document.body.style.setProperty('--accent',colors[fx])
+  Array.from($('#materials').children).forEach((b,j)=>b.setAttribute('aria-pressed',j===fx))
+  $('#charts').value=kind
+  canvas.setAttribute('aria-label','Explore '+shapes[kind])
+  $('#metric').textContent=kind>=7?shapes[kind].toUpperCase():kind===6?'EUROPE · SAMPLE INDEX':kind===5?'REQUEST FLOWS':kind===4?'4-HOUR TOTALS':'HOURLY DEMAND'
+  $('#note').textContent=kind>=7?'':kind===6?'41 countries · Illustrative values · Boundaries © Eurostat GISCO':kind===5?'Ribbon width represents request volume. Select a route or node.':kind===4?'Each label marks the start of a four-hour interval':kind===3?'24 hours · height shows demand, radius increases with its square root':'00:00 → 23:00 · 24 hourly samples'
+  $('#note').hidden=kind>=7
+  show()
+}
+function request(){if(!raf)raf=requestAnimationFrame(draw)}
+function draw(now){
+  raf=0
+  if(!visible||document.hidden){last=0;return}
+  if(!paused&&last)time+=Math.min(.06,(now-last)/1000)
+  last=paused?0:now
+  const dpr=Math.min(devicePixelRatio,2),w=Math.round(canvas.clientWidth*dpr),h=Math.round(canvas.clientHeight*dpr)
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);outline()}
+  const u=program.u,line=shaderShape===1||shaderShape===2||shaderShape===5||shaderShape===6||shaderShape===7
+  gl.clear(gl.COLOR_BUFFER_BIT)
+  gl.uniform1f(u.time,time)
+  gl.uniform1f(u.chosen,line?-1:selected())
+  gl.uniform1f(u.hovered,line?-1:hover)
+  gl.uniform1f(u.focusId,selected())
+  gl.uniform1f(u.pointerId,hover)
+  gl.uniform1f(u.stir,0)
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,boxes.length)
+  if(!paused)request()
+}
+function inspect(j){
+  if(j===hover)return
+  hover=j
+  if(j>=0&&[0,3,4,8].includes(shaderShape)&&!paused){
+    const slot=j
+    starts[slot]=time
+    gl.bufferSubData(gl.ARRAY_BUFFER,slot*4,starts,slot,1)
+  }
+  show()
+}
+function pick(e){
+  const rect=canvas.getBoundingClientRect(),a=(e.clientX-rect.left)*960/rect.width,b=(e.clientY-rect.top)*420/rect.height
+  if(kind>=7)return galleryPick(a,b)
+  if(kind>=5)return pickPath(a,b)
+  if(kind===1||kind===2){
+    if(a<marks[0][0]-10||a>marks.at(-1)[0]+10)return -1
+    return marks.reduce((i,m,j)=>Math.abs(a-m[0])<Math.abs(a-marks[i][0])?j:i,0)
+  }
+  return marks.findIndex(([x,y,r,h,v,start,end])=>{
+    if(kind===0)return a>=x&&a<=x+r&&b>=y&&b<=y+h
+    const radius=Math.hypot(a-x,b-y)
+    if(kind===3)return radius<=r
+    return radius>=h&&radius<=r&&(Math.atan2(b-y,a-x)-start+2*Math.PI)%(2*Math.PI)<=end-start
+  })
+}
+canvas.onpointermove=e=>inspect(pick(e))
+canvas.onpointerleave=()=>inspect(-1)
+canvas.onclick=e=>{const j=pick(e);if(j>=0){pin(j);inspect(j);show()}}
+canvas.onkeydown=e=>{
+  const j=selected(),n=marks.length
+  if(hero&&e.key===' '){e.preventDefault();if(!e.repeat){paused=!paused;show()}return}
+  if(hero&&e.key==='Escape'){hour=-1;hover=-1;show();return}
+  const next={ArrowRight:(j+1)%n,ArrowLeft:j<0?n-1:(j+n-1)%n,Home:0,End:n-1}[e.key]
+  if(next===undefined)return
+  e.preventDefault();pin(next);hover=-1;show()
+}
+let shaderShape=0
+const backdrop=document.createElement('canvas')
+backdrop.id='backdrop'
+backdrop.hidden=true
+backdrop.setAttribute('aria-hidden','true')
+$('#stage').append(backdrop)
+const gallery=hero?[]:(await import('./frames.js')).default
+shapes.push(...gallery.map(([name])=>name))
+names.forEach((name,i)=>{
+  const b=document.createElement('button')
+  b.innerHTML='<i style="--swatch:'+colors[i]+'"></i>'+name
+  b.onclick=()=>{fx=i;setup()}
+  $('#materials').append(b)
+})
+const chartMenu=$('#charts')
+shapes.map((name,i)=>new Option(name,i)).sort((a,b)=>a.text.localeCompare(b.text)).forEach(o=>chartMenu.add(o))
+chartMenu.onchange=()=>{kind=+chartMenu.value;setup()}
+function stepChart(delta){
+  const count=chartMenu.length
+  chartMenu.selectedIndex=(chartMenu.selectedIndex+delta+count)%count
+  chartMenu.onchange()
+}
+$('#prev').onclick=()=>stepChart(-1)
+$('#next').onclick=()=>stepChart(1)
+$('#motion').onclick=()=>{paused=!paused;show()}
+reduced.onchange=()=>{paused=reduced.matches;show()}
+document.addEventListener('visibilitychange',request)
+new ResizeObserver(request).observe(canvas)
+new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;request()}).observe(canvas)
+setup()
+</script></html>"##
+}

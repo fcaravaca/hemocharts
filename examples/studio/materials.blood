@@ -1,0 +1,73 @@
+namespace studio
+
+// Same ordered observations for all Cartesian views. Ring sectors represent
+// four-hour totals. Preserve Frame coordinates rather than re-scaling in JS.
+priv fn material_scene(kind: u64, values: Vec<f64>) -> str {
+    let opts = hemocharts.Options { width: 960, height: 420, pad: 40.0 }
+    let ys: Vec<f64> = []
+    let slices: Vec<hemocharts.Slice> = []
+    if kind == 4u64 {
+        for i in 0u64..6u64 {
+            let v = 0.0
+            for j in 0u64..4u64 { v += values[i * 4u64 + j] }
+            ys.push(v)
+            slices.push(hemocharts.Slice { value: v, color: "#ffffff" })
+        }
+    } else { ys = values.clone() }
+    let f = if kind == 4u64 {
+        hemocharts.doughnut_themed(slices, 0.55, opts, hemocharts.Theme.blood())
+    } else {
+        let pts: Vec<hemocharts.Point> = []
+        for i in 0u64..ys.len() {
+            pts.push(hemocharts.Point { x: i.to_f64(), y: ys[i], radius: 5.0 + ys[i].sqrt() * 1.35 })
+        }
+        let series = match kind {
+            0 => hemocharts.Series.bar("Demand", ys)
+            1 => hemocharts.Series.area("Demand", ys)
+            2 => hemocharts.Series.line("Demand", ys)
+            _ => hemocharts.Series { kind: .Bubble, name: "Demand", points: move pts }
+        }
+        hemocharts.layout(hemocharts.Chart {
+            series: [move series]
+            x: hemocharts.Axis { min: .Some(-1.0), max: .Some(24.0), pad: 0.0 }
+            y: hemocharts.Axis { min: .Some(0.0), max: .Some(110.0), pad: 0.0 }
+            options: opts
+        })
+    }
+    let marks = "["
+    for hit in f.hits {
+        let value = ys[hit.point]
+        match f.prims[hit.prim] {
+            .Rect { x,y,w,h,.. } => marks.push("[${x},${y},${w},${h},${value}],")
+            .Circle { cx,cy,r,.. } => marks.push("[${cx},${cy},${r},0,${value}],")
+            .Sector { cx,cy,inner,outer,start,end,.. } => marks.push("[${cx},${cy},${outer},${inner},${value},${start},${end}],")
+            _ => ()
+        }
+    }
+    marks.push("]")
+    marks
+}
+
+priv fn materials_page(raw: str) -> str {
+    let values: Vec<f64> = [22.0,18.0,13.0,11.0,15.0,24.0,42.0,58.0,72.0,61.0,49.0,45.0,52.0,66.0,59.0,48.0,57.0,78.0,94.0,86.0,64.0,51.0,37.0,29.0]
+    let s = material_head()
+    s.push("<script type='module'>const scenes=[")
+    for kind in 0u64..5u64 { s.push("${material_scene(kind,values)},") }
+    s.push("${flow_scene()},${europe_scene(raw)}")
+    s.push("],vertex=`${hemocharts.fx.vessel_vertex()}`,shaders=[")
+    let effects: Vec<hemocharts.fx.Material> = [.Neon,.Aurora,.Ember,.Sanguine]
+    for effect in effects { s.push("`${hemocharts.fx.material_fragment(effect)}`,") }
+    s.push("];\n")
+    s.push(gallery_host())
+    s.push(material_host().replace("// region helpers",region_host()))
+    s
+}
+
+test "material lab preserves all hourly samples and six four-hour sectors" {
+    let values: Vec<f64> = []
+    for i in 0u64..24u64 { values.push(i.to_f64()+10.0) }
+    for k in 0u64..5u64 {
+        let n = if k == 4u64 { 6u64 } else { 24u64 }
+        assert material_scene(k, values).split("],").len() == n + 1u64
+    }
+}

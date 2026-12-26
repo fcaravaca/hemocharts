@@ -1,0 +1,62 @@
+namespace hemocharts.fx
+
+/// Rising convection, hot edges and sparks confined to the exact bar silhouette.
+pub fn ember_fragment() -> str {
+    r##"#version 300 es
+precision highp float;
+in vec2 pos;
+flat in vec4 box;
+flat in float seed;
+flat in float impact;
+uniform float time,chosen,hovered,stir;
+out vec4 color;
+
+vec2 randomPoint(vec2 p){
+    vec3 v=fract(p.xyx*vec3(.1031,.11369,.13787));
+    v+=dot(v,v.yzx+19.19);
+    return fract((v.xx+v.yz)*v.zy);
+}
+float noise(vec2 p){
+    vec2 i=floor(p), f=fract(p);
+    f=f*f*(3.-2.*f);
+    return mix(mix(randomPoint(i).x,randomPoint(i+vec2(1,0)).x,f.x),
+               mix(randomPoint(i+vec2(0,1)).x,randomPoint(i+1.).x,f.x),f.y);
+}
+void main(){
+    vec2 p=pos-box.xy;
+    vec2 edge=abs(p-.5*box.zw)-.5*box.zw+2.;
+    float d=length(max(edge,0.))+min(0.,max(edge.x,edge.y))-2.;
+    float aa=max(.5,fwidth(d)*.58);
+    float mask=1.-smoothstep(-aa,aa,d);
+    float pick=1.-step(.4,abs(chosen-seed));
+    float hot=max(pick,1.-step(.4,abs(hovered-seed)));
+    float blast=exp(-impact*2.2)+pick*stir;
+    float z=clamp(p.y/max(1.,box.w),0.,1.);
+    float x=p.x/box.z;
+    float t=time*.78;
+    float pulse=exp(-abs(p.y-impact*145.)*.072)*exp(-impact*.55);
+    vec2 uv=vec2(pos.x*.042+seed*3.,p.y*.019+t);
+    float curl=noise(uv*1.4+vec2(t*.3,0.));
+    uv.x+=.6*sin(uv.y*2.+seed)+.8*curl+blast*.34*sin(p.y*.09+impact*8.);
+    uv.y+=.62*noise(uv*2.-t*.13);
+    float fire=.62*noise(uv*2.)+.28*noise(uv*4.3)+.10*noise(uv*9.);
+    float edgeLight=exp(-abs(d)*.7);
+    float heat=clamp(.19+.54*(1.-z)+.88*(fire-.47)+.13*edgeLight+.11*hot+.2*blast+.32*pulse,0.,1.);
+    vec3 rgb=mix(vec3(.09,.025,.054),vec3(.54,.034,.04),smoothstep(.06,.48,heat));
+    rgb=mix(rgb,vec3(1.,.185,.018),smoothstep(.42,.75,heat));
+    rgb=mix(rgb,vec3(1.,.77,.23),smoothstep(.72,1.,heat));
+    float filament=exp(-abs(fire-.61)*52.);
+    rgb+=vec3(.84,.24,.025)*filament*(.27+.6*heat);
+    rgb+=vec3(.9,.26,.04)*exp(-abs(x-.1)*18.)*(.25+.75*curl);
+    rgb+=vec3(.78,.32,.045)*edgeLight*(.32+hot*.5);
+    rgb+=vec3(1.,.85,.54)*exp(-abs(p.y-1.)*.36);
+    for(int k=0;k<8;k++){
+        vec2 r=randomPoint(vec2(seed+2.,float(k)+1.));
+        float age=fract(t*(.14+.26*r.x)+r.y+blast*.09);
+        vec2 center=vec2(.15+.7*r.x+.085*sin(t*3.+age*11.+seed),1.-age)*box.zw;
+        vec2 delta=(p-center)/vec2(.85,1.3+2.*blast);
+        rgb+=vec3(1.,.69,.2)*exp(-dot(delta,delta)*.6)*sin(age*3.14159)*(1.4+hot);
+    }
+    color=vec4(rgb,mask+(1.-mask)*exp(-abs(d)*.6)*(.09+.26*hot));
+}"##
+}

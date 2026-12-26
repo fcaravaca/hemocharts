@@ -1,0 +1,706 @@
+namespace hemocharts.fx
+
+/// Physical optical and fluid parameters for the Sanguine liquid-blood bar
+/// material. Values represent Beer-Lambert hemoglobin absorption coefficients,
+/// refractive index, viscous damping, surface tension, and studio lighting.
+pub struct SanguineMaterial {
+    /// Beer-Lambert extinction coefficients (R, G, B). Red transmits cleanly
+    /// through thin edges while green and blue extinguish into deep oxblood.
+    pub absorption_r: f64 = 1.55
+    pub absorption_g: f64 = 11.40
+    pub absorption_b: f64 = 14.20
+    /// Refractive index of whole blood (~1.37-1.39).
+    pub ior: f64 = 1.38
+    /// Viscous damping and surface-flow resistance (0.0..1.0).
+    pub viscosity: f64 = 0.72
+    /// Ambient internal convection speed multiplier.
+    pub flow_speed: f64 = 0.28
+    /// Capillary surface tension controlling meniscus shoulder curvature.
+    pub surface_tension: f64 = 0.86
+    /// Studio softbox and wet clearcoat specular intensity.
+    pub specular_intensity: f64 = 1.18
+    /// Internal refracted ruby caustic strength.
+    pub caustic_intensity: f64 = 0.94
+    /// Oxygenation and pulse boost applied to selected bars.
+    pub selection_glow: f64 = 1.00
+    /// Quad expansion in Frame units for AA, micro-meniscus, and floor sheen.
+    pub pad: f64 = 6.0
+}
+
+/// Signature dark editorial liquid blood: deep venous core, luminous arterial
+/// meniscus, crisp studio strip speculars.
+pub fn SanguineMaterial.sanguine() -> SanguineMaterial {
+    SanguineMaterial {}
+}
+
+/// One bar extracted from a Frame with deterministic per-bar visual metadata.
+/// Coordinates remain strictly in the original Frame's space.
+@derive(Copy)
+pub struct SanguineBar {
+    pub point: u64
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+    pub seed: f64
+    pub norm_height: f64
+}
+
+/// Complete WebGL 2 shader program and padding contract for Sanguine.
+pub struct SanguineProgram {
+    pub vertex: str
+    pub fragment: str
+    pub pad: f64
+}
+
+/// Extract Sanguine bars directly from an existing Frame using hemocharts.fx.bars().
+pub fn sanguine_bars(frame: hemocharts.Frame) -> Vec<SanguineBar> {
+    let raw = bars(frame)
+    let max_h: f64 = 1.0
+    for b in raw {
+        if b.h > max_h { max_h = b.h }
+    }
+    let out: Vec<SanguineBar> = []
+    for i in 0u64..raw.len() {
+        let b = raw[i]
+        out.push(SanguineBar {
+            point: b.point
+            x: b.x
+            y: b.y
+            w: b.w
+            h: b.h
+            seed: b.point.to_f64()
+            norm_height: (b.h / max_h).clamp(0.0, 1.0)
+        })
+    }
+    out
+}
+
+/// Pack bar geometry into a flat stride-6 float sequence:
+/// [x, y, w, h, seed, norm_height, ...] for WebGL 2 instanced VBO upload.
+pub fn sanguine_instance_floats(frame: hemocharts.Frame) -> Vec<f64> {
+    let items = sanguine_bars(frame)
+    let out: Vec<f64> = []
+    for b in items {
+        out.push(b.x)
+        out.push(b.y)
+        out.push(b.w)
+        out.push(b.h)
+        out.push(b.seed)
+        out.push(b.norm_height)
+    }
+    out
+}
+
+priv fn fmt_num(v: f64, decimals: u64) -> str {
+    let s = ""
+    std.text.push_f64_trimmed(mut s, v, decimals.to_u8())
+    if !s.contains(".") { s.push(".0") }
+    s
+}
+
+/// Serialize a SanguineMaterial to JSON for web hosts without duplicating constants in JS.
+pub fn sanguine_material_json(mat: SanguineMaterial) -> str {
+    let out = "{"
+    out.push("\"absorption\":[")
+    out.push(fmt_num(mat.absorption_r, 4u64))
+    out.push(",")
+    out.push(fmt_num(mat.absorption_g, 4u64))
+    out.push(",")
+    out.push(fmt_num(mat.absorption_b, 4u64))
+    out.push("],\"optics\":[")
+    out.push(fmt_num(mat.ior, 4u64))
+    out.push(",")
+    out.push(fmt_num(mat.surface_tension, 4u64))
+    out.push(",")
+    out.push(fmt_num(mat.specular_intensity, 4u64))
+    out.push(",")
+    out.push(fmt_num(mat.caustic_intensity, 4u64))
+    out.push("],\"dynamics\":[")
+    out.push(fmt_num(mat.viscosity, 4u64))
+    out.push(",")
+    out.push(fmt_num(mat.flow_speed, 4u64))
+    out.push(",")
+    out.push(fmt_num(mat.selection_glow, 4u64))
+    out.push(",")
+    out.push(fmt_num(mat.pad, 3u64))
+    out.push("]}")
+    out
+}
+
+/// Serialize the Frame's Sanguine bar geometry to JSON.
+pub fn sanguine_bars_json(frame: hemocharts.Frame) -> str {
+    let items = sanguine_bars(frame)
+    let out = "["
+    for i in 0u64..items.len() {
+        let b = items[i]
+        if i > 0u64 { out.push(",") }
+        out.push("{\"point\":")
+        std.text.push_u64(mut out, b.point)
+        out.push(",\"x\":")
+        out.push(fmt_num(b.x, 3u64))
+        out.push(",\"y\":")
+        out.push(fmt_num(b.y, 3u64))
+        out.push(",\"w\":")
+        out.push(fmt_num(b.w, 3u64))
+        out.push(",\"h\":")
+        out.push(fmt_num(b.h, 3u64))
+        out.push(",\"seed\":")
+        out.push(fmt_num(b.seed, 1u64))
+        out.push(",\"normH\":")
+        out.push(fmt_num(b.norm_height, 4u64))
+        out.push("}")
+    }
+    out.push("]")
+    out
+}
+
+/// Shared GLSL ES 3.00 physical liquid-blood optical core.
+/// Evaluates exact-height surface-tension column geometry, zero-mean capillary
+/// meniscus waves, 3-layer refracted viscous convection, Beer-Lambert hemoglobin
+/// absorption, backlit internal ruby caustics, and studio Fresnel reflections.
+priv fn sanguine_glsl_core() -> str {
+    r##"
+const float PI = 3.14159265359;
+const float TAU = 6.28318530718;
+
+vec2 sgHash22(vec2 p) {
+    p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+    return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+}
+
+// Quintic C2 gradient noise returning vec3(value in [-1, 1], dVal/dx, dVal/dy).
+vec3 sgNoiseD(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    vec2 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+
+    vec2 ga = sgHash22(i + vec2(0.0, 0.0));
+    vec2 gb = sgHash22(i + vec2(1.0, 0.0));
+    vec2 gc = sgHash22(i + vec2(0.0, 1.0));
+    vec2 gd = sgHash22(i + vec2(1.0, 1.0));
+
+    float va = dot(ga, f - vec2(0.0, 0.0));
+    float vb = dot(gb, f - vec2(1.0, 0.0));
+    float vc = dot(gc, f - vec2(0.0, 1.0));
+    float vd = dot(gd, f - vec2(1.0, 1.0));
+
+    float k0 = va;
+    float k1 = vb - va;
+    float k2 = vc - va;
+    float k4 = va - vb - vc + vd;
+
+    float val = k0 + k1 * u.x + k2 * u.y + k4 * u.x * u.y;
+    vec2 grad = ga + (gb - ga) * u.x + (gc - ga) * u.y + (ga - gb - gc + gd) * u.x * u.y
+              + du * vec2(k1 + k4 * u.y, k2 + k4 * u.x);
+    return vec3(val, grad);
+}
+
+// Filmic tone curve preserving velvety dark crimson while rolling bright
+// liquid highlights smoothly toward luminous rose-ivory instead of clipping.
+vec3 sgFilmic(vec3 x) {
+    vec3 a = x * (2.51 * x + 0.03);
+    vec3 b = x * (2.43 * x + 0.59) + 0.14;
+    return clamp(a / max(b, vec3(1e-4)), 0.0, 1.0);
+}
+
+float sgIgnDither(vec2 fragCoord) {
+    vec3 magic = vec3(0.06711056, 0.00583715, 52.9829189);
+    return fract(magic.z * fract(dot(fragCoord, magic.xy))) - 0.5;
+}
+
+vec4 shadeSanguine(
+    vec2 pos,
+    vec4 box,
+    float seed,
+    float normH,
+    float hoverMix,
+    float selectMix,
+    float sloshAngle,
+    float rippleEnergy,
+    float cursorRelY,
+    float ripplePhase,
+    float dimMix,
+    float selectPulse,
+    float time,
+    float reducedMotion,
+    vec3 absorption,
+    vec4 optics,
+    vec4 dynamics
+) {
+    float bx = box.x;
+    float by = box.y;
+    float bw = max(box.z, 2.0);
+    float bh = max(box.w, 2.0);
+
+    float ior = max(optics.x, 1.15);
+    float tension = clamp(optics.y, 0.2, 1.5);
+    float specScale = max(optics.z, 0.0);
+    float causticScale = max(optics.w, 0.0);
+    float viscosity = clamp(dynamics.x, 0.1, 1.0);
+    float flowSpeed = max(dynamics.y, 0.0);
+    float selGlow = max(dynamics.z, 0.0);
+
+    float motion = 1.0 - clamp(reducedMotion, 0.0, 1.0);
+    float cx = bx + bw * 0.5;
+    float hw = bw * 0.5;
+    float lx = pos.x - cx;
+    float u = clamp(lx / max(hw, 1.0), -1.4, 1.4);
+    float uc = clamp(u, -1.0, 1.0);
+
+    // Independent per-bar phase & natural rhythm (golden-angle decorrelation).
+    float phi = seed * 2.3999632 + fract(seed * 0.371) * TAU;
+    float rate = 0.86 + 0.32 * fract(seed * 0.6180339);
+    float t = time * rate;
+    float flowT = time * flowSpeed * (0.82 + 0.36 * fract(seed * 0.754877)) * motion;
+
+    // Volume-conserving zero-mean top meniscus wave locked to exact Frame bar.y.
+    // Every harmonic integrates to 0 across u in [-1, 1], preventing height drift.
+    float maxWave = min(2.8, bh * 0.12);
+    float sloshAmp = sloshAngle * min(2.4, bh * 0.11);
+    float ambAmp = (1.0 - viscosity * 0.35);
+    float s1 = sin(t * 1.25 + phi);
+    float c2 = cos(t * 1.82 + phi * 1.73);
+    float ripFreq = 2.0 * PI;
+    float ripPh = ripplePhase * 5.2;
+    float ripAmp = rippleEnergy * min(1.55, bh * 0.075);
+
+    float waveRaw = (sloshAmp * uc
+                   + sin(uc * PI) * s1 * 0.44 * ambAmp
+                   + cos(uc * PI) * c2 * 0.20 * ambAmp
+                   + cos(uc * ripFreq - ripPh) * ripAmp) * motion;
+    float waveY = clamp(waveRaw, -maxWave, maxWave);
+
+    // Analytic slope d(waveY)/dx for physically responsive meniscus highlights.
+    float dWaveDu = (sloshAmp
+                   + PI * cos(uc * PI) * s1 * 0.44 * ambAmp
+                   - PI * sin(uc * PI) * c2 * 0.20 * ambAmp
+                   - ripFreq * sin(uc * ripFreq - ripPh) * ripAmp) * motion;
+    float dSurfDx = clamp(dWaveDu / max(hw, 1.0), -0.45, 0.45);
+
+    float topY = by + waveY;
+    float botY = by + bh;
+    float colH = max(2.0, botY - topY);
+    float py = pos.y - topY;
+    float v = clamp(py / colH, 0.0, 1.0);
+
+    // Subtle basal capillary wetting flare where liquid meets the obsidian datum,
+    // plus tiny damped flank undulation during active impact.
+    float footFlare = exp(-max(0.0, colH - py) * 0.55) * 1.05 * smoothstep(0.0, 5.0, py);
+    float wallRipple = sin(py * 0.11 - ripplePhase * 4.6 + phi) * rippleEnergy * 0.48 * motion
+                     * sin(v * PI);
+    float effHw = hw + footFlare + wallRipple;
+
+    // Asymmetric surface-tension rounded column SDF in exact Frame pixel units.
+    // Top corners form a smooth capillary shoulder; central crown sits flush at topY.
+    float rTop = min(min(hw * 0.34, colH * 0.36), 6.5) * mix(0.82, 1.08, tension * 0.65);
+    float rBot = min(1.8, colH * 0.18);
+    float cy = topY + colH * 0.5;
+    float hh = colH * 0.5;
+    float r = (pos.y < cy) ? rTop : rBot;
+    vec2 pBox = vec2(abs(lx), abs(pos.y - cy));
+    vec2 qBox = vec2(pBox.x - effHw + r, pBox.y - hh + r);
+    float sdf = length(max(qBox, 0.0)) + min(max(qBox.x, qBox.y), 0.0) - r;
+
+    float aa = max(fwidth(sdf), 0.65);
+    float bodyMask = 1.0 - smoothstep(-aa * 0.45, aa * 0.72, sdf);
+
+    // Outside-column optical grounding: subtle dark-crimson obsidian floor sheen
+    // directly beneath baseline and whisper-quiet studio scatter around edges.
+    float below = pos.y - botY;
+    float floorMask = smoothstep(-0.5, 1.2, below) * exp(-max(below, 0.0) * 0.58)
+                    * smoothstep(effHw + 1.4, effHw * 0.18, abs(lx));
+    float floorPower = (0.24 + 0.14 * hoverMix + 0.18 * selectMix * selGlow) * mix(1.0, 0.68, dimMix);
+    vec3 floorCol = vec3(0.46, 0.024, 0.042) * floorMask * floorPower;
+
+    float scatterFade = exp(-max(sdf, 0.0) * 0.48) * (1.0 - bodyMask);
+    float scatterPower = (0.032 + 0.085 * hoverMix + 0.15 * selectMix * selGlow) * mix(1.0, 0.55, dimMix);
+    vec3 scatterCol = vec3(0.72, 0.032, 0.058) * scatterFade * scatterPower;
+
+    if (bodyMask < 0.001) {
+        vec3 outer = sgFilmic(floorCol + scatterCol);
+        float outerA = clamp(max(floorMask * floorPower * 0.72, scatterFade * scatterPower * 0.85), 0.0, 1.0);
+        return vec4(outer, outerA);
+    }
+
+    // 3D pillowed superellipse cross-section (p = 2.5): reads as a solid
+    // graphic bar while providing continuous curved liquid normals & volume.
+    float uNorm = clamp(lx / max(effHw, 1.0), -0.996, 0.996);
+    float ax = abs(uNorm);
+    float axPow = pow(max(ax, 1e-5), 2.5);
+    float zCross = pow(max(1e-4, 1.0 - axPow), 0.4);
+    float dzDu = -sign(uNorm) * pow(max(ax, 1e-5), 1.5) / max(pow(max(1e-3, 1.0 - axPow), 0.6), 0.22);
+    float nxGeo = clamp(-dzDu * 0.72, -1.85, 1.85);
+
+    // Top meniscus dome shoulder & basal wetting curvature.
+    float menZone = max(rTop * 2.25, 5.5);
+    float menT = clamp(py / menZone, 0.0, 1.0);
+    float menInv = 1.0 - menT;
+    float zTop = sqrt(max(0.08, 1.0 - pow(menInv, 2.2)));
+    float nyMen = -pow(menInv, 1.45) * 0.92 * tension;
+    float baseCurve = exp(-max(0.0, colH - py) * 0.35) * 0.28;
+
+    // Aspect-preserving fluid coordinates anchored at baseline so liquid rises organically.
+    vec2 pFluid = vec2(lx * 0.052, (pos.y - botY) * 0.038);
+
+    // Smooth surface undulation + interactive cursor swell & capillary wave normals.
+    vec3 skinN = sgNoiseD(pFluid * 1.45 + vec2(seed * 3.71, -flowT * 0.95));
+    float curDy = (v - cursorRelY) * colH;
+    float curBell = exp(-(curDy * curDy) / max(220.0, colH * 3.2)) * hoverMix;
+    float curGradY = (-curDy / max(110.0, colH * 1.6)) * curBell;
+    float rippleTravel = sin(py * 0.24 - ripplePhase * 6.2 + uNorm * 1.6)
+                       * exp(-py * 0.018) * rippleEnergy * motion;
+
+    float perturbGain = (0.052 + 0.13 * rippleEnergy + 0.065 * hoverMix) * (1.15 - viscosity * 0.32);
+    vec2 surfGrad = skinN.yz * perturbGain
+                  + vec2(dSurfDx * pow(menInv, 0.85) * 1.65,
+                         rippleTravel * 0.24 + curGradY * 0.26);
+
+    vec3 N = normalize(vec3(
+        nxGeo + surfGrad.x,
+        nyMen + baseCurve + surfGrad.y,
+        max(0.24, zCross * 0.92)
+    ));
+
+    vec3 V = vec3(0.0, 0.0, 1.0);
+    vec3 R = refract(-V, N, 1.0 / ior);
+    vec3 refl = reflect(-V, N);
+
+    // 3-layer refracted volumetric viscous convection inside the liquid bar.
+    vec2 q1 = pFluid * 1.35 + R.xy * 0.42 + vec2(seed * 7.13, -flowT * 0.82);
+    vec3 f1a = sgNoiseD(q1);
+    vec3 f1b = sgNoiseD(q1 * 1.68 + f1a.yz * 0.46 + vec2(0.0, -flowT * 0.55));
+
+    vec2 q2 = pFluid * 0.92 + R.xy * 0.92 + vec2(seed * 13.7 + 4.3, -flowT * 0.48 + sloshAngle * 0.22);
+    vec3 f2 = sgNoiseD(q2 + f1a.x * 0.36);
+
+    vec2 q3 = pFluid * 0.62 + R.xy * 1.48 + vec2(seed * 19.3 + 9.1, -flowT * 0.24);
+    vec3 f3 = sgNoiseD(q3);
+
+    // Organic hemoglobin density marbling (thick venous plumes vs lighter arterial ribbons).
+    float density = clamp(0.50 + 0.25 * f2.x + 0.16 * f3.x + 0.13 * f1b.x, 0.0, 1.0);
+
+    // Subtle rheoscopic velvet shear sheen when viscous blood swirls or reacts to hover.
+    vec2 flowDir = normalize(f1b.yz + vec2(1e-4, -1e-4));
+    float shear = pow(max(0.0, 0.5 + 0.5 * dot(flowDir, normalize(vec2(0.68, -0.73)))), 3.2);
+    float shearEnergy = 0.26 + 0.52 * hoverMix + 0.45 * rippleEnergy + 0.35 * selectMix;
+
+    // Selected-bar subtle arterial systolic/diastolic internal luminescence wave.
+    float beatArg = fract((1.0 - v) * 0.65 - time * 0.36 * motion + phi * 0.05);
+    float sysBeat = exp(-pow((beatArg - 0.28) * 6.5, 2.0));
+    float diaBeat = exp(-pow((beatArg - 0.44) * 8.0, 2.0)) * 0.52;
+    float cardiac = (sysBeat + diaBeat) * selectMix * selGlow * motion
+                  + selectPulse * exp(-pow((1.0 - v - (1.0 - selectPulse)) * 4.5, 2.0)) * 0.55;
+
+    // Optical thickness & hydrostatic gradient: dense heavy oxblood below,
+    // vibrant transilluminated ruby near the meniscus crown and curved flanks.
+    float thickness = zCross * mix(0.60, 1.0, zTop);
+    float hydro = mix(0.62, 1.38, pow(v, 0.88)) * mix(0.86, 1.08, normH);
+    float oxygenLift = selectMix * 0.34 * selGlow + curBell * 0.26 + hoverMix * 0.11 + cardiac * 0.28;
+    float optPath = (0.24 + thickness * 1.48) * hydro * mix(0.74, 1.34, density)
+                  * (1.0 - clamp(oxygenLift * 0.40, 0.0, 0.52));
+
+    // Beer-Lambert hemoglobin transmittance.
+    vec3 trans = exp(-absorption * optPath * 0.70);
+
+    // Volumetric deep-blood scatter: velvety dark venous interior rising to
+    // rich crimson along thin paths & upper shoulder.
+    vec3 deepCore = vec3(0.048, 0.0032, 0.0055) * (0.72 + 0.56 * (1.0 - density));
+    vec3 arterialLight = vec3(1.22, 0.20, 0.24) * (1.0 + 0.28 * selectMix * selGlow + 0.18 * hoverMix);
+    vec3 bodyCol = deepCore + trans * arterialLight * (0.68 + 0.32 * (1.0 - v * 0.55));
+
+    // Rheoscopic velvety crimson shimmer inside the translucent mid-layer.
+    bodyCol += vec3(0.42, 0.025, 0.042) * shear * shearEnergy * trans * 0.65;
+
+    // Backlit refracted internal ruby caustic ribbon along the opposite inner flank.
+    float causticAxis = uNorm - 0.36 - R.x * 0.42 - f1a.x * 0.14 - sloshAngle * 0.12;
+    float caustic = exp(-pow(causticAxis * 2.85, 2.0))
+                  * smoothstep(0.98, 0.08, v)
+                  * (0.45 + 0.55 * zCross)
+                  * (0.70 + 0.42 * clamp(f1b.x + 0.5, 0.0, 1.0));
+    bodyCol += vec3(1.18, 0.095, 0.145) * trans * caustic * causticScale
+             * (0.85 + 0.35 * hoverMix + 0.48 * selectMix * selGlow);
+
+    // Crown subsurface transillumination: thin curved meniscus catches warm back-light,
+    // highlighting the exact value datum cleanly without artificial borders.
+    float crownGlow = exp(-py * 0.20) * (0.42 + 0.58 * zCross);
+    bodyCol += vec3(1.05, 0.11, 0.16) * crownGlow * (0.34 + 0.22 * hoverMix + 0.38 * selectMix * selGlow);
+
+    // Localized cursor wake oxygenation + cardiac internal bloom on selection.
+    bodyCol += vec3(0.75, 0.06, 0.09) * (curBell * 0.28 + cardiac * 0.42) * (0.35 + 0.65 * trans.r);
+
+    // Subtle basal shadow grounding the liquid column onto the obsidian axis.
+    float baseAO = mix(0.68, 1.0, smoothstep(0.0, 14.0, colH - py));
+    bodyCol *= baseAO;
+
+    // Physical Fresnel reflectance for liquid blood (F0 = ((1-1.38)/(1+1.38))^2 ~ 0.0255).
+    float f0 = pow((1.0 - ior) / (1.0 + ior), 2.0);
+    float NoV = clamp(dot(N, V), 0.0, 1.0);
+    float fresnel = f0 + (1.0 - f0) * pow(1.0 - NoV, 4.6);
+
+    // Editorial darkroom studio lighting:
+    // 1. Primary left-upper vertical softbox strip (ripples with viscous surface!)
+    vec3 Lkey = normalize(vec3(-0.62, -0.44, 0.65));
+    vec3 Hkey = normalize(Lkey + V);
+    float specSharp = pow(max(dot(N, Hkey), 0.0), 115.0) * 1.15;
+    float specSoft  = pow(max(dot(N, Hkey), 0.0), 22.0) * 0.30;
+
+    float stripProfile = exp(-pow((refl.x + 0.56) * 6.4, 2.0))
+                       * smoothstep(0.78, -0.52, refl.y)
+                       * smoothstep(0.99, 0.05, v);
+    float studioStrip = stripProfile * (0.48 + 0.52 * fresnel) * 0.92;
+
+    // 2. Top meniscus liquid crest highlight (tracks exact value height!)
+    vec3 Ltop = normalize(vec3(-0.16, -0.92, 0.36));
+    vec3 Htop = normalize(Ltop + V);
+    float crownSpec = pow(max(dot(N, Htop), 0.0), 88.0) * exp(-py * 0.25) * 1.15;
+    float lipRim = exp(-pow((py - 0.85) * 0.88, 2.0)) * (0.36 + 0.64 * zCross)
+                 * (0.38 + 0.24 * hoverMix + 0.42 * selectMix * selGlow);
+
+    // 3. Restrained right-flank studio rim separating dark venous blood from black canvas.
+    vec3 Lrim = normalize(vec3(0.88, -0.20, 0.43));
+    vec3 Hrim = normalize(Lrim + V);
+    float rimSpec = pow(max(dot(N, Hrim), 0.0), 38.0) * fresnel * 0.68;
+    float edgeFresnel = fresnel * smoothstep(0.32, 0.96, ax) * (0.34 + 0.22 * selectMix * selGlow);
+
+    vec3 ivoryBlush = vec3(1.0, 0.90, 0.91);
+    vec3 rubySheen  = vec3(1.0, 0.30, 0.36);
+    vec3 specular = (ivoryBlush * (specSharp + studioStrip * 0.86 + crownSpec + lipRim * 0.85)
+                   + rubySheen * (specSoft + rimSpec * 0.95 + edgeFresnel * 0.85)) * specScale;
+
+    // Combine refracted liquid interior with Fresnel surface reflection.
+    vec3 hdr = bodyCol * (1.0 - fresnel * 0.42) + specular;
+
+    // Editorial focus hierarchy: unselected bars subtly recede when one is selected.
+    hdr *= mix(1.0, 0.68, dimMix);
+    hdr += floorCol + scatterCol;
+
+    vec3 col = sgFilmic(hdr);
+    col += sgIgnDither(gl_FragCoord.xy) / 255.0;
+    col = clamp(col, 0.0, 1.0);
+
+    float alpha = max(bodyMask, clamp(max(floorMask * floorPower * 0.72, scatterFade * scatterPower * 0.85), 0.0, 1.0));
+    return vec4(col, alpha);
+}
+"##
+}
+
+/// WebGL 2 instanced vertex shader for Sanguine.
+/// Draw a 4-vertex triangle strip per bar instance.
+///
+/// Attributes:
+/// - location 0 (vec4): Frame bar rect (x, y, w, h)
+/// - location 1 (vec2): (seed, normHeight)
+/// - location 2 (vec4): (hoverMix, selectMix, sloshAngle, rippleEnergy)
+/// - location 3 (vec4): (cursorRelY, ripplePhase, dimMix, selectPulse)
+pub fn sanguine_vertex() -> str {
+    r##"#version 300 es
+precision highp float;
+
+layout(location=0) in vec4 aBar;
+layout(location=1) in vec2 aMeta;
+layout(location=2) in vec4 aState;
+layout(location=3) in vec4 aImpulse;
+
+uniform vec2 uSize;
+uniform vec4 uDynamics;
+
+out vec2 vPos;
+flat out vec4 vBox;
+flat out vec2 vMeta;
+flat out vec4 vState;
+flat out vec4 vImpulse;
+
+void main() {
+    vec2 uv = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+    float pad = max(uDynamics.w, 6.0);
+    vBox = aBar;
+    vMeta = aMeta;
+    vState = aState;
+    vImpulse = aImpulse;
+    vPos = mix(
+        vec2(aBar.x - pad, aBar.y - pad),
+        vec2(aBar.x + aBar.z + pad, aBar.y + aBar.w + pad),
+        uv
+    );
+    vec2 ndc = (vPos / max(uSize, vec2(1.0)) * 2.0 - 1.0) * vec2(1.0, -1.0);
+    gl_Position = vec4(ndc, 0.0, 1.0);
+}
+"##
+}
+
+/// WebGL 2 fragment shader for Sanguine with Blood-defined material defaults baked in
+/// and live uniform overrides supported (zero uniform overhead when omitted if uniforms
+/// are initialized from sanguine_material_json()).
+pub fn sanguine_fragment_with(mat: SanguineMaterial) -> str {
+    let out = "#version 300 es\nprecision highp float;\n\n"
+    out.push("in vec2 vPos;\n")
+    out.push("flat in vec4 vBox;\n")
+    out.push("flat in vec2 vMeta;\n")
+    out.push("flat in vec4 vState;\n")
+    out.push("flat in vec4 vImpulse;\n\n")
+    out.push("uniform float uTime;\n")
+    out.push("uniform float uReducedMotion;\n")
+    out.push("uniform vec3 uAbsorption;\n")
+    out.push("uniform vec4 uOptics;\n")
+    out.push("uniform vec4 uDynamics;\n\n")
+    out.push("out vec4 fragColor;\n")
+    out.push(sanguine_glsl_core())
+    out.push("\nvoid main() {\n")
+    out.push("    vec3 defAbs = vec3(")
+    out.push(fmt_num(mat.absorption_r, 4u64))
+    out.push(", ")
+    out.push(fmt_num(mat.absorption_g, 4u64))
+    out.push(", ")
+    out.push(fmt_num(mat.absorption_b, 4u64))
+    out.push(");\n")
+    out.push("    vec4 defOpt = vec4(")
+    out.push(fmt_num(mat.ior, 4u64))
+    out.push(", ")
+    out.push(fmt_num(mat.surface_tension, 4u64))
+    out.push(", ")
+    out.push(fmt_num(mat.specular_intensity, 4u64))
+    out.push(", ")
+    out.push(fmt_num(mat.caustic_intensity, 4u64))
+    out.push(");\n")
+    out.push("    vec4 defDyn = vec4(")
+    out.push(fmt_num(mat.viscosity, 4u64))
+    out.push(", ")
+    out.push(fmt_num(mat.flow_speed, 4u64))
+    out.push(", ")
+    out.push(fmt_num(mat.selection_glow, 4u64))
+    out.push(", ")
+    out.push(fmt_num(mat.pad, 3u64))
+    out.push(");\n")
+    out.push("    vec3 absUse = (uAbsorption.x > 0.001) ? uAbsorption : defAbs;\n")
+    out.push("    vec4 optUse = (uOptics.x > 0.001) ? uOptics : defOpt;\n")
+    out.push("    vec4 dynUse = (uDynamics.x > 0.001) ? uDynamics : defDyn;\n")
+    out.push("    fragColor = shadeSanguine(\n")
+    out.push("        vPos, vBox, vMeta.x, vMeta.y,\n")
+    out.push("        vState.x, vState.y, vState.z, vState.w,\n")
+    out.push("        vImpulse.x, vImpulse.y, vImpulse.z, vImpulse.w,\n")
+    out.push("        uTime, uReducedMotion, absUse, optUse, dynUse\n")
+    out.push("    );\n")
+    out.push("}\n")
+    out
+}
+
+/// Default Sanguine WebGL 2 fragment shader.
+pub fn sanguine_fragment() -> str {
+    sanguine_fragment_with(SanguineMaterial.sanguine())
+}
+
+/// Complete WebGL 2 Sanguine shader bundle from a Blood material definition.
+pub fn sanguine_program(mat: SanguineMaterial) -> SanguineProgram {
+    SanguineProgram {
+        vertex: sanguine_vertex()
+        fragment: sanguine_fragment_with(mat)
+        pad: mat.pad
+    }
+}
+
+/// Compatibility fragment shader that pairs directly with hemocharts.fx.vessel_vertex()
+/// (packages/fx/gpu.blood), enabling drop-in integration into minimal 2-attribute hosts.
+pub fn sanguine_vessel_fragment_with(mat: SanguineMaterial) -> str {
+    let out = "#version 300 es\nprecision highp float;\n\n"
+    out.push("flat in float impact;\n")
+    out.push("in vec2 pos;\n")
+    out.push("flat in vec4 box;\n")
+    out.push("flat in float seed;\n")
+    out.push("uniform float time;\n")
+    out.push("out vec4 fragColor;\n")
+    out.push(sanguine_glsl_core())
+    out.push("\nvoid main() {\n")
+    out.push("    float imp = clamp(impact, 0.0, 8.0);\n")
+    out.push("    float hoverMix = exp(-imp * 1.35) * step(0.0001, impact);\n")
+    out.push("    float slosh = sin(imp * 7.5 + seed * 1.7) * exp(-imp * 2.1) * 0.85 * step(0.0001, impact);\n")
+    out.push("    float ripple = exp(-imp * 1.85) * 0.95 * step(0.0001, impact);\n")
+    out.push("    float normH = clamp(box.w / 260.0, 0.0, 1.0);\n")
+    out.push("    vec3 absUse = vec3(")
+    out.push(fmt_num(mat.absorption_r, 4u64))
+    out.push(", ")
+    out.push(fmt_num(mat.absorption_g, 4u64))
+    out.push(", ")
+    out.push(fmt_num(mat.absorption_b, 4u64))
+    out.push(");\n")
+    out.push("    vec4 optUse = vec4(")
+    out.push(fmt_num(mat.ior, 4u64))
+    out.push(", ")
+    out.push(fmt_num(mat.surface_tension, 4u64))
+    out.push(", ")
+    out.push(fmt_num(mat.specular_intensity, 4u64))
+    out.push(", ")
+    out.push(fmt_num(mat.caustic_intensity, 4u64))
+    out.push(");\n")
+    out.push("    vec4 dynUse = vec4(")
+    out.push(fmt_num(mat.viscosity, 4u64))
+    out.push(", ")
+    out.push(fmt_num(mat.flow_speed, 4u64))
+    out.push(", ")
+    out.push(fmt_num(mat.selection_glow, 4u64))
+    out.push(", ")
+    out.push(fmt_num(mat.pad, 3u64))
+    out.push(");\n")
+    out.push("    fragColor = shadeSanguine(\n")
+    out.push("        pos, box, seed, normH,\n")
+    out.push("        hoverMix, 0.0, slosh, ripple,\n")
+    out.push("        0.25, imp * 1.4, 0.0, 0.0,\n")
+    out.push("        time, 0.0, absUse, optUse, dynUse\n")
+    out.push("    );\n")
+    out.push("}\n")
+    out
+}
+
+/// Default vessel_vertex()-compatible Sanguine fragment shader.
+pub fn sanguine_vessel_fragment() -> str {
+    sanguine_vessel_fragment_with(SanguineMaterial.sanguine())
+}
+
+test "sanguine extracts exact bar geometry from Frame" {
+    let chart = hemocharts.Chart {
+        series: [hemocharts.Series.bar("Flux", [22.0, 94.0, 11.0])]
+        x: hemocharts.Axis { kind: .Category }
+        y: hemocharts.Axis { kind: .Linear, min: .Some(0.0), max: .Some(120.0), tight: true }
+        options: hemocharts.Options { width: 1080, height: 360 }
+        legend: false
+    }
+    let frame = hemocharts.layout(chart)
+    let raw = bars(frame)
+    let sg = sanguine_bars(frame)
+    assert sg.len() == 3u64
+    assert sg.len() == raw.len()
+    for i in 0u64..sg.len() {
+        assert sg[i].point == raw[i].point
+        assert sg[i].x == raw[i].x
+        assert sg[i].y == raw[i].y
+        assert sg[i].w == raw[i].w
+        assert sg[i].h == raw[i].h
+    }
+    assert sg[1].norm_height == 1.0
+    assert sg[2].norm_height < sg[0].norm_height
+    assert sanguine_instance_floats(frame).len() == 18u64
+}
+
+test "sanguine shaders and vessel adapter emit valid GLSL 300 es contracts" {
+    let prog = sanguine_program(SanguineMaterial.sanguine())
+    assert prog.vertex.starts_with("#version 300 es")
+    assert prog.fragment.starts_with("#version 300 es")
+    assert prog.vertex.contains("layout(location=0) in vec4 aBar")
+    assert prog.vertex.contains("layout(location=3) in vec4 aImpulse")
+    assert prog.fragment.contains("shadeSanguine(")
+    assert prog.fragment.contains("uniform float uReducedMotion")
+
+    let compat = sanguine_vessel_fragment()
+    assert compat.starts_with("#version 300 es")
+    assert compat.contains("flat in float impact")
+    assert compat.contains("flat in vec4 box")
+    assert compat.contains("uniform float time")
+
+    let custom = SanguineMaterial { absorption_r: 2.05 }
+    assert sanguine_fragment_with(custom).contains("2.05")
+    let mat_json = sanguine_material_json(SanguineMaterial.sanguine())
+    assert mat_json.contains("\"absorption\"")
+    assert mat_json.contains("\"optics\"")
+    assert mat_json.contains("\"dynamics\"")
+}

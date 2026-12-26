@@ -1,0 +1,27 @@
+namespace hemocharts.fx
+
+pub fn neon_fragment() -> str {
+    r##"#version 300 es
+precision highp float;
+in vec2 pos;
+flat in vec4 box;
+flat in float seed;
+flat in float impact;
+uniform float time,chosen,hovered,stir;
+out vec4 color;
+void main(){
+    vec2 p=pos-box.xy;
+    vec2 edge=min(p,box.zw-p);
+    float d=min(edge.x,edge.y);
+    float z=p.y/max(box.w,1.);
+    float activeBar=1.-step(.4,min(abs(seed-hovered),abs(seed-chosen)));
+    float x=pos.x/960.;
+    vec3 ink=.54+.46*cos(6.283*(vec3(.46,.13,-.04)+x*.46));
+    float beam=exp(-abs(fract(z*.55-time*.30+seed*.035)-.5)*38.);
+    float scans=.5+.5*cos(p.y*1.35);
+    float flare=exp(-abs(p.y-impact*170.)*.09);
+    vec3 rgb=ink*(.38+.44*(1.-z)+.25*scans+.5*activeBar)+ink*(beam+flare);
+    rgb+=vec3(.48,.62,.7)*exp(-abs(d)*.93);
+    color=vec4(rgb,smoothstep(-1.,1.,d)+.34*exp(-abs(d)*.42));
+}"##
+}

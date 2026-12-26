@@ -1,0 +1,68 @@
+namespace studio
+
+// Compact SVG path commands for Path2D. Keep the same curves and projected
+// coordinates as the core. Numeric paths are also used for pointer picking.
+priv fn outline(points: Vec<hemocharts.Point>) -> str {
+    let path = "M"
+    for p in points {
+        std.text.push_f64_trimmed(mut path, p.x, 2u8)
+        path.push(" ")
+        std.text.push_f64_trimmed(mut path, p.y, 2u8)
+        path.push(" ")
+    }
+    path.push("Z")
+    path
+}
+
+priv fn flow_scene() -> str {
+    let nodes = hemocharts.gallery.sankey_nodes()
+    let links = hemocharts.gallery.sankey_links()
+    let frame = hemocharts.sankey(nodes, links, hemocharts.Options { width: 960, height: 420, pad: 40.0 }, hemocharts.Theme.blood())
+    let out = "["
+    let i = 0u64
+    for prim in frame.prims {
+        if prim is .Polygon { points, .. } {
+            let link = links[i]
+            out.push("[0,0,0,0,${link.value},'${nodes[link.from].label} → ${nodes[link.to].label}','${outline(points)}',${link.from},${link.to}],")
+            i += 1u64
+        }
+    }
+    for hit in frame.hits {
+        let .Rect { x,y,w,h,.. } = frame.prims[hit.prim] else { continue }
+        let incoming = 0.0
+        let outgoing = 0.0
+        for link in links {
+            if link.from == hit.point { outgoing += link.value }
+            if link.to == hit.point { incoming += link.value }
+        }
+        let n = nodes[hit.point]
+        out.push("[${x},${y},${w},${h},${std.num.max(incoming,outgoing)},'${n.label}',null,${hit.point},${n.layer}],")
+    }
+    out.push("]")
+    out
+}
+
+priv fn europe_scene(raw: str) -> str {
+    let regions = hemocharts.from_geojson(raw)
+    let frame = hemocharts.choropleth(regions, .Equirectangular, hemocharts.Options { width: 960, height: 420, pad: 8.0 }, hemocharts.Theme.blood())
+    let out = "["
+    for i in 0u64..regions.len() {
+        let reg = regions[i]
+        let path = ""
+        for hit in frame.hits {
+            if hit.point != i { continue }
+            if frame.prims[hit.prim] is .Polygon { points, .. } { path.push(outline(points)) }
+        }
+        if path.is_empty() { continue }
+        let name = reg.name.replace("\\", "\\\\").replace("'", "\\'").replace("<", "&lt;").replace("\n"," ").replace("\r"," ")
+        out.push("[0,0,0,0,${reg.value},'${name}','${path}'],")
+    }
+    out.push("]")
+    out
+}
+
+test "all ten ribbons and eight nodes have distinct interactive marks" {
+    let scene = flow_scene()
+    assert scene.split("],").len() == 19u64
+    assert scene.contains("Web → Core")
+}

@@ -1,0 +1,6 @@
+namespace studio
+
+pub fn main() needs { std.sys.Fs } fails { std.sys.IoError, Malformed } {
+    std.sys.write_text("docs/studio/frames.js", gallery_frames())?
+    std.sys.write_text("docs/studio/materials.html", materials_page(std.sys.Fs.read_text("examples/playground/web/europe-110m.geojson")?))?
+}

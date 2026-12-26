@@ -1,0 +1,21 @@
+namespace hemocharts.fx
+
+/// First-series rectangle geometry for instanced GPU bars, in hit order.
+@derive(Copy)
+pub struct Bar {
+    pub point: u64
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+}
+
+pub fn bars(frame: hemocharts.Frame) -> Vec<Bar> {
+    let out: Vec<Bar> = []
+    for hit in frame.hits {
+        if hit.prim >= frame.prims.len() || hit.series != 0u64 { continue }
+        let .Rect { x, y, w, h, .. } = frame.prims[hit.prim] else { continue }
+        out.push(Bar { point: hit.point, x, y, w, h })
+    }
+    out
+}

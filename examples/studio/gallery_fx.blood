@@ -1,0 +1,138 @@
+namespace studio
+
+// Keep the full gallery out of the small Showcase figure.
+priv fn gallery_frames() -> str {
+    let out = "export default ["
+    for card in 0u64..35u64 {
+        if card == 0 || card == 3 || card == 6 || card == 8 || card == 19 || card == 25 || card == 34 { continue }
+        let f = hemocharts.gallery.frame(card, 0, 0, 960, 420)
+        out.push("['${hemocharts.gallery.title(card)}',[")
+        for prim in f.prims {
+            match prim {
+                .Line { x1,y1,x2,y2,stroke,width } => out.push("[0,'${stroke}',${x1},${y1},${x2},${y2},${width}],")
+                .Rect { x,y,w,h,fill,stroke,width,radius,.. } => out.push("[1,'${fill}',${x},${y},${w},${h},${radius},'${stroke}',${width}],")
+                .Text { x,y,text,size,fill,anchor } => {
+                    let align = match anchor { .Start => "left", .Middle => "center", .End => "right" }
+                    let label = text.replace("\\","\\\\").replace("'","\\'").replace("\n"," ").replace("\r"," ")
+                    out.push("[2,'${fill}',${x},${y},'${label}',${size},'${align}'],")
+                }
+                .Circle { cx,cy,r,fill } => out.push("[3,'${fill}',${cx},${cy},${r}],")
+                .Sector { cx,cy,inner,outer,start,end,fill } => out.push("[4,'${fill}',${cx},${cy},${inner},${outer},${start},${end}],")
+                .Polygon { points,fill } => out.push("[5,'${fill}','${outline(points)}'],")
+            }
+        }
+        out.push("],[")
+        for hit in f.hits {
+            let text = hemocharts.gallery.tooltip(card, 0, 0, 960, 420, hit)
+            let label = text.replace("\\","\\\\").replace("'","\\'").replace("\n"," ").replace("\r"," ")
+            out.push("[${hit.prim},'${label}'],")
+        }
+        out.push("]],")
+    }
+    out.push("]")
+    out
+}
+
+priv fn gallery_host() -> str {
+    r##"
+const galleryPaths=[], galleryPins=new Map()
+function galleryMask(){
+  const [name,prims,hits]=gallery[kind-7]
+  const buffer=document.createElement('canvas')
+  buffer.width=1920;buffer.height=840
+  const ctx=buffer.getContext('2d')
+  ctx.scale(2,2)
+  // Remap categorical inks consistently across marks and legend swatches.
+  const source=['#ff4057','#ff8fb1','#e3e1dd','#ffe6a3','#a2a2a2','#e84c61']
+  const sequential=['Heatmap','Contribution calendar','Hexbin'].includes(name)
+  const candles=name==='Candlestick', pie=name==='Pie'
+  const targets=new Set(hits.map(([i])=>i))
+  const extra=new Map()
+  const paths=prims.map(([type,ink,x,y,a,b,c,d,e],i)=>{
+    const target=targets.has(i)
+    if(candles&&type===0&&targets.has(i+1))ink=ink==='#ff4057'?'#ff8fb1':'#ff4057'
+    let index=source.indexOf(ink.slice(0,7))
+    if(index<0&&!sequential&&(target||name==='Wordcloud'&&type===2)){
+      if(!extra.has(ink))extra.set(ink,(extra.size+3)%6)
+      index=extra.get(ink)
+    }
+    if(index>=0&&!sequential&&(type!==2||name==='Wordcloud')){
+      ink='#'+palettes[fx][index]+ink.slice(7)
+    }
+    const path=type===5?new Path2D(x):new Path2D()
+    if(type===0){path.moveTo(x,y);path.lineTo(a,b)}
+    if(type===1)path.roundRect(x,y,a,b,Math.max(0,c))
+    if(type===3)path.arc(x,y,Math.max(0,a),0,2*Math.PI)
+    if(type===4){
+      path.arc(x,y,b,c,d)
+      if(a>0)path.arc(x,y,a,d,c,true)
+      else path.lineTo(x,y)
+      path.closePath()
+    }
+    if(target&&(candles||pie||name==='Venn'||name==='Wordcloud'))return path
+    if(type===2){
+      ctx.font=b+'px monospace'
+      ctx.textAlign=c
+      ctx.fillStyle=ink
+      ctx.fillText(a,x,y)
+    }else if(type===0){
+      // Preserve hairline grid and axes, but keep data strokes legible at preview size.
+      const guide=ink==='#23211e'||ink==='#343230'
+      ctx.strokeStyle=ink
+      ctx.lineWidth=guide?c:Math.max(2.4,c*1.35)
+      ctx.lineCap=guide?'butt':'round'
+      ctx.stroke(path)
+    }else{
+      if(ink){ctx.fillStyle=ink;ctx.fill(path)}
+      if(type===1&&d&&e){ctx.strokeStyle=d;ctx.lineWidth=e;ctx.stroke(path)}
+    }
+    return path
+  })
+  galleryPaths.length=0
+  marks=hits.map(([i,label])=>{
+    galleryPaths.push({path:paths[i],type:prims[i][0]})
+    return [0,0,0,0,0,label]
+  })
+  if(pie||candles){
+    shaderShape=pie?4:8
+    const coords=[]
+    boxes=hits.map(([i])=>{
+      const [,ink,x,y,a,b,c,d]=prims[i]
+      if(pie){
+        coords.push(c,d,a)
+        return [x-b,y-b,2*b,2*b]
+      }
+      coords.push(ink==='#ff4057'?1:0,0,0)
+      return [x,y,a,Math.max(1,b)]
+    })
+    if(candles){
+      backdrop.width=buffer.width;backdrop.height=buffer.height
+      backdrop.getContext('2d').drawImage(buffer,0,0)
+      backdrop.hidden=false
+    }
+    return coords
+  }
+  uploadMask(buffer)
+  return []
+}
+function galleryPick(x,y){
+  picking.lineWidth=10
+  for(let i=galleryPaths.length-1;i>=0;i--){
+    const {type,path}=galleryPaths[i]
+    if(type===0?picking.isPointInStroke(path,x,y):picking.isPointInPath(path,x,y))return i
+  }
+  return -1
+}
+function galleryOutline(j){
+  if(shaderShape===4||shaderShape===8)return
+  const {path,type}=galleryPaths[j]
+  stroke.lineJoin='round'
+  stroke.strokeStyle='#090909'
+  stroke.lineWidth=type===0?6:3
+  stroke.stroke(path)
+  stroke.strokeStyle='#ffffff'
+  stroke.lineWidth=type===0?3:1.5
+  stroke.stroke(path)
+}
+"##
+}

@@ -1,0 +1,92 @@
+namespace studio
+
+priv fn region_host() -> str {
+    r##"
+const pinned=[0,7], paths=[], picking=document.createElement('canvas').getContext('2d')
+const texture=gl.createTexture(),stroke=$('#outline').getContext('2d')
+const scales=['#ef88ff','#59ffe5','#ffbd55','#ff5979']
+function pin(j){
+  if(kind>=7)galleryPins.set(kind,j)
+  else if(kind>=5)pinned[kind-5]=j
+  else hour=j*(kind===4?4:1)
+}
+function outline(){
+  const j=hover<0?selected():hover
+  stroke.canvas.width=canvas.width;stroke.canvas.height=canvas.height
+  stroke.scale(canvas.width/960,canvas.height/420)
+  if(kind<5)return
+  if(kind>=7)return galleryOutline(j)
+  stroke.lineJoin='round'
+  if(kind===6){
+    stroke.strokeStyle='#090c18aa'
+    stroke.lineWidth=.8
+    for(const shape of paths)stroke.stroke(shape)
+  }
+  stroke.strokeStyle='#080916'
+  stroke.lineWidth=3.5
+  stroke.stroke(paths[j])
+  stroke.strokeStyle='#fff'
+  stroke.lineWidth=1.6
+  stroke.stroke(paths[j])
+  if(kind===5&&marks[j][6]){
+    stroke.fillStyle='#ffffff38'
+    stroke.fill(paths[j])
+  }
+}
+function regions(){
+  const map=kind===6
+  const buffer=document.createElement('canvas')
+  buffer.width=1920;buffer.height=840
+  const ctx=buffer.getContext('2d')
+  ctx.scale(2,2)
+  ctx.lineJoin='round'
+  paths.length=0
+  const nodes=marks.findIndex(m=>!m[6])
+  const coords=[]
+  const legend=$('#legend')
+  legend.replaceChildren()
+  legend.hidden=false
+  const select=document.createElement('select')
+  select.setAttribute('aria-label',map?'Country':'Flow or node')
+  select.onchange=()=>{pin(+select.value);hover=-1;show()}
+  if(map){
+    legend.style.setProperty('--scale',scales[fx])
+    legend.innerHTML='0 <i></i> 100'
+  }else legend.textContent='Flow or node'
+  legend.append(select)
+  marks.forEach(([x,y,w,h,value,name,path,from,to],j)=>{
+    const shape=path?new Path2D(path):new Path2D()
+    if(!path)shape.rect(x,y,w,h)
+    paths.push(shape)
+    const route=map?0:nodes+from
+    coords.push(value/100,route,map?0:path?nodes+to:route)
+    ctx.fillStyle='rgb('+(j+1)+','+(path?0:255)+',0)'
+    ctx.strokeStyle='rgb('+(j+1)+',0,255)'
+    ctx.lineWidth=map ? 1.15 : 1.6
+    ctx.fill(shape);ctx.stroke(shape)
+    if(!path){
+      const label=document.createElement('span')
+      label.className='node'+(to===2?' end':'')
+      label.textContent=name
+      label.style.left=(to===2?x-4:x+w+4)/960*100+'%'
+      label.style.top=(y+h/2)/420*100+'%'
+      $('#labels').append(label)
+    }
+    select.add(new Option(name,j))
+  })
+  uploadMask(buffer)
+  return coords
+}
+function uploadMask(buffer){
+  gl.bindTexture(gl.TEXTURE_2D,texture)
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST)
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST)
+  for(const param of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,param,gl.CLAMP_TO_EDGE)
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,buffer)
+}
+function pickPath(x,y){
+  for(let i=paths.length-1;i>=0;i--)if(picking.isPointInPath(paths[i],x,y))return i
+  return -1
+}
+"##
+}

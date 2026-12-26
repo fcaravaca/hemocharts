@@ -1,0 +1,22 @@
+namespace hemocharts.fx
+
+/// Layer highlights over the fixed country tint in chart coordinates.
+priv fn sanguine_map_light() -> str {
+    r##"
+vec3 perfusion(vec2 point,vec3 tint,float region,float focus){
+    float t=time*.78;
+    vec2 p=point*vec2(.036,.054)+vec2(region*.47,region*.15);
+    vec2 drift=vec2(sgNoiseD(p*.55+vec2(-t*.42,0.)).x,
+                    sgNoiseD(p*.42+vec2(0.,t*.38)).x);
+    p+=1.15*drift;
+    float stream=sgNoiseD(p+vec2(-t,.25*t)).x;
+    float eddy=sgNoiseD(p*1.72+vec2(-t*1.46,stream)).x;
+    float vein=exp(-abs(stream+.22*eddy)*21.);
+    float crest=pow(.5+.5*cos(p.x*3.1-p.y*1.6-t*5.+eddy),4.);
+    float pulse=vein*(.27+.73*crest);
+    float sheen=(.48+focus*.36)*pulse;
+    vec3 base=tint*(.94+.28*stream+.1*eddy);
+    return base+vec3(1.,.43,.30)*sheen+vec3(.09,.025,.02)*focus;
+}
+"##
+}

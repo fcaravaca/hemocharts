@@ -1,0 +1,24 @@
+namespace hemocharts.fx
+
+/// WebGL 2 material. Draw a triangle strip of four vertices per instance.
+/// Instance coordinates are the original Frame's x, y, width and height.
+pub fn vessel_vertex() -> str {
+    r##"#version 300 es
+layout(location=0) in vec4 bar;
+uniform vec2 size;
+layout(location=1) in float hoverStart;
+uniform float time;
+flat out float impact;
+out vec2 pos;
+flat out vec4 box;
+flat out float seed;
+void main(){
+    vec2 uv=vec2(gl_VertexID%2,gl_VertexID/2);
+    seed=float(gl_InstanceID);
+    box=bar;
+    impact=max(0.,time-hoverStart);
+    pos=mix(vec2(bar.x-6.,bar.y-6.),vec2(bar.x+bar.z+6.,bar.y+bar.w+6.),uv);
+    gl_Position=vec4((pos/size*2.-1.)*vec2(1.,-1.),0.,1.);
+}"##
+}
+
