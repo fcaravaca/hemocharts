@@ -67,7 +67,7 @@ function show(){
   canvas.setAttribute('aria-valuenow',j)
   canvas.setAttribute('aria-valuetext',text||'No bar selected')
   canvas.setAttribute('aria-valuemax',marks.length-1)
-  $('#motion').textContent=paused?'Play':'Pause'
+  $('#motion').textContent=paused?'play':'pause'
   request()
 }
 function setup(){
@@ -111,11 +111,19 @@ function setup(){
   gl.bufferData(gl.ARRAY_BUFFER,starts.fill(-100),gl.DYNAMIC_DRAW)
   document.body.style.setProperty('--accent',colors[fx])
   Array.from($('#materials').children).forEach((b,j)=>b.setAttribute('aria-pressed',j===fx))
-  $('#charts').value=kind
+  Array.from($('#charts').children).forEach(b=>b.setAttribute('aria-pressed',+b.dataset.kind===kind))
   canvas.setAttribute('aria-label','Explore '+shapes[kind])
-  $('#metric').textContent=kind>=7?shapes[kind].toUpperCase():kind===6?'EUROPE · SAMPLE INDEX':kind===5?'REQUEST FLOWS':kind===4?'4-HOUR TOTALS':'HOURLY DEMAND'
+  $('#fig-num').textContent='FIG. '+(kind+1)+' / '+shapes.length
+  $('#fig-name').textContent=shapes[kind]
+  $('#fig-api').textContent='hemocharts.fx.material_fragment(.'+names[fx]+')'
+  $('#code-pre').textContent=
+    '// '+shapes[kind]+' with hemocharts.fx ('+names[fx]+')\n'+
+    'let vertex   = hemocharts.fx.vessel_vertex()\n'+
+    'let fragment = hemocharts.fx.material_fragment(.'+names[fx]+')\n'+
+    '// Or wrap any custom GLSL ES 3.00 fragment shader:\n'+
+    '// let custom = hemocharts.fx.custom_material_fragment(glsl, "color")'
   $('#note').textContent=kind>=7?'':kind===6?'41 countries · Illustrative values · Boundaries © Eurostat GISCO':kind===5?'Ribbon width represents request volume. Select a route or node.':kind===4?'Each label marks the start of a four-hour interval':kind===3?'24 hours · height shows demand, radius increases with its square root':'00:00 → 23:00 · 24 hourly samples'
-  $('#note').hidden=kind>=7
+  $('#note').hidden=kind>=7||showCode
   show()
 }
 function request(){if(!raf)raf=requestAnimationFrame(draw)}
@@ -187,17 +195,31 @@ names.forEach((name,i)=>{
   b.onclick=()=>{fx=i;setup()}
   $('#materials').append(b)
 })
-const chartMenu=$('#charts')
-shapes.map((name,i)=>new Option(name,i)).sort((a,b)=>a.text.localeCompare(b.text)).forEach(o=>chartMenu.add(o))
-chartMenu.onchange=()=>{kind=+chartMenu.value;setup()}
+let showCode=false
+const chartBox=$('#charts')
+const chartOrder=shapes.map((name,i)=>({name,i}))
+chartOrder.forEach(({name,i})=>{
+  const b=document.createElement('button')
+  b.textContent=name
+  b.dataset.kind=i
+  b.onclick=()=>{kind=i;setup()}
+  chartBox.append(b)
+})
 function stepChart(delta){
-  const count=chartMenu.length
-  chartMenu.selectedIndex=(chartMenu.selectedIndex+delta+count)%count
-  chartMenu.onchange()
+  kind=(kind+delta+shapes.length)%shapes.length
+  setup()
 }
 $('#prev').onclick=()=>stepChart(-1)
 $('#next').onclick=()=>stepChart(1)
 $('#motion').onclick=()=>{paused=!paused;show()}
+$('#code-btn').onclick=()=>{
+  showCode=!showCode
+  $('#stage').hidden=showCode
+  $('#code-view').hidden=!showCode
+  $('#code-btn').setAttribute('aria-pressed',showCode)
+  $('#code-btn').textContent=showCode?'Back to chart':'View code'
+  $('#note').hidden=kind>=7||showCode
+}
 reduced.onchange=()=>{paused=reduced.matches;show()}
 document.addEventListener('visibilitychange',request)
 new ResizeObserver(request).observe(canvas)

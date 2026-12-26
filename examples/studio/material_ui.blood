@@ -38,53 +38,63 @@ canvas[hidden]{display:none}canvas{display:block;width:100%;aspect-ratio:960/420
 #legend select{margin-left:auto;background:#181b27;border:1px solid #444a62;padding:6px;color:white;max-width:45%;border-radius:5px}
 @media(max-width:600px){#labels .node:nth-child(even){display:block}#labels .node{padding:1px 2px;font-size:8px}#charts button{padding:7px 5px}}
 html.embedded{overflow:hidden}
-.embedded body{display:flow-root;width:100%;padding:0 0 2px;background:#090909}
-.embedded header,.embedded h1,.embedded body>p{display:none}
-.tools{display:contents}
-.embedded .tools,.embedded #materials,.embedded #charts{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.embedded .tools{gap:14px;padding:10px 0;border-block:1px solid #343230}
-.embedded button,.embedded #materials button{font:11px/1.2 ui-monospace,Consolas,monospace;text-transform:uppercase;letter-spacing:.07em;color:#bbb8b2;cursor:pointer}
-#picker{display:flex;align-items:center;gap:4px;max-width:100%}
-#charts{background:#111110;color:white;border:1px solid #343230;padding:6px 9px;font:12px monospace;max-width:51vw}
-.embedded .tools{justify-content:space-between}
-.embedded #picker button{font-size:14px;padding:5px 8px}
-.embedded #motion{margin-left:auto}
-.embedded .row{padding-block:10px}
-
-.embedded #metric{letter-spacing:.08em}
-.embedded :focus-visible{outline:2px solid white;outline-offset:1px}
-.embedded #materials{margin:0}
-.embedded button,.embedded #materials button{border:1px solid #343230;background:transparent;border-radius:0;padding:7px 9px}
-.embedded #materials button{display:flex;align-items:center}
-.embedded #materials i{width:24px;height:14px;border-radius:0;box-shadow:none;margin-right:7px;background:repeating-linear-gradient(90deg,#172555,#42ecff 2px,#602beb 4px)}
-.embedded #materials button:nth-child(2) i{background:linear-gradient(145deg,#126081,#62ffd6,#4265c6,#b576ff)}
-.embedded #materials button:nth-child(3) i{background:linear-gradient(25deg,#751432,#ff5117,#ffcf62)}
-.embedded #materials button:nth-child(4) i{background:repeating-linear-gradient(125deg,#550018,#ed143d 6px,#8c001d 10px)}
-.embedded button:hover,.embedded #materials button:hover{border-color:#aaa}
-.embedded #materials button[aria-pressed=true]{border-color:#ff4057;color:white;box-shadow:none}
-
+.embedded body{display:flow-root;width:100%;padding:0;margin:0;background:#090909;color:#e3e1dd;font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.embedded .shell{border:1px solid #23211e;background:#090909;padding:18px 18px 12px;display:flex;flex-direction:column;gap:8px}
+.embedded .masthead{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:.08em;color:#8e8a83}
+.embedded .pg-title{font:700 28px/1.05 system-ui,-apple-system,sans-serif;color:#f5f4f0;letter-spacing:-.03em;margin:0}
+.embedded .pg-sub{font-size:11px;color:#8e8a83;margin:0 0 2px}
+.embedded #materials{display:flex;align-items:flex-end;gap:2px;margin:0;border-bottom:1px solid #23211e;padding-bottom:0}
+.embedded #materials button{display:inline-flex;align-items:center;gap:6px;border:0;border-bottom:3px solid transparent;background:transparent;border-radius:0;padding:6px 12px 7px;font:11px/1 ui-monospace,Consolas,monospace;letter-spacing:.04em;color:#8e8a83;cursor:pointer;text-transform:none}
+.embedded #materials button:hover{color:#e3e1dd;background:#141312}
+.embedded #materials button[aria-pressed=true]{color:#fff;border-bottom-color:#ff4057;box-shadow:none}
+.embedded #materials i{width:9px;height:9px;border-radius:0;box-shadow:none;margin:0;background:var(--swatch)}
+.embedded #charts{display:flex;flex-wrap:wrap;gap:3px;padding:4px 0 2px;background:transparent;border:0;max-width:none}
+.embedded #charts button{border:1px solid #2a2826;background:#141312;color:#b8b4ad;border-radius:0;padding:4px 8px;font:11px/1.2 ui-monospace,Consolas,monospace;letter-spacing:.01em;text-transform:none;cursor:pointer}
+.embedded #charts button:hover{border-color:#6a6660;color:#fff}
+.embedded #charts button[aria-pressed=true]{background:#ff4057;border-color:#ff4057;color:#fff}
+.embedded .rule{height:1px;background:#23211e;width:100%}
+.embedded .fig-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:2px 0}
+.embedded .fig-left{display:flex;align-items:baseline;gap:8px}
+.embedded #fig-num{font:700 11px/1 ui-monospace,Consolas,monospace;color:#ff4057;letter-spacing:.06em}
+.embedded #fig-name{font:700 14px/1.1 system-ui,-apple-system,sans-serif;color:#f5f4f0}
+.embedded #fig-api{font:11px/1 ui-monospace,Consolas,monospace;color:#8e8a83}
 .embedded main,.embedded figure{margin:0;border:0;border-radius:0;background:#090909}
-.embedded footer{padding:10px 0}.embedded nav{padding:0}
-.embedded figure{border:1px solid #343230}
-.embedded small,.embedded footer{color:#aaa69f;font-size:11px}
-
-@media(max-width:530px){.embedded #materials{display:grid;grid-template-columns:repeat(2,1fr)}.embedded .tools{gap:6px}.embedded #materials button{padding:7px 5px}.embedded #materials i{width:16px}}
-html.hero,.hero body{width:100%;height:100%;overflow:hidden;background:#090909}
-.hero .tools,.hero footer,.hero #note,.hero .row{display:none}
-.hero main,.hero figure{margin:0;border:0;background:#090909;border-radius:0;height:100%}
+.embedded figure{border:0}
+.embedded #code-view{background:#111110;border:1px solid #23211e;padding:14px 16px;font:12px/1.6 ui-monospace,Consolas,monospace;color:#e3e1dd;overflow:auto;min-height:240px}
+.embedded #code-view pre{margin:0;white-space:pre-wrap}
+.embedded .nav-row{display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding-top:4px;border-top:1px solid #23211e}
+.embedded .nav-row button{border:1px solid #2a2826;background:#090909;color:#d0cdc7;border-radius:0;padding:5px 9px;font:11px/1.2 ui-monospace,Consolas,monospace;cursor:pointer;text-transform:none;letter-spacing:.02em}
+.embedded .nav-row button:hover{border-color:#888;color:#fff;background:#141312}
+.embedded .nav-row button[aria-pressed=true]{border-color:#ff4057;color:#fff}
+.embedded .nav-row #prev,.embedded .nav-row #next{padding:5px 9px;font-weight:700}
+.embedded #note{padding:6px 0 0;font-size:11px;color:#8e8a83}
+.embedded #legend:not([hidden]){padding:8px 0 2px;font-size:11px}
+.embedded footer{display:flex;justify-content:space-between;align-items:center;padding:6px 0 0;border-top:1px solid #23211e;font-size:10px;color:#78746e}
+.embedded :focus-visible{outline:2px solid #ff4057;outline-offset:1px}
+html.hero,.hero body{width:100%;height:100%;overflow:hidden;background:#090909;margin:0;padding:0}
+.hero .masthead,.hero .pg-title,.hero .pg-sub,.hero #materials,.hero #charts,.hero .rule,.hero .fig-row,.hero .nav-row,.hero footer,.hero #note,.hero #code-view{display:none}
+.hero .shell,.hero main,.hero figure{margin:0;padding:0;border:0;background:#090909;border-radius:0;height:100%}
 .hero figure{display:grid;align-items:center}
 .hero #stage{width:min(100%,228.57vh);margin:auto}
 .hero.failed #note{display:block}
-.hero.failed #stage,.hero.failed .tools{display:none}
+.hero.failed #stage{display:none}
 </style><script>if(location.hash==='#hero')document.documentElement.classList.add('hero');else if(window.name==='fxGuide'||location.hash==='#guide')document.documentElement.classList.add('embedded');else location.replace('../fx.html')</script>
-<div class="tools">
-<div id="picker"><button id="prev" aria-label="Previous chart">←</button><select id="charts" aria-label="Chart"></select><button id="next" aria-label="Next chart">→</button></div>
+<div class="shell">
+<div class="masthead"><span>HEMOCHARTS / FX</span><span>v0.0.23</span></div>
+<h2 class="pg-title">fx playground</h2>
+<p class="pg-sub">35 chart types · WebGL2 GLSL materials over Blood Frames. Neon, Aurora, Ember and Sanguine.</p>
 <div id="materials" role="group" aria-label="Material"></div>
-<button id="motion">Pause</button></div>
+<div id="charts" role="group" aria-label="Chart"></div>
+<div class="rule"></div>
+<div class="fig-row"><div class="fig-left"><span id="fig-num">FIG. 1 / 35</span><span id="fig-name">Area</span></div><span id="fig-api">hemocharts.fx · Aurora</span></div>
 <main>
-<figure><div class="row"><small id="metric"></small></div>
+<figure>
 <div id="stage"><canvas tabindex="0" role="slider" aria-label="Explore demand" aria-valuemin="0" aria-describedby="hint"></canvas><canvas id="outline" aria-hidden="true"></canvas><div id="labels" aria-hidden="true"></div><div id="marker" hidden></div><div id="summary" hidden></div></div>
+<div id="code-view" hidden><pre id="code-pre"></pre></div>
 <small id="note"></small><div id="legend" hidden></div></figure>
-<footer><span id="hint">Hover to inspect · Click to pin · ← → to step</span><span id="engine">Blood / WebGL2</span></footer></main>
+</main>
+<div class="nav-row"><button id="prev" aria-label="Previous chart">&lt;</button><button id="next" aria-label="Next chart">&gt;</button><button id="motion">pause</button><button id="code-btn" aria-pressed="false">View code</button></div>
+<footer><span>hemocharts 0.0.23</span><span id="hint">webgl2 · hover to inspect · click to pin</span></footer>
+</div>
 <noscript>Enable JavaScript for the WebGL2 preview.</noscript>"##
 }
