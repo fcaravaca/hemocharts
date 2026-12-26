@@ -633,7 +633,30 @@ priv fn word_items(extra: u64) -> Vec<hemocharts.WordItem> {
         hemocharts.WordItem { text: "Ribbon", weight: 21.0 },
         hemocharts.WordItem { text: "KDE", weight: 19.0 },
         hemocharts.WordItem { text: "Axis", weight: 17.0 },
-        hemocharts.WordItem { text: "Ink", weight: 15.0 }
+        hemocharts.WordItem { text: "Ink", weight: 15.0 },
+        hemocharts.WordItem { text: "WebGL2", weight: 78.0 },
+        hemocharts.WordItem { text: "GeoJSON", weight: 66.0 },
+        hemocharts.WordItem { text: "Choropleth", weight: 58.0 },
+        hemocharts.WordItem { text: "Hexbin", weight: 54.0 },
+        hemocharts.WordItem { text: "Ridgeline", weight: 50.0 },
+        hemocharts.WordItem { text: "Stream", weight: 46.0 },
+        hemocharts.WordItem { text: "Boxplot", weight: 44.0 },
+        hemocharts.WordItem { text: "Dumbbell", weight: 40.0 },
+        hemocharts.WordItem { text: "Slope", weight: 38.0 },
+        hemocharts.WordItem { text: "Radar", weight: 35.0 },
+        hemocharts.WordItem { text: "Heatmap", weight: 34.0 },
+        hemocharts.WordItem { text: "Waterfall", weight: 32.0 },
+        hemocharts.WordItem { text: "Candle", weight: 29.0 },
+        hemocharts.WordItem { text: "Venn", weight: 28.0 },
+        hemocharts.WordItem { text: "Brush", weight: 26.0 },
+        hemocharts.WordItem { text: "Mercator", weight: 24.0 },
+        hemocharts.WordItem { text: "Hatch", weight: 22.0 },
+        hemocharts.WordItem { text: "GLSL", weight: 20.0 },
+        hemocharts.WordItem { text: "Shader", weight: 18.0 },
+        hemocharts.WordItem { text: "ECG", weight: 16.0 },
+        hemocharts.WordItem { text: "Quartile", weight: 14.0 },
+        hemocharts.WordItem { text: "Bezier", weight: 13.0 },
+        hemocharts.WordItem { text: "Polygon", weight: 12.0 }
     ]
     for i in 0..extra_cap(extra) {
         words.push(hemocharts.WordItem {
@@ -1075,7 +1098,7 @@ priv fn kind_api(k: u64) -> str {
         6 => "Series.smooth (2x16 cubic)"
         7 => "Series.step (2x14)"
         8 => "Series.area (20pt Bayer halftone)"
-        9 => "SeriesKind.Stem (+/- impulse)"
+        9 => "SeriesKind.Stem (50-sample wave)"
         10 => "Series.scatter (2x18 clusters)"
         11 => "SeriesKind.Bubble + Point.radius"
         12 => "Series.secondary + Chart.y2 (12m)"
@@ -1199,9 +1222,10 @@ priv fn base_chart(s: Model, width: u64, height: u64) -> hemocharts.Chart {
                 hemocharts.Series {
                     kind: .Stem,
                     name: "Impulse",
-                    points: ys([48.0, -32.0, 64.0, -18.0, 38.0, -44.0, 72.0])
+                    points: hemocharts.gallery.stem_points(50u64)
                 }
             ],
+            x: hemocharts.Axis { tight: true },
             options: opts
         }
         10 => hemocharts.Chart {
@@ -2065,12 +2089,25 @@ priv fn hover_anchor(prim: hemocharts.Prim) -> (f64, f64) {
     }
 }
 
+priv fn paint_hover_for_frame<Msg>(mut v: ui.View<Msg>, frame: hemocharts.Frame, prim_idx: u64, hi_str: str, hi_ink: ui.Color, accent: ui.Color) {
+    if prim_idx + 1u64 < frame.prims.len() {
+        if frame.prims[prim_idx] is .Rect { x, y, w, h, .. }
+            && frame.prims[prim_idx + 1u64] is .Text { x: tx, y: ty, text, size, anchor, bold: true, .. } {
+            // Wordcloud word: highlight with bright text + crisp accent underline instead of a box.
+            hemocharts.ui.paint_prim(mut v, .Text { x: tx, y: ty, text: text.clone(), size, fill: hi_str.clone(), anchor, bold: true }, 1.0)
+            paint_rect_at(mut v, x.to_f32() + 2.0, (y + h - 2.0).to_f32(), std.num.max(2.0, (w - 4.0).to_f32()), 2.0, accent, 0.0)
+            return
+        }
+    }
+    paint_hover_shape(mut v, frame.prims[prim_idx], hi_str, hi_ink, accent)
+}
+
 priv fn paint_hover<Msg>(mut v: ui.View<Msg>, frame: hemocharts.Frame, hit: hemocharts.Hit, label: str, p: Palette) {
     if hit.prim >= frame.prims.len() { return }
     let prim = frame.prims[hit.prim]
     let hi_str = if p.ink.r > 0.35 { "#ffffff" } else { "#090909" }
     let hi_ink = ink(hi_str)
-    paint_hover_shape(mut v, prim, hi_str, hi_ink, p.accent)
+    paint_hover_for_frame(mut v, frame, hit.prim, hi_str, hi_ink, p.accent)
     let (ax, ay) = hover_anchor(prim)
     let fw = frame.width.to_f32()
     let fh = frame.height.to_f32()
@@ -2169,9 +2206,9 @@ priv fn code_lines(s: Model) -> Vec<str> {
             out.push("let frame = Chart { series: [Series.area(\"Throughput\", ys)], options: opts }.render(theme)")
         }
         9 => {
-            out.push("let pts = [48.0, -32.0, 64.0, -18.0, 38.0, -44.0, 72.0]")
-            out.push("let s = Series { kind: .Stem, name: \"Impulse\", points: ys(pts) }")
-            out.push("let frame = Chart { series: [s], options: opts }.render(theme)")
+            out.push("// 50-sample modulated damped cosine wave")
+            out.push("let s = Series { kind: .Stem, name: \"Impulse\", points: stem_points(50) }")
+            out.push("let frame = Chart { series: [s], x: Axis { tight: true }, options: opts }.render(theme)")
         }
         10 => {
             out.push("// 2 clusters x 18 points; first 6 shown")
@@ -2467,7 +2504,7 @@ impl ui.App<Msg> for Model {
         let p = palette(s.theme)
         let compact = v.width() < 440.0
         let wide = v.width() >= 700.0
-        let width = std.num.min(900.0, std.num.max(200.0, v.width() - 44.0)).to_u64()
+        let width = std.num.max(200.0, v.width() - 36.0).to_u64()
         let height: u64 = if wide { 310u64 } else { 230u64 }
         let next_frame = frame_for_sized(s, width, height)
         // 20,000 bubbles render and respond to hits immediately: skip the
@@ -2601,8 +2638,8 @@ impl ui.App<Msg> for Model {
             border: .Some(p.soft_border),
             radius: 0.0
         })
-        let pill_font: f32 = if compact { 8.5 } else { 9.0 }
-        let pill_pad = if compact { ui.Insets.xy(4.0, 1.0) } else { ui.Insets.xy(6.0, 2.0) }
+        let pill_font: f32 = if compact { 9.5 } else { 11.0 }
+        let pill_pad = if compact { ui.Insets.xy(5.0, 2.0) } else { ui.Insets.xy(7.0, 3.0) }
         let pill_off = v.style(ui.Style {
             font: ui.Font.sized(pill_font, ui.FACE_MONO),
             pad: pill_pad,
@@ -2643,18 +2680,11 @@ impl ui.App<Msg> for Model {
             pad: ui.Insets { left: 18.0, top: 22.0, right: 18.0, bottom: 14.0 }
         }, |mut v| {
             v.row("masthead", ui.Box { justify: ui.Justify.SpaceBetween, align: .Center }, |mut v| {
-                v.row("brand_row", ui.Box { gap: 7.0, align: .Center }, |mut v| {
-                    v.rect("brand_mark", ui.Box { style: mark_style, ..ui.Box.fixed(9.0, 9.0) })
-                    v.text("brand", "HEMOCHARTS / CORE", brand_style)
-                })
+                v.text("brand", "HEMOCHARTS / CORE", brand_style)
                 v.text("version", "v0.0.23", brand_style)
             })
             v.text("title", "playground", title_style)
-            v.text("subtitle", "32 chart types + 2 stress benches. ink, vault, paper and blood red.", sub_style)
-            v.row("warn_row", ui.Box { gap: 4.0, align: .Center }, |mut v| {
-                v.text("warn", "early pre-alpha ·", micro_style)
-                v.text("warn_bad", "unaudited charts", warn_bad_style)
-            })
+            v.text("subtitle", "35 chart types + 2 stress benches. ink, vault, paper and blood red.", sub_style)
             v.col("tabs_block", ui.Box { gap: 0.0 }, |mut v| {
                 v.row("tabs", ui.Box { gap: 1.0, align: .End }, |mut v| {
                     v.col("tab_ink", ui.Box { align: ui.Align.Center, ..ui.Box.fixed(36.0, 22.0) }, |mut v| {
@@ -2809,39 +2839,6 @@ impl ui.App<Msg> for Model {
                 })
             }
             v.rect("rule_bench", ui.Box { style: rule_style, ..ui.Box.fixed(v.width(), 1.0) })
-            v.col("bench", ui.Box { style: panel_style, gap: 3.0, pad: ui.Insets { left: 10.0, top: 6.0, right: 10.0, bottom: 7.0 } }, |mut v| {
-                v.row("bench_head", ui.Box { justify: ui.Justify.SpaceBetween }, |mut v| {
-                    v.text("bench_lbl", "FRAME", micro_style)
-                    v.text("bench_meta", "${view_state(s)} · ${width} × ${frame_h}", micro_style)
-                })
-                v.row("bench_prims", ui.Box { gap: 8.0, align: .Center }, |mut v| {
-                    v.col("l_prims", ui.Box.fixed(44.0, 11.0), |mut v| {
-                        v.text("t_prims", "prims", micro_style)
-                    })
-                    v.col("track_prims", ui.Box { w: .Fill }, |mut v| {
-                        v.rect("bar_prims", ui.Box { style: bar_style, ..ui.Box.fixed(prims_w, 7.0) })
-                    })
-                    v.text("n_prims", "${prims_n}", num_style)
-                })
-                v.row("bench_hits", ui.Box { gap: 8.0, align: .Center }, |mut v| {
-                    v.col("l_hits", ui.Box.fixed(44.0, 11.0), |mut v| {
-                        v.text("t_hits", "hits", micro_style)
-                    })
-                    v.col("track_hits", ui.Box { w: .Fill }, |mut v| {
-                        v.rect("bar_hits", ui.Box { style: bar_style, ..ui.Box.fixed(hits_w, 7.0) })
-                    })
-                    v.text("n_hits", "${hits_n}", num_style)
-                })
-                v.row("bench_zoom", ui.Box { gap: 8.0, align: .Center }, |mut v| {
-                    v.col("l_zoom", ui.Box.fixed(44.0, 11.0), |mut v| {
-                        v.text("t_zoom", "zoom", micro_style)
-                    })
-                    v.col("track_zoom", ui.Box { w: .Fill }, |mut v| {
-                        v.rect("bar_zoom", ui.Box { style: bar_style, ..ui.Box.fixed(zoom_w, 7.0) })
-                    })
-                    v.text("n_zoom", "${s.zoom_level}", num_style)
-                })
-            })
             v.row("nav", ui.Box { gap: 2.0, align: .Center }, |mut v| {
                 v.button_styled("prev", "<", square, Msg.Prev)
                 v.button_styled("next", ">", square, Msg.Next)
@@ -2851,30 +2848,11 @@ impl ui.App<Msg> for Model {
                 if s.kind == 0u64 {
                     v.button_styled("labels", labels_label, flat, Msg.Labels)
                 }
-                v.button_styled("theme", "theme", flat, Msg.Theme)
+                v.button_styled("pattern", pattern_label, flat, Msg.Pattern)
                 v.button_styled("add_data", "+ data", flat, Msg.AddData)
                 v.button_styled("replay", "replay", flat, Msg.Replay)
+                v.button_styled("code", code_label, flat, Msg.Code)
             })
-            if compact {
-                v.row("viewport_controls", ui.Box { gap: 2.0, align: .Center }, |mut v| {
-                    v.button_styled("zoom_in", "zoom +", mark_btn, Msg.ZoomIn)
-                    v.button_styled("zoom_out", "zoom -", flat, Msg.ZoomOut)
-                    v.button_styled("reset", "reset", flat, Msg.Reset)
-                    v.button_styled("pattern", pattern_label, flat, Msg.Pattern)
-                    v.button_styled("code", code_label, flat, Msg.Code)
-                })
-            }
-            else {
-                v.row("viewport_controls", ui.Box { gap: 2.0, align: .Center }, |mut v| {
-                    v.button_styled("zoom_in", "zoom +", mark_btn, Msg.ZoomIn)
-                    v.button_styled("zoom_out", "zoom -", flat, Msg.ZoomOut)
-                    v.button_styled("pan_l", "pan <", flat, Msg.PanLeft)
-                    v.button_styled("pan_r", "pan >", flat, Msg.PanRight)
-                    v.button_styled("reset", "reset", flat, Msg.Reset)
-                    v.button_styled("pattern", pattern_label, flat, Msg.Pattern)
-                    v.button_styled("code", code_label, flat, Msg.Code)
-                })
-            }
             v.rect("rule_foot", ui.Box { style: rule_style, ..ui.Box.fixed(v.width(), 1.0) })
             v.row("footer", ui.Box { justify: ui.Justify.SpaceBetween, align: .Center }, |mut v| {
                 v.text("foot_left", "hemocharts 0.0.23", micro_style)
@@ -3234,7 +3212,7 @@ test "+ data grows every non-Cartesian chart and reset restores the base" {
     let wc0 = frame_for(Model { kind: 27u64 }, 900)
     let wc2 = frame_for(Model { kind: 27u64, extra_points: 2u64 }, 900)
     assert word_items(2u64).len() == word_items(0u64).len() + 2u64
-    assert word_items(1u64)[25u64].text == "Stream"
+    assert word_items(1u64)[48u64].text == "Stream"
     assert wc2.hits.len() > wc0.hits.len()
     assert wc2.prims.len() > wc0.prims.len()
 
@@ -3427,7 +3405,7 @@ test "Bench 20k lays out 20,000 bubbles with batched spatial hits" {
 }
 
 test "advanced kinds 24..29 lay out interactive geometry with rich labels" {
-    let expected_hits: Vec<u64> = [140u64, 10u64, 8u64, 25u64, 5u64, 8u64]
+    let expected_hits: Vec<u64> = [140u64, 10u64, 8u64, 48u64, 5u64, 8u64]
     let i: u64 = 0
     for k in 24u64..30u64 {
         let m = Model { kind: k }
@@ -3714,7 +3692,7 @@ impl ui.App<GalleryMsg> for GalleryModel {
                     }
                     if hit.prim < f.prims.len() {
                         let hi_str = if p.ink.r > 0.35 { "#ffffff" } else { "#090909" }
-                        paint_hover_shape(mut v, f.prims[hit.prim], hi_str, ink(hi_str), p.accent)
+                        paint_hover_for_frame(mut v, f, hit.prim, hi_str, ink(hi_str), p.accent)
                     }
                 }
                 v.on_input(|move ev| match ev.kind {
