@@ -640,17 +640,45 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
                 let px = project(c.x.kind, x, x_lo, x_hi, left, right)
                 let py = project(c.y.kind, y, y_lo, y_hi, bottom, top)
                 if px < left - 1.0 || px > right + 1.0 || py < top - 1.0 || py > bottom + 1.0 { continue }
-                let above = py - 22.0 >= top + ink.font_size
-                let stem_y = if above { py - 18.0 } else { py + 18.0 }
-                let anchor = if px > right - 54.0 { Anchor.End } else if px < left + 54.0 { Anchor.Start } else { Anchor.Middle }
-                frame.prims.push(Prim.Line { x1: px, y1: py, x2: px, y2: stem_y, stroke: color.clone(), width: 1.2 })
+                let above = py - 24.0 >= top + ink.font_size
                 frame.prims.push(Prim.Circle { cx: px, cy: py, r: 4.0, fill: color.clone() })
                 if label.len() > 0 {
-                    let ty = if above { stem_y - 4.0 } else { stem_y + ink.font_size + 2.0 }
-                    frame.prims.push(Prim.Text {
-                        size: ink.font_size, x: px, y: ty,
-                        text: label.clone(), fill: color.clone(), anchor, bold: true
-                    })
+                    let pill_w = label.len().to_f64() * (ink.font_size * 0.62) + 10.0
+                    let pill_h = ink.font_size + 6.0
+                    if above {
+                        let stem_y = py - 14.0
+                        frame.prims.push(Prim.Line { x1: px, y1: py - 4.0, x2: px, y2: stem_y, stroke: color.clone(), width: 1.2 })
+                        let bx = std.num.clamp(px - pill_w * 0.5, left + 2.0, right - pill_w - 2.0)
+                        let by = stem_y - pill_h
+                        frame.prims.push(Prim.Rect {
+                            x: bx, y: by, w: pill_w, h: pill_h,
+                            fill: ink.background.clone(), stroke: color.clone(), width: 0.9, radius: 2.0
+                        })
+                        frame.prims.push(Prim.Text {
+                            size: ink.font_size, x: bx + pill_w * 0.5, y: by + pill_h - 4.0,
+                            text: label.clone(), fill: color.clone(), anchor: .Middle, bold: true
+                        })
+                    } else {
+                        // Peak sits near the top edge: place leader horizontally to the side
+                        // so the callout never dives down into an Area or Bar fill.
+                        let go_left = px > (left + right) * 0.5
+                        let stem_x = if go_left { px - 14.0 } else { px + 14.0 }
+                        frame.prims.push(Prim.Line { x1: px, y1: py, x2: stem_x, y2: py, stroke: color.clone(), width: 1.2 })
+                        let bx = if go_left {
+                            std.num.max(left + 2.0, stem_x - pill_w)
+                        } else {
+                            std.num.min(right - pill_w - 2.0, stem_x)
+                        }
+                        let by = std.num.clamp(py - pill_h * 0.5, top + 2.0, bottom - pill_h - 2.0)
+                        frame.prims.push(Prim.Rect {
+                            x: bx, y: by, w: pill_w, h: pill_h,
+                            fill: ink.background.clone(), stroke: color.clone(), width: 0.9, radius: 2.0
+                        })
+                        frame.prims.push(Prim.Text {
+                            size: ink.font_size, x: bx + pill_w * 0.5, y: by + pill_h - 4.0,
+                            text: label.clone(), fill: color.clone(), anchor: .Middle, bold: true
+                        })
+                    }
                 }
             }
         }
