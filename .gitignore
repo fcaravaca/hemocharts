@@ -10,4 +10,5 @@
 /examples/playground/web/surface.wasm
 /examples/gallery/web.html
 /examples/preview/preview.html
+/examples/qa/dump.json
 __pycache__/

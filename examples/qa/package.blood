@@ -1,0 +1,8 @@
+Package {
+    name: "qa"
+    version: "0.1.0"
+    entry: "qa.main"
+    deps: [
+        Dep { name: "hemocharts", source: .Path { path: "../../packages/core" } }
+    ]
+}

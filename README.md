@@ -3,9 +3,9 @@
 </p>
 
 > [!NOTE]
-> **Just an experiment.** Built out of curiosity to see what data visualization looks like in Blood — not necessarily the most natural use case for the language, and not intended as a serious production library (APIs, scales, and charts are unaudited). If people find it useful, happy to take it further; otherwise, enjoy exploring it for what it is.
+> **Experimental pre-alpha.** Built out of curiosity to see what data visualization looks like in Blood. Core scales, projections, and statistical builders are verified by mathematical invariant tests and an independent Python numerical oracle (`examples/qa/verify_oracle.py` against NumPy, SciPy, Decimal, and UTC), though APIs may still evolve before `1.0`.
 >
-> **Blood compatibility:** Blood itself is in active pre-alpha development and upstream language/stdlib changes may break this repository at any time. **Last tested Blood version:** `0.0.23` (`419/419` tests passing).
+> **Blood compatibility:** Blood itself is in active pre-alpha development and upstream language/stdlib changes may break this repository at any time. **Last tested Blood version:** `0.0.23` (`426/426` Blood tests + `14/14` numerical oracle checks passing).
 >
 > **Live docs & WebAssembly playground:** https://fcaravaca.github.io/hemocharts/
 

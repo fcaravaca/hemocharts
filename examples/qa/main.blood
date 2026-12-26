@@ -1,0 +1,391 @@
+namespace qa
+
+// Deterministic numerical oracle dumper for `hemocharts`.
+// Runs fixed datasets through the pure `hemocharts` core and emits a lossless
+// JSON dump (`examples/qa/dump.json`) for independent verification against
+// NumPy, SciPy, Decimal, and UTC calendar reference implementations in Python.
+
+priv fn json_esc(s: str) -> str {
+    let bytes: Vec<u8> = []
+    let i: u64 = 0
+    while i < s.len() {
+        let b = s.byte(i)
+        if b == 34u8 { bytes.push(92u8); bytes.push(34u8) }
+        else if b == 92u8 { bytes.push(92u8); bytes.push(92u8) }
+        else if b == 10u8 { bytes.push(92u8); bytes.push(110u8) }
+        else { bytes.push(b) }
+        i += 1u64
+    }
+    std.text.from_utf8_slice(bytes.view_of()) ?? ""
+}
+
+priv fn push_f64(mut out: str, v: f64) {
+    if !std.f64.is_finite(v) {
+        out.push("null")
+    } else {
+        std.text.push_f64_trimmed(mut out, v, 10)
+    }
+}
+
+priv fn push_f64_vec(mut out: str, xs: [f64]) {
+    out.push("[")
+    for i in 0u64..xs.len() {
+        if i > 0u64 { out.push(",") }
+        push_f64(mut out, xs[i])
+    }
+    out.push("]")
+}
+
+priv fn push_axis_map(mut out: str, m: Option<hemocharts.AxisMap>) {
+    if m is .Some(a) {
+        let kind_s = match a.kind {
+            .Linear => "linear"
+            .Category => "category"
+            .Log => "log"
+            .Time => "time"
+        }
+        out.push("{\"kind\":\"${kind_s}\",\"lo\":")
+        push_f64(mut out, a.lo)
+        out.push(",\"hi\":")
+        push_f64(mut out, a.hi)
+        out.push(",\"start\":")
+        push_f64(mut out, a.start)
+        out.push(",\"end\":")
+        push_f64(mut out, a.end)
+        out.push("}")
+    } else {
+        out.push("null")
+    }
+}
+
+priv fn push_frame(mut out: str, f: hemocharts.Frame) {
+    out.push("{\"width\":${f.width},\"height\":${f.height},\"x_map\":")
+    push_axis_map(mut out, f.x_map)
+    out.push(",\"y_map\":")
+    push_axis_map(mut out, f.y_map)
+    out.push(",\"y2_map\":")
+    push_axis_map(mut out, f.y2_map)
+    out.push(",\"hits\":${f.hits.len()},\"prims\":[")
+    for i in 0u64..f.prims.len() {
+        if i > 0u64 { out.push(",") }
+        match f.prims[i] {
+            .Line { x1, y1, x2, y2, stroke, width } => {
+                out.push("{\"kind\":\"line\",\"x1\":")
+                push_f64(mut out, x1)
+                out.push(",\"y1\":")
+                push_f64(mut out, y1)
+                out.push(",\"x2\":")
+                push_f64(mut out, x2)
+                out.push(",\"y2\":")
+                push_f64(mut out, y2)
+                out.push(",\"stroke\":\"${json_esc(stroke)}\",\"width\":")
+                push_f64(mut out, width)
+                out.push("}")
+            }
+            .Rect { x, y, w, h, fill, stroke, .. } => {
+                out.push("{\"kind\":\"rect\",\"x\":")
+                push_f64(mut out, x)
+                out.push(",\"y\":")
+                push_f64(mut out, y)
+                out.push(",\"w\":")
+                push_f64(mut out, w)
+                out.push(",\"h\":")
+                push_f64(mut out, h)
+                out.push(",\"fill\":\"${json_esc(fill)}\",\"stroke\":\"${json_esc(stroke)}\"}")
+            }
+            .Text { x, y, text, size, fill, .. } => {
+                out.push("{\"kind\":\"text\",\"x\":")
+                push_f64(mut out, x)
+                out.push(",\"y\":")
+                push_f64(mut out, y)
+                out.push(",\"text\":\"${json_esc(text)}\",\"size\":")
+                push_f64(mut out, size)
+                out.push(",\"fill\":\"${json_esc(fill)}\"}")
+            }
+            .Circle { cx, cy, r, fill } => {
+                out.push("{\"kind\":\"circle\",\"cx\":")
+                push_f64(mut out, cx)
+                out.push(",\"cy\":")
+                push_f64(mut out, cy)
+                out.push(",\"r\":")
+                push_f64(mut out, r)
+                out.push(",\"fill\":\"${json_esc(fill)}\"}")
+            }
+            .Sector { cx, cy, inner, outer, start, end, fill } => {
+                out.push("{\"kind\":\"sector\",\"cx\":")
+                push_f64(mut out, cx)
+                out.push(",\"cy\":")
+                push_f64(mut out, cy)
+                out.push(",\"inner\":")
+                push_f64(mut out, inner)
+                out.push(",\"outer\":")
+                push_f64(mut out, outer)
+                out.push(",\"start\":")
+                push_f64(mut out, start)
+                out.push(",\"end\":")
+                push_f64(mut out, end)
+                out.push(",\"fill\":\"${json_esc(fill)}\"}")
+            }
+            .Polygon { points, fill } => {
+                out.push("{\"kind\":\"polygon\",\"fill\":\"${json_esc(fill)}\",\"points\":[")
+                for j in 0u64..points.len() {
+                    if j > 0u64 { out.push(",") }
+                    out.push("[")
+                    push_f64(mut out, points[j].x)
+                    out.push(",")
+                    push_f64(mut out, points[j].y)
+                    out.push("]")
+                }
+                out.push("]}")
+            }
+        }
+    }
+    out.push("]}")
+}
+
+pub fn build_dump() -> str {
+    let opts = hemocharts.Options { width: 640u64, height: 360u64, pad: 16.0 }
+    let theme = hemocharts.Theme.blood()
+    let out = "{\n"
+
+    // 1. Histogram (skewed + negative + boundary samples, 10 bins)
+    let hist_samples: Vec<f64> = [
+        -12.5, -9.0, -4.2, -1.0, 0.0, 0.5, 1.2, 2.8, 3.4, 4.9,
+        5.0, 5.1, 6.3, 7.7, 8.2, 9.9, 10.0, 11.4, 14.8, 18.2,
+        19.5, 22.0, 24.7, 27.5, 27.5
+    ]
+    let hist_chart = hemocharts.histogram(hist_samples.clone(), 10u64, opts)
+    let hist_frame = hemocharts.themed(hist_chart, theme.clone())
+    out.push("  \"histogram\": {\"samples\":")
+    push_f64_vec(mut out, hist_samples.view_of())
+    out.push(",\"bins\":10,\"frame\":")
+    push_frame(mut out, hist_frame)
+    out.push("},\n")
+
+    // 2. Scales (Linear + Log10 project/unproject + Dual-Y Chart)
+    let lin_vals: Vec<f64> = [-50.0, -12.5, 0.0, 25.0, 62.5, 100.0]
+    let lin_px: Vec<f64> = []
+    let lin_rt: Vec<f64> = []
+    for v in lin_vals {
+        let p = hemocharts.project(.Linear, v, -50.0, 100.0, 60.0, 580.0)
+        lin_px.push(p)
+        lin_rt.push(hemocharts.unproject(.Linear, p, -50.0, 100.0, 60.0, 580.0))
+    }
+
+    let log_vals: Vec<f64> = [1.0, 2.5, 10.0, 50.0, 100.0, 1000.0, 10000.0]
+    let log_px: Vec<f64> = []
+    let log_rt: Vec<f64> = []
+    for v in log_vals {
+        let p = hemocharts.project(.Log, v, 1.0, 10000.0, 320.0, 20.0)
+        log_px.push(p)
+        log_rt.push(hemocharts.unproject(.Log, p, 1.0, 10000.0, 320.0, 20.0))
+    }
+
+    let dual_chart = hemocharts.Chart {
+        series: [
+            hemocharts.Series.line("Primary", [10.0, 40.0, 70.0, 100.0]),
+            hemocharts.Series {
+                points: [
+                    hemocharts.Point { x: 0.0, y: 1000.0 },
+                    hemocharts.Point { x: 1.0, y: 2500.0 },
+                    hemocharts.Point { x: 2.0, y: 4000.0 },
+                    hemocharts.Point { x: 3.0, y: 5000.0 }
+                ],
+                name: "Secondary",
+                kind: .Bar,
+                secondary: true
+            }
+        ],
+        x: hemocharts.Axis { kind: .Linear, min: .Some(0.0), max: .Some(3.0) },
+        y: hemocharts.Axis { kind: .Linear, min: .Some(0.0), max: .Some(100.0) },
+        y2: hemocharts.Axis { kind: .Linear, min: .Some(0.0), max: .Some(5000.0) },
+        options: opts,
+        background: theme.background.clone()
+    }
+    let dual_frame = dual_chart.render(theme.clone())
+
+    out.push("  \"scales\": {\"lin_vals\":")
+    push_f64_vec(mut out, lin_vals.view_of())
+    out.push(",\"lin_px\":")
+    push_f64_vec(mut out, lin_px.view_of())
+    out.push(",\"lin_rt\":")
+    push_f64_vec(mut out, lin_rt.view_of())
+    out.push(",\"log_vals\":")
+    push_f64_vec(mut out, log_vals.view_of())
+    out.push(",\"log_px\":")
+    push_f64_vec(mut out, log_px.view_of())
+    out.push(",\"log_rt\":")
+    push_f64_vec(mut out, log_rt.view_of())
+    out.push(",\"dual_frame\":")
+    push_frame(mut out, dual_frame)
+    out.push("},\n")
+
+    // 3. UTC Time Axis (spanning leap day 2024-02-28 .. 2024-03-04)
+    let ts: Vec<f64> = [
+        1709078400.0, // 2024-02-28 00:00:00Z
+        1709164800.0, // 2024-02-29 00:00:00Z (leap day)
+        1709251200.0, // 2024-03-01 00:00:00Z
+        1709337600.0, // 2024-03-02 00:00:00Z
+        1709424000.0  // 2024-03-03 00:00:00Z
+    ]
+    let tpts: Vec<hemocharts.Point> = []
+    for i in 0u64..ts.len() {
+        tpts.push(hemocharts.Point { x: ts[i], y: 10.0 + i.to_f64() * 15.0 })
+    }
+    let time_chart = hemocharts.Chart {
+        series: [hemocharts.Series { points: move tpts, name: "UTC", kind: .Line }],
+        x: hemocharts.Axis { kind: .Time },
+        y: hemocharts.Axis { kind: .Linear, min: .Some(0.0), max: .Some(100.0) },
+        options: opts,
+        background: theme.background.clone()
+    }
+    let time_frame = time_chart.render(theme.clone())
+    out.push("  \"time\": {\"timestamps\":")
+    push_f64_vec(mut out, ts.view_of())
+    out.push(",\"frame\":")
+    push_frame(mut out, time_frame)
+    out.push("},\n")
+
+    // 4. Pie & Doughnut
+    let pie_vals: Vec<f64> = [42.5, 27.5, 18.0, 12.0]
+    let slices: Vec<hemocharts.Slice> = [
+        hemocharts.Slice { label: "A", value: pie_vals[0u64] },
+        hemocharts.Slice { label: "B", value: pie_vals[1u64] },
+        hemocharts.Slice { label: "C", value: pie_vals[2u64] },
+        hemocharts.Slice { label: "D", value: pie_vals[3u64] }
+    ]
+    let pie_frame = hemocharts.pie_themed(slices.clone(), opts, theme.clone())
+    let donut_frame = hemocharts.doughnut_themed(slices, 0.55, opts, theme.clone())
+    out.push("  \"pie\": {\"values\":")
+    push_f64_vec(mut out, pie_vals.view_of())
+    out.push(",\"pie_frame\":")
+    push_frame(mut out, pie_frame)
+    out.push(",\"donut_frame\":")
+    push_frame(mut out, donut_frame)
+    out.push("},\n")
+
+    // 5. Treemap
+    let tm_vals: Vec<f64> = [45.0, 30.0, 15.0, 7.0, 3.0]
+    let tm_items: Vec<hemocharts.TreeItem> = [
+        hemocharts.TreeItem { label: "Alpha", value: tm_vals[0u64] },
+        hemocharts.TreeItem { label: "Beta", value: tm_vals[1u64] },
+        hemocharts.TreeItem { label: "Gamma", value: tm_vals[2u64] },
+        hemocharts.TreeItem { label: "Delta", value: tm_vals[3u64] },
+        hemocharts.TreeItem { label: "Eps", value: tm_vals[4u64] }
+    ]
+    let tm_frame = hemocharts.treemap(tm_items, opts, theme.clone())
+    out.push("  \"treemap\": {\"values\":")
+    push_f64_vec(mut out, tm_vals.view_of())
+    out.push(",\"frame\":")
+    push_frame(mut out, tm_frame)
+    out.push("},\n")
+
+    // 6. Waterfall
+    let wf_deltas: Vec<f64> = [120.5, -35.25, 48.75, -19.1, 62.35]
+    let wf_steps: Vec<hemocharts.WaterfallStep> = [
+        hemocharts.WaterfallStep { label: "Open", delta: wf_deltas[0u64], total: false },
+        hemocharts.WaterfallStep { label: "Cost", delta: wf_deltas[1u64], total: false },
+        hemocharts.WaterfallStep { label: "Sales", delta: wf_deltas[2u64], total: false },
+        hemocharts.WaterfallStep { label: "Tax", delta: wf_deltas[3u64], total: false },
+        hemocharts.WaterfallStep { label: "Bonus", delta: wf_deltas[4u64], total: false },
+        hemocharts.WaterfallStep { label: "Net", delta: 0.0, total: true }
+    ]
+    let wf_frame = hemocharts.waterfall(wf_steps, opts, theme.clone())
+    out.push("  \"waterfall\": {\"deltas\":")
+    push_f64_vec(mut out, wf_deltas.view_of())
+    out.push(",\"frame\":")
+    push_frame(mut out, wf_frame)
+    out.push("},\n")
+
+    // 7. Boxplot
+    let box_groups: Vec<hemocharts.BoxGroup> = [
+        hemocharts.BoxGroup { label: "G1", min: 12.0, q1: 24.0, median: 38.0, q3: 55.0, max: 72.0, outliers: [4.0, 91.0] },
+        hemocharts.BoxGroup { label: "G2", min: 20.0, q1: 35.0, median: 50.0, q3: 68.0, max: 84.0, outliers: [96.0] }
+    ]
+    let box_frame = hemocharts.boxplot(box_groups, opts, theme.clone())
+    out.push("  \"boxplot\": {\"frame\":")
+    push_frame(mut out, box_frame)
+    out.push("},\n")
+
+    // 8. Violin (bimodal sample vector)
+    let v_samples: Vec<f64> = [
+        18.0, 20.5, 21.0, 22.0, 22.5, 23.0, 24.0, 25.5, 27.0, 29.0,
+        32.0, 48.0, 52.0, 54.0, 55.5, 56.0, 57.0, 58.5, 60.0, 62.0,
+        64.0, 66.5, 70.0
+    ]
+    let v_groups: Vec<hemocharts.ViolinGroup> = [
+        hemocharts.ViolinGroup { label: "Bimodal", samples: v_samples.clone() }
+    ]
+    let v_frame = hemocharts.violin(v_groups, opts, theme.clone())
+    out.push("  \"violin\": {\"samples\":")
+    push_f64_vec(mut out, v_samples.view_of())
+    out.push(",\"frame\":")
+    push_frame(mut out, v_frame)
+    out.push("},\n")
+
+    // 9. Error band
+    let eb_pts: Vec<hemocharts.BandPoint> = [
+        hemocharts.BandPoint { x: 0.0, y: 40.0, lo: 32.5, hi: 47.5 },
+        hemocharts.BandPoint { x: 1.0, y: 52.0, lo: 43.0, hi: 61.0 },
+        hemocharts.BandPoint { x: 2.0, y: 48.0, lo: 36.2, hi: 59.8 },
+        hemocharts.BandPoint { x: 3.0, y: 65.0, lo: 55.4, hi: 74.6 },
+        hemocharts.BandPoint { x: 4.0, y: 78.0, lo: 69.1, hi: 86.9 }
+    ]
+    let eb_frame = hemocharts.error_band(eb_pts, ["T1", "T2", "T3", "T4", "T5"], opts, theme.clone())
+    out.push("  \"error_band\": {\"points\":[[0,40,32.5,47.5],[1,52,43,61],[2,48,36.2,59.8],[3,65,55.4,74.6],[4,78,69.1,86.9]],\"frame\":")
+    push_frame(mut out, eb_frame)
+    out.push("},\n")
+
+    // 10. Sankey (with duplicate link aggregation) + Geo Projection
+    let sk_nodes: Vec<hemocharts.SankeyNode> = [
+        hemocharts.SankeyNode { label: "SrcA", layer: 0u64 },
+        hemocharts.SankeyNode { label: "SrcB", layer: 0u64 },
+        hemocharts.SankeyNode { label: "Mid", layer: 1u64 },
+        hemocharts.SankeyNode { label: "Out1", layer: 2u64 },
+        hemocharts.SankeyNode { label: "Out2", layer: 2u64 }
+    ]
+    let sk_links: Vec<hemocharts.SankeyLink> = [
+        hemocharts.SankeyLink { from: 0u64, to: 2u64, value: 30.0 },
+        hemocharts.SankeyLink { from: 0u64, to: 2u64, value: 10.0 }, // duplicate -> should aggregate to 40
+        hemocharts.SankeyLink { from: 1u64, to: 2u64, value: 60.0 },
+        hemocharts.SankeyLink { from: 2u64, to: 3u64, value: 65.0 },
+        hemocharts.SankeyLink { from: 2u64, to: 4u64, value: 35.0 }
+    ]
+    let sk_frame = hemocharts.sankey(sk_nodes, sk_links, opts, theme.clone())
+
+    let cities: Vec<(str, f64, f64)> = [
+        ("Madrid", -3.7038, 40.4168),
+        ("London", -0.1276, 51.5072),
+        ("Stockholm", 18.0686, 59.3293),
+        ("Athens", 23.7275, 37.9838)
+    ]
+    out.push("  \"sankey\": {\"frame\":")
+    push_frame(mut out, sk_frame)
+    out.push("},\n  \"geo\": [")
+    for i in 0u64..cities.len() {
+        if i > 0u64 { out.push(",") }
+        let (name, lon, lat) = cities[i]
+        let pt = hemocharts.Point { x: lon, y: lat }
+        let eq = hemocharts.project_point(pt, .Equirectangular)
+        let mc = hemocharts.project_point(pt, .Mercator)
+        out.push("{\"name\":\"${name}\",\"lon\":")
+        push_f64(mut out, lon)
+        out.push(",\"lat\":")
+        push_f64(mut out, lat)
+        out.push(",\"eq\":[")
+        push_f64(mut out, eq.x)
+        out.push(",")
+        push_f64(mut out, eq.y)
+        out.push("],\"merc\":[")
+        push_f64(mut out, mc.x)
+        out.push(",")
+        push_f64(mut out, mc.y)
+        out.push("]}")
+    }
+    out.push("]\n}\n")
+    out
+}
+
+pub fn main() needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.write_text("examples/qa/dump.json", build_dump())?
+}

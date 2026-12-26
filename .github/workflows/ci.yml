@@ -37,6 +37,12 @@ jobs:
       - name: Run test suite
         run: blood test
 
+      - name: Run Python numerical oracle
+        run: |
+          python3 -m pip install --quiet numpy scipy
+          blood run qa.main
+          python3 examples/qa/verify_oracle.py
+
       - name: Test external package consumption
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
