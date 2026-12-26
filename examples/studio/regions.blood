@@ -2,7 +2,7 @@ namespace studio
 
 priv fn region_host() -> str {
     r##"
-const pinned=[0,7], paths=[], picking=document.createElement('canvas').getContext('2d')
+const pinned=[-1,-1], paths=[], picking=document.createElement('canvas').getContext('2d')
 const texture=gl.createTexture(),stroke=$('#outline').getContext('2d')
 const scales=['#ef88ff','#59ffe5','#ffbd55','#ff5979']
 function pin(j){

@@ -1243,7 +1243,7 @@ if(hero){
   canvas.setAttribute('aria-keyshortcuts','Space')
   $('#hint').textContent='Use arrow keys to select a bar, Escape to clear and Space to pause or resume.'
 }
-let fx=1,kind=document.documentElement.classList.contains('embedded')?1:0,hour=hero?-1:18,hover=-1,program,boxes,marks,time=0,last=0,raf=0,paused=reduced.matches,visible=true
+let fx=1,kind=document.documentElement.classList.contains('embedded')?1:0,hour=-1,hover=-1,program,boxes,marks,time=0,last=0,raf=0,paused=reduced.matches,visible=true
 const cache=[],starts=new Float32Array(64).fill(-100)
 function fail(message){document.documentElement.classList.add("failed");$('#note').textContent=message;throw Error(message)}
 if(!gl)fail('This preview requires WebGL2. Open the Cookbook for Canvas charts.')
@@ -1276,7 +1276,7 @@ const geometry=buffer(0,4), motion=buffer(1,1)
 gl.enable(gl.BLEND)
 gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
 
-const pinned=[0,7], paths=[], picking=document.createElement('canvas').getContext('2d')
+const pinned=[-1,-1], paths=[], picking=document.createElement('canvas').getContext('2d')
 const texture=gl.createTexture(),stroke=$('#outline').getContext('2d')
 const scales=['#ef88ff','#59ffe5','#ffbd55','#ff5979']
 function pin(j){
@@ -1363,19 +1363,19 @@ function pickPath(x,y){
   return -1
 }
 
-function selected(){return kind>=7?(galleryPins.get(kind)??0):kind>=5?pinned[kind-5]:kind===4?Math.floor(hour/4):hour}
+function selected(){return kind>=7?(galleryPins.get(kind)??-1):kind>=5?pinned[kind-5]:kind===4?(hour<0?-1:Math.floor(hour/4)):hour}
 function show(){
   const j=hover<0?selected():hover
   const fmt=n=>String(n).padStart(2,'0')+':00'
   const text=j<0?'':kind>=7?marks[j][5]:kind>=5?marks[j][5]+' · '+marks[j][4]:(kind===4?fmt(j*4)+'–'+fmt(j*4+4):fmt(j))+' · '+marks[j][4]
-  if(kind===5||kind===6)$('#legend select').value=selected()
+  if((kind===5||kind===6)&&selected()>=0)$('#legend select').value=selected()
   outline()
   const m=marks[Math.max(j,0)], dot=$('#marker')
-  dot.hidden=kind!==1&&kind!==2
+  dot.hidden=(kind!==1&&kind!==2)||j<0
   dot.style.left=m[0]/960*100+'%'
   dot.style.top=m[1]/420*100+'%'
-  $('#summary').hidden=kind!==4
-  if(kind===4)$('#summary').innerHTML=m[4]+'<small>'+Math.round(100*m[4]/marks.reduce((s,v)=>s+v[4],0))+'% of day</small>'
+  $('#summary').hidden=kind!==4||j<0
+  if(kind===4&&j>=0)$('#summary').innerHTML=m[4]+'<small>'+Math.round(100*m[4]/marks.reduce((s,v)=>s+v[4],0))+'% of day</small>'
   canvas.setAttribute('aria-valuenow',j)
   canvas.setAttribute('aria-valuetext',text||'No bar selected')
   canvas.setAttribute('aria-valuemax',marks.length-1)
