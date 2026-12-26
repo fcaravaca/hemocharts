@@ -1191,7 +1191,11 @@ priv fn base_chart(s: Model, width: u64, height: u64) -> hemocharts.Chart {
             hemocharts.Chart {
                 series: [p_line, b_line],
                 x: hemocharts.Axis { tight: true, label: "Sample" },
-                y: hemocharts.Axis { label: "Load" },
+                y: hemocharts.Axis { label: "Load", format: .Affix { suffix: "%" } },
+                annotations: [
+                    .YBand { y0: 40.0, y1: 65.0, label: "Target SLA", fill: "#ff405724", color: "#ff8fb1" },
+                    .Callout { x: 19.0, y: 93.0, label: "Peak 93%", color: "#ffe6a3" },
+                ],
                 options: opts
             }
         }
@@ -1261,7 +1265,7 @@ priv fn base_chart(s: Model, width: u64, height: u64) -> hemocharts.Chart {
                 ],
                 x: hemocharts.Axis { kind: .Category, categories: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], label: "Month" },
                 y: hemocharts.Axis { label: "Volume" },
-                y2: hemocharts.Axis { label: "%" },
+                y2: hemocharts.Axis { format: .Affix { suffix: "%" } },
                 options: opts
             }
         }
@@ -2122,27 +2126,75 @@ priv fn paint_hover_for_frame<Msg>(mut v: ui.View<Msg>, frame: hemocharts.Frame,
     paint_hover_shape(mut v, frame.prims[prim_idx], hi_str, hi_ink, accent)
 }
 
-priv fn paint_hover<Msg>(mut v: ui.View<Msg>, frame: hemocharts.Frame, hit: hemocharts.Hit, label: str, p: Palette) {
+priv fn is_x_sweep_playground(kind: u64) -> bool {
+    kind == 5u64 || kind == 6u64 || kind == 7u64 || kind == 8u64 || kind == 9u64 || kind == 20u64 || kind == 22u64
+}
+
+priv fn is_x_sweep_gallery(card: u64) -> bool {
+    card == 3u64 || card == 4u64 || card == 5u64 || card == 6u64 || card == 9u64 || card == 14u64 || card == 26u64
+}
+
+priv fn pick_chart_hit(frame: hemocharts.Frame, px: f64, py: f64, x_sweep: bool) -> Option<hemocharts.Hit> {
+    if hemocharts.hit_test(frame, px, py, 5.0) is .Some(h) { return .Some(h) }
+    if !x_sweep { return .None }
+    let .Some(xm) = frame.x_map else { return .None }
+    let .Some(ym) = frame.y_map else { return .None }
+    let xlo = std.num.min(xm.start, xm.end)
+    let xhi = std.num.max(xm.start, xm.end)
+    let ylo = std.num.min(ym.start, ym.end)
+    let yhi = std.num.max(ym.start, ym.end)
+    if px < xlo - 6.0 || px > xhi + 6.0 || py < ylo - 6.0 || py > yhi + 6.0 { return .None }
+    let best: Option<hemocharts.Hit> = .None
+    let best_dx = 36.0
+    let best_dy = std.f64.INFINITY
+    for h in frame.hits {
+        if h.prim >= frame.prims.len() { continue }
+        let (ax, ay) = hover_anchor(frame.prims[h.prim])
+        let dx = (ax - px).abs()
+        let dy = (ay - py).abs()
+        if dx < best_dx - 1.5 || ((dx - best_dx).abs() <= 1.5 && dy < best_dy) {
+            best_dx = dx
+            best_dy = dy
+            best = .Some(h)
+        }
+    }
+    best
+}
+
+priv fn paint_crosshair<Msg>(mut v: ui.View<Msg>, frame: hemocharts.Frame, prim: hemocharts.Prim, p: Palette) {
+    let .Some(ym) = frame.y_map else { return }
+    let (ax, _) = hover_anchor(prim)
+    let y0 = std.num.min(ym.start, ym.end).to_f32()
+    let y1 = std.num.max(ym.start, ym.end).to_f32()
+    let guide = if p.ink.r > 0.35 { ink("#ffffff30") } else { ink("#09090930") }
+    paint_rect_at(mut v, ax.to_f32() - 0.5, y0, 1.0, y1 - y0, guide, 0.0)
+}
+
+priv fn paint_hover<Msg>(mut v: ui.View<Msg>, frame: hemocharts.Frame, hit: hemocharts.Hit, label: str, p: Palette, x_sweep: bool) {
     if hit.prim >= frame.prims.len() { return }
     let prim = frame.prims[hit.prim]
     let hi_str = if p.ink.r > 0.35 { "#ffffff" } else { "#090909" }
     let hi_ink = ink(hi_str)
+    if x_sweep { paint_crosshair(mut v, frame, prim, p) }
     paint_hover_for_frame(mut v, frame, hit.prim, hi_str, hi_ink, p.accent)
     let (ax, ay) = hover_anchor(prim)
     let fw = frame.width.to_f32()
     let fh = frame.height.to_f32()
     let font = ui.Font.sized(10.0, ui.FACE_MEDIUM)
-    let tw = v.measure_text(label, font) + 14.0
+    let tw = v.measure_text(label, font) + 10.0
     let th = 18.0
     let tx = ax.to_f32() + 10.0
     let ty = ay.to_f32() - th / 2.0
     if tx + tw > fw - 4.0 { tx = ax.to_f32() - tw - 10.0 }
     tx = std.num.clamp(tx, 4.0, std.num.max(4.0, fw - tw - 4.0))
     ty = std.num.clamp(ty, 4.0, std.num.max(4.0, fh - th - 4.0))
-    paint_rect_at(mut v, tx, ty, tw, th, p.accent, 0.0)
-    paint_rect_at(mut v, tx + 1.0, ty + 1.0, tw - 2.0, th - 2.0, p.soft, 0.0)
+    let dark_theme = p.ink.r > 0.35
+    let border_c = if dark_theme { ink("#4a4640") } else { ink("#c8c3ba") }
+    let bg_c = if dark_theme { ink("#141312") } else { ink("#faf8f5") }
+    paint_rect_at(mut v, tx, ty, tw, th, border_c, 0.0)
+    paint_rect_at(mut v, tx + 1.0, ty + 1.0, tw - 2.0, th - 2.0, bg_c, 0.0)
     let _ = v.paint_text(label, ui.PaintText {
-        at: ui.Rect.new(tx + 7.0, ty + 4.0, tw - 12.0, th - 6.0),
+        at: ui.Rect.new(tx + 5.0, ty + 4.0, tw - 8.0, th - 6.0),
         color: p.ink,
         font,
         pin_x: .Start,
@@ -2827,13 +2879,13 @@ impl ui.App<Msg> for Model {
                         hemocharts.ui.paint_colored(mut v, frame.clone(), 1.0)
                         if hover is .Some(hit) {
                             v.stack("hover_layer", ui.Box.fill(), |mut v| {
-                                paint_hover(mut v, frame, hit, hover_text, p)
+                                paint_hover(mut v, frame, hit, hover_text, p, is_x_sweep_playground(s.kind))
                             })
                         }
                     })
                     v.on_input(|move ev| match ev.kind {
                         .Move => {
-                            match hemocharts.hit_test(frame, ev.x.to_f64(), ev.y.to_f64(), 5.0) {
+                            match pick_chart_hit(frame, ev.x.to_f64(), ev.y.to_f64(), is_x_sweep_playground(s.kind)) {
                                 .Some(h) => {
                                     if s.hover_on && s.hover_series == h.series
                                         && s.hover_point == h.point && s.hover_prim == h.prim {
@@ -3733,12 +3785,13 @@ impl ui.App<GalleryMsg> for GalleryModel {
                     }
                     if hit.prim < f.prims.len() {
                         let hi_str = if p.ink.r > 0.35 { "#ffffff" } else { "#090909" }
+                        if is_x_sweep_gallery(s.card) { paint_crosshair(mut v, f, f.prims[hit.prim], p) }
                         paint_hover_for_frame(mut v, f, hit.prim, hi_str, ink(hi_str), p.accent)
                     }
                 }
                 v.on_input(|move ev| match ev.kind {
                     .Move => {
-                        match hemocharts.hit_test(f, ev.x.to_f64(), ev.y.to_f64(), 5.0) {
+                        match pick_chart_hit(f, ev.x.to_f64(), ev.y.to_f64(), is_x_sweep_gallery(s.card)) {
                             .Some(h) => {
                                 if s.hover_on && s.hover_series == h.series
                                     && s.hover_point == h.point && s.hover_prim == h.prim {
