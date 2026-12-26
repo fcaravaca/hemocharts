@@ -454,7 +454,7 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
     for i in 0..f.prims.len() {
         let is_hit = hit_prims.contains(i)
         let e_elem = reveal_elem_progress(tc, reveal_delay(hit_idx, i, n_hits), easing)
-        out.prims[i] = match f.prims[i] {
+        out.prims[i] = match f.prims[i].clone() {
             .Sector { cx, cy, inner, outer, start, end, fill } => {
                 .Sector {
                     cx,

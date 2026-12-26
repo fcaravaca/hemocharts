@@ -5,7 +5,7 @@
 > [!NOTE]
 > **Experimental pre-alpha.** Built out of curiosity to see what data visualization looks like in Blood. Core scales, projections, and statistical builders are verified by mathematical invariant tests and an independent Python numerical oracle (`examples/qa/verify_oracle.py` against NumPy, SciPy, Decimal, and UTC), though APIs may still evolve before `1.0`.
 >
-> **Blood compatibility:** Blood itself is in active pre-alpha development and upstream language/stdlib changes may break this repository at any time. **Last tested Blood version:** `0.0.23` (`426/426` Blood tests + `14/14` numerical oracle checks passing).
+> **Blood compatibility:** Blood itself is in active pre-alpha development and upstream language/stdlib changes may break this repository at any time. **Last tested Blood version:** `0.0.24` (`426/426` Blood tests + `14/14` numerical oracle checks passing).
 >
 > **Live docs & WebAssembly playground:** https://fcaravaca.github.io/hemocharts/
 
@@ -176,7 +176,7 @@ ECharts, and uPlot benchmark results — along with reproducible scripts — liv
 
 ## Dependencies
 
-- [Blood](https://github.com/anomalyco/blood) `0.0.23` (compiler and stdlib)
+- [Blood](https://github.com/anomalyco/blood) `0.0.24` (compiler and stdlib)
 - Native builds: `clang` 16+, `lld`, and `gcc` (for `crtbeginS.o` / `libgcc`)
 - WebAssembly (`--target wasm32`) builds: `clang` 19+ and `wasm-ld` 19 (`BLOOD_WASM_LD`)
 - Python 3 only to serve the playground and run the smoke test
