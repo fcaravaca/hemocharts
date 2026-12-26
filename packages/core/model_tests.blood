@@ -24,5 +24,6 @@ test "annotation variants" {
             assert label == ""
         }
         .VLine { .. } => assert false
+        _ => assert false
     }
 }

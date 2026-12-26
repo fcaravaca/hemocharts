@@ -447,3 +447,37 @@ test "x label clears a long y label with wide tick numbers" {
     assert xy > ym.start + 15.0
     assert xy <= 220.0 - 20.0 + 4.0
 }
+
+test "YBand and XBand render behind series while labels and Callout render on top" {
+    let f = layout(Chart {
+        series: [Series.line("Latency", [12.0, 28.0, 44.0, 31.0, 19.0])]
+        annotations: [
+            .YBand { y0: 20.0, y1: 35.0, label: "Target SLA", fill: "#ff405722", color: "#ff4057" },
+            .XBand { x0: 1.0, x1: 3.0, label: "Window", fill: "#38bdf822", color: "#38bdf8" },
+            .Callout { x: 2.0, y: 44.0, label: "Peak 44", color: "#ffe6a3" },
+        ]
+        options: Options { width: 420, height: 240 }
+    })
+    let yband_idx: i64 = -1
+    let xband_idx: i64 = -1
+    let callout_dot_idx: i64 = -1
+    for i in 0..f.prims.len() {
+        match f.prims[i] {
+            .Rect { fill, .. } => {
+                if fill == "#ff405722" { yband_idx = i.to_i64() }
+                if fill == "#38bdf822" { xband_idx = i.to_i64() }
+            }
+            .Circle { fill, .. } => {
+                if fill == "#ffe6a3" { callout_dot_idx = i.to_i64() }
+            }
+            _ => ()
+        }
+    }
+    let first_hit_prim = f.hits[0].prim.to_i64()
+    assert yband_idx >= 0 && yband_idx < first_hit_prim
+    assert xband_idx >= 0 && xband_idx < first_hit_prim
+    assert callout_dot_idx > first_hit_prim
+    assert layout_find_text(f, "Target SLA").is_some()
+    assert layout_find_text(f, "Window").is_some()
+    assert layout_find_text(f, "Peak 44").is_some()
+}

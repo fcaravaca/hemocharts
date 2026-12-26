@@ -44,6 +44,20 @@ pub enum AxisType {
     Time
 }
 
+/// How numeric tick labels on an axis are formatted.
+pub enum TickFormat {
+    /// Clean decimal formatting based on tick step (default).
+    Auto
+    /// SI compact notation (e.g. 1200 -> "1.2k", 3000000 -> "3M").
+    Compact
+    /// Multiply by 100 and append "%" (e.g. 0.25 -> "25%").
+    Percent
+    /// Attach an optional prefix and/or suffix (e.g. "€", " ms").
+    Affix { prefix: str = "", suffix: str = "" }
+    /// Compact SI notation with optional prefix and/or suffix (e.g. "€1.2k").
+    CompactAffix { prefix: str = "", suffix: str = "" }
+}
+
 /// One axis and its display settings.
 pub struct Axis {
     pub kind: AxisType = .Linear
@@ -54,13 +68,20 @@ pub struct Axis {
     /// Use the exact data extents on linear axes without padding or tick rounding.
     pub tight: bool = false
     pub label: str = ""
+    pub format: TickFormat = .Auto
     pub categories: Vec<str> = []
 }
 
-/// A labeled reference line across the plot.
+/// A labeled reference line, shaded band, or point callout across the plot.
 pub enum Annotation {
     HLine { y: f64, label: str = "", color: str = "#7a7a7a" }
     VLine { x: f64, label: str = "", color: str = "#7a7a7a" }
+    /// Shaded horizontal band between `y0` and `y1` (drawn behind data).
+    YBand { y0: f64, y1: f64, label: str = "", fill: str = "#ff405722", color: str = "#ff4057" }
+    /// Shaded vertical band between `x0` and `x1` (drawn behind data).
+    XBand { x0: f64, x1: f64, label: str = "", fill: str = "#ff405722", color: str = "#ff4057" }
+    /// Labeled callout marker pointing to a specific `(x, y)` data coordinate.
+    Callout { x: f64, y: f64, label: str, color: str = "#ff4057" }
 }
 
 /// A whole chart: data, axes, annotations and canvas settings.

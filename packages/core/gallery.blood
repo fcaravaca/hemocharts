@@ -567,6 +567,10 @@ pub fn chart(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64) -> 
                 series: [hemocharts.Series.line("trend", trend())],
                 x: hemocharts.Axis { tight: true, label: "Day" },
                 y: hemocharts.Axis { label: "Index" },
+                annotations: [
+                    .YBand { y0: 10.0, y1: 18.0, label: "Target", fill: "#ff405728", color: "#ff8fb1" },
+                    .Callout { x: 5.0, y: 22.0, label: "Peak 22", color: "#ffe6a3" },
+                ],
                 options: opts
             }
             c
@@ -596,11 +600,15 @@ pub fn chart(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64) -> 
         8 => hemocharts.Chart { series: [hemocharts.Series { kind: .Bubble, color: "#ff4057", name: "bubbles", points: bubble_points() }], options: opts }
         9 => hemocharts.Chart { series: [hemocharts.Series { kind: .Stem, color: "#ffe6a3", name: "stems", points: stem_points(50u64) }], x: hemocharts.Axis { tight: true }, options: opts }
         10 => hemocharts.Chart {
-            series: [hemocharts.Series { kind: .Scatter, color: "#ff8fb1", name: "log", points: [
-                hemocharts.Point { x: 1.0, y: 1.0 }, hemocharts.Point { x: 2.0, y: 10.0 },
-                hemocharts.Point { x: 3.0, y: 100.0 }, hemocharts.Point { x: 4.0, y: 1000.0 }
+            series: [hemocharts.Series { kind: .Line, color: "#ff8fb1", name: "requests", points: [
+                hemocharts.Point { x: 1.0, y: 1.5 }, hemocharts.Point { x: 2.0, y: 4.0 },
+                hemocharts.Point { x: 3.0, y: 12.0 }, hemocharts.Point { x: 4.0, y: 38.0 },
+                hemocharts.Point { x: 5.0, y: 95.0 }, hemocharts.Point { x: 6.0, y: 260.0 },
+                hemocharts.Point { x: 7.0, y: 740.0 }, hemocharts.Point { x: 8.0, y: 2100.0 },
+                hemocharts.Point { x: 9.0, y: 5400.0 }, hemocharts.Point { x: 10.0, y: 9600.0 }
             ] }],
-            y: hemocharts.Axis { kind: .Log, label: "Count (log)" },
+            x: hemocharts.Axis { tight: true, label: "Step" },
+            y: hemocharts.Axis { kind: .Log, label: "Count", format: .Compact },
             options: opts
         }
         11 => {
@@ -611,7 +619,7 @@ pub fn chart(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64) -> 
                 series: [bar, line],
                 x: hemocharts.Axis { kind: .Category, label: "Month" },
                 y: hemocharts.Axis { label: "Units" },
-                y2: hemocharts.Axis { label: "€" },
+                y2: hemocharts.Axis { format: .CompactAffix { prefix: "€" } },
                 options: opts
             }
         }

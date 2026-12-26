@@ -367,6 +367,29 @@ priv fn draw_series(mut f: Frame, ink: Theme, j: u64, s: Series, b: Plot) {
 }
 
 /// Lay a chart out into a frame of primitives.
+priv fn log_minor_ticks(lo: f64, hi: f64) -> Vec<f64> {
+    let out: Vec<f64> = []
+    if !std.f64.is_finite(lo) || !std.f64.is_finite(hi) || lo <= 0.0 || hi <= lo { return out }
+    let k0 = lo.log10().floor().to_i64()
+    let k1 = hi.log10().floor().to_i64()
+    let decades = k1 - k0 + 1
+    if decades <= 0 || decades > 7 { return out }
+    let ten: f64 = 10.0
+    for i in 0..decades.to_u64() {
+        let base = ten.pow((k0 + i.to_i64()).to_f64())
+        for m in [2.0f64, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0] {
+            let v = base * m
+            if v > lo && v < hi { out.push(v) }
+        }
+    }
+    out
+}
+
+priv fn minor_grid_color(grid: str) -> str {
+    if grid.len() == 7u64 && grid.byte(0u64) == 35u8 { return "${grid}66" }
+    grid.clone()
+}
+
 pub fn layout(c: Chart) -> Frame {
     layout_ink(c, Theme { palette: [], show_grid: false })
 }
@@ -456,6 +479,19 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
         prims.push(Prim.Rect { x: 0.0, y: 0.0, w: width.to_f64(), h: height.to_f64(), fill: c.background.clone() })
     }
     if ink.show_grid {
+        let minor_g = minor_grid_color(ink.grid.clone())
+        if c.x.kind is .Log {
+            for mt in log_minor_ticks(x_lo, x_hi) {
+                let tx = project(c.x.kind, mt, x_lo, x_hi, left, right)
+                prims.push(.Line { x1: tx, y1: top, x2: tx, y2: bottom, stroke: minor_g.clone(), width: std.num.max(0.5, ink.grid_width * 0.6) })
+            }
+        }
+        if c.y.kind is .Log {
+            for mt in log_minor_ticks(y_lo, y_hi) {
+                let ty = project(c.y.kind, mt, y_lo, y_hi, bottom, top)
+                prims.push(.Line { x1: left, y1: ty, x2: right, y2: ty, stroke: minor_g.clone(), width: std.num.max(0.5, ink.grid_width * 0.6) })
+            }
+        }
         for t in xr.ticks {
             let tx = project(c.x.kind, t, x_lo, x_hi, left, right)
             prims.push(.Line { x1: tx, y1: top, x2: tx, y2: bottom, stroke: ink.grid.clone(), width: ink.grid_width })
@@ -467,10 +503,22 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
     }
     prims.push(Prim.Line { x1: left, y1: top, x2: left, y2: bottom, stroke: ink.axis.clone(), width: ink.axis_width })
     prims.push(Prim.Line { x1: left, y1: bottom, x2: right, y2: bottom, stroke: ink.axis.clone(), width: ink.axis_width })
+    if c.x.kind is .Log {
+        for mt in log_minor_ticks(x_lo, x_hi) {
+            let tx = project(c.x.kind, mt, x_lo, x_hi, left, right)
+            prims.push(Prim.Line { x1: tx, y1: bottom, x2: tx, y2: bottom + 2.5, stroke: ink.axis.clone(), width: ink.axis_width })
+        }
+    }
     for t in xr.ticks {
         let tx = project(c.x.kind, t, x_lo, x_hi, left, right)
         prims.push(Prim.Line { x1: tx, y1: bottom, x2: tx, y2: bottom + 4.0, stroke: ink.axis.clone(), width: ink.axis_width })
         prims.push(Prim.Text { size: ink.font_size, fill: ink.text.clone(), x: tx, y: bottom + 15.0, text: c.x.tick_text(t, x_step), anchor: .Middle })
+    }
+    if c.y.kind is .Log {
+        for mt in log_minor_ticks(y_lo, y_hi) {
+            let ty = project(c.y.kind, mt, y_lo, y_hi, bottom, top)
+            prims.push(Prim.Line { x1: left - 2.5, y1: ty, x2: left, y2: ty, stroke: ink.axis.clone(), width: ink.axis_width })
+        }
     }
     for t in yr.ticks {
         let ty = project(c.y.kind, t, y_lo, y_hi, bottom, top)
@@ -508,6 +556,32 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
         x_map: .Some(AxisMap { kind: x_kind, lo: x_lo, hi: x_hi, start: left, end: right }),
         y_map: .Some(y1), y2_map: if dual { .Some(y2) } else { .None }
     }
+    // Shaded annotation bands render behind the data series.
+    for a in c.annotations {
+        match a {
+            .YBand { y0, y1: y1v, fill, .. } => {
+                if !std.f64.is_finite(y0) || !std.f64.is_finite(y1v) { continue }
+                let py0 = project(c.y.kind, y0, y_lo, y_hi, bottom, top)
+                let py1 = project(c.y.kind, y1v, y_lo, y_hi, bottom, top)
+                let top_y = std.num.clamp(std.num.min(py0, py1), top, bottom)
+                let bot_y = std.num.clamp(std.num.max(py0, py1), top, bottom)
+                if bot_y > top_y + 0.5 {
+                    frame.prims.push(Prim.Rect { x: left, y: top_y, w: right - left, h: bot_y - top_y, fill: fill.clone() })
+                }
+            }
+            .XBand { x0, x1: x1v, fill, .. } => {
+                if !std.f64.is_finite(x0) || !std.f64.is_finite(x1v) { continue }
+                let px0 = project(c.x.kind, x0, x_lo, x_hi, left, right)
+                let px1 = project(c.x.kind, x1v, x_lo, x_hi, left, right)
+                let lx = std.num.clamp(std.num.min(px0, px1), left, right)
+                let rx = std.num.clamp(std.num.max(px0, px1), left, right)
+                if rx > lx + 0.5 {
+                    frame.prims.push(Prim.Rect { x: lx, y: top, w: rx - lx, h: bottom - top, fill: fill.clone() })
+                }
+            }
+            _ => ()
+        }
+    }
     for j in 0..c.series.len() {
         if c.series[j].hidden { continue }
         let ym = if c.series[j].secondary { y2 } else { y1 }
@@ -534,6 +608,49 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
                 frame.prims.push(Prim.Line { x1: tx, y1: top, x2: tx, y2: bottom, stroke: color.clone() })
                 if label.len() > 0 {
                     frame.prims.push(Prim.Text { size: ink.font_size, x: tx + 4.0, y: top + 10.0, text: label.clone(), fill: color.clone() })
+                }
+            }
+            .YBand { y0, y1: y1v, label, color, .. } => {
+                if label.len() > 0 && std.f64.is_finite(y0) && std.f64.is_finite(y1v) {
+                    let py0 = project(c.y.kind, y0, y_lo, y_hi, bottom, top)
+                    let py1 = project(c.y.kind, y1v, y_lo, y_hi, bottom, top)
+                    let top_y = std.num.clamp(std.num.min(py0, py1), top, bottom)
+                    frame.prims.push(Prim.Text {
+                        size: std.num.max(8.0, ink.font_size * 0.9),
+                        x: right - 4.0, y: top_y + ink.font_size + 2.0,
+                        text: label.clone(), fill: color.clone(), anchor: .End
+                    })
+                }
+            }
+            .XBand { x0, x1: x1v, label, color, .. } => {
+                if label.len() > 0 && std.f64.is_finite(x0) && std.f64.is_finite(x1v) {
+                    let px0 = project(c.x.kind, x0, x_lo, x_hi, left, right)
+                    let px1 = project(c.x.kind, x1v, x_lo, x_hi, left, right)
+                    let lx = std.num.clamp(std.num.min(px0, px1), left, right)
+                    let rx = std.num.clamp(std.num.max(px0, px1), left, right)
+                    frame.prims.push(Prim.Text {
+                        size: std.num.max(8.0, ink.font_size * 0.9),
+                        x: (lx + rx) * 0.5, y: top + ink.font_size + 2.0,
+                        text: label.clone(), fill: color.clone(), anchor: .Middle
+                    })
+                }
+            }
+            .Callout { x, y, label, color } => {
+                if !std.f64.is_finite(x) || !std.f64.is_finite(y) { continue }
+                let px = project(c.x.kind, x, x_lo, x_hi, left, right)
+                let py = project(c.y.kind, y, y_lo, y_hi, bottom, top)
+                if px < left - 1.0 || px > right + 1.0 || py < top - 1.0 || py > bottom + 1.0 { continue }
+                let above = py - 22.0 >= top + ink.font_size
+                let stem_y = if above { py - 18.0 } else { py + 18.0 }
+                let anchor = if px > right - 54.0 { Anchor.End } else if px < left + 54.0 { Anchor.Start } else { Anchor.Middle }
+                frame.prims.push(Prim.Line { x1: px, y1: py, x2: px, y2: stem_y, stroke: color.clone(), width: 1.2 })
+                frame.prims.push(Prim.Circle { cx: px, cy: py, r: 4.0, fill: color.clone() })
+                if label.len() > 0 {
+                    let ty = if above { stem_y - 4.0 } else { stem_y + ink.font_size + 2.0 }
+                    frame.prims.push(Prim.Text {
+                        size: ink.font_size, x: px, y: ty,
+                        text: label.clone(), fill: color.clone(), anchor, bold: true
+                    })
                 }
             }
         }

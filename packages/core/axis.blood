@@ -128,13 +128,44 @@ pub fn Axis.range(a: Axis, data: Option<(f64, f64)>) -> AxisRange {
     AxisRange { lo: nlo, hi: nhi, step: step, ticks: kept }
 }
 
-/// A tick's label: category name when available, otherwise a clean number.
+priv fn compact_number(v: f64, step: f64) -> str {
+    let mag = v.abs()
+    if mag >= 1e9 {
+        let s = ""
+        std.text.push_f64_trimmed(mut s, v / 1e9, 1)
+        return "${s}B"
+    }
+    if mag >= 1e6 {
+        let s = ""
+        std.text.push_f64_trimmed(mut s, v / 1e6, 1)
+        return "${s}M"
+    }
+    if mag >= 1e3 {
+        let s = ""
+        std.text.push_f64_trimmed(mut s, v / 1e3, 1)
+        return "${s}k"
+    }
+    tick_label(v, step)
+}
+
+priv fn apply_tick_format(fmt: TickFormat, v: f64, step: f64) -> str {
+    match fmt {
+        .Auto => tick_label(v, step)
+        .Compact => compact_number(v, step)
+        .Percent => "${tick_label(v * 100.0, step * 100.0)}%"
+        .Affix { prefix, suffix } => "${prefix}${tick_label(v, step)}${suffix}"
+        .CompactAffix { prefix, suffix } => "${prefix}${compact_number(v, step)}${suffix}"
+    }
+}
+
+/// A tick's label: category name when available, otherwise a formatted number.
 pub fn Axis.tick_text(a: Axis, v: f64, step: f64) -> str {
     if a.kind is .Time { return time_label(v, step) }
     if a.kind is .Log {
         // Sub-decade ticks are finer than the decade step: keep enough
         // decimals from the value itself so labels stay distinct (1.1, 1.9).
-        return tick_label(v, std.num.min(step, v.abs() * 1e-6))
+        let eff_step = std.num.min(step, v.abs() * 1e-6)
+        return apply_tick_format(a.format, v, eff_step)
     }
     if a.kind is .Category {
         let i = v.round().to_i64()
@@ -146,7 +177,7 @@ pub fn Axis.tick_text(a: Axis, v: f64, step: f64) -> str {
         }
         return tick_label(v, 1.0)
     }
-    tick_label(v, step)
+    apply_tick_format(a.format, v, step)
 }
 
 /// Transform a data coordinate using the same domain as the axis ticks.
