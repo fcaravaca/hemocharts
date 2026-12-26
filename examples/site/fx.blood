@@ -1,0 +1,87 @@
+namespace site
+
+/// The playground and Showcase figure share the WebGL host.
+pub fn fx_html() -> str {
+    let s = r##"<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FX · Materials for hemocharts</title>
+<meta name="description" content="Explore animated WebGL2 materials on Blood charts and learn how hemocharts.fx renders a Frame.">
+<link rel="icon" type="image/svg+xml" href="./favicon.svg"><style>"##
+    s.push(styles())
+    s.push(r##"
+.fx{padding:38px 0 32px}
+.fx h1.display{font-size:clamp(36px,5.1vw,68px);max-width:100%;margin:16px 0}
+.fx .hero-lede{max-width:92ch}
+#lab{display:block;width:100%;height:720px;border:0;background:#090909}
+.guide{padding:34px 0;border-top:1px solid #343230}
+.guide h2{color:#fff;font:700 clamp(23px,3vw,34px)/1.2 system-ui;margin:0 0 14px;letter-spacing:-.03em}
+.guide p{max-width:84ch;color:#c7c4be}
+.guide code{overflow-wrap:anywhere}
+.guide pre code{overflow-wrap:normal}
+.guide .doc-card{margin:18px 0}
+.guide pre{overflow:auto}
+.guide .doc-head{flex-wrap:wrap}
+.guide details{padding:14px 0;border-top:1px solid #29282a}
+.guide summary{cursor:pointer;color:#fff}
+@media(max-width:760px){.fx{padding:22px 0}html{scroll-padding-top:115px}}
+</style></head><body><header class="topbar">"##)
+    s.push(brand())
+    s.push(nav("fx"))
+    s.push(r##"</header>
+<main class="wrap" id="top">
+<section class="fx">
+<div class="kicker"><span class="name">hemocharts.fx</span><span class="badge">Optional</span><span class="rule"></span>Experimental · WebGL2</div>
+<h1 class="display">FX <em>playground</em></h1>
+<p class="hero-lede">Give an event screen or a feature story its own palette and motion. Pick a chart, then switch materials to see how the same data looks under different lighting.</p>
+<iframe id="lab" name="fxGuide" title="Interactive chart and material controls" src="./studio/materials.html#guide"></iframe>
+</section>
+<section class="guide" id="start">
+<h2>When to use FX</h2>
+<p>Use FX for event screens, presentations and editorial charts where motion draws attention to the data. For a dashboard that stays open all day, Canvas avoids the GPU cost of continuous animation.</p>
+<h2>Rendering a Frame with WebGL2</h2>
+<p><code>hemocharts.fx</code> is an optional renderer. Blood lays out the chart once, recording geometry and hit targets in a <code>Frame</code>. A material controls how light, color and motion appear inside those shapes.</p>
+<p>The playground uses precomputed frames. Its JavaScript host uploads geometry or a shape mask to WebGL2, compiles the selected shaders and updates time and pointer position. A material change keeps the selected mark and the original scale.</p>
+<p>Use a workspace checkout containing <code>packages/fx</code>. The installation tag on the Showcase predates this package.</p>"##)
+    let deps = r#"deps: [
+    Dep { name: "hemocharts", source: .Workspace }
+    Dep { name: "hemocharts.fx", source: .Workspace }
+]"#
+    s.push(doc_card("Workspace dependencies", "01 / PACKAGE.BLOOD", highlight(deps), "Merge these entries into the deps array of your workspace package. FX depends only on the core."))
+    let example = r#"let frame = hemocharts.layout(hemocharts.Chart {
+    series: [hemocharts.Series.bar("Demand", [22.0, 58.0, 94.0, 37.0])]
+    x: hemocharts.Axis { kind: .Category }
+    options: hemocharts.Options { width: 480, height: 240 }
+})
+let bars = hemocharts.fx.bars(frame)
+let vertex = hemocharts.fx.vessel_vertex()
+let fragment = hemocharts.fx.material_fragment(.Aurora)"#
+    s.push(doc_card("Prepare a bar chart for the GPU", "02 / BLOOD", highlight(example), "Pass the bar bounds and GLSL sources to your WebGL2 host. The host links the shaders and draws a rectangle per bar. See <code>examples/studio/material_host.blood</code> for the render loop."))
+    s.push(r##"<details><summary>How are different chart shapes drawn?</summary>
+<p>Bars, candlesticks, lines, areas, bubbles, pies and rings use dedicated shader geometry. Sankey ribbons and map regions use masks built from Blood paths. Other gallery charts use a shared material pass over the original drawing primitives. The map uses illustrative values and Eurostat GISCO boundaries.</p></details>
+<details><summary>When does the GPU run?</summary>
+<p>Continuous animation costs GPU time. Pause freezes the material while keeping interaction available. The playground starts paused for reduced motion and stops drawing offscreen.</p></details>
+<details><summary>How do I add a material?</summary>
+<p>External callers can wrap any GLSL ES 3.00 fragment shader with <code>hemocharts.fx.custom_material_fragment(glsl, "color")</code> without modifying <code>packages/fx</code>. To add a built-in preset, put the fragment shader in <code>packages/fx/effects/</code>, register it in <code>packages/fx/materials.blood</code>, and add the matching preset to the playground host.</p></details>
+</section><footer class="footer"><a href="./index.html#packages">Choose a package</a><a href="./examples.html">Cookbook</a><a href="#top">Back to top ↑</a></footer></main>
+<script>
+const lab=document.getElementById('lab')
+function fitLab(){
+  try{
+    const body=lab.contentDocument.body
+    if(!body || !body.querySelector('#stage'))return
+    const resize=()=>{
+      const height=Math.max(body.scrollHeight,body.getBoundingClientRect().height)
+      lab.style.height=Math.ceil(height+4)+'px'
+    }
+    new ResizeObserver(resize).observe(body)
+    resize()
+  }catch{}
+}
+lab.addEventListener('load',fitLab)
+fitLab()
+"##)
+    s.push(copy_script())
+    s.push("</script></body></html>")
+    s
+}

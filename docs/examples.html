@@ -17,7 +17,7 @@ a{color:inherit}
 .brand-lockup{display:inline-flex;align-items:center;gap:0;line-height:1;white-space:nowrap}
 .brand,.brand-tool{display:inline-flex;align-items:center;gap:9px;font-weight:700;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#fff;text-decoration:none;white-space:nowrap}
 .brand img{display:block;width:22px;height:22px;flex:none}
-.brand-lockup .slash{color:#ff4057}
+.brand-lockup .slash,.hero-fig .textlink{color:#ff4057}
 .brand-lockup a:hover{color:#ff4057}
 .top-meta{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:#8f8c86;white-space:nowrap}
 nav{margin-left:auto;display:flex;flex-wrap:wrap;min-height:36px}
@@ -49,18 +49,21 @@ h1.display em{color:#ff4057;font-style:normal}
 .fig-num{color:#ff4057}
 .fig-title{color:#e3e1dd}
 .fig-theme{margin-left:auto;color:#8f8c86;font-size:9px}
+.card-plot,.fig-plot{position:relative}.card-canvas:focus-visible{outline:2px solid #ffbd52;outline-offset:3px}
+.hc-cursor{position:absolute;pointer-events:none;transform:translate(-50%,-50%);width:12px;height:12px;border:2px solid white;box-shadow:0 0 0 2px black;border-radius:50%}
+.hc-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .fig-plot{padding:10px;background:#090909}
 .fig-plot canvas{display:block;width:100%;aspect-ratio:420/240;height:auto;cursor:crosshair}
 .fig-foot{border-top:1px solid #23211e;color:#8f8c86;font-size:9px;text-transform:none;letter-spacing:.04em}
 .section{padding:70px 0;border-bottom:1px solid #23211e}
-.sec-head{display:grid;grid-template-columns:76px 1fr;gap:20px;padding-bottom:20px;margin-bottom:28px;border-bottom:1px solid #343230}
+.sec-head>*{min-width:0;overflow-wrap:anywhere}.sec-head{display:grid;grid-template-columns:76px 1fr;gap:20px;padding-bottom:20px;margin-bottom:28px;border-bottom:1px solid #343230}
 .sec-num{color:#ff4057;font-size:11px;letter-spacing:.2em;padding-top:6px}
 h2{margin:0 0 10px;font-family:'Arial Narrow','Helvetica Neue',Impact,sans-serif;font-size:clamp(30px,4vw,50px);font-weight:800;line-height:1;text-transform:uppercase;letter-spacing:-.01em;color:#fff}
 .sec-desc{margin:0;max-width:80ch;font-size:12px;color:#8f8c86}
 .sec-cta{display:inline-block;margin-top:16px;padding:9px 14px;border:1px solid #ff4057;color:#ff4057;font-size:10px;letter-spacing:.12em;text-transform:uppercase;text-decoration:none}
 .sec-cta:hover,.sec-cta:focus-visible{background:#ff4057;color:#090909;font-weight:700;outline:none}
 .pg-wrap{display:flex;flex-direction:column;align-items:center}
-.pg-bar{display:flex;align-items:center;gap:12px;width:100%;max-width:980px;padding:10px 14px;border:1px solid #23211e;border-bottom:0;background:#111110;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#8f8c86}
+.pg-bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;width:100%;max-width:980px;padding:10px 14px;border:1px solid #23211e;border-bottom:0;background:#111110;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#8f8c86}
 .pg-bar .dot{width:7px;height:7px;background:#ff4057;display:inline-block}
 .pg-bar .ok{color:#e3e1dd}
 .pg-bar .right{margin-left:auto;display:flex;gap:14px;align-items:center}
@@ -85,7 +88,7 @@ h2{margin:0 0 10px;font-family:'Arial Narrow','Helvetica Neue',Impact,sans-serif
 .card-plot{padding:8px;background:#090909;flex:1;display:flex;align-items:center}
 .card-plot canvas{display:block;width:100%;aspect-ratio:420/240;height:auto;cursor:crosshair}
 .card-api{display:block;padding:8px 12px;border-top:1px solid #23211e;font-size:10px;color:#8f8c86;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hc-tip{position:fixed;z-index:50;display:none;pointer-events:none;padding:4px 8px;border:1px solid #ff4057;background:#090909;color:#e3e1dd;font:10px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:nowrap}
+.hc-tip{position:fixed;z-index:50;display:none;pointer-events:none;padding:4px 8px;border:1px solid #ff4057;background:#090909;color:#e3e1dd;font:10px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:normal;max-width:min(36ch,calc(100vw - 24px));overflow-wrap:anywhere}
 .gallery-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px}
 .gallery-label{font-size:9px;letter-spacing:.16em;color:#8f8c86}
 .gallery-theme{padding:5px 10px;border:1px solid #343230;background:transparent;color:#8f8c86;font:10px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
@@ -118,7 +121,12 @@ tr:last-child td{border-bottom:0}
 td.num{color:#ff4057;font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
 td.muted{color:#8f8c86;font-size:11px}
 .ok{color:#e3e1dd}
-.status-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.package-list{margin:20px 0 34px;border-top:1px solid #343230}
+.package-list>div{display:grid;grid-template-columns:minmax(190px,24%) 1fr;gap:12px;padding:15px 0;border-bottom:1px solid #23211e}
+.package-list dt{color:#ff4057;font-size:14px}.package-list dt small{display:block;color:#a6a29c;font-size:11px}
+.package-list dd{margin:0;color:#c7c4be;font-size:13px;line-height:1.6}.package-list strong{color:#fff}
+.package-list a{color:inherit;text-underline-offset:3px}
+@media(max-width:600px){.package-list>div{grid-template-columns:1fr;gap:5px}.package-list dt small{display:inline;margin-left:12px}}.status-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
 .status-card{border:1px solid #23211e;background:#111110;padding:18px}
 .status-card h3{margin:0 0 12px;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#ff4057}
 .status-card ul{margin:0;padding-left:16px;color:#8f8c86;font-size:12px}
@@ -162,7 +170,7 @@ nav a.active{color:#fff;box-shadow:inset 0 -2px 0 #ff4057}
 <header class="topbar">
 <span class="brand-lockup"><a class="brand" href="./index.html"><img src="./favicon.svg" alt="" width="22" height="22">hemocharts</a><span class="slash"> / </span><a class="brand-tool" href="https://github.com/anomalyco/blood" target="_blank" rel="noopener noreferrer">BLOOD 0.0.22</a></span>
 <nav aria-label="Pages">
-<a href="./index.html">Showcase</a><a class="active" href="./examples.html" aria-current="page">Cookbook</a><a href="./demos.html">Demos</a><a href="https://github.com/fcaravaca/hemocharts">GitHub ↗</a>
+<a href="./index.html">Showcase</a><a class="active" href="./examples.html" aria-current="page">Cookbook</a><a href="./fx.html">FX</a><a href="./demos.html">Demos</a><a href="https://github.com/fcaravaca/hemocharts">GitHub ↗</a>
 </nav>
 <div class="cook-topbar-extras">
 <div class="gallery-bar cook-bar"><span class="gallery-label">THEME</span><button type="button" data-gallery-theme="alternate" class="gallery-theme on">Alternate</button><button type="button" data-gallery-theme="0" class="gallery-theme">Ink</button><button type="button" data-gallery-theme="1" class="gallery-theme">Vault</button><button type="button" data-gallery-theme="2" class="gallery-theme">Paper</button><button type="button" data-gallery-theme="3" class="gallery-theme">Light</button></div>
@@ -174,7 +182,7 @@ nav a.active{color:#fff;box-shadow:inset 0 -2px 0 #ff4057}
 <div class="kicker"><span class="name">hemocharts</span><span class="slash">/</span><span>COOKBOOK</span><span class="badge">35 CELLS</span><span class="rule"></span><span>Blood 0.0.22</span></div>
 <h1 class="display">The <em>cookbook</em>: 35 charts, each one a recipe.</h1>
 <p class="cook-lede">Every cell pairs the exact Blood code from <code>packages/core/gallery.blood</code> with its live interactive Canvas 2D output, rendered by a single shared <code>surface.wasm</code> instance. Hover for exact <code>hemocharts.hit_test</code> tooltips; click a legend entry to toggle a series; press <code>Copy</code> to take the snippet into your own project.</p>
-<p class="cook-hint"><strong>Showcase vs. Cookbook.</strong> For the visual gallery, charts and quickstart recipes, see the <a href="./index.html">Showcase</a>. For fullscreen editing, open the <a href="./playground/index.html">Playground</a>.</p>
+<p class="cook-hint"><strong>Showcase vs. Cookbook.</strong> For the visual gallery, charts and quickstart recipes, see the <a href="./index.html">Showcase</a>. For optional materials, see the <a href="./fx.html#start">FX guide</a>. For fullscreen editing, open the <a href="./playground/index.html">Playground</a>.</p>
 </section>
 <div class="fam cook-section" id="fam-A">
 <div class="fam-head"><span class="fam-tag">A</span><h3>Cartesian</h3><span class="fam-count">12 charts</span><span class="fam-note">bars, lines, areas, scatter, bubbles, stems, log & dual axis</span></div>
@@ -193,7 +201,7 @@ chart<span class="tok-enum">.legend</span> = <span class="tok-kw">false</span>
 
 <span class="tok-kw">let</span> frame = chart<span class="tok-enum">.render</span>(theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Bars"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-02" data-card="1" data-theme="0" data-alt-theme="0">
@@ -213,7 +221,7 @@ chart<span class="tok-enum">.legend</span> = <span class="tok-kw">false</span>
 }
 <span class="tok-kw">let</span> frame = chart<span class="tok-enum">.render</span>(theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Grouped bars"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-03" data-card="2" data-theme="1" data-alt-theme="1">
@@ -236,7 +244,7 @@ c<span class="tok-enum">.stack</span> = <span class="tok-str">&quot;s&quot;</spa
 }
 <span class="tok-kw">let</span> frame = chart<span class="tok-enum">.render</span>(theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Stacked bars"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-04" data-card="3" data-theme="0" data-alt-theme="0">
@@ -254,7 +262,7 @@ c<span class="tok-enum">.stack</span> = <span class="tok-str">&quot;s&quot;</spa
 chart<span class="tok-enum">.legend</span> = <span class="tok-kw">false</span>
 <span class="tok-kw">let</span> frame = chart<span class="tok-enum">.render</span>(theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Line"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-05" data-card="4" data-theme="0" data-alt-theme="0">
@@ -271,7 +279,7 @@ chart<span class="tok-enum">.legend</span> = <span class="tok-kw">false</span>
 }
 <span class="tok-kw">let</span> frame = chart<span class="tok-enum">.render</span>(theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Smooth line"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-06" data-card="5" data-theme="1" data-alt-theme="1">
@@ -288,7 +296,7 @@ chart<span class="tok-enum">.legend</span> = <span class="tok-kw">false</span>
 }
 <span class="tok-kw">let</span> frame = chart<span class="tok-enum">.render</span>(theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Step"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-07" data-card="6" data-theme="1" data-alt-theme="1">
@@ -305,7 +313,7 @@ chart<span class="tok-enum">.legend</span> = <span class="tok-kw">false</span>
 }
 <span class="tok-kw">let</span> frame = chart<span class="tok-enum">.render</span>(theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Area"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-08" data-card="7" data-theme="0" data-alt-theme="0">
@@ -327,7 +335,7 @@ chart<span class="tok-enum">.legend</span> = <span class="tok-kw">false</span>
 }
 <span class="tok-kw">let</span> frame = chart<span class="tok-enum">.render</span>(theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Scatter"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-09" data-card="8" data-theme="0" data-alt-theme="0">
@@ -346,7 +354,7 @@ chart<span class="tok-enum">.legend</span> = <span class="tok-kw">false</span>
 <span class="tok-kw">let</span> s = <span class="tok-type">hemocharts</span>.<span class="tok-type">Series</span> { kind: <span class="tok-enum">.Bubble</span>, color: <span class="tok-str">&quot;#ff4057&quot;</span>, name: <span class="tok-str">&quot;bubbles&quot;</span>, points }
 <span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span>.<span class="tok-type">Chart</span> { series: [s], options: opts }<span class="tok-enum">.render</span>(theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Bubble"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-10" data-card="9" data-theme="0" data-alt-theme="0">
@@ -364,7 +372,7 @@ chart<span class="tok-enum">.legend</span> = <span class="tok-kw">false</span>
 <span class="tok-kw">let</span> s = <span class="tok-type">hemocharts</span>.<span class="tok-type">Series</span> { kind: <span class="tok-enum">.Stem</span>, color: <span class="tok-str">&quot;#ffe6a3&quot;</span>, name: <span class="tok-str">&quot;stems&quot;</span>, points }
 <span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span>.<span class="tok-type">Chart</span> { series: [s], options: opts }<span class="tok-enum">.render</span>(theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Stem"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-11" data-card="10" data-theme="1" data-alt-theme="1">
@@ -385,7 +393,7 @@ chart<span class="tok-enum">.legend</span> = <span class="tok-kw">false</span>
 }
 <span class="tok-kw">let</span> frame = chart<span class="tok-enum">.render</span>(theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Logarithmic axis"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-12" data-card="11" data-theme="0" data-alt-theme="0">
@@ -406,7 +414,7 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 }
 <span class="tok-kw">let</span> frame = chart<span class="tok-enum">.render</span>(theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Dual Y axis"></div>
 </div>
 </article>
 </div>
@@ -426,7 +434,7 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 <span class="tok-kw">let</span> chart = <span class="tok-type">hemocharts</span><span class="tok-enum">.histogram</span>(samples, <span class="tok-num">10u64</span>, opts)
 <span class="tok-kw">let</span> frame = chart<span class="tok-enum">.render</span>(theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Histogram"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-14" data-card="13" data-theme="1" data-alt-theme="1">
@@ -447,7 +455,7 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 ]
 <span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.boxplot</span>(groups, opts, theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Boxplot"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-15" data-card="14" data-theme="0" data-alt-theme="0">
@@ -469,7 +477,7 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 <span class="tok-kw">let</span> labels = [<span class="tok-str">&quot;M1&quot;</span>, <span class="tok-str">&quot;M2&quot;</span>, <span class="tok-str">&quot;M3&quot;</span>, <span class="tok-str">&quot;M4&quot;</span>, <span class="tok-str">&quot;M5&quot;</span>, <span class="tok-str">&quot;M6&quot;</span>, <span class="tok-str">&quot;M7&quot;</span>, <span class="tok-str">&quot;M8&quot;</span>]
 <span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.error_band</span>(points, labels, opts, theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Error band"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-16" data-card="15" data-theme="1" data-alt-theme="1">
@@ -492,7 +500,7 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 ]
 <span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.violin</span>(groups, opts, theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Violin"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-29" data-card="28" data-theme="0" data-alt-theme="0">
@@ -509,7 +517,7 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 ]
 <span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.ridgeline</span>(groups, opts, theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Ridgeline"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-32" data-card="31" data-theme="1" data-alt-theme="1">
@@ -530,7 +538,7 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 }
 <span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.hexbin</span>(pts, <span class="tok-num">22u64</span>, opts, theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Hexbin"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-33" data-card="32" data-theme="1" data-alt-theme="1">
@@ -547,7 +555,7 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 ]
 <span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.dumbbell</span>(items, opts, theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Dumbbell"></div>
 </div>
 </article>
 </div>
@@ -573,7 +581,7 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 ]
 <span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.candlestick</span>(candles, opts, theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Candlestick"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-18" data-card="17" data-theme="1" data-alt-theme="1">
@@ -592,7 +600,7 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 ]
 <span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.waterfall</span>(steps, opts, theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Waterfall"></div>
 </div>
 </article>
 </div>
@@ -613,7 +621,7 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 ]
 <span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.pie_themed</span>(slices, opts, theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Pie"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-20" data-card="19" data-theme="0" data-alt-theme="0">
@@ -631,7 +639,7 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 ]
 <span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.doughnut_themed</span>(slices, <span class="tok-num">0.55</span>, opts, theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Doughnut"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-21" data-card="20" data-theme="1" data-alt-theme="1">
@@ -647,7 +655,7 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 <span class="tok-kw">let</span> labels = [<span class="tok-str">&quot;Speed&quot;</span>, <span class="tok-str">&quot;Ink&quot;</span>, <span class="tok-str">&quot;Size&quot;</span>, <span class="tok-str">&quot;Wasm&quot;</span>, <span class="tok-str">&quot;SVG&quot;</span>, <span class="tok-str">&quot;API&quot;</span>]
 <span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.radar_labeled</span>(series, labels, <span class="tok-num">10.0</span>, opts, theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Radar"></div>
 </div>
 </article>
 </div>
@@ -667,7 +675,7 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 ]
 <span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.heatmap_themed</span>(rows, opts, theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Heatmap"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-23" data-card="22" data-theme="1" data-alt-theme="1">
@@ -688,7 +696,7 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 ]
 <span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.treemap</span>(items, opts, theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Treemap"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-24" data-card="23" data-theme="0" data-alt-theme="0">
@@ -723,7 +731,7 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 ]
 <span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.graph</span>(nodes, edges, opts, theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Node-link graph"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-25" data-card="24" data-theme="0" data-alt-theme="0">
@@ -761,7 +769,7 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 ]
 <span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.wordcloud</span>(words, opts, theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Wordcloud"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-26" data-card="25" data-theme="0" data-alt-theme="0">
@@ -775,7 +783,7 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 <span class="tok-com">// Web, API, CLI -&gt; Core, Cache -&gt; Canvas 2D, SVG, Wasm</span>
 <span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.sankey</span>(nodes, links, opts, theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Sankey"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-31" data-card="30" data-theme="0" data-alt-theme="0">
@@ -792,7 +800,7 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 ]
 <span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.slopegraph</span>(<span class="tok-str">&quot;v0.20&quot;</span>, <span class="tok-str">&quot;v0.21&quot;</span>, items, opts, theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Slopegraph"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-34" data-card="33" data-theme="0" data-alt-theme="0">
@@ -816,7 +824,7 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 ]
 <span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.venn</span>(sets, overlaps, opts, theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Venn"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-35" data-card="34" data-theme="0" data-alt-theme="0">
@@ -828,7 +836,7 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 <span class="tok-kw">let</span> regions = <span class="tok-type">hemocharts</span><span class="tok-enum">.from_geojson</span>(raw)
 <span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.choropleth</span>(regions, <span class="tok-enum">.Equirectangular</span>, opts, theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Choropleth"></div>
 </div>
 </article>
 </div>
@@ -851,7 +859,7 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 }
 <span class="tok-kw">let</span> frame = chart<span class="tok-enum">.render</span>(theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="UTC time series"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-28" data-card="27" data-theme="0" data-alt-theme="0">
@@ -872,7 +880,7 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 }
 <span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.calendar_matrix</span>(vals, <span class="tok-num">3u64</span>, opts, theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Contribution calendar"></div>
 </div>
 </article>
 <article class="chart-card card cook-cell" id="fig-30" data-card="29" data-theme="1" data-alt-theme="1">
@@ -893,7 +901,7 @@ revenue<span class="tok-enum">.secondary</span> = <span class="tok-kw">true</spa
 ]
 <span class="tok-kw">let</span> frame = <span class="tok-type">hemocharts</span><span class="tok-enum">.streamgraph</span>(labels, series, opts, theme)
 </code></pre></div>
-<div class="card-plot"></div>
+<div class="card-plot" role="img" aria-label="Streamgraph"></div>
 </div>
 </article>
 </div>

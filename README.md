@@ -5,7 +5,7 @@
 > [!NOTE]
 > **Just an experiment.** Built out of curiosity to see what data visualization looks like in Blood — not necessarily the most natural use case for the language, and not intended as a serious production library (APIs, scales, and charts are unaudited). If people find it useful, happy to take it further; otherwise, enjoy exploring it for what it is.
 >
-> **Blood compatibility:** Blood itself is in active pre-alpha development and upstream language/stdlib changes may break this repository at any time. **Last tested Blood version:** `0.0.22` (`406/406` tests passing).
+> **Blood compatibility:** Blood itself is in active pre-alpha development and upstream language/stdlib changes may break this repository at any time. **Last tested Blood version:** `0.0.22` (`414/414` tests passing).
 >
 > **Live docs & WebAssembly playground:** https://fcaravaca.github.io/hemocharts/
 
@@ -51,7 +51,7 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
 
 Run with `blood run > chart.svg`.
 
-## 34 chart types
+## 35 chart types
 
 | Family | Chart types | Core entry points |
 | --- | --- | --- |
@@ -59,7 +59,7 @@ Run with `blood run > chart.svg`.
 | Statistical (6) | Histogram, boxplot, error band, violin, ridgeline, hexbin | `histogram`, `boxplot`, `error_band`, `violin`, `ridgeline`, `hexbin` |
 | Financial (2) | Candlestick, waterfall | `candlestick`, `waterfall` |
 | Radial (3) | Pie, doughnut, radar | `pie`, `doughnut`, `radar`, `radar_labeled` |
-| Hierarchical, relational & matrix (7) | Heatmap, treemap, node-link graph, wordcloud, Sankey, slopegraph, Venn | `heatmap`, `treemap`, `graph`, `wordcloud`, `sankey`, `slopegraph`, `venn` |
+| Hierarchical, relational, matrix & geo (8) | Heatmap, treemap, node-link graph, wordcloud, Sankey, slopegraph, Venn, choropleth | `heatmap`, `treemap`, `graph`, `wordcloud`, `sankey`, `slopegraph`, `venn`, `choropleth` |
 | Temporal (3) | UTC time series, contribution calendar, streamgraph | `Axis.kind = .Time`, `calendar_matrix`, `streamgraph` |
 
 ### Interactive stress-test clouds (2)
@@ -155,14 +155,17 @@ hover and rectangular selection:
 
 ## Structure
 
+Start with [the package guide](https://fcaravaca.github.io/hemocharts/#packages). The core computes chart geometry independently of the output. Add SVG for documents, UI for interactive apps or FX for animated materials. The web bridge connects a Blood UI application to a browser host.
+
 | Path | Package | Contents |
 | --- | --- | --- |
-| `packages/core` | `hemocharts` | Model (`Chart`, `Series`, `Axis`, `Annotation`, `Theme`, `FillPattern`), scales, ticks, layout to `Frame`/`Prim`, all 34 chart builders, `hit_test`, `select_rect`, zoom/pan, patterns and interpolation. Zero dependencies or rendering. |
+| `packages/core` | `hemocharts` | Model (`Chart`, `Series`, `Axis`, `Annotation`, `Theme`, `FillPattern`), scales, ticks, layout to `Frame`/`Prim`, all 35 chart builders, `hit_test`, `select_rect`, zoom/pan, patterns and interpolation. Zero dependencies or rendering. |
 | `packages/svg` | `hemocharts.svg` | SVG renderer (`svg(Frame) -> str`) and helpers (`render`, `bar_chart`, `line_chart`). |
 | `packages/ui` | `hemocharts.ui` | `Frame` -> `ui.View` adapters: `adapter_canvas` (`parse_color`, `paint_prim`, `paint_colored`) paints using the frame's colors and vector triangles, and `adapter` (`paint`) uses the app's own styles. |
 | `packages/web` | `hemocharts.web` | Reusable bridge over `ui.web`: state in `std.hot` boxes and `open`/`close`/`step`/`edit`/`read_*` helpers for wasm `@export` entry points. |
-| `examples/playground` | `playground` | interactive web app over `adapter_canvas`: 34 chart types + 2 stress-test clouds, 4 themes, zoom/pan, `FillPattern` textures, hover, clickable legend, JSON/code views, eased animations, and prims/hits benchmarks. |
-| `examples/gallery` | `gallery` | SVG gallery of all 34 chart types plus 2 separately labeled stress clouds (`html()`; `web.html` is the generated page). |
+| `packages/fx` | `hemocharts.fx` | Optional materials and GLSL shader sources for animated rendering of an existing frame. |
+| `examples/playground` | `playground` | interactive web app over `adapter_canvas`: 35 chart types + 2 stress-test clouds, 4 themes, zoom/pan, `FillPattern` textures, hover, clickable legend, JSON/code views, eased animations, and prims/hits benchmarks. |
+| `examples/gallery` | `gallery` | Standalone HTML gallery with 30 SVG examples, including theme variants. The Showcase and Cookbook cover all 35 chart types. |
 | `examples/preview` | `preview` | Showcase page in Blood ink/paper style (`preview.html`) with prims/hits metrics. |
 
 ## Benchmarks
@@ -212,7 +215,7 @@ Playground:
 
 - `ink` / `vault` / `paper` / `light` themes and `JSON` view; `theme` button
   cycles through all four themes, `pattern` cycles halftone / hatch / solid.
-- `<` / `>` step through the 34 chart types and 2 stress-test clouds; `prev week` / `this week`,
+- `<` / `>` step through the 35 chart types and 2 stress-test clouds; `prev week` / `this week`,
   `labels off` / `labels on`, `zoom +/-`, `pan </>`, `reset`, and `View code`
   control the view; `Replay` animates the chart with `reveal` / `interpolate_eased`.
 - Hover over geometry and click legend items to toggle series; the bar strip
@@ -224,10 +227,26 @@ Smoke test (requires Playwright Chromium and Pillow; in this WSL setup use the l
 LD_LIBRARY_PATH=/tmp/hg-browser-libs/usr/lib/x86_64-linux-gnu python3 examples/playground/smoke.py http://127.0.0.1:8124/
 ```
 
+## Accessible charts
+
+Use `hemocharts.svg.svg_named(frame, title, description)` for a localized SVG
+title and description. Describe the key comparison or trend in the data.
+When embedding the SVG via `<img>`, supply equivalent alt text on the image.
+
+In the showcase and cookbook, Tab focuses each chart. Move the cursor with
+the arrow keys, hold Shift for fine steps, press Enter or Space on a legend
+item to toggle it, and press Escape to dismiss the cursor.
+
+## Animated rendering with hemocharts.fx
+
+[Open the FX playground](https://fcaravaca.github.io/hemocharts/fx.html) to try animated materials on gallery charts. The optional renderer reuses geometry from a Blood `Frame`. The browser host uploads geometry and masks to WebGL2, compiles GLSL from `hemocharts.fx` and handles animation and picking. Switch materials without changing the layout or the selected mark.
+
+Use a workspace checkout containing `packages/fx`. The installation tag above predates FX. See `examples/studio/material_host.blood` for the browser integration and `packages/fx/effects/` for the material implementations.
+
 ## Integrating the core
 
 Stability note: the core IR (`Frame`, `Prim`, `Hit`, `Theme`) is the contract for
-integrators; the 34 chart builders are experimental and subject to change.
+integrators; the chart builders are experimental and subject to change.
 
 To compute geometry, you only need the `hemocharts` package:
 

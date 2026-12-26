@@ -18,7 +18,7 @@ a{color:inherit}
 .brand-lockup{display:inline-flex;align-items:center;gap:0;line-height:1;white-space:nowrap}
 .brand,.brand-tool{display:inline-flex;align-items:center;gap:9px;font-weight:700;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#fff;text-decoration:none;white-space:nowrap}
 .brand img{display:block;width:22px;height:22px;flex:none}
-.brand-lockup .slash{color:#ff4057}
+.brand-lockup .slash,.hero-fig .textlink{color:#ff4057}
 .brand-lockup a:hover{color:#ff4057}
 .top-meta{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:#8f8c86;white-space:nowrap}
 nav{margin-left:auto;display:flex;flex-wrap:wrap;min-height:36px}
@@ -50,18 +50,21 @@ h1.display em{color:#ff4057;font-style:normal}
 .fig-num{color:#ff4057}
 .fig-title{color:#e3e1dd}
 .fig-theme{margin-left:auto;color:#8f8c86;font-size:9px}
+.card-plot,.fig-plot{position:relative}.card-canvas:focus-visible{outline:2px solid #ffbd52;outline-offset:3px}
+.hc-cursor{position:absolute;pointer-events:none;transform:translate(-50%,-50%);width:12px;height:12px;border:2px solid white;box-shadow:0 0 0 2px black;border-radius:50%}
+.hc-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .fig-plot{padding:10px;background:#090909}
 .fig-plot canvas{display:block;width:100%;aspect-ratio:420/240;height:auto;cursor:crosshair}
 .fig-foot{border-top:1px solid #23211e;color:#8f8c86;font-size:9px;text-transform:none;letter-spacing:.04em}
 .section{padding:70px 0;border-bottom:1px solid #23211e}
-.sec-head{display:grid;grid-template-columns:76px 1fr;gap:20px;padding-bottom:20px;margin-bottom:28px;border-bottom:1px solid #343230}
+.sec-head>*{min-width:0;overflow-wrap:anywhere}.sec-head{display:grid;grid-template-columns:76px 1fr;gap:20px;padding-bottom:20px;margin-bottom:28px;border-bottom:1px solid #343230}
 .sec-num{color:#ff4057;font-size:11px;letter-spacing:.2em;padding-top:6px}
 h2{margin:0 0 10px;font-family:'Arial Narrow','Helvetica Neue',Impact,sans-serif;font-size:clamp(30px,4vw,50px);font-weight:800;line-height:1;text-transform:uppercase;letter-spacing:-.01em;color:#fff}
 .sec-desc{margin:0;max-width:80ch;font-size:12px;color:#8f8c86}
 .sec-cta{display:inline-block;margin-top:16px;padding:9px 14px;border:1px solid #ff4057;color:#ff4057;font-size:10px;letter-spacing:.12em;text-transform:uppercase;text-decoration:none}
 .sec-cta:hover,.sec-cta:focus-visible{background:#ff4057;color:#090909;font-weight:700;outline:none}
 .pg-wrap{display:flex;flex-direction:column;align-items:center}
-.pg-bar{display:flex;align-items:center;gap:12px;width:100%;max-width:980px;padding:10px 14px;border:1px solid #23211e;border-bottom:0;background:#111110;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#8f8c86}
+.pg-bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;width:100%;max-width:980px;padding:10px 14px;border:1px solid #23211e;border-bottom:0;background:#111110;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#8f8c86}
 .pg-bar .dot{width:7px;height:7px;background:#ff4057;display:inline-block}
 .pg-bar .ok{color:#e3e1dd}
 .pg-bar .right{margin-left:auto;display:flex;gap:14px;align-items:center}
@@ -86,7 +89,7 @@ h2{margin:0 0 10px;font-family:'Arial Narrow','Helvetica Neue',Impact,sans-serif
 .card-plot{padding:8px;background:#090909;flex:1;display:flex;align-items:center}
 .card-plot canvas{display:block;width:100%;aspect-ratio:420/240;height:auto;cursor:crosshair}
 .card-api{display:block;padding:8px 12px;border-top:1px solid #23211e;font-size:10px;color:#8f8c86;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hc-tip{position:fixed;z-index:50;display:none;pointer-events:none;padding:4px 8px;border:1px solid #ff4057;background:#090909;color:#e3e1dd;font:10px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:nowrap}
+.hc-tip{position:fixed;z-index:50;display:none;pointer-events:none;padding:4px 8px;border:1px solid #ff4057;background:#090909;color:#e3e1dd;font:10px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:normal;max-width:min(36ch,calc(100vw - 24px));overflow-wrap:anywhere}
 .gallery-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px}
 .gallery-label{font-size:9px;letter-spacing:.16em;color:#8f8c86}
 .gallery-theme{padding:5px 10px;border:1px solid #343230;background:transparent;color:#8f8c86;font:10px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
@@ -119,7 +122,12 @@ tr:last-child td{border-bottom:0}
 td.num{color:#ff4057;font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
 td.muted{color:#8f8c86;font-size:11px}
 .ok{color:#e3e1dd}
-.status-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.package-list{margin:20px 0 34px;border-top:1px solid #343230}
+.package-list>div{display:grid;grid-template-columns:minmax(190px,24%) 1fr;gap:12px;padding:15px 0;border-bottom:1px solid #23211e}
+.package-list dt{color:#ff4057;font-size:14px}.package-list dt small{display:block;color:#a6a29c;font-size:11px}
+.package-list dd{margin:0;color:#c7c4be;font-size:13px;line-height:1.6}.package-list strong{color:#fff}
+.package-list a{color:inherit;text-underline-offset:3px}
+@media(max-width:600px){.package-list>div{grid-template-columns:1fr;gap:5px}.package-list dt small{display:inline;margin-left:12px}}.status-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
 .status-card{border:1px solid #23211e;background:#111110;padding:18px}
 .status-card h3{margin:0 0 12px;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#ff4057}
 .status-card ul{margin:0;padding-left:16px;color:#8f8c86;font-size:12px}
@@ -190,7 +198,7 @@ td.muted{color:#8f8c86;font-size:11px}
 <span class="brand-lockup"><a class="brand" href="./index.html"><img src="./favicon.svg" alt="" width="22" height="22">hemocharts</a><span class="slash"> / </span><a class="brand-tool" href="https://github.com/anomalyco/blood" target="_blank" rel="noopener noreferrer">BLOOD 0.0.22</a></span>
 <span class="top-meta">Experimental pre-alpha</span>
 <nav aria-label="Pages">
-<a href="./index.html">Showcase</a><a href="./examples.html">Cookbook</a><a class="active" href="./demos.html" aria-current="page">Demos</a><a href="https://github.com/fcaravaca/hemocharts">GitHub ↗</a>
+<a href="./index.html">Showcase</a><a href="./examples.html">Cookbook</a><a href="./fx.html">FX</a><a class="active" href="./demos.html" aria-current="page">Demos</a><a href="https://github.com/fcaravaca/hemocharts">GitHub ↗</a>
 </nav>
 </header>
 <main id="top" class="wrap">

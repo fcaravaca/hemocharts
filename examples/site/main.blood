@@ -16,13 +16,14 @@ pub fn brand() -> str {
     "<span class=\"brand-lockup\"><a class=\"brand\" href=\"./index.html\"><img src=\"./favicon.svg\" alt=\"\" width=\"22\" height=\"22\">${PROJECT_NAME}</a><span class=\"slash\"> / </span><a class=\"brand-tool\" href=\"https://github.com/anomalyco/blood\" target=\"_blank\" rel=\"noopener noreferrer\">BLOOD 0.0.22</a></span>"
 }
 
-// Shared four-link top navigation across all editorial site pages.
+// Shared five-link top navigation across all editorial site pages.
 // Benchmark and Brush live under Demos, so those pages highlight "demos".
 pub fn nav(active: str) -> str {
     let s = "<nav aria-label=\"Pages\">\n"
     let links: Vec<(str, str, str)> = [
         ("showcase", "Showcase", "./index.html"),
         ("cookbook", "Cookbook", "./examples.html"),
+        ("fx", "FX", "./fx.html"),
         ("demos", "Demos", "./demos.html"),
         ("github", "GitHub ↗", "https://github.com/fcaravaca/hemocharts")
     ]
@@ -41,7 +42,7 @@ priv fn hero_figure(num: str, title: str, theme: str, card: u64, note: str) -> s
     let t = "${hemocharts.gallery.default_theme(card)}"
     let s = "<figure class=\"hero-fig card\" data-card=\"${card}\" data-theme=\"${t}\" data-alt-theme=\"${t}\">\n"
     s.push("<div class=\"fig-head\"><span class=\"fig-num\">FIG ${num}</span><span class=\"fig-title\">${title}</span><span class=\"fig-theme\">${theme}</span></div>\n")
-    s.push("<div class=\"fig-plot\"></div>\n")
+    s.push("<div class=\"fig-plot\" role=\"img\" aria-label=\"${esc(title)}\"></div>\n")
     s.push("<figcaption class=\"fig-foot\">${note}</figcaption>\n")
     s.push("</figure>\n")
     s
@@ -55,7 +56,7 @@ priv fn card(index: u64) -> str {
     let num = fig_num(index)
     let s = "<article class=\"chart-card card\" data-card=\"${index}\" data-theme=\"${hemocharts.gallery.default_theme(index)}\">\n"
     s.push("<div class=\"card-head\"><span class=\"card-num\">${num}</span><span class=\"card-title\">${esc(hemocharts.gallery.title(index))}</span><span class=\"card-fam\">${esc(hemocharts.gallery.family(index))}</span><a class=\"card-code\" href=\"./examples.html#fig-${num}\">Code ↗</a></div>\n")
-    s.push("<div class=\"card-plot\"></div>\n")
+    s.push("<div class=\"card-plot\" role=\"img\" aria-label=\"${esc(hemocharts.gallery.title(index))}\"></div>\n")
     s.push("<code class=\"card-api\">${esc(hemocharts.gallery.api(index))}</code>\n")
     s.push("</article>\n")
     s
@@ -112,7 +113,7 @@ pub fn styles() -> str {
     s.push(".brand-lockup{display:inline-flex;align-items:center;gap:0;line-height:1;white-space:nowrap}\n")
     s.push(".brand,.brand-tool{display:inline-flex;align-items:center;gap:9px;font-weight:700;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#fff;text-decoration:none;white-space:nowrap}\n")
     s.push(".brand img{display:block;width:22px;height:22px;flex:none}\n")
-    s.push(".brand-lockup .slash{color:#ff4057}\n")
+    s.push(".brand-lockup .slash,.hero-fig .textlink{color:#ff4057}\n")
     s.push(".brand-lockup a:hover{color:#ff4057}\n")
     s.push(".top-meta{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:#8f8c86;white-space:nowrap}\n")
     s.push("nav{margin-left:auto;display:flex;flex-wrap:wrap;min-height:36px}\n")
@@ -144,18 +145,21 @@ pub fn styles() -> str {
     s.push(".fig-num{color:#ff4057}\n")
     s.push(".fig-title{color:#e3e1dd}\n")
     s.push(".fig-theme{margin-left:auto;color:#8f8c86;font-size:9px}\n")
+    s.push(".card-plot,.fig-plot{position:relative}.card-canvas:focus-visible{outline:2px solid #ffbd52;outline-offset:3px}\n")
+    s.push(".hc-cursor{position:absolute;pointer-events:none;transform:translate(-50%,-50%);width:12px;height:12px;border:2px solid white;box-shadow:0 0 0 2px black;border-radius:50%}\n")
+    s.push(".hc-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}\n")
     s.push(".fig-plot{padding:10px;background:#090909}\n")
     s.push(".fig-plot canvas{display:block;width:100%;aspect-ratio:420/240;height:auto;cursor:crosshair}\n")
     s.push(".fig-foot{border-top:1px solid #23211e;color:#8f8c86;font-size:9px;text-transform:none;letter-spacing:.04em}\n")
     s.push(".section{padding:70px 0;border-bottom:1px solid #23211e}\n")
-    s.push(".sec-head{display:grid;grid-template-columns:76px 1fr;gap:20px;padding-bottom:20px;margin-bottom:28px;border-bottom:1px solid #343230}\n")
+    s.push(".sec-head>*{min-width:0;overflow-wrap:anywhere}.sec-head{display:grid;grid-template-columns:76px 1fr;gap:20px;padding-bottom:20px;margin-bottom:28px;border-bottom:1px solid #343230}\n")
     s.push(".sec-num{color:#ff4057;font-size:11px;letter-spacing:.2em;padding-top:6px}\n")
     s.push("h2{margin:0 0 10px;font-family:'Arial Narrow','Helvetica Neue',Impact,sans-serif;font-size:clamp(30px,4vw,50px);font-weight:800;line-height:1;text-transform:uppercase;letter-spacing:-.01em;color:#fff}\n")
     s.push(".sec-desc{margin:0;max-width:80ch;font-size:12px;color:#8f8c86}\n")
     s.push(".sec-cta{display:inline-block;margin-top:16px;padding:9px 14px;border:1px solid #ff4057;color:#ff4057;font-size:10px;letter-spacing:.12em;text-transform:uppercase;text-decoration:none}\n")
     s.push(".sec-cta:hover,.sec-cta:focus-visible{background:#ff4057;color:#090909;font-weight:700;outline:none}\n")
     s.push(".pg-wrap{display:flex;flex-direction:column;align-items:center}\n")
-    s.push(".pg-bar{display:flex;align-items:center;gap:12px;width:100%;max-width:980px;padding:10px 14px;border:1px solid #23211e;border-bottom:0;background:#111110;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#8f8c86}\n")
+    s.push(".pg-bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;width:100%;max-width:980px;padding:10px 14px;border:1px solid #23211e;border-bottom:0;background:#111110;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#8f8c86}\n")
     s.push(".pg-bar .dot{width:7px;height:7px;background:#ff4057;display:inline-block}\n")
     s.push(".pg-bar .ok{color:#e3e1dd}\n")
     s.push(".pg-bar .right{margin-left:auto;display:flex;gap:14px;align-items:center}\n")
@@ -180,7 +184,7 @@ pub fn styles() -> str {
     s.push(".card-plot{padding:8px;background:#090909;flex:1;display:flex;align-items:center}\n")
     s.push(".card-plot canvas{display:block;width:100%;aspect-ratio:420/240;height:auto;cursor:crosshair}\n")
     s.push(".card-api{display:block;padding:8px 12px;border-top:1px solid #23211e;font-size:10px;color:#8f8c86;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n")
-    s.push(".hc-tip{position:fixed;z-index:50;display:none;pointer-events:none;padding:4px 8px;border:1px solid #ff4057;background:#090909;color:#e3e1dd;font:10px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:nowrap}\n")
+    s.push(".hc-tip{position:fixed;z-index:50;display:none;pointer-events:none;padding:4px 8px;border:1px solid #ff4057;background:#090909;color:#e3e1dd;font:10px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:normal;max-width:min(36ch,calc(100vw - 24px));overflow-wrap:anywhere}\n")
     s.push(".gallery-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px}\n")
     s.push(".gallery-label{font-size:9px;letter-spacing:.16em;color:#8f8c86}\n")
     s.push(".gallery-theme{padding:5px 10px;border:1px solid #343230;background:transparent;color:#8f8c86;font:10px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;cursor:pointer}\n")
@@ -213,6 +217,12 @@ pub fn styles() -> str {
     s.push("td.num{color:#ff4057;font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}\n")
     s.push("td.muted{color:#8f8c86;font-size:11px}\n")
     s.push(".ok{color:#e3e1dd}\n")
+    s.push(r##".package-list{margin:20px 0 34px;border-top:1px solid #343230}
+.package-list>div{display:grid;grid-template-columns:minmax(190px,24%) 1fr;gap:12px;padding:15px 0;border-bottom:1px solid #23211e}
+.package-list dt{color:#ff4057;font-size:14px}.package-list dt small{display:block;color:#a6a29c;font-size:11px}
+.package-list dd{margin:0;color:#c7c4be;font-size:13px;line-height:1.6}.package-list strong{color:#fff}
+.package-list a{color:inherit;text-underline-offset:3px}
+@media(max-width:600px){.package-list>div{grid-template-columns:1fr;gap:5px}.package-list dt small{display:inline;margin-left:12px}}"##)
     s.push(".status-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}\n")
     s.push(".status-card{border:1px solid #23211e;background:#111110;padding:18px}\n")
     s.push(".status-card h3{margin:0 0 12px;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#ff4057}\n")
@@ -314,7 +324,7 @@ let paper = hemocharts.Theme.blood_paper()
 // Ink #090909, accent #ff4057, zero border-radius.
 let themed = hemocharts.themed(chart, vault)
 
-// FillPattern: .Solid | .Halftone | .Scanlines | .Stipple | .Hatch | .Crosshatch | .Vial
+// FillPattern: .Solid | .Halftone | .Scanlines | .Stipple | .Hatch | .Crosshatch
 let ink_theme = hemocharts.Theme.blood()
 ink_theme.pattern = .Hatch
 ink_theme.pattern_ink = "#090909"
@@ -1128,7 +1138,7 @@ priv fn cook_cell(index: u64) -> str {
     s.push("<div class=\"card-head\"><span class=\"card-num\">FIG. ${num}</span><span class=\"card-title\">${name}</span><span class=\"card-fam\">${esc(hemocharts.gallery.family(index))}</span><code class=\"card-api\">${esc(hemocharts.gallery.api(index))}</code></div>\n")
     s.push("<div class=\"cook-body\">\n")
     s.push("<div class=\"code-cell\"><div class=\"code-head\"><span>Blood · ${name}</span><button type=\"button\" class=\"copy-btn\" data-copy=\"1\">Copy</button></div><pre><code>${highlight(gallery_snippet(index))}</code></pre></div>\n")
-    s.push("<div class=\"card-plot\"></div>\n")
+    s.push("<div class=\"card-plot\" role=\"img\" aria-label=\"${name}\"></div>\n")
     s.push("</div>\n</article>\n")
     s
 }
@@ -1187,7 +1197,7 @@ pub fn examples_html() -> str {
     s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>COOKBOOK</span><span class=\"badge\">35 CELLS</span><span class=\"rule\"></span><span>Blood 0.0.22</span></div>\n")
     s.push("<h1 class=\"display\">The <em>cookbook</em>: 35 charts, each one a recipe.</h1>\n")
     s.push("<p class=\"cook-lede\">Every cell pairs the exact Blood code from <code>packages/core/gallery.blood</code> with its live interactive Canvas 2D output, rendered by a single shared <code>surface.wasm</code> instance. Hover for exact <code>hemocharts.hit_test</code> tooltips; click a legend entry to toggle a series; press <code>Copy</code> to take the snippet into your own project.</p>\n")
-    s.push("<p class=\"cook-hint\"><strong>Showcase vs. Cookbook.</strong> For the visual gallery, charts and quickstart recipes, see the <a href=\"./index.html\">Showcase</a>. For fullscreen editing, open the <a href=\"./playground/index.html\">Playground</a>.</p>\n")
+    s.push("<p class=\"cook-hint\"><strong>Showcase vs. Cookbook.</strong> For the visual gallery, charts and quickstart recipes, see the <a href=\"./index.html\">Showcase</a>. For optional materials, see the <a href=\"./fx.html#start\">FX guide</a>. For fullscreen editing, open the <a href=\"./playground/index.html\">Playground</a>.</p>\n")
     s.push("</section>\n")
 
     s.push(cook_family("A", "Cartesian", "12 charts", "bars, lines, areas, scatter, bubbles, stems, log & dual axis", 0u64, 12u64))
@@ -1226,7 +1236,7 @@ pub fn site_html() -> str {
 
     let s = "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
     s.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
-    s.push("<meta name=\"description\" content=\"${PROJECT_NAME}: a zero-dependency charting IR and renderer suite written in Blood, with 37 live interactive Wasm charts (2 hero + 35 gallery), hover tooltips, and a WebAssembly playground.\">\n")
+    s.push("<meta name=\"description\" content=\"${PROJECT_NAME}: a zero-dependency charting IR and renderer suite written in Blood, with 35 live interactive Wasm charts and an animated WebGL2 preview, hover tooltips, and a WebAssembly playground.\">\n")
     s.push("<link rel=\"icon\" type=\"image/svg+xml\" href=\"./favicon.svg\">\n")
     s.push("<title>${title}</title>\n<style>\n${styles()}${site_styles()}</style>\n</head>\n<body>\n")
 
@@ -1242,21 +1252,25 @@ pub fn site_html() -> str {
     // Hero
     s.push("<section class=\"hero\">\n")
     s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>BLOOD 0.0.22</span><span class=\"badge\">Experimental pre-alpha</span><span class=\"rule\"></span><span>Zero JS dependencies · 1 shared Wasm instance</span></div>\n")
-    s.push("<h1 class=\"display\">A zero-dependency charting <em>IR</em> and renderer suite written in Blood.</h1>\n")
-    s.push("<p class=\"hero-lede\">${PROJECT_NAME} turns data into a renderer-independent <code>Frame</code> of drawing primitives in pure Blood, then paints it as standalone SVG or native vector geometry on Canvas 2D. 37 live interactive Wasm charts (2 hero + 35 gallery) in six families, four themes, customizable fill patterns, eased animations and a live WebAssembly playground — with no JavaScript charting library, framework or runtime dependency.</p>\n")
+    s.push("<h1 class=\"display\">A zero-dependency charting <em>IR</em> and renderer suite written in <em>Blood</em>.</h1>\n")
+    s.push("<p class=\"hero-lede\">${PROJECT_NAME} turns data into a renderer-independent <code>Frame</code> of drawing primitives in pure Blood, then paints it as standalone SVG or native vector geometry on Canvas 2D. 35 live interactive Wasm charts in six families, four themes, customizable fill patterns, eased animations and a live WebAssembly playground — with no JavaScript charting library, framework or runtime dependency.</p>\n")
     s.push("<p class=\"hero-warn\"><strong>An honest experiment.</strong> This is an early pre-alpha built in Blood 0.0.22 to explore what data visualization looks like in a new language. The API, scales and charts are unaudited: expect sharp edges and breaking changes. Please do not use it to make decisions that matter.</p>\n")
     s.push("<div class=\"cta-row\">\n")
     s.push("<a class=\"btn\" href=\"#playground\">Try Live Playground</a>\n")
     s.push("<a class=\"btn alt\" href=\"./examples.html\">Open Cookbook (35 snippets) →</a>\n")
     s.push("<a class=\"btn alt\" href=\"#gallery\">Explore 35 charts</a>\n")
+    s.push(r##"<a class="textlink" href="#packages">Choose a package ↓</a>"##)
     s.push("<a class=\"textlink\" href=\"./playground/index.html\">Open Fullscreen ↗</a>\n")
     s.push("<a class=\"textlink\" href=\"https://github.com/fcaravaca/hemocharts\">GitHub ↗</a>\n")
     s.push("</div>\n")
     s.push("<div class=\"hero-figs\">\n")
     s.push(hero_figure("01", "Area · halftone ink", "Theme.blood_vault()", 6u64,
         "Series.area laid out by hemocharts.core and painted live by the shared surface.wasm instance with a halftone pattern; hover for exact hit_test values."))
-    s.push(hero_figure("02", "Sankey · layered flows", "Theme.blood()", 25u64,
-        "Weighted node-link flows in black ink with #ff4057 accents — the same Frame API, rendered live on Canvas 2D by the same shared Wasm surface; hover any flow."))
+    s.push(r##"<figure class="hero-fig">
+<div class="fig-head"><span class="fig-num">FIG 02</span><span class="fig-title">Bars · Aurora</span><a class="fig-theme textlink" href="./fx.html">hemocharts.fx ↗</a></div>
+<div class="fig-plot"><iframe title="Interactive Aurora bars" src="./studio/materials.html#hero" loading="lazy" style="display:block;width:100%;aspect-ratio:420/240;border:0"></iframe></div>
+<figcaption class="fig-foot"><span>Hover or use the arrow keys to inspect a bar. <a class="textlink" href="./fx.html">Open the hemocharts.fx playground →</a></span></figcaption>
+</figure>"##)
     s.push("</div>\n</section>\n")
 
     // Playground
@@ -1298,21 +1312,30 @@ pub fn site_html() -> str {
     s.push("<h2>API &amp; quickstart</h2>\n")
     s.push("<p class=\"sec-desc\">Six copyable recipes covering the whole pipeline: install with <code>blood pkg</code>, run a complete <code>main.blood</code>, build a <code>Chart</code>, render a <code>Frame</code>, choose a theme and pattern, call a specialized plot, animate with eased interpolation, hit-test, and swap renderers.</p>\n")
     s.push("</div></div>\n")
+    s.push(r##"<div id="packages">
+<h2>Which package do I need?</h2>
+<p class="sec-desc">Start with <code>hemocharts</code>. It computes the chart once. Choose how to draw it based on where the chart will run. Keeping the renderers separate lets a report generator run without a UI toolkit and a dashboard run without loading effects.</p>
+<dl class="package-list">
+<div><dt>hemocharts<small>packages/core</small></dt><dd><strong>Build the chart.</strong> Turn data into a <code>Frame</code> with scales, shapes, labels and hit targets. Use this package alone for custom drawing or hit testing. It depends only on the Blood standard library.</dd></div>
+<div><dt>hemocharts.svg<small>packages/svg</small></dt><dd><strong>Export a document.</strong> Add this to the core for standalone SVG files in reports, articles or static sites.</dd></div>
+<div><dt>hemocharts.ui<small>packages/ui</small></dt><dd><strong>Draw in a Blood app.</strong> Paint the frame in a Blood UI view. Use it for interactive charts in native apps or the browser.</dd></div>
+<div><dt>hemocharts.web<small>packages/web</small></dt><dd><strong>Connect a Wasm app to the browser.</strong> Use this bridge with Blood UI to pass events, state and drawing commands between Wasm and the host. The <a href="#playground">Playground</a> uses it alongside <code>hemocharts.ui</code>.</dd></div>
+<div><dt>hemocharts.fx<small>packages/fx</small></dt><dd><strong>Animate chart surfaces.</strong> Add materials and palettes to an existing frame. The <a href="./fx.html">FX playground</a> uses a WebGL2 host to run the shaders. Available in the workspace checkout.</dd></div>
+</dl></div>"##)
     s.push(docs())
-    s.push("<p class=\"wide-note\"><strong>Zero JavaScript dependencies.</strong> The core depends only on the Blood standard library. <code>hemocharts.svg</code> emits standalone SVG documents; <code>hemocharts.ui.adapter_canvas</code> maps the same <code>Frame</code> onto Blood UI primitives; <code>hemocharts.web</code> bridges state to the <code>wasm32</code> playground.</p>\n")
     s.push("</section>\n")
 
     // Status
     s.push("<section class=\"section\" id=\"status\">\n")
     s.push("<div class=\"sec-head\"><div class=\"sec-num\">04</div><div>\n")
-    s.push("<h2>Status &amp; packages</h2>\n")
-    s.push("<p class=\"sec-desc\">A transparent snapshot of what exists today in Blood 0.0.22, what is experimental, and how the workspace packages fit together.</p>\n")
+    s.push("<h2>Project status</h2>\n")
+    s.push("<p class=\"sec-desc\">Features and limitations of the Blood 0.0.22 pre-alpha.</p>\n")
     s.push("</div></div>\n")
     s.push("<div class=\"status-grid\">\n")
     s.push("<div class=\"status-card\"><h3>Works today</h3><ul>\n")
-    s.push("<li><span>37 live Wasm canvases</span> — 2 hero figures + 35 gallery charts across 6 families, sharing 1 Wasm instance, with hit-test tooltips &amp; clickable legends</li>\n")
+    s.push("<li><span>36 live Wasm canvases</span> — 1 hero figure + 35 gallery charts across 6 families, sharing 1 Wasm instance, with hit-test tooltips &amp; clickable legends</li>\n")
     s.push("<li><span>Theme.blood()</span>, <span>blood_vault()</span>, <span>blood_paper()</span>, light &amp; dark</li>\n")
-    s.push("<li><span>FillPattern</span>: Solid, Halftone, Scanlines, Stipple, Hatch, Crosshatch, Vial</li>\n")
+    s.push("<li><span>FillPattern</span>: Solid, Halftone, Scanlines, Stipple, Hatch, Crosshatch</li>\n")
     s.push("<li><span>Reveal</span> &amp; <span>interpolate_eased</span> animations</li>\n")
     s.push("<li><span>hit_test</span>, <span>select_rect</span>, zoom &amp; pan</li>\n")
     s.push("<li><span>Wasm32</span> Canvas 2D playground and SVG renderer</li>\n")
@@ -1323,13 +1346,6 @@ pub fn site_html() -> str {
     s.push("<li>No accessibility or print audit yet</li>\n")
     s.push("<li>The 2k/20k stress clouds are only available in the live Wasm playground above</li>\n")
     s.push("<li>Not a dashboard, not a replacement for a production charting library</li>\n")
-    s.push("</ul></div>\n")
-    s.push("<div class=\"status-card\"><h3>Packages</h3><ul>\n")
-    s.push("<li><span>packages/core</span> → <code>hemocharts</code>: Chart, Series, Theme, Frame, Prim, Hit</li>\n")
-    s.push("<li><span>packages/svg</span> → <code>hemocharts.svg</code>: svg(frame), render(chart)</li>\n")
-    s.push("<li><span>packages/ui</span> → <code>hemocharts.ui</code>: Canvas 2D / UI adapters</li>\n")
-    s.push("<li><span>packages/web</span> → <code>hemocharts.web</code>: Wasm bridge</li>\n")
-    s.push("<li><span>examples/site</span> → <code>site</code>: this page generator</li>\n")
     s.push("</ul></div>\n")
     s.push("</div>\n")
     s.push("</section>\n")
@@ -1346,13 +1362,13 @@ pub fn site_html() -> str {
 test "site_html renders the editorial page" {
     let page = site_html()
     assert page.contains("A zero-dependency charting")
-    assert page.contains("37 live interactive Wasm charts")
+    assert page.contains("35 live interactive Wasm charts")
     assert !page.contains("hemocharts.horizon")
     assert page.contains("blood pkg add")
     assert !page.contains("Bench 2k")
     assert !page.contains("Bench 20k")
     assert !page.contains("Stress clouds")
-    assert !page.contains("<div class=\"card-plot\"><svg")
+    assert !page.contains("class=\"card-plot\"><svg")
     assert page.contains("data-card=\"0\"")
     assert page.contains("data-card=\"27\"")
     assert page.contains("data-card=\"28\"")
@@ -1370,6 +1386,10 @@ test "site_html renders the editorial page" {
     assert page.contains("id=\"playground\"")
     assert page.contains("id=\"gallery\"")
     assert page.contains("id=\"api\"")
+    assert page.contains("id=\"packages\"")
+    for pkg in ["core","svg","ui","web","fx"] {
+        assert page.contains("<small>packages/${pkg}</small>")
+    }
     assert page.contains("id=\"status\"")
     assert page.contains("Theme.blood_vault()")
     assert page.contains("Theme.blood()")
@@ -1405,16 +1425,17 @@ test "site_html renders the editorial page" {
         let num = fig_num(i - 1u64)
         assert page.contains("href=\"./examples.html#fig-${num}\">Code ↗</a>")
     }
-    // Zero inline chart SVGs: 2 hero figures + 35 gallery cards are all Canvas 2D hosts.
+    // Zero inline chart SVGs: 1 hero figure + 35 gallery cards are all Canvas 2D hosts.
     let svg_count = page.split("<svg").len() - 1u64
     assert svg_count == 0u64
     let hero_count = page.split("class=\"hero-fig card\"").len() - 1u64
-    assert hero_count == 2u64
+    assert hero_count == 1u64
+    assert page.contains("materials.html#hero")
     let card_count = page.split("class=\"chart-card card\"").len() - 1u64
     assert card_count == 35u64
-    let hero_plots = page.split("<div class=\"fig-plot\">").len() - 1u64
-    let card_plots = page.split("<div class=\"card-plot\">").len() - 1u64
-    assert hero_plots + card_plots == 37u64
+    let hero_plots = page.split("<div class=\"fig-plot\" role=\"img\" aria-label=\"").len() - 1u64
+    let card_plots = page.split("<div class=\"card-plot\" role=\"img\" aria-label=\"").len() - 1u64
+    assert hero_plots + card_plots == 36u64
     let copy_count = page.split("data-copy=\"1\"").len() - 1u64
     assert copy_count == 6u64
 }
@@ -1441,7 +1462,7 @@ test "examples_html renders 35 cookbook cells with highlighted Blood code" {
     assert page.contains("navigator.clipboard.writeText")
     let cell_count = page.split("class=\"chart-card card cook-cell\"").len() - 1u64
     assert cell_count == 35u64
-    let plot_count = page.split("<div class=\"card-plot\">").len() - 1u64
+    let plot_count = page.split("<div class=\"card-plot\" role=\"img\" aria-label=\"").len() - 1u64
     assert plot_count == 35u64
     let copy_count = page.split("data-copy=\"1\"").len() - 1u64
     assert copy_count == 35u64
@@ -1663,22 +1684,22 @@ pub fn demos_html() -> str {
 
     s.push("<main id=\"top\" class=\"wrap\">\n")
     s.push("<section class=\"demos-intro\">\n")
-    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>DEMOS</span><span class=\"badge\">3 DEMOS</span><span class=\"rule\"></span><span>Blood 0.0.22</span></div>\n")
-    s.push("<h1 class=\"display\">Three live <em>demos</em>, one Wasm core.</h1>\n")
-    s.push("<p class=\"hero-lede\">Every demo runs in your browser against the pure <code>hemocharts</code> core compiled to WebAssembly: an interactive chart playground, a four-engine benchmark with a live streaming waveform, and a rectangular brush connected to a linked histogram. No JavaScript charting library or framework is used by the playground or the brush.</p>\n")
+    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>DEMOS</span><span class=\"badge\">LIVE</span><span class=\"rule\"></span><span>Blood 0.0.22</span></div>\n")
+    s.push("<h1 class=\"display\">Interactive <em>demos</em></h1>\n")
+    s.push("<p class=\"hero-lede\">Explore the Wasm playground, stream data through four chart engines, or brush points to update a linked histogram. Try animated materials in the FX playground.</p>\n")
     s.push("<p class=\"hero-warn\"><strong>An honest experiment.</strong> These demos showcase an early pre-alpha built in Blood 0.0.22. Timings are measured locally in your browser, not on a calibrated leaderboard.</p>\n")
     s.push("</section>\n")
 
     s.push("<section class=\"section\" id=\"demos\">\n")
     s.push("<div class=\"sec-head\"><div class=\"sec-num\">01</div><div>\n")
     s.push("<h2>Interactive demos</h2>\n")
-    s.push("<p class=\"sec-desc\">Pick a demo to explore the shared Wasm surface in fullscreen, benchmark it against established engines, or brush a live linked view.</p>\n")
+    s.push("<p class=\"sec-desc\">Pick a demo to explore the shared Wasm surface in fullscreen, benchmark it against established engines, brush a live linked view, or explore GPU materials.</p>\n")
     s.push("</div></div>\n")
     s.push("<div class=\"demo-grid\">\n")
 
     s.push(demo_card("01 / PLAYGROUND", "Interactive Wasm Playground", "./playground/index.html",
         "Explore 35 chart types plus two stress clouds, Bench 2k and Bench 20k, rendered in WebAssembly. Switch between 4 themes and FillPatterns (including Halftone, Hatch, and Crosshatch), add data with + data, zoom and pan, toggle series from clickable legends, and watch eased animations.",
-        ["35 chart types", "Bench 2k / Bench 20k", "4 themes", "<code>FillPattern</code>", "Crosshatch", "Vial", "+ data", "zoom / pan", "clickable legends", "eased animations"]))
+        ["35 chart types", "Bench 2k / Bench 20k", "4 themes", "<code>FillPattern</code>", "Crosshatch", "+ data", "zoom / pan", "clickable legends", "eased animations"]))
 
     s.push(demo_card("02 / BENCHMARK & STREAMING", "4-Engine Benchmark + Live 60 fps ECG", "./benchmark.html",
         "A live in-browser comparison of hemocharts Wasm against Chart.js 4.4.9, ECharts 5.6.0 and uPlot 1.6.32 on up to 20,000 points, with hemocharts.hbar halftone summaries of the timings. Below the benchmark, a 60 fps sliding-window ECG pushes fresh samples into a Blood Wasm ring-buffer and re-renders every frame.",
@@ -1687,6 +1708,10 @@ pub fn demos_html() -> str {
     s.push(demo_card("03 / BRUSH + LINKED VIEWS", "Rectangular Brush (select_rect)", "./brush.html",
         "Drag a selection box over 2,000 scatter points in Wasm: hemocharts.select_rect filters the Frame and rebuilds a linked 16-bin histogram in ~250 µs. Hover a histogram bar for an exact hit_test tooltip, or clear the selection to restore the full distribution.",
         ["2,000 scatter points", "<code>select_rect</code>", "16-bin histogram", "~250 µs", "hover tooltips", "zero chart libraries"]))
+
+    s.push(demo_card("04 / WEBGL2", "FX playground", "./fx.html",
+        "Choose a chart and switch materials. Inspect marks, pin a selection or pause motion while the chart geometry stays fixed.",
+        ["hemocharts.fx", "WebGL2", "Blood Frame"]))
 
     s.push("</div>\n</section>\n")
 
@@ -1697,14 +1722,15 @@ pub fn demos_html() -> str {
     s
 }
 
-test "all docs pages share the four-link editorial navigation" {
-    for page in [site_html(), examples_html(), demos_html(), benchmark_html(), brush_html()] {
+test "all docs pages share the five-link editorial navigation" {
+    for page in [site_html(), examples_html(), demos_html(), benchmark_html(), brush_html(), fx_html()] {
         assert page.contains("href=\"./index.html\"")
         assert page.contains(">Showcase</a>")
         assert page.contains("href=\"./examples.html\"")
         assert page.contains(">Cookbook</a>")
         assert page.contains("href=\"./demos.html\"")
         assert page.contains(">Demos</a>")
+        assert page.contains(">FX</a>")
         assert page.contains("href=\"https://github.com/fcaravaca/hemocharts\"")
         assert page.contains(">GitHub ↗</a>")
         assert page.contains("<img src=\"./favicon.svg\" alt=\"\" width=\"22\" height=\"22\">")
@@ -1725,12 +1751,13 @@ test "all docs pages share the four-link editorial navigation" {
     assert !brush_html().contains("cdn.jsdelivr.net")
 }
 
-test "demos_html links to all three interactive demos" {
+test "demos_html links to the interactive demos" {
     let page = demos_html()
     assert page.contains("<link rel=\"icon\" type=\"image/svg+xml\" href=\"./favicon.svg\">")
     assert page.contains("class=\"demo-grid\"")
     let card_count = page.split("class=\"demo-card\"").len() - 1u64
-    assert card_count == 3u64
+    assert card_count == 4u64
+    assert !page.contains("./livebench/index.html")
     assert page.contains("01 / PLAYGROUND")
     assert page.contains("Interactive Wasm Playground")
     assert page.contains("href=\"./playground/index.html\"")
@@ -1747,6 +1774,7 @@ test "demos_html links to all three interactive demos" {
     assert page.contains("20,000 points") && page.contains("hemocharts.hbar")
     assert page.contains("halftone summaries") && page.contains("60 fps")
     assert page.contains("ring-buffer")
+    assert page.contains("FX playground")
     assert page.contains("03 / BRUSH + LINKED VIEWS")
     assert page.contains("Rectangular Brush (select_rect)")
     assert page.contains("href=\"./brush.html\"")
@@ -1813,6 +1841,7 @@ pub fn main() needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.write_text("docs/index.html", site_html())?
     std.sys.write_text("docs/examples.html", examples_html())?
     std.sys.write_text("docs/demos.html", demos_html())?
+    std.sys.write_text("docs/fx.html", fx_html())?
     std.sys.write_text("docs/benchmark.html", benchmark_html())?
     std.sys.write_text("docs/brush.html", brush_html())?
 }
