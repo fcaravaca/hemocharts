@@ -22,6 +22,6 @@ Please include:
   packages (`allow_ffi: true`, `allow_callbacks: ["blood_ui_live_relayout_cb"]`)
   to render frames onto Canvas 2D and expose WebAssembly exports for the static
   documentation demos.
-- **`docs/playground/surface.wasm`** is compiled directly from
-  `examples/playground` via `examples/site/build_docs.sh` so the interactive
-  documentation site can be served statically from GitHub Pages.
+- **`surface.wasm`** is not committed to the repository; it is compiled from
+  source in CI (`.github/workflows/pages.yml`) via `examples/site/build_docs.sh`
+  when deploying the interactive documentation to GitHub Pages.
