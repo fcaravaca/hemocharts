@@ -76,7 +76,7 @@ priv fn brush_intern(mut e: BrushEncoder, s: str) -> u32 {
     }
 }
 
-priv fn brush_encode(f: hemocharts.Frame) -> Vec<u8> {
+pub fn brush_encode(f: hemocharts.Frame) -> Vec<u8> {
     let e = BrushEncoder {}
     let i: u64 = 0
     while i < BRUSH_HEADER_BYTES {

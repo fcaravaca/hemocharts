@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="hemocharts live European observability dashboard: six cross-filtered Wasm charts (dual-Y latency & throughput, halftone service breakdown, Europe choropleth, traffic heatmap, violin distribution, and 11-node service mesh topology) rendered from pure Blood core Frames.">
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
+<title>hemocharts · Live Dashboard</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;border-radius:0}
+html{scroll-behavior:smooth;scroll-padding-top:62px}
+body{margin:0;background:#090909;color:#e3e1dd;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+a{color:inherit}
+::selection{background:#ff4057;color:#090909}
+.topbar{position:sticky;top:0;z-index:30;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;min-height:52px;padding:8px 26px;background:rgba(9,9,9,.96);border-bottom:1px solid #23211e;backdrop-filter:blur(8px)}
+.brand-lockup{display:inline-flex;align-items:center;gap:0;line-height:1;white-space:nowrap}
+.brand,.brand-tool{display:inline-flex;align-items:center;gap:9px;font-weight:700;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#fff;text-decoration:none;white-space:nowrap}
+.brand img{display:block;width:22px;height:22px;flex:none}
+.brand-lockup .slash,.hero-fig .textlink{color:#ff4057}
+.brand-lockup a:hover{color:#ff4057}
+.top-meta{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:#8f8c86;white-space:nowrap}
+nav{margin-left:auto;display:flex;flex-wrap:wrap;min-height:36px}
+nav a{display:flex;align-items:center;padding:0 14px;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#8f8c86;text-decoration:none;border-left:1px solid #23211e;transition:color .15s,box-shadow .15s}
+nav a:hover,nav a:focus-visible{color:#fff;box-shadow:inset 0 -2px 0 #ff4057;outline:none}
+.wrap{max-width:1180px;margin:0 auto;padding:0 28px}
+.hero{padding:62px 0 56px;border-bottom:1px solid #23211e}
+.kicker{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#8f8c86}
+.kicker .name{color:#fff;font-weight:700}
+.kicker .slash{color:#ff4057}
+.badge{border:1px solid #ff4057;color:#ff4057;padding:3px 9px;font-size:9px;letter-spacing:.22em}
+.kicker .rule{flex:1;min-width:24px;height:1px;background:#23211e}
+h1.display{margin:28px 0 22px;max-width:19ch;font-family:'Arial Narrow','Helvetica Neue',Impact,sans-serif;font-size:clamp(40px,6.6vw,86px);font-weight:800;line-height:.98;letter-spacing:-.02em;text-transform:uppercase;color:#fff}
+h1.display em{color:#ff4057;font-style:normal}
+.hero-lede{max-width:78ch;margin:0 0 12px;font-size:14px;line-height:1.75;color:#c7c4be}
+.hero-warn{max-width:78ch;margin:0;font-size:11px;color:#8f8c86;border-left:2px solid #ff4057;padding-left:12px}
+.hero-warn strong{color:#e3e1dd;font-weight:700}
+.cta-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:30px 0 0}
+.btn{display:inline-block;padding:11px 20px;font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;text-decoration:none;border:1px solid #ff4057;background:#ff4057;color:#090909}
+.btn:hover{background:#e0344a;border-color:#e0344a}
+.btn.alt{background:transparent;color:#e3e1dd;border-color:#343230}
+.btn.alt:hover{border-color:#ff4057;color:#ff4057}
+.textlink{margin-left:6px;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#8f8c86;text-decoration:none;border-bottom:1px solid #343230;padding-bottom:2px}
+.textlink:hover{color:#ff4057;border-color:#ff4057}
+.hero-figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:48px}
+.hero-fig{margin:0;border:1px solid #23211e;background:#111110}
+.fig-head,.fig-foot{display:flex;align-items:center;gap:12px;padding:9px 13px;font-size:10px;letter-spacing:.12em;text-transform:uppercase}
+.fig-head{border-bottom:1px solid #23211e}
+.fig-num{color:#ff4057}
+.fig-title{color:#e3e1dd}
+.fig-theme{margin-left:auto;color:#8f8c86;font-size:9px}
+.card-plot,.fig-plot{position:relative}.card-canvas:focus-visible{outline:2px solid #ffbd52;outline-offset:3px}
+.hc-cursor{position:absolute;pointer-events:none;transform:translate(-50%,-50%);width:12px;height:12px;border:2px solid white;box-shadow:0 0 0 2px black;border-radius:50%}
+.hc-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.fig-plot{padding:10px;background:#090909}
+.fig-plot canvas{display:block;width:100%;aspect-ratio:420/240;height:auto;cursor:crosshair}
+.fig-foot{border-top:1px solid #23211e;color:#8f8c86;font-size:9px;text-transform:none;letter-spacing:.04em}
+.section{padding:70px 0;border-bottom:1px solid #23211e}
+.sec-head>*{min-width:0;overflow-wrap:anywhere}.sec-head{display:grid;grid-template-columns:76px 1fr;gap:20px;padding-bottom:20px;margin-bottom:28px;border-bottom:1px solid #343230}
+.sec-num{color:#ff4057;font-size:11px;letter-spacing:.2em;padding-top:6px}
+h2{margin:0 0 10px;font-family:'Arial Narrow','Helvetica Neue',Impact,sans-serif;font-size:clamp(30px,4vw,50px);font-weight:800;line-height:1;text-transform:uppercase;letter-spacing:-.01em;color:#fff}
+.sec-desc{margin:0;max-width:80ch;font-size:12px;color:#8f8c86}
+.sec-cta{display:inline-block;margin-top:16px;padding:9px 14px;border:1px solid #ff4057;color:#ff4057;font-size:10px;letter-spacing:.12em;text-transform:uppercase;text-decoration:none}
+.sec-cta:hover,.sec-cta:focus-visible{background:#ff4057;color:#090909;font-weight:700;outline:none}
+.pg-wrap{display:flex;flex-direction:column;align-items:center}
+.pg-bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;width:100%;max-width:980px;padding:10px 14px;border:1px solid #23211e;border-bottom:0;background:#111110;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#8f8c86}
+.pg-bar .dot{width:7px;height:7px;background:#ff4057;display:inline-block}
+.pg-bar .ok{color:#e3e1dd}
+.pg-bar .right{margin-left:auto;display:flex;gap:14px;align-items:center}
+.pg-bar a{color:#ff4057;text-decoration:none;border-bottom:1px solid #ff4057;padding-bottom:1px}
+.pg-bar a:hover{color:#fff;border-color:#fff}
+.pg-caption{width:100%;max-width:980px;margin-top:12px;font-size:11px;color:#8f8c86;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.pg-caption code{color:#e3e1dd}
+.fam{margin:0 0 38px}
+.fam-head{display:flex;align-items:baseline;gap:12px;padding:10px 0;margin-bottom:16px;border-bottom:1px solid #23211e}
+.fam-tag{color:#ff4057;font-size:10px;letter-spacing:.16em}
+.fam-head h3{margin:0;font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:#fff}
+.fam-count{font-size:10px;color:#8f8c86;letter-spacing:.1em}
+.fam-note{margin-left:auto;font-size:11px;color:#8f8c86}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px}
+.chart-card{display:flex;flex-direction:column;border:1px solid #23211e;background:#111110}
+.card-head{display:flex;align-items:center;gap:9px;padding:9px 12px;border-bottom:1px solid #23211e}
+.card-num{font-size:9px;color:#ff4057}
+.card-title{font-size:12px;font-weight:700;color:#e3e1dd}
+.card-fam{margin-left:auto;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:#8f8c86}
+.card-code{margin-left:10px;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:#8f8c86;text-decoration:none;white-space:nowrap;border-bottom:1px solid #343230;padding-bottom:1px}
+.card-code:hover,.card-code:focus-visible{color:#ff4057;border-color:#ff4057;outline:none}
+.card-plot{padding:8px;background:#090909;flex:1;display:flex;align-items:center}
+.card-plot canvas{display:block;width:100%;aspect-ratio:420/240;height:auto;cursor:crosshair}
+.card-api{display:block;padding:8px 12px;border-top:1px solid #23211e;font-size:10px;color:#8f8c86;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hc-tip{position:fixed;z-index:50;display:none;pointer-events:none;width:fit-content;padding:2px 6px;border:1px solid #4a4640;background:#141312;color:#f0eee9;font:500 10.5px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:normal;max-width:min(36ch,calc(100vw - 24px));overflow-wrap:anywhere}
+.gallery-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px}
+.gallery-label{font-size:9px;letter-spacing:.16em;color:#8f8c86}
+.gallery-theme{padding:5px 10px;border:1px solid #343230;background:transparent;color:#8f8c86;font:10px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
+.gallery-theme:hover{border-color:#ff4057;color:#e3e1dd}
+.gallery-theme.on{border-color:#ff4057;background:#ff4057;color:#090909;font-weight:700}
+.api-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(430px,100%),1fr));gap:16px}
+.doc-card{min-width:0;border:1px solid #23211e;background:#111110;display:flex;flex-direction:column}
+.doc-head{display:flex;justify-content:space-between;gap:12px;padding:10px 14px;border-bottom:1px solid #23211e;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#e3e1dd}
+.doc-head .tag{color:#ff4057}
+pre{margin:0;padding:14px 16px;overflow-x:auto;background:#0c0c0c;font:13.5px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#e3e1dd}
+pre code{font:inherit;font-size:13.5px;line-height:1.65;white-space:pre}
+.copy-btn{flex:none;padding:5px 10px;border:1px solid #343230;background:transparent;color:#e3e1dd;font:9px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.14em;text-transform:uppercase;cursor:pointer}
+.copy-btn:hover,.copy-btn:focus-visible{border-color:#ff4057;color:#ff4057;outline:none}
+.copy-btn.done{border-color:#ff4057;background:#ff4057;color:#090909;font-weight:700}
+.tok-kw{color:#ff4057;font-weight:700}
+.tok-type{color:#ffe6a3}
+.tok-fn{color:#ff8fb1}
+.tok-str{color:#a6d8b8}
+.tok-num{color:#ffb27a}
+.tok-com{color:#6e6b66;font-style:italic}
+.tok-enum{color:#c4b8ff}
+.doc-note{padding:10px 14px;border-top:1px solid #23211e;font-size:11px;color:#8f8c86}
+.wide-note{margin:16px 0 0;padding:12px 16px;border:1px solid #23211e;background:#111110;font-size:11px;color:#8f8c86}
+.wide-note strong{color:#e3e1dd}
+.bench-wrap{overflow-x:auto;border:1px solid #23211e;background:#111110}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{text-align:left;padding:11px 14px;border-bottom:1px solid #343230;color:#8f8c86;font-size:10px;font-weight:400;letter-spacing:.16em;text-transform:uppercase;white-space:nowrap}
+td{padding:12px 14px;border-bottom:1px solid #23211e;vertical-align:top}
+tr:last-child td{border-bottom:0}
+td.num{color:#ff4057;font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
+td.muted{color:#8f8c86;font-size:11px}
+.ok{color:#e3e1dd}
+.package-list{margin:20px 0 34px;border-top:1px solid #343230}
+.package-list>div{display:grid;grid-template-columns:minmax(190px,24%) 1fr;gap:12px;padding:15px 0;border-bottom:1px solid #23211e}
+.package-list dt{color:#ff4057;font-size:14px}.package-list dt small{display:block;color:#a6a29c;font-size:11px}
+.package-list dd{margin:0;color:#c7c4be;font-size:13px;line-height:1.6}.package-list strong{color:#fff}
+.package-list a{color:inherit;text-underline-offset:3px}
+@media(max-width:600px){.package-list>div{grid-template-columns:1fr;gap:5px}.package-list dt small{display:inline;margin-left:12px}}.status-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.status-card{border:1px solid #23211e;background:#111110;padding:18px}
+.status-card h3{margin:0 0 12px;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#ff4057}
+.status-card ul{margin:0;padding-left:16px;color:#8f8c86;font-size:12px}
+.status-card li{margin:7px 0}
+.status-card li span{color:#e3e1dd}
+.cmd-block{margin-top:16px;border:1px solid #23211e;background:#111110}
+.cmd-block .doc-head{border-bottom:1px solid #23211e}
+.footer{padding:26px 0 48px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#8f8c86}
+.footer a{color:#e3e1dd;text-decoration:none;border-bottom:1px solid #343230;padding-bottom:2px}
+.footer a:hover{color:#ff4057;border-color:#ff4057}
+@media(max-width:820px){.topbar{padding:8px 14px}.top-meta{display:none}nav a{padding:0 9px;font-size:9px}.wrap{padding:0 14px}.hero{padding:42px 0}.hero-figs{grid-template-columns:1fr}.sec-head{grid-template-columns:1fr;gap:8px}.api-grid{grid-template-columns:1fr}}
+@media(max-width:640px){.topbar{padding:8px 12px;gap:6px 10px}nav{margin-left:0;width:100%;min-height:0}nav a{padding:6px 8px;font-size:9px;letter-spacing:.1em;border-left:0}pre,pre code{font-size:12.5px;line-height:1.65}}
+.dash-intro{padding:46px 0 32px;border-bottom:1px solid #23211e}
+.dash-shell{margin-top:24px;border:1px solid #23211e;background:#111110;transition:background .15s ease,border-color .15s ease}
+.dash-shell[data-dash-theme="paper"]{background:#e2dfd8;border-color:#cbc7bf}
+.dash-shell[data-dash-theme="light"]{background:#f7f7f5;border-color:#dedede}
+.dash-bar{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid #23211e}
+.dash-shell[data-dash-theme="paper"] .dash-bar{border-bottom-color:#cbc7bf}
+.dash-shell[data-dash-theme="light"] .dash-bar{border-bottom-color:#dedede}
+.dash-group{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dash-label{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:#8f8c86;margin-right:2px}
+.dash-btn{padding:6px 10px;border:1px solid #343230;background:transparent;color:#8f8c86;font:10px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.08em;cursor:pointer}
+.dash-btn.sm{padding:4px 7px;font-size:9px}
+.dash-btn:hover,.dash-btn:focus-visible{border-color:#ff4057;color:#e3e1dd;outline:none}
+.dash-btn.on{border-color:#ff4057;background:#ff4057;color:#090909;font-weight:700}
+.dash-shell[data-dash-theme="paper"] .dash-btn,.dash-shell[data-dash-theme="light"] .dash-btn{border-color:#b8b4ac;color:#4a4845}
+.dash-shell[data-dash-theme="paper"] .dash-btn:hover,.dash-shell[data-dash-theme="light"] .dash-btn:hover{border-color:#ff4057;color:#090909}
+.dash-shell[data-dash-theme="paper"] .dash-btn.on,.dash-shell[data-dash-theme="light"] .dash-btn.on{border-color:#ff4057;background:#ff4057;color:#ffffff}
+.dash-filters{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}
+.dash-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid #343230;font-size:10px;color:#e3e1dd;background:#090909}
+.dash-pill[data-active="1"]{border-color:#ff4057;color:#ff4057}
+.dash-pill button{all:unset;cursor:pointer;font-size:11px;line-height:1;color:#8f8c86;padding-left:2px}
+.dash-pill button[hidden]{display:none}
+.dash-pill button:hover{color:#ff4057}
+.dash-shell[data-dash-theme="paper"] .dash-pill{background:#eae8e2;border-color:#b8b4ac;color:#111110}
+.dash-shell[data-dash-theme="light"] .dash-pill{background:#ffffff;border-color:#cccccc;color:#111110}
+.dash-us{font-size:10px;color:#8f8c86;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dash-us strong{color:#ff4057;font-size:12px;margin-left:4px}
+.dash-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-bottom:1px solid #23211e}
+.dash-shell[data-dash-theme="paper"] .dash-kpis{border-bottom-color:#cbc7bf}
+.dash-shell[data-dash-theme="light"] .dash-kpis{border-bottom-color:#dedede}
+.dash-kpi{padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.dash-kpi+.dash-kpi{border-left:1px solid #23211e}
+.dash-shell[data-dash-theme="paper"] .dash-kpi+.dash-kpi{border-left-color:#cbc7bf}
+.dash-shell[data-dash-theme="light"] .dash-kpi+.dash-kpi{border-left-color:#dedede}
+.dash-kpi-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dash-kpi-label{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:#8f8c86}
+.dash-kpi-badge{font-size:9px;padding:2px 6px;border:1px solid #343230;color:#8f8c86;font-variant-numeric:tabular-nums}
+.dash-kpi-badge.warn{border-color:#ff4057;color:#ff4057}
+.dash-kpi-val{font-size:22px;font-weight:700;color:#e3e1dd;font-variant-numeric:tabular-nums;line-height:1.15}
+.dash-kpi-val.accent{color:#ff4057}
+.dash-shell[data-dash-theme="paper"] .dash-kpi-val,.dash-shell[data-dash-theme="light"] .dash-kpi-val{color:#111110}
+.dash-shell[data-dash-theme="paper"] .dash-kpi-val.accent,.dash-shell[data-dash-theme="light"] .dash-kpi-val.accent{color:#d91f3a}
+.dash-kpi-sub{font-size:10px;color:#8f8c86}
+.dash-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px;padding:14px}
+.dash-panel{min-width:0;border:1px solid #23211e;background:#0d0d0c;display:flex;flex-direction:column}
+.dash-shell[data-dash-theme="paper"] .dash-panel{background:#eae8e2;border-color:#cbc7bf}
+.dash-shell[data-dash-theme="light"] .dash-panel{background:#ffffff;border-color:#dedede}
+.dash-span-8{grid-column:span 8}
+.dash-span-4{grid-column:span 4}
+.dash-span-6{grid-column:span 6}
+.dash-span-5{grid-column:span 5}
+.dash-span-7{grid-column:span 7}
+.dash-panel .card-head{padding:8px 12px;border-bottom:1px solid #23211e;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dash-head-tools{margin-left:auto;display:inline-flex;align-items:center;gap:4px}
+.dash-shell[data-dash-theme="paper"] .dash-panel .card-head{border-bottom-color:#cbc7bf}
+.dash-shell[data-dash-theme="light"] .dash-panel .card-head{border-bottom-color:#dedede}
+.dash-shell[data-dash-theme="paper"] .dash-panel .card-title,.dash-shell[data-dash-theme="light"] .dash-panel .card-title{color:#111110}
+.dash-plot{padding:8px;background:#090909}
+.dash-shell[data-dash-theme="paper"] .dash-plot{background:#eae8e2}
+.dash-shell[data-dash-theme="light"] .dash-plot{background:#ffffff}
+.dash-plot canvas{display:block;width:100%;height:auto}
+.dash-plot canvas[data-clickable="1"]{cursor:pointer}
+#dash-latency{cursor:crosshair}
+.dash-foot{padding:8px 12px;border-top:1px solid #23211e;font-size:10px;color:#8f8c86;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.dash-shell[data-dash-theme="paper"] .dash-foot{border-top-color:#cbc7bf;color:#55524d}
+.dash-shell[data-dash-theme="light"] .dash-foot{border-top-color:#dedede;color:#666666}
+.dash-foot code{color:#e3e1dd}
+.dash-shell[data-dash-theme="paper"] .dash-foot code,.dash-shell[data-dash-theme="light"] .dash-foot code{color:#111110}
+#dash-status{padding:10px 16px;border-top:1px solid #23211e;font-size:10px;letter-spacing:.08em;color:#8f8c86;margin:0}
+.dash-shell[data-dash-theme="paper"] #dash-status{border-top-color:#cbc7bf;color:#55524d}
+.dash-shell[data-dash-theme="light"] #dash-status{border-top-color:#dedede;color:#666666}
+@media(max-width:960px){.dash-span-8,.dash-span-4,.dash-span-6,.dash-span-5,.dash-span-7{grid-column:span 12}.dash-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-kpi:nth-child(3){border-left:none;border-top:1px solid #23211e}.dash-kpi:nth-child(4){border-top:1px solid #23211e}.dash-filters{margin-left:0}}
+@media(max-width:560px){.dash-kpis{grid-template-columns:1fr}.dash-kpi+.dash-kpi{border-left:none;border-top:1px solid #23211e}}
+</style>
+</head>
+<body>
+<header class="topbar">
+<span class="brand-lockup"><a class="brand" href="./index.html"><img src="./favicon.svg" alt="" width="22" height="22">hemocharts</a><span class="slash"> / </span><a class="brand-tool" href="https://github.com/anomalyco/blood" target="_blank" rel="noopener noreferrer">BLOOD 0.0.23</a></span>
+<span class="top-meta">Experimental pre-alpha</span>
+<nav aria-label="Pages">
+<a href="./index.html">Showcase</a><a href="./examples.html">Cookbook</a><a href="./fx.html">FX</a><a class="active" href="./demos.html" aria-current="page">Demos</a><a href="https://github.com/fcaravaca/hemocharts">GitHub ↗</a>
+</nav>
+</header>
+<main id="top" class="wrap">
+<section class="dash-intro">
+<div class="kicker"><span class="name">hemocharts</span><span class="slash">/</span><span>OBSERVABILITY DASHBOARD</span><span class="badge">6 LINKED FRAMES</span><span class="rule"></span><span>Blood 0.0.23 · Pure Core Wasm</span></div>
+<h1 class="display">Six views, one <em>Wasm core</em>.</h1>
+<p class="hero-lede">A cross-filtered European edge telemetry workbench built entirely with <code>hemocharts</code> compiled to WebAssembly. Click any service bar, violin group, European country, or mesh node to filter all six charts in sub-millisecond time, switch metrics or graph layouts inline, and toggle themes live.</p>
+</section>
+<section class="section" id="dashboard">
+<div class="dash-shell" id="dash-shell" data-dash-theme="ink">
+<div class="dash-bar">
+<div class="dash-group" role="group" aria-label="Time range"><span class="dash-label">Window</span><button type="button" class="dash-btn on" data-dash-range="0" aria-pressed="true">24h</button><button type="button" class="dash-btn" data-dash-range="1" aria-pressed="false">7d</button><button type="button" class="dash-btn" data-dash-range="2" aria-pressed="false">30d</button></div>
+<div class="dash-group" role="group" aria-label="Theme"><span class="dash-label">Theme</span><button type="button" class="dash-btn on" data-dash-theme-btn="0" data-theme-name="ink" aria-pressed="true">ink</button><button type="button" class="dash-btn" data-dash-theme-btn="1" data-theme-name="vault" aria-pressed="false">vault</button><button type="button" class="dash-btn" data-dash-theme-btn="2" data-theme-name="paper" aria-pressed="false">paper</button><button type="button" class="dash-btn" data-dash-theme-btn="3" data-theme-name="light" aria-pressed="false">light</button></div>
+<div class="dash-filters">
+<span class="dash-pill" id="dash-svc-pill" data-active="0"><span data-dash-svc-label>All services</span><button type="button" id="dash-clear-svc" aria-label="Clear service filter" hidden>×</button></span>
+<span class="dash-pill" id="dash-cty-pill" data-active="0"><span data-dash-cty-label>All Europe</span><button type="button" id="dash-clear-cty" aria-label="Clear country filter" hidden>×</button></span>
+<button type="button" class="dash-btn" id="dash-reset">Reset</button>
+<span class="dash-us">6 frames<strong data-dash-us>—</strong> µs</span>
+</div>
+</div>
+<div class="dash-kpis">
+<div class="dash-kpi"><div class="dash-kpi-head"><span class="dash-kpi-label">Median latency (p50)</span></div><strong class="dash-kpi-val" data-kpi-p50>—</strong><span class="dash-kpi-sub">Window average</span></div>
+<div class="dash-kpi"><div class="dash-kpi-head"><span class="dash-kpi-label">Tail latency (p95)</span><span class="dash-kpi-badge" data-kpi-slo>—</span></div><strong class="dash-kpi-val accent" data-kpi-p95>—</strong><span class="dash-kpi-sub"><span data-kpi-dp95>—</span> vs baseline · SLO ≤ 60 ms</span></div>
+<div class="dash-kpi"><div class="dash-kpi-head"><span class="dash-kpi-label">Throughput</span><span class="dash-kpi-badge" data-kpi-drps>—</span></div><strong class="dash-kpi-val" data-kpi-rps>—</strong><span class="dash-kpi-sub">req / s · filtered slice</span></div>
+<div class="dash-kpi"><div class="dash-kpi-head"><span class="dash-kpi-label">Error rate</span></div><strong class="dash-kpi-val" data-kpi-err>—</strong><span class="dash-kpi-sub">5xx ratio</span></div>
+</div>
+<div class="dash-grid">
+<article class="dash-panel dash-span-8">
+<div class="card-head"><span class="card-num">01</span><span class="card-title">Latency envelope &amp; throughput</span><span class="card-fam">Dual-Y · hover to sweep</span></div>
+<div class="dash-plot"><canvas id="dash-latency" style="aspect-ratio:760/310" aria-label="Dual-Y latency p50/p95 envelope and throughput bars with SLO band and peak callout"></canvas></div>
+<div class="dash-foot"><span><code>Chart.render</code> · <code>y2</code> · <code>YBand</code> · <code>Callout</code> · <code>TickFormat</code></span><span>X-sweep crosshair</span></div>
+</article>
+<article class="dash-panel dash-span-4">
+<div class="card-head"><span class="card-num">02</span><span class="card-title">By service</span><div class="dash-head-tools" role="group" aria-label="Service metric"><button type="button" class="dash-btn sm on" data-svc-metric="0">p95</button><button type="button" class="dash-btn sm" data-svc-metric="1">req/s</button><button type="button" class="dash-btn sm" data-svc-metric="2">err%</button></div></div>
+<div class="dash-plot"><canvas id="dash-services" data-clickable="1" style="aspect-ratio:420/310" aria-label="Horizontal bar chart by service; click a bar to cross-filter"></canvas></div>
+<div class="dash-foot"><span><code>hbar</code> · <code>FillPattern.Halftone</code></span><span>Click to filter</span></div>
+</article>
+<article class="dash-panel dash-span-6">
+<div class="card-head"><span class="card-num">03</span><span class="card-title">European edge nodes · p95</span><span class="card-fam">Click country to filter</span></div>
+<div class="dash-plot"><canvas id="dash-map" data-clickable="1" style="aspect-ratio:580/340" aria-label="Choropleth map of European edge node latency; click a country to cross-filter"></canvas></div>
+<div class="dash-foot"><span><code>from_geojson</code> · <code>choropleth</code></span><span data-dash-regions>Lazy GeoJSON</span></div>
+</article>
+<article class="dash-panel dash-span-6">
+<div class="card-head"><span class="card-num">04</span><span class="card-title">Traffic load · Day × 2h bucket</span><span class="card-fam">7 × 12 matrix</span></div>
+<div class="dash-plot"><canvas id="dash-heatmap" style="aspect-ratio:580/340" aria-label="Heatmap of traffic load across 7 days and 12 two-hour buckets"></canvas></div>
+<div class="dash-foot"><span><code>heatmap_themed</code> · <code>hit_test</code></span><span>Hover cell</span></div>
+</article>
+<article class="dash-panel dash-span-5">
+<div class="card-head"><span class="card-num">05</span><span class="card-title">Latency distribution</span><span class="card-fam">KDE + IQR</span></div>
+<div class="dash-plot"><canvas id="dash-violin" data-clickable="1" style="aspect-ratio:480/300" aria-label="Violin plot of latency distributions by service; click to filter"></canvas></div>
+<div class="dash-foot"><span><code>hemocharts.violin</code></span><span>Click to filter</span></div>
+</article>
+<article class="dash-panel dash-span-7">
+<div class="card-head"><span class="card-num">06</span><span class="card-title">Service mesh topology</span><div class="dash-head-tools" role="group" aria-label="Graph layout"><button type="button" class="dash-btn sm on" data-graph-layout="0">Layered</button><button type="button" class="dash-btn sm" data-graph-layout="1">Force</button><button type="button" class="dash-btn sm" data-graph-layout="2">Circular</button></div></div>
+<div class="dash-plot"><canvas id="dash-graph" data-clickable="1" style="aspect-ratio:680/300" aria-label="11-node directed service mesh topology; click a service node to cross-filter"></canvas></div>
+<div class="dash-foot"><span><code>graph_with</code> · 11 nodes · 18 directed edges</span><span>Click node to filter</span></div>
+</article>
+</div>
+<p id="dash-status" role="status">Loading Wasm surface…</p>
+</div>
+</section>
+<footer class="footer">
+<span>hemocharts · MIT License · Blood 0.0.23 experimental pre-alpha</span>
+<span><a href="https://github.com/fcaravaca/hemocharts">GitHub ↗</a> · <a href="./demos.html">Demos ↗</a> · <a href="./index.html">Showcase ↗</a> · <a href="#top">Back to top ↑</a></span>
+</footer>
+</main>
+<script>window.__HC_GEOJSON_URL = './playground/europe-110m.geojson';</script>
+<script type="module" src="./playground/js/dashboard.js"></script>
+</body>
+</html>

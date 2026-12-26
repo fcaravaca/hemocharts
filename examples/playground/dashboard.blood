@@ -1,0 +1,786 @@
+// European Edge Observability Dashboard bridge: pure hemocharts core in Wasm.
+//
+// Builds 6 linked views in one deterministic pass (`dash_update`) using only
+// the pure `hemocharts` core:
+//   0: Dual-Y Latency & Throughput (p95 area + p50 line on Y + req/s bars on Y2
+//      + YBand SLO + Callout peak + TickFormat.Affix / Compact)
+//   1: Service Breakdown (hbar with FillPattern.Halftone, switchable p95/rps/err,
+//      clickable cross-filter)
+//   2: European Edge Nodes (choropleth from lazy GeoJSON, clickable cross-filter)
+//   3: Traffic Load Heatmap (7 days x 12 two-hour buckets)
+//   4: Latency Distribution (violin KDE + IQR across 6 services, clickable)
+//   5: Service Mesh Topology (11-node multi-tier directed curved graph with
+//      Layered / Force / Circular layout switcher, clickable cross-filter)
+
+pub const DASH_LAT_W: u64 = 760u64
+pub const DASH_LAT_H: u64 = 310u64
+pub const DASH_SVC_W: u64 = 420u64
+pub const DASH_SVC_H: u64 = 310u64
+pub const DASH_MAP_W: u64 = 580u64
+pub const DASH_MAP_H: u64 = 340u64
+pub const DASH_HEAT_W: u64 = 580u64
+pub const DASH_HEAT_H: u64 = 340u64
+pub const DASH_VIOLIN_W: u64 = 480u64
+pub const DASH_VIOLIN_H: u64 = 300u64
+pub const DASH_GRAPH_W: u64 = 680u64
+pub const DASH_GRAPH_H: u64 = 300u64
+
+struct DashKpi {
+    p50_ms: f64 = 0.0
+    p95_ms: f64 = 0.0
+    rps: f64 = 0.0
+    err_pct: f64 = 0.0
+    delta_p95: f64 = 0.0
+    delta_rps: f64 = 0.0
+}
+
+struct DashState {
+    range: u64 = 0u64
+    theme_id: u64 = 0u64
+    service: i64 = -1i64
+    country: i64 = -1i64
+    svc_metric: u64 = 0u64
+    graph_layout: u64 = 0u64
+    geo: Vec<hemocharts.MapRegion> = []
+    lat_labels: Vec<str> = []
+    lat_p50: Vec<f64> = []
+    lat_p95: Vec<f64> = []
+    lat_rps: Vec<f64> = []
+    svc_vals: Vec<f64> = []
+    map_vals: Vec<f64> = []
+    heat_vals: Vec<Vec<f64>> = []
+    violin_meds: Vec<f64> = []
+    frames: Vec<hemocharts.Frame> = []
+    kpi: DashKpi = DashKpi {}
+}
+
+priv fn dash_service_names() -> Vec<str> {
+    ["gateway", "auth", "router", "ingest", "cache", "storage"]
+}
+
+priv fn dash_mesh_names() -> Vec<str> {
+    [
+        "edge-pop", "waf",
+        "gateway", "auth", "rate-limit", "router",
+        "ingest", "search", "cache",
+        "ts-db", "blob-store"
+    ]
+}
+
+// Map 11-node mesh index back to the 6 filterable core services (or -1).
+priv fn dash_mesh_to_service(node: u64) -> i64 {
+    match node {
+        2u64 => 0i64 // gateway
+        3u64 => 1i64 // auth
+        5u64 => 2i64 // router
+        6u64 => 3i64 // ingest
+        8u64 => 4i64 // cache
+        9u64 => 5i64 // ts-db -> storage
+        10u64 => 5i64 // blob-store -> storage
+        _ => -1i64
+    }
+}
+
+priv fn dash_day_names() -> Vec<str> {
+    ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+}
+
+priv fn dash_theme(id: u64) -> hemocharts.Theme {
+    match id {
+        1u64 => hemocharts.Theme.blood_vault()
+        2u64 => hemocharts.Theme.blood_paper()
+        3u64 => hemocharts.Theme.light()
+        _ => hemocharts.Theme.blood()
+    }
+}
+
+priv fn dash_fmt1(v: f64) -> str {
+    let neg = v < 0.0
+    let scaled = (v.abs() * 10.0).round().to_u64()
+    let prefix = if neg { "-" } else { "" }
+    "${prefix}${scaled / 10u64}.${scaled % 10u64}"
+}
+
+priv fn dash_fmt2(v: f64) -> str {
+    let neg = v < 0.0
+    let scaled = (v.abs() * 100.0).round().to_u64()
+    let prefix = if neg { "-" } else { "" }
+    let frac = scaled % 100u64
+    let pad = if frac < 10u64 { "0" } else { "" }
+    "${prefix}${scaled / 100u64}.${pad}${frac}"
+}
+
+priv fn dash_fmt_signed1(v: f64) -> str {
+    let sign = if v >= 0.0 { "+" } else { "" }
+    "${sign}${dash_fmt1(v)}%"
+}
+
+priv fn dash_hash(a: u64, b: u64, c: u64) -> f64 {
+    let x = (a * 2654435761u64 + b * 2246822519u64 + c * 3266489917u64 + 1337u64) % 997u64
+    x.to_f64() / 997.0
+}
+
+priv fn dash_service_factor(svc: i64) -> f64 {
+    match svc {
+        0i64 => 1.08
+        1i64 => 1.24
+        2i64 => 0.92
+        3i64 => 1.31
+        4i64 => 0.64
+        5i64 => 1.42
+        _ => 1.0
+    }
+}
+
+priv fn dash_country_factor(country: i64, geo_len: u64) -> f64 {
+    if country < 0i64 || country.to_u64() >= geo_len { return 1.0 }
+    0.78 + dash_hash(country.to_u64(), 19u64, 7u64) * 0.56
+}
+
+priv fn dash_range_factor(range: u64) -> f64 {
+    match range {
+        1u64 => 1.07
+        2u64 => 0.95
+        _ => 1.0
+    }
+}
+
+priv fn dash_time_labels(range: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    if range == 0u64 {
+        for i in 0u64..24u64 {
+            let p = if i < 10u64 { "0" } else { "" }
+            out.push("${p}${i}:00")
+        }
+    } else if range == 1u64 {
+        let days = dash_day_names()
+        for d in 0u64..7u64 {
+            for h in 0u64..4u64 {
+                let hr = h * 6u64
+                let p = if hr < 10u64 { "0" } else { "" }
+                out.push("${days[d]} ${p}${hr}h")
+            }
+        }
+    } else {
+        for i in 0u64..30u64 {
+            out.push("Day ${i + 1u64}")
+        }
+    }
+    out
+}
+
+priv fn dash_axis_labels(range: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    if range == 0u64 {
+        for i in 0u64..24u64 {
+            if i % 4u64 == 0u64 {
+                let p = if i < 10u64 { "0" } else { "" }
+                out.push("${p}${i}:00")
+            } else {
+                out.push("")
+            }
+        }
+    } else if range == 1u64 {
+        let days = dash_day_names()
+        for d in 0u64..7u64 {
+            for h in 0u64..4u64 {
+                if h == 0u64 {
+                    out.push(days[d].clone())
+                } else {
+                    out.push("")
+                }
+            }
+        }
+    } else {
+        for i in 0u64..30u64 {
+            if i % 5u64 == 0u64 {
+                out.push("Day ${i + 1u64}")
+            } else {
+                out.push("")
+            }
+        }
+    }
+    out
+}
+
+priv fn dash_build_latency(
+    range: u64, svc: i64, country: i64, geo_len: u64, theme: hemocharts.Theme
+) -> (hemocharts.Frame, Vec<str>, Vec<f64>, Vec<f64>, Vec<f64>, f64, f64, f64) {
+    let labels = dash_time_labels(range)
+    let axis_labels = dash_axis_labels(range)
+    let n = labels.len()
+    let f_svc = dash_service_factor(svc)
+    let f_cty = dash_country_factor(country, geo_len)
+    let f_rng = dash_range_factor(range)
+    let scale_f = f_svc * f_cty * f_rng
+    let rps_base = (if svc >= 0i64 { 2600.0 } else { 14500.0 }) * (if country >= 0i64 { 0.14 } else { 1.0 })
+
+    let p50: Vec<f64> = []
+    let p95: Vec<f64> = []
+    let rps_vec: Vec<f64> = []
+    let pts50: Vec<hemocharts.Point> = []
+    let pts95: Vec<hemocharts.Point> = []
+    let pts_rps: Vec<hemocharts.Point> = []
+    let sum50 = 0.0
+    let sum95 = 0.0
+    let sum_rps = 0.0
+    let peak_idx = 0u64
+    let peak_val = 0.0
+
+    for i in 0u64..n {
+        let t = i.to_f64() / std.num.max(1.0, (n - 1u64).to_f64())
+        let wave = (t * 6.2831853 + range.to_f64() * 0.9).sin() * 6.5
+            + (t * 15.70796 + f_svc * 2.1).cos() * 3.2
+        let jitter = (dash_hash(i, range + 3u64, (svc + 2i64).to_u64() + (country + 2i64).to_u64()) - 0.5) * 4.5
+        let spike_pos = if range == 0u64 { 15u64 } else if range == 1u64 { 18u64 } else { 21u64 }
+        let dist = if i > spike_pos { (i - spike_pos).to_f64() } else { (spike_pos - i).to_f64() }
+        let spike = if dist < 2.5 { (2.5 - dist) * 6.8 } else { 0.0 }
+
+        let v50 = std.num.clamp((24.0 + wave * 0.65 + jitter * 0.5 + spike * 0.55) * scale_f, 6.0, 140.0)
+        let spread = std.num.clamp((18.0 + (wave * 0.45).abs() + spike * 1.15 + jitter.abs()) * scale_f, 6.0, 90.0)
+        let v95 = v50 + spread
+        let vrps = std.num.max(120.0, rps_base * (0.72 + 0.32 * (t * 6.2831853 - 0.6).sin() + spike * 0.035 + jitter * 0.015))
+        p50.push(v50)
+        p95.push(v95)
+        rps_vec.push(vrps)
+        pts50.push(hemocharts.Point { x: i.to_f64(), y: v50 })
+        pts95.push(hemocharts.Point { x: i.to_f64(), y: v95 })
+        pts_rps.push(hemocharts.Point { x: i.to_f64(), y: vrps })
+        sum50 += v50
+        sum95 += v95
+        sum_rps += vrps
+        if v95 > peak_val {
+            peak_val = v95
+            peak_idx = i
+        }
+    }
+
+    let avg50 = sum50 / n.to_f64()
+    let avg95 = sum95 / n.to_f64()
+    let avg_rps = sum_rps / n.to_f64()
+
+    let is_dark = theme.background == "#090909"
+    let c_rps = if is_dark { "#ffffff1a" } else { "#0909091a" }
+    let c_p95 = if is_dark { "#ff8fb138" } else { "#ff405724" }
+    let c_p50 = if !theme.palette.is_empty() { theme.palette[0u64].clone() } else { "#ff4057" }
+    let slo_fill = if is_dark { "#ffffff0c" } else { "#0909090a" }
+    let slo_ink = if is_dark { "#8f8c86" } else { "#55524d" }
+
+    let chart = hemocharts.Chart {
+        series: [
+            hemocharts.Series { points: move pts_rps, name: "req/s", color: c_rps, kind: .Bar, secondary: true },
+            hemocharts.Series { points: move pts95, name: "p95", color: c_p95, kind: .Area },
+            hemocharts.Series { points: move pts50, name: "p50", color: c_p50, kind: .Line }
+        ],
+        x: hemocharts.Axis {
+            kind: .Category,
+            categories: move axis_labels,
+            tick_target: 8u64
+        },
+        y: hemocharts.Axis {
+            kind: .Linear,
+            min: .Some(0.0),
+            pad: 0.16,
+            tick_target: 5u64,
+            format: .Affix { prefix: "", suffix: " ms" }
+        },
+        y2: hemocharts.Axis {
+            kind: .Linear,
+            min: .Some(0.0),
+            pad: 0.25,
+            tick_target: 4u64,
+            format: .Compact
+        },
+        annotations: [
+            hemocharts.Annotation.YBand {
+                y0: 0.0, y1: 60.0,
+                label: "SLO <= 60 ms",
+                fill: slo_fill,
+                color: slo_ink
+            },
+            hemocharts.Annotation.Callout {
+                x: peak_idx.to_f64(),
+                y: peak_val,
+                label: "Peak ${dash_fmt1(peak_val)} ms",
+                color: theme.accent.clone()
+            }
+        ],
+        options: hemocharts.Options { width: DASH_LAT_W, height: DASH_LAT_H, pad: 14.0 },
+        background: theme.background.clone(),
+        legend: true,
+        index_hits: true
+    }
+    let frame = chart.render(theme)
+    (move frame, move labels, move p50, move p95, move rps_vec, avg50, avg95, avg_rps)
+}
+
+priv fn dash_build_services(
+    range: u64, svc: i64, country: i64, geo_len: u64, metric: u64, theme: hemocharts.Theme
+) -> (hemocharts.Frame, Vec<f64>) {
+    let names = dash_service_names()
+    let f_cty = dash_country_factor(country, geo_len)
+    let f_rng = dash_range_factor(range)
+    let vals: Vec<f64> = []
+    for i in 0u64..names.len() {
+        let j = (dash_hash(i, range + 11u64, (country + 3i64).to_u64()) - 0.5) * 6.0
+        let v = if metric == 1u64 {
+            // req/s in hundreds (e.g. 3.4k -> 3400)
+            let base = (3600.0 - i.to_f64() * 320.0) * (if country >= 0i64 { 0.16 } else { 1.0 }) * f_rng
+            (base + j * 45.0).round()
+        } else if metric == 2u64 {
+            // error rate %
+            let base = (0.09 + dash_service_factor(i.to_i64()) * 0.14) * f_cty * f_rng
+            ((std.num.max(0.02, base + j * 0.01)) * 100.0).round() / 100.0
+        } else {
+            // p95 ms
+            let base = 42.0 * dash_service_factor(i.to_i64()) * f_cty * f_rng
+            ((base + j) * 10.0).round() / 10.0
+        }
+        vals.push(v)
+    }
+
+    let t = theme
+    t.pattern = .Halftone
+    let frame = hemocharts.hbar(
+        names.clone(), vals.clone(),
+        hemocharts.Options { width: DASH_SVC_W, height: DASH_SVC_H, pad: 14.0 },
+        t.clone()
+    )
+    if svc >= 0i64 && svc.to_u64() < names.len() {
+        let accent = if !t.palette.is_empty() { t.palette[0u64].clone() } else { "#ff4057" }
+        let muted = if t.background == "#090909" { "#3b3835" } else { "#bdb9b0" }
+        let bar_idx: u64 = 0
+        for i in 0u64..frame.prims.len() {
+            match frame.prims[i] {
+                .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale, pattern_horizontal } => {
+                    if x > 1.0 && w > 0.0 && h < DASH_SVC_H.to_f64() - 10.0 {
+                        let new_fill = if bar_idx.to_i64() == svc { accent.clone() } else { muted.clone() }
+                        frame.prims[i] = hemocharts.Prim.Rect {
+                            x, y, w, h,
+                            fill: new_fill,
+                            stroke: stroke.clone(),
+                            width, radius, pattern,
+                            pattern_ink: pattern_ink.clone(),
+                            pattern_scale, pattern_horizontal
+                        }
+                        bar_idx += 1u64
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    (move frame, move vals)
+}
+
+priv fn dash_build_map(
+    geo: [hemocharts.MapRegion], range: u64, svc: i64, country: i64, theme: hemocharts.Theme
+) -> (hemocharts.Frame, Vec<f64>) {
+    let f_svc = dash_service_factor(svc)
+    let f_rng = dash_range_factor(range)
+    let regions: Vec<hemocharts.MapRegion> = []
+    let vals: Vec<f64> = []
+    let n = geo.len()
+    for i in 0u64..n {
+        let reg = geo[i]
+        let base = 24.0 + dash_hash(i, range + 23u64, (svc + 5i64).to_u64()) * 58.0
+        let v = std.num.clamp(base * f_svc * f_rng, 10.0, 120.0)
+        let disp = if country >= 0i64 && i.to_i64() != country { v * 0.35 } else { v }
+        vals.push((v * 10.0).round() / 10.0)
+        regions.push(hemocharts.MapRegion {
+            name: reg.name.clone(),
+            rings: reg.rings.clone(),
+            value: disp
+        })
+    }
+    let frame = hemocharts.choropleth(
+        regions,
+        .Equirectangular,
+        hemocharts.Options { width: DASH_MAP_W, height: DASH_MAP_H, pad: 10.0 },
+        theme
+    )
+    (move frame, move vals)
+}
+
+priv fn dash_build_heatmap(
+    range: u64, svc: i64, country: i64, geo_len: u64, theme: hemocharts.Theme
+) -> (hemocharts.Frame, Vec<Vec<f64>>) {
+    let f_svc = dash_service_factor(svc)
+    let f_cty = dash_country_factor(country, geo_len)
+    let f_rng = dash_range_factor(range)
+    let rows: Vec<Vec<f64>> = []
+    for d in 0u64..7u64 {
+        let row: Vec<f64> = []
+        let weekend = if d >= 5u64 { 0.72 } else { 1.0 }
+        for b in 0u64..12u64 {
+            let hr = b.to_f64() * 2.0
+            let diurnal = 32.0 + 48.0 * (-((hr - 14.0) * (hr - 14.0)) / 36.0).exp()
+            let noise = (dash_hash(d * 12u64 + b, range + 31u64, (svc + 4i64).to_u64() + (country + 4i64).to_u64()) - 0.5) * 14.0
+            let v = std.num.clamp((diurnal * weekend + noise) * f_svc * f_cty * f_rng * 0.85, 8.0, 99.0)
+            row.push(v.round())
+        }
+        rows.push(move row)
+    }
+    let frame = hemocharts.heatmap_themed(
+        rows.clone(),
+        hemocharts.Options { width: DASH_HEAT_W, height: DASH_HEAT_H, pad: 14.0 },
+        theme
+    )
+    (move frame, move rows)
+}
+
+priv fn dash_build_violin(
+    range: u64, svc: i64, country: i64, geo_len: u64, theme: hemocharts.Theme
+) -> (hemocharts.Frame, Vec<f64>) {
+    let names = dash_service_names()
+    let f_cty = dash_country_factor(country, geo_len)
+    let f_rng = dash_range_factor(range)
+    let groups: Vec<hemocharts.ViolinGroup> = []
+    let meds: Vec<f64> = []
+    for s in 0u64..names.len() {
+        let f_s = dash_service_factor(s.to_i64())
+        let mode_a = 22.0 * f_s * f_cty * f_rng
+        let mode_b = mode_a + 18.0 * f_s
+        let samples: Vec<f64> = []
+        let sum = 0.0
+        for k in 0u64..28u64 {
+            let u1 = dash_hash(s * 31u64 + k, range + 7u64, (country + 5i64).to_u64())
+            let u2 = dash_hash(k * 17u64 + s, range + 13u64, (country + 9i64).to_u64())
+            let center = if u1 < 0.68 { mode_a } else { mode_b }
+            let val = std.num.clamp(center + (u2 - 0.5) * 16.0 * f_s, 4.0, 130.0)
+            samples.push(val)
+            sum += val
+        }
+        meds.push((sum / 28.0 * 10.0).round() / 10.0)
+        groups.push(hemocharts.ViolinGroup { label: names[s].clone(), samples: move samples })
+    }
+    let t = theme
+    if svc >= 0i64 && svc.to_u64() < names.len() {
+        let accent = if !t.palette.is_empty() { t.palette[0u64].clone() } else { "#ff4057" }
+        let muted = if t.background == "#090909" { "#3b3835" } else { "#bdb9b0" }
+        let pal: Vec<str> = []
+        for i in 0u64..names.len() {
+            pal.push(if i.to_i64() == svc { accent.clone() } else { muted.clone() })
+        }
+        t.palette = move pal
+    }
+    let frame = hemocharts.violin(
+        groups,
+        hemocharts.Options { width: DASH_VIOLIN_W, height: DASH_VIOLIN_H, pad: 14.0 },
+        t
+    )
+    (move frame, move meds)
+}
+
+priv fn dash_build_graph(svc: i64, layout_id: u64, theme: hemocharts.Theme) -> hemocharts.Frame {
+    let names = dash_mesh_names()
+    let tiers: Vec<u64> = [0u64, 0u64, 1u64, 1u64, 1u64, 1u64, 2u64, 2u64, 2u64, 3u64, 3u64]
+    let nodes: Vec<hemocharts.GraphNode> = []
+    for i in 0u64..names.len() {
+        let mapped = dash_mesh_to_service(i)
+        let grp = if svc >= 0i64 {
+            if mapped == svc { 0u64 } else { 4u64 }
+        } else {
+            tiers[i]
+        }
+        nodes.push(hemocharts.GraphNode { label: names[i].clone(), group: grp })
+    }
+    let edges: Vec<hemocharts.GraphEdge> = [
+        hemocharts.GraphEdge { from: 0u64, to: 1u64, weight: 3.4 },
+        hemocharts.GraphEdge { from: 0u64, to: 2u64, weight: 2.2 },
+        hemocharts.GraphEdge { from: 1u64, to: 2u64, weight: 3.6 },
+        hemocharts.GraphEdge { from: 1u64, to: 4u64, weight: 1.8 },
+        hemocharts.GraphEdge { from: 2u64, to: 3u64, weight: 2.8 },
+        hemocharts.GraphEdge { from: 2u64, to: 4u64, weight: 2.4 },
+        hemocharts.GraphEdge { from: 2u64, to: 5u64, weight: 3.5 },
+        hemocharts.GraphEdge { from: 3u64, to: 5u64, weight: 1.9 },
+        hemocharts.GraphEdge { from: 3u64, to: 8u64, weight: 1.4 },
+        hemocharts.GraphEdge { from: 4u64, to: 5u64, weight: 2.0 },
+        hemocharts.GraphEdge { from: 5u64, to: 6u64, weight: 3.2 },
+        hemocharts.GraphEdge { from: 5u64, to: 7u64, weight: 2.6 },
+        hemocharts.GraphEdge { from: 5u64, to: 8u64, weight: 2.9 },
+        hemocharts.GraphEdge { from: 6u64, to: 8u64, weight: 1.7 },
+        hemocharts.GraphEdge { from: 6u64, to: 9u64, weight: 3.4 },
+        hemocharts.GraphEdge { from: 7u64, to: 10u64, weight: 2.5 },
+        hemocharts.GraphEdge { from: 8u64, to: 9u64, weight: 2.1 },
+        hemocharts.GraphEdge { from: 9u64, to: 10u64, weight: 1.6 }
+    ]
+    let layout = match layout_id {
+        1u64 => hemocharts.GraphLayout.Force
+        2u64 => hemocharts.GraphLayout.Circular
+        _ => hemocharts.GraphLayout.Layered
+    }
+    hemocharts.graph_with(
+        nodes, edges,
+        hemocharts.GraphOptions {
+            layout,
+            directed: true,
+            curved_edges: true,
+            size_by_degree: true
+        },
+        hemocharts.Options { width: DASH_GRAPH_W, height: DASH_GRAPH_H, pad: 18.0 },
+        theme
+    )
+}
+
+priv fn dash_rebuild(mut st: DashState) {
+    let theme = dash_theme(st.theme_id)
+    let geo_len = st.geo.len()
+    let (f0, labels, p50, p95, rps_v, avg50, avg95, avg_rps) = dash_build_latency(st.range, st.service, st.country, geo_len, theme.clone())
+    let (f1, svc_vals) = dash_build_services(st.range, st.service, st.country, geo_len, st.svc_metric, theme.clone())
+    let (f2, map_vals) = dash_build_map(st.geo.view_of(), st.range, st.service, st.country, theme.clone())
+    let (f3, heat_vals) = dash_build_heatmap(st.range, st.service, st.country, geo_len, theme.clone())
+    let (f4, violin_meds) = dash_build_violin(st.range, st.service, st.country, geo_len, theme.clone())
+    let f5 = dash_build_graph(st.service, st.graph_layout, theme)
+
+    let err_pct = std.num.clamp(0.08 + (avg95 - 40.0) * 0.004, 0.03, 1.85)
+    let delta_p95 = ((dash_hash(st.range, (st.service + 3i64).to_u64(), (st.country + 3i64).to_u64()) - 0.52) * 18.0 * 10.0).round() / 10.0
+    let delta_rps = ((dash_hash(st.range + 5u64, (st.service + 7i64).to_u64(), (st.country + 7i64).to_u64()) - 0.42) * 24.0 * 10.0).round() / 10.0
+
+    st.lat_labels = move labels
+    st.lat_p50 = move p50
+    st.lat_p95 = move p95
+    st.lat_rps = move rps_v
+    st.svc_vals = move svc_vals
+    st.map_vals = move map_vals
+    st.heat_vals = move heat_vals
+    st.violin_meds = move violin_meds
+    st.kpi = DashKpi { p50_ms: avg50, p95_ms: avg95, rps: avg_rps, err_pct, delta_p95, delta_rps }
+    st.frames = [move f0, move f1, move f2, move f3, move f4, move f5]
+}
+
+priv fn dash_write_str(text: str, mut out: [u8]) -> u32 {
+    let raw = std.bytes.of_str(text)
+    if raw.len() == 0u64 || raw.len() > out.len() { return 0u32 }
+    let i: u64 = 0
+    while i < raw.len() {
+        out[i] = raw[i]
+        i += 1u64
+    }
+    raw.len().to_u32()
+}
+
+@export("dash_open")
+pub fn dash_open() -> u64 {
+    let st = DashState { geo: hemocharts.gallery.europe_regions() }
+    dash_rebuild(mut st)
+    std.hot.box_new<DashState>(move st)
+}
+
+@export("dash_close")
+pub fn dash_close(handle: u64) {
+    if handle != 0u64 { std.hot.box_drop<DashState>(handle) }
+}
+
+@export("dash_load_geojson")
+pub fn dash_load_geojson(handle: u64, raw: [u8]) -> u32 {
+    if handle == 0u64 || raw.is_empty() { return 0u32 }
+    let regions = hemocharts.from_geojson(std.text.from_utf8_lossy(raw))
+    if regions.is_empty() { return 0u32 }
+    let count = regions.len().to_u32()
+    let st = std.hot.box_take<DashState>(handle)
+    st.geo = move regions
+    if st.country >= st.geo.len().to_i64() { st.country = -1i64 }
+    dash_rebuild(mut st)
+    std.hot.box_put<DashState>(handle, move st)
+    count
+}
+
+@export("dash_update")
+pub fn dash_update(
+    handle: u64, range: u32, theme: u32, service: i32, country: i32, svc_metric: u32, graph_layout: u32
+) -> u32 {
+    if handle == 0u64 { return 0u32 }
+    let st = std.hot.box_take<DashState>(handle)
+    st.range = if range > 2u32 { 0u64 } else { range.to_u64() }
+    st.theme_id = if theme > 3u32 { 0u64 } else { theme.to_u64() }
+    st.svc_metric = if svc_metric > 2u32 { 0u64 } else { svc_metric.to_u64() }
+    st.graph_layout = if graph_layout > 2u32 { 0u64 } else { graph_layout.to_u64() }
+    let svc_len = dash_service_names().len().to_i64()
+    st.service = if service >= 0i32 && service.to_i64() < svc_len { service.to_i64() } else { -1i64 }
+    st.country = if country >= 0i32 && country.to_i64() < st.geo.len().to_i64() { country.to_i64() } else { -1i64 }
+    dash_rebuild(mut st)
+    std.hot.box_put<DashState>(handle, move st)
+    1u32
+}
+
+@export("dash_read_frame")
+pub fn dash_read_frame(handle: u64, slot: u32, mut out: [u8]) -> u32 {
+    if handle == 0u64 { return 0u32 }
+    let st = std.hot.box_take<DashState>(handle)
+    let idx = slot.to_u64()
+    let n = if idx < st.frames.len() {
+        let packed = brush_encode(st.frames[idx])
+        if packed.len() <= out.len() {
+            let i: u64 = 0
+            while i < packed.len() {
+                out[i] = packed[i]
+                i += 1u64
+            }
+            packed.len().to_u32()
+        } else {
+            0u32
+        }
+    } else {
+        0u32
+    }
+    std.hot.box_put<DashState>(handle, move st)
+    n
+}
+
+@export("dash_read_summary")
+pub fn dash_read_summary(handle: u64, mut out: [u8]) -> u32 {
+    if handle == 0u64 { return 0u32 }
+    let st = std.hot.box_take<DashState>(handle)
+    let svc_names = dash_service_names()
+    let svc_label = if st.service >= 0i64 && st.service.to_u64() < svc_names.len() {
+        svc_names[st.service.to_u64()].clone()
+    } else {
+        "All services"
+    }
+    let cty_label = if st.country >= 0i64 && st.country.to_u64() < st.geo.len() {
+        st.geo[st.country.to_u64()].name.clone()
+    } else {
+        "All Europe"
+    }
+    let rps_int = st.kpi.rps.round().to_u64()
+    let slo_ok = if st.kpi.p95_ms <= 60.0 { "Within SLO" } else { "SLO breach" }
+    let json = "{\"p50\":\"${dash_fmt1(st.kpi.p50_ms)} ms\",\"p95\":\"${dash_fmt1(st.kpi.p95_ms)} ms\",\"rps\":\"${rps_int}\",\"err\":\"${dash_fmt2(st.kpi.err_pct)}%\",\"dp95\":\"${dash_fmt_signed1(st.kpi.delta_p95)}\",\"drps\":\"${dash_fmt_signed1(st.kpi.delta_rps)}\",\"slo\":\"${slo_ok}\",\"service\":\"${svc_label}\",\"country\":\"${cty_label}\",\"regions\":${st.geo.len()}}"
+    let n = dash_write_str(json, mut out)
+    std.hot.box_put<DashState>(handle, move st)
+    n
+}
+
+@export("dash_pick")
+pub fn dash_pick(handle: u64, slot: u32, x: f64, y: f64, mut out: [u8]) -> i32 {
+    if handle == 0u64 { return -1i32 }
+    let st = std.hot.box_take<DashState>(handle)
+    let idx = slot.to_u64()
+    if idx >= st.frames.len() {
+        std.hot.box_put<DashState>(handle, move st)
+        return -1i32
+    }
+    let frame = st.frames[idx]
+    let ret: i32 = -1i32
+
+    if idx == 0u64 {
+        if frame.x_map is .Some(xm) && !st.lat_labels.is_empty() {
+            let lo_px = std.num.min(xm.start, xm.end)
+            let hi_px = std.num.max(xm.start, xm.end)
+            if x >= lo_px - 8.0 && x <= hi_px + 8.0 && y >= 12.0 && y <= DASH_LAT_H.to_f64() - 24.0 {
+                let span = std.num.max(1.0, xm.end - xm.start)
+                let frac = std.num.clamp((x - xm.start) / span, 0.0, 1.0)
+                let max_i = (st.lat_labels.len() - 1u64).to_f64()
+                let bi = (frac * max_i).round().to_u64()
+                let snap_x = xm.start + (bi.to_f64() / std.num.max(1.0, max_i)) * (xm.end - xm.start)
+                let rps_k = dash_fmt1(st.lat_rps[bi] / 1000.0)
+                let tip = "${dash_fmt1(snap_x)}|${st.lat_labels[bi]} · p50 ${dash_fmt1(st.lat_p50[bi])} ms · p95 ${dash_fmt1(st.lat_p95[bi])} ms · ${rps_k}k req/s"
+                dash_write_str(tip, mut out)
+                ret = bi.to_i32()
+            }
+        }
+    } else if idx == 1u64 {
+        if hemocharts.hit_test(frame, x, y, 4.0) is .Some(h) {
+            let names = dash_service_names()
+            if h.point < names.len() && h.point < st.svc_vals.len() {
+                let unit = if st.svc_metric == 1u64 { " req/s" } else if st.svc_metric == 2u64 { "%" } else { " ms" }
+                let val_s = if st.svc_metric == 1u64 {
+                    "${st.svc_vals[h.point].round().to_u64()}"
+                } else if st.svc_metric == 2u64 {
+                    dash_fmt2(st.svc_vals[h.point])
+                } else {
+                    dash_fmt1(st.svc_vals[h.point])
+                }
+                let tip = "${names[h.point]} · ${val_s}${unit} · click to filter"
+                dash_write_str(tip, mut out)
+                ret = h.point.to_i32()
+            }
+        }
+    } else if idx == 2u64 {
+        if hemocharts.hit_test(frame, x, y, 4.0) is .Some(h) {
+            if h.point < st.geo.len() && h.point < st.map_vals.len() {
+                let tip = "${st.geo[h.point].name} · p95 ${dash_fmt1(st.map_vals[h.point])} ms · click to filter"
+                dash_write_str(tip, mut out)
+                ret = h.point.to_i32()
+            }
+        }
+    } else if idx == 3u64 {
+        if hemocharts.hit_test(frame, x, y, 2.0) is .Some(h) {
+            let days = dash_day_names()
+            let r = h.series
+            let c = h.point
+            if r < days.len() && r < st.heat_vals.len() && c < st.heat_vals[r].len() {
+                let h0 = c * 2u64
+                let h1 = h0 + 2u64
+                let p0 = if h0 < 10u64 { "0" } else { "" }
+                let p1 = if h1 < 10u64 { "0" } else { "" }
+                let tip = "${days[r]} · ${p0}${h0}:00–${p1}${h1}:00 · ${st.heat_vals[r][c].round().to_u64()}% load"
+                dash_write_str(tip, mut out)
+                ret = (r * 12u64 + c).to_i32()
+            }
+        }
+    } else if idx == 4u64 {
+        if hemocharts.hit_test(frame, x, y, 6.0) is .Some(h) {
+            let names = dash_service_names()
+            let gi = h.series
+            if gi < names.len() && gi < st.violin_meds.len() {
+                let tip = "${names[gi]} · mean ${dash_fmt1(st.violin_meds[gi])} ms · click to filter"
+                dash_write_str(tip, mut out)
+                ret = gi.to_i32()
+            }
+        }
+    } else if idx == 5u64 {
+        if hemocharts.hit_test(frame, x, y, 7.0) is .Some(h) {
+            let mesh = dash_mesh_names()
+            if h.point < mesh.len() {
+                let mapped = dash_mesh_to_service(h.point)
+                let tip = if mapped >= 0i64 {
+                    "${mesh[h.point]} · click to filter"
+                } else {
+                    "${mesh[h.point]} · ingress tier"
+                }
+                dash_write_str(tip, mut out)
+                ret = mapped.to_i32()
+            }
+        }
+    }
+
+    std.hot.box_put<DashState>(handle, move st)
+    ret
+}
+
+test "dash_open and dash_update build all 6 linked frames and respond to cross-filters" {
+    let handle = dash_open()
+    assert handle != 0u64
+
+    let buf = Vec.zeroed_u8(300000u64)
+    for slot in 0u32..6u32 {
+        let len = dash_read_frame(handle, slot, mut buf)
+        assert len > 72u32
+        assert std.bytes.load_u32_le(buf.view_of(), 0u64) == 0x4843424eu32
+    }
+
+    let sum_buf = Vec.zeroed_u8(512u64)
+    let sn0 = dash_read_summary(handle, mut sum_buf)
+    assert sn0 > 0u32
+    let s0 = std.text.from_utf8_slice(sum_buf.view_of()[0..sn0.to_u64()]) ?? ""
+    assert s0.contains("\"service\":\"All services\"")
+    assert s0.contains("\"country\":\"All Europe\"")
+
+    // Cross-filter by service=1 (auth), country=0, range=1 (7d), theme=2 (paper), metric=1 (rps), graph=1 (Force)
+    assert dash_update(handle, 1u32, 2u32, 1i32, 0i32, 1u32, 1u32) == 1u32
+    let sn1 = dash_read_summary(handle, mut sum_buf)
+    let s1 = std.text.from_utf8_slice(sum_buf.view_of()[0..sn1.to_u64()]) ?? ""
+    assert s1.contains("\"service\":\"auth\"")
+    assert !s1.contains("\"country\":\"All Europe\"")
+    assert s1 != s0
+
+    // Vertical X-sweep pick on dual-Y latency chart returns a valid bucket and crosshair prefix
+    let tip = Vec.zeroed_u8(256u64)
+    let bi = dash_pick(handle, 0u32, 300.0, 140.0, mut tip)
+    assert bi >= 0i32
+    let tip_str = std.text.from_utf8_slice(tip.view_of()[0..140u64]) ?? ""
+    assert tip_str.contains("|") && tip_str.contains("p50") && tip_str.contains("req/s")
+
+    dash_close(handle)
+}

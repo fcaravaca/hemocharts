@@ -23,5 +23,6 @@ Package {
         "bench_hbar", "bench_hbar_read",
         "stream_open", "stream_tick", "stream_read", "stream_close",
         "brush_open", "brush_select", "brush_read_scatter", "brush_read_hist", "brush_hist_pick", "brush_close",
+        "dash_open", "dash_close", "dash_load_geojson", "dash_update", "dash_read_frame", "dash_read_summary", "dash_pick",
     ] }
 }

@@ -1,0 +1,226 @@
+namespace site
+
+// Standalone European Edge Observability Dashboard demo page. Uses the shared
+// editorial CSS, brand lockup and navigation from main.blood; the 6 linked
+// canvases are driven by ./playground/js/dashboard.js against surface.wasm.
+
+priv fn dashboard_styles() -> str {
+    let s = ""
+    s.push(".dash-intro{padding:46px 0 32px;border-bottom:1px solid #23211e}\n")
+    s.push(".dash-shell{margin-top:24px;border:1px solid #23211e;background:#111110;transition:background .15s ease,border-color .15s ease}\n")
+    s.push(".dash-shell[data-dash-theme=\"paper\"]{background:#e2dfd8;border-color:#cbc7bf}\n")
+    s.push(".dash-shell[data-dash-theme=\"light\"]{background:#f7f7f5;border-color:#dedede}\n")
+    s.push(".dash-bar{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid #23211e}\n")
+    s.push(".dash-shell[data-dash-theme=\"paper\"] .dash-bar{border-bottom-color:#cbc7bf}\n")
+    s.push(".dash-shell[data-dash-theme=\"light\"] .dash-bar{border-bottom-color:#dedede}\n")
+    s.push(".dash-group{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}\n")
+    s.push(".dash-label{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:#8f8c86;margin-right:2px}\n")
+    s.push(".dash-btn{padding:6px 10px;border:1px solid #343230;background:transparent;color:#8f8c86;font:10px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.08em;cursor:pointer}\n")
+    s.push(".dash-btn.sm{padding:4px 7px;font-size:9px}\n")
+    s.push(".dash-btn:hover,.dash-btn:focus-visible{border-color:#ff4057;color:#e3e1dd;outline:none}\n")
+    s.push(".dash-btn.on{border-color:#ff4057;background:#ff4057;color:#090909;font-weight:700}\n")
+    s.push(".dash-shell[data-dash-theme=\"paper\"] .dash-btn,.dash-shell[data-dash-theme=\"light\"] .dash-btn{border-color:#b8b4ac;color:#4a4845}\n")
+    s.push(".dash-shell[data-dash-theme=\"paper\"] .dash-btn:hover,.dash-shell[data-dash-theme=\"light\"] .dash-btn:hover{border-color:#ff4057;color:#090909}\n")
+    s.push(".dash-shell[data-dash-theme=\"paper\"] .dash-btn.on,.dash-shell[data-dash-theme=\"light\"] .dash-btn.on{border-color:#ff4057;background:#ff4057;color:#ffffff}\n")
+    s.push(".dash-filters{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}\n")
+    s.push(".dash-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid #343230;font-size:10px;color:#e3e1dd;background:#090909}\n")
+    s.push(".dash-pill[data-active=\"1\"]{border-color:#ff4057;color:#ff4057}\n")
+    s.push(".dash-pill button{all:unset;cursor:pointer;font-size:11px;line-height:1;color:#8f8c86;padding-left:2px}\n")
+    s.push(".dash-pill button[hidden]{display:none}\n")
+    s.push(".dash-pill button:hover{color:#ff4057}\n")
+    s.push(".dash-shell[data-dash-theme=\"paper\"] .dash-pill{background:#eae8e2;border-color:#b8b4ac;color:#111110}\n")
+    s.push(".dash-shell[data-dash-theme=\"light\"] .dash-pill{background:#ffffff;border-color:#cccccc;color:#111110}\n")
+    s.push(".dash-us{font-size:10px;color:#8f8c86;font-variant-numeric:tabular-nums;white-space:nowrap}\n")
+    s.push(".dash-us strong{color:#ff4057;font-size:12px;margin-left:4px}\n")
+    s.push(".dash-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-bottom:1px solid #23211e}\n")
+    s.push(".dash-shell[data-dash-theme=\"paper\"] .dash-kpis{border-bottom-color:#cbc7bf}\n")
+    s.push(".dash-shell[data-dash-theme=\"light\"] .dash-kpis{border-bottom-color:#dedede}\n")
+    s.push(".dash-kpi{padding:14px 16px;display:flex;flex-direction:column;gap:4px}\n")
+    s.push(".dash-kpi+.dash-kpi{border-left:1px solid #23211e}\n")
+    s.push(".dash-shell[data-dash-theme=\"paper\"] .dash-kpi+.dash-kpi{border-left-color:#cbc7bf}\n")
+    s.push(".dash-shell[data-dash-theme=\"light\"] .dash-kpi+.dash-kpi{border-left-color:#dedede}\n")
+    s.push(".dash-kpi-head{display:flex;align-items:center;justify-content:space-between;gap:8px}\n")
+    s.push(".dash-kpi-label{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:#8f8c86}\n")
+    s.push(".dash-kpi-badge{font-size:9px;padding:2px 6px;border:1px solid #343230;color:#8f8c86;font-variant-numeric:tabular-nums}\n")
+    s.push(".dash-kpi-badge.warn{border-color:#ff4057;color:#ff4057}\n")
+    s.push(".dash-kpi-val{font-size:22px;font-weight:700;color:#e3e1dd;font-variant-numeric:tabular-nums;line-height:1.15}\n")
+    s.push(".dash-kpi-val.accent{color:#ff4057}\n")
+    s.push(".dash-shell[data-dash-theme=\"paper\"] .dash-kpi-val,.dash-shell[data-dash-theme=\"light\"] .dash-kpi-val{color:#111110}\n")
+    s.push(".dash-shell[data-dash-theme=\"paper\"] .dash-kpi-val.accent,.dash-shell[data-dash-theme=\"light\"] .dash-kpi-val.accent{color:#d91f3a}\n")
+    s.push(".dash-kpi-sub{font-size:10px;color:#8f8c86}\n")
+    s.push(".dash-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px;padding:14px}\n")
+    s.push(".dash-panel{min-width:0;border:1px solid #23211e;background:#0d0d0c;display:flex;flex-direction:column}\n")
+    s.push(".dash-shell[data-dash-theme=\"paper\"] .dash-panel{background:#eae8e2;border-color:#cbc7bf}\n")
+    s.push(".dash-shell[data-dash-theme=\"light\"] .dash-panel{background:#ffffff;border-color:#dedede}\n")
+    s.push(".dash-span-8{grid-column:span 8}\n")
+    s.push(".dash-span-4{grid-column:span 4}\n")
+    s.push(".dash-span-6{grid-column:span 6}\n")
+    s.push(".dash-span-5{grid-column:span 5}\n")
+    s.push(".dash-span-7{grid-column:span 7}\n")
+    s.push(".dash-panel .card-head{padding:8px 12px;border-bottom:1px solid #23211e;display:flex;align-items:center;gap:8px;flex-wrap:wrap}\n")
+    s.push(".dash-head-tools{margin-left:auto;display:inline-flex;align-items:center;gap:4px}\n")
+    s.push(".dash-shell[data-dash-theme=\"paper\"] .dash-panel .card-head{border-bottom-color:#cbc7bf}\n")
+    s.push(".dash-shell[data-dash-theme=\"light\"] .dash-panel .card-head{border-bottom-color:#dedede}\n")
+    s.push(".dash-shell[data-dash-theme=\"paper\"] .dash-panel .card-title,.dash-shell[data-dash-theme=\"light\"] .dash-panel .card-title{color:#111110}\n")
+    s.push(".dash-plot{padding:8px;background:#090909}\n")
+    s.push(".dash-shell[data-dash-theme=\"paper\"] .dash-plot{background:#eae8e2}\n")
+    s.push(".dash-shell[data-dash-theme=\"light\"] .dash-plot{background:#ffffff}\n")
+    s.push(".dash-plot canvas{display:block;width:100%;height:auto}\n")
+    s.push(".dash-plot canvas[data-clickable=\"1\"]{cursor:pointer}\n")
+    s.push("#dash-latency{cursor:crosshair}\n")
+    s.push(".dash-foot{padding:8px 12px;border-top:1px solid #23211e;font-size:10px;color:#8f8c86;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}\n")
+    s.push(".dash-shell[data-dash-theme=\"paper\"] .dash-foot{border-top-color:#cbc7bf;color:#55524d}\n")
+    s.push(".dash-shell[data-dash-theme=\"light\"] .dash-foot{border-top-color:#dedede;color:#666666}\n")
+    s.push(".dash-foot code{color:#e3e1dd}\n")
+    s.push(".dash-shell[data-dash-theme=\"paper\"] .dash-foot code,.dash-shell[data-dash-theme=\"light\"] .dash-foot code{color:#111110}\n")
+    s.push("#dash-status{padding:10px 16px;border-top:1px solid #23211e;font-size:10px;letter-spacing:.08em;color:#8f8c86;margin:0}\n")
+    s.push(".dash-shell[data-dash-theme=\"paper\"] #dash-status{border-top-color:#cbc7bf;color:#55524d}\n")
+    s.push(".dash-shell[data-dash-theme=\"light\"] #dash-status{border-top-color:#dedede;color:#666666}\n")
+    s.push("@media(max-width:960px){.dash-span-8,.dash-span-4,.dash-span-6,.dash-span-5,.dash-span-7{grid-column:span 12}.dash-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-kpi:nth-child(3){border-left:none;border-top:1px solid #23211e}.dash-kpi:nth-child(4){border-top:1px solid #23211e}.dash-filters{margin-left:0}}\n")
+    s.push("@media(max-width:560px){.dash-kpis{grid-template-columns:1fr}.dash-kpi+.dash-kpi{border-left:none;border-top:1px solid #23211e}}\n")
+    s
+}
+
+pub fn dashboard_html() -> str {
+    let title = "${PROJECT_NAME} · Live Dashboard"
+    let s = "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
+    s.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
+    s.push("<meta name=\"description\" content=\"${PROJECT_NAME} live European observability dashboard: six cross-filtered Wasm charts (dual-Y latency & throughput, halftone service breakdown, Europe choropleth, traffic heatmap, violin distribution, and 11-node service mesh topology) rendered from pure Blood core Frames.\">\n")
+    s.push("<link rel=\"icon\" type=\"image/svg+xml\" href=\"./favicon.svg\">\n")
+    s.push("<title>${title}</title>\n<style>\n${styles()}${dashboard_styles()}</style>\n</head>\n<body>\n")
+
+    s.push("<header class=\"topbar\">\n")
+    s.push("${brand()}\n")
+    s.push("<span class=\"top-meta\">Experimental pre-alpha</span>\n")
+    s.push(nav("demos"))
+    s.push("</header>\n")
+
+    s.push("<main id=\"top\" class=\"wrap\">\n")
+    s.push("<section class=\"dash-intro\">\n")
+    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>OBSERVABILITY DASHBOARD</span><span class=\"badge\">6 LINKED FRAMES</span><span class=\"rule\"></span><span>Blood 0.0.23 · Pure Core Wasm</span></div>\n")
+    s.push("<h1 class=\"display\">Six views, one <em>Wasm core</em>.</h1>\n")
+    s.push("<p class=\"hero-lede\">A cross-filtered European edge telemetry workbench built entirely with <code>hemocharts</code> compiled to WebAssembly. Click any service bar, violin group, European country, or mesh node to filter all six charts in sub-millisecond time, switch metrics or graph layouts inline, and toggle themes live.</p>\n")
+    s.push("</section>\n")
+
+    s.push("<section class=\"section\" id=\"dashboard\">\n")
+    s.push("<div class=\"dash-shell\" id=\"dash-shell\" data-dash-theme=\"ink\">\n")
+
+    // Top control bar
+    s.push("<div class=\"dash-bar\">\n")
+    s.push("<div class=\"dash-group\" role=\"group\" aria-label=\"Time range\"><span class=\"dash-label\">Window</span>")
+    for (rid, label) in [("0", "24h"), ("1", "7d"), ("2", "30d")] {
+        let on = if rid == "0" { " on" } else { "" }
+        let pressed = if rid == "0" { "true" } else { "false" }
+        s.push("<button type=\"button\" class=\"dash-btn${on}\" data-dash-range=\"${rid}\" aria-pressed=\"${pressed}\">${label}</button>")
+    }
+    s.push("</div>\n")
+
+    s.push("<div class=\"dash-group\" role=\"group\" aria-label=\"Theme\"><span class=\"dash-label\">Theme</span>")
+    for (tid, name, label) in [("0", "ink", "ink"), ("1", "vault", "vault"), ("2", "paper", "paper"), ("3", "light", "light")] {
+        let on = if tid == "0" { " on" } else { "" }
+        let pressed = if tid == "0" { "true" } else { "false" }
+        s.push("<button type=\"button\" class=\"dash-btn${on}\" data-dash-theme-btn=\"${tid}\" data-theme-name=\"${name}\" aria-pressed=\"${pressed}\">${label}</button>")
+    }
+    s.push("</div>\n")
+
+    s.push("<div class=\"dash-filters\">\n")
+    s.push("<span class=\"dash-pill\" id=\"dash-svc-pill\" data-active=\"0\"><span data-dash-svc-label>All services</span><button type=\"button\" id=\"dash-clear-svc\" aria-label=\"Clear service filter\" hidden>×</button></span>\n")
+    s.push("<span class=\"dash-pill\" id=\"dash-cty-pill\" data-active=\"0\"><span data-dash-cty-label>All Europe</span><button type=\"button\" id=\"dash-clear-cty\" aria-label=\"Clear country filter\" hidden>×</button></span>\n")
+    s.push("<button type=\"button\" class=\"dash-btn\" id=\"dash-reset\">Reset</button>\n")
+    s.push("<span class=\"dash-us\">6 frames<strong data-dash-us>—</strong> µs</span>\n")
+    s.push("</div>\n")
+    s.push("</div>\n")
+
+    // KPI strip
+    s.push("<div class=\"dash-kpis\">\n")
+    s.push("<div class=\"dash-kpi\"><div class=\"dash-kpi-head\"><span class=\"dash-kpi-label\">Median latency (p50)</span></div><strong class=\"dash-kpi-val\" data-kpi-p50>—</strong><span class=\"dash-kpi-sub\">Window average</span></div>\n")
+    s.push("<div class=\"dash-kpi\"><div class=\"dash-kpi-head\"><span class=\"dash-kpi-label\">Tail latency (p95)</span><span class=\"dash-kpi-badge\" data-kpi-slo>—</span></div><strong class=\"dash-kpi-val accent\" data-kpi-p95>—</strong><span class=\"dash-kpi-sub\"><span data-kpi-dp95>—</span> vs baseline · SLO ≤ 60 ms</span></div>\n")
+    s.push("<div class=\"dash-kpi\"><div class=\"dash-kpi-head\"><span class=\"dash-kpi-label\">Throughput</span><span class=\"dash-kpi-badge\" data-kpi-drps>—</span></div><strong class=\"dash-kpi-val\" data-kpi-rps>—</strong><span class=\"dash-kpi-sub\">req / s · filtered slice</span></div>\n")
+    s.push("<div class=\"dash-kpi\"><div class=\"dash-kpi-head\"><span class=\"dash-kpi-label\">Error rate</span></div><strong class=\"dash-kpi-val\" data-kpi-err>—</strong><span class=\"dash-kpi-sub\">5xx ratio</span></div>\n")
+    s.push("</div>\n")
+
+    // 6-panel chart grid (3 rows)
+    s.push("<div class=\"dash-grid\">\n")
+
+    // Row 1: Panel 0 Dual-Y Latency & Throughput (8 cols)
+    s.push("<article class=\"dash-panel dash-span-8\">\n")
+    s.push("<div class=\"card-head\"><span class=\"card-num\">01</span><span class=\"card-title\">Latency envelope &amp; throughput</span><span class=\"card-fam\">Dual-Y · hover to sweep</span></div>\n")
+    s.push("<div class=\"dash-plot\"><canvas id=\"dash-latency\" style=\"aspect-ratio:760/310\" aria-label=\"Dual-Y latency p50/p95 envelope and throughput bars with SLO band and peak callout\"></canvas></div>\n")
+    s.push("<div class=\"dash-foot\"><span><code>Chart.render</code> · <code>y2</code> · <code>YBand</code> · <code>Callout</code> · <code>TickFormat</code></span><span>X-sweep crosshair</span></div>\n")
+    s.push("</article>\n")
+
+    // Row 1: Panel 1 Service Breakdown (4 cols)
+    s.push("<article class=\"dash-panel dash-span-4\">\n")
+    s.push("<div class=\"card-head\"><span class=\"card-num\">02</span><span class=\"card-title\">By service</span><div class=\"dash-head-tools\" role=\"group\" aria-label=\"Service metric\">")
+    for (mid, label) in [("0", "p95"), ("1", "req/s"), ("2", "err%")] {
+        let on = if mid == "0" { " on" } else { "" }
+        s.push("<button type=\"button\" class=\"dash-btn sm${on}\" data-svc-metric=\"${mid}\">${label}</button>")
+    }
+    s.push("</div></div>\n")
+    s.push("<div class=\"dash-plot\"><canvas id=\"dash-services\" data-clickable=\"1\" style=\"aspect-ratio:420/310\" aria-label=\"Horizontal bar chart by service; click a bar to cross-filter\"></canvas></div>\n")
+    s.push("<div class=\"dash-foot\"><span><code>hbar</code> · <code>FillPattern.Halftone</code></span><span>Click to filter</span></div>\n")
+    s.push("</article>\n")
+
+    // Row 2: Panel 2 Europe Choropleth (6 cols)
+    s.push("<article class=\"dash-panel dash-span-6\">\n")
+    s.push("<div class=\"card-head\"><span class=\"card-num\">03</span><span class=\"card-title\">European edge nodes · p95</span><span class=\"card-fam\">Click country to filter</span></div>\n")
+    s.push("<div class=\"dash-plot\"><canvas id=\"dash-map\" data-clickable=\"1\" style=\"aspect-ratio:580/340\" aria-label=\"Choropleth map of European edge node latency; click a country to cross-filter\"></canvas></div>\n")
+    s.push("<div class=\"dash-foot\"><span><code>from_geojson</code> · <code>choropleth</code></span><span data-dash-regions>Lazy GeoJSON</span></div>\n")
+    s.push("</article>\n")
+
+    // Row 2: Panel 3 Load Heatmap (6 cols)
+    s.push("<article class=\"dash-panel dash-span-6\">\n")
+    s.push("<div class=\"card-head\"><span class=\"card-num\">04</span><span class=\"card-title\">Traffic load · Day × 2h bucket</span><span class=\"card-fam\">7 × 12 matrix</span></div>\n")
+    s.push("<div class=\"dash-plot\"><canvas id=\"dash-heatmap\" style=\"aspect-ratio:580/340\" aria-label=\"Heatmap of traffic load across 7 days and 12 two-hour buckets\"></canvas></div>\n")
+    s.push("<div class=\"dash-foot\"><span><code>heatmap_themed</code> · <code>hit_test</code></span><span>Hover cell</span></div>\n")
+    s.push("</article>\n")
+
+    // Row 3: Panel 4 Latency Distribution Violin (5 cols)
+    s.push("<article class=\"dash-panel dash-span-5\">\n")
+    s.push("<div class=\"card-head\"><span class=\"card-num\">05</span><span class=\"card-title\">Latency distribution</span><span class=\"card-fam\">KDE + IQR</span></div>\n")
+    s.push("<div class=\"dash-plot\"><canvas id=\"dash-violin\" data-clickable=\"1\" style=\"aspect-ratio:480/300\" aria-label=\"Violin plot of latency distributions by service; click to filter\"></canvas></div>\n")
+    s.push("<div class=\"dash-foot\"><span><code>hemocharts.violin</code></span><span>Click to filter</span></div>\n")
+    s.push("</article>\n")
+
+    // Row 3: Panel 5 11-Node Service Mesh Topology (7 cols)
+    s.push("<article class=\"dash-panel dash-span-7\">\n")
+    s.push("<div class=\"card-head\"><span class=\"card-num\">06</span><span class=\"card-title\">Service mesh topology</span><div class=\"dash-head-tools\" role=\"group\" aria-label=\"Graph layout\">")
+    for (lid, label) in [("0", "Layered"), ("1", "Force"), ("2", "Circular")] {
+        let on = if lid == "0" { " on" } else { "" }
+        s.push("<button type=\"button\" class=\"dash-btn sm${on}\" data-graph-layout=\"${lid}\">${label}</button>")
+    }
+    s.push("</div></div>\n")
+    s.push("<div class=\"dash-plot\"><canvas id=\"dash-graph\" data-clickable=\"1\" style=\"aspect-ratio:680/300\" aria-label=\"11-node directed service mesh topology; click a service node to cross-filter\"></canvas></div>\n")
+    s.push("<div class=\"dash-foot\"><span><code>graph_with</code> · 11 nodes · 18 directed edges</span><span>Click node to filter</span></div>\n")
+    s.push("</article>\n")
+
+    s.push("</div>\n")
+    s.push("<p id=\"dash-status\" role=\"status\">Loading Wasm surface…</p>\n")
+    s.push("</div>\n</section>\n")
+
+    s.push("<footer class=\"footer\">\n")
+    s.push("<span>${PROJECT_NAME} · MIT License · Blood 0.0.23 experimental pre-alpha</span>\n")
+    s.push("<span><a href=\"https://github.com/fcaravaca/hemocharts\">GitHub ↗</a> · <a href=\"./demos.html\">Demos ↗</a> · <a href=\"./index.html\">Showcase ↗</a> · <a href=\"#top\">Back to top ↑</a></span>\n")
+    s.push("</footer>\n</main>\n")
+    s.push("<script>window.__HC_GEOJSON_URL = './playground/europe-110m.geojson';</script>\n")
+    s.push("<script type=\"module\" src=\"./playground/js/dashboard.js\"></script>\n")
+    s.push("</body>\n</html>\n")
+    s
+}
+
+test "dashboard_html renders the six-panel cross-filtered observability dashboard" {
+    let page = dashboard_html()
+    assert page.contains("<link rel=\"icon\" type=\"image/svg+xml\" href=\"./favicon.svg\">")
+    assert page.contains("<a class=\"active\" href=\"./demos.html\" aria-current=\"page\">Demos</a>")
+    assert page.contains("id=\"dash-latency\"")
+    assert page.contains("id=\"dash-services\"")
+    assert page.contains("id=\"dash-map\"")
+    assert page.contains("id=\"dash-heatmap\"")
+    assert page.contains("id=\"dash-violin\"")
+    assert page.contains("id=\"dash-graph\"")
+    assert page.contains(".dash-pill button[hidden]{display:none}")
+    assert page.contains("data-svc-metric=\"0\"") && page.contains("data-graph-layout=\"1\"")
+    assert page.contains("./playground/js/dashboard.js")
+    assert page.contains("./playground/europe-110m.geojson")
+    assert !page.contains("cdn.jsdelivr.net")
+}

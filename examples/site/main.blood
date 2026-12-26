@@ -1712,6 +1712,10 @@ pub fn demos_html() -> str {
         "Choose a chart and switch materials. Inspect marks, pin a selection or pause motion while the chart geometry stays fixed.",
         ["hemocharts.fx", "WebGL2", "Blood Frame"]))
 
+    s.push(demo_card("05 / DASHBOARD", "European Edge Observability", "./dashboard.html",
+        "Six linked Wasm charts on one screen: dual-Y latency & throughput with SLO band and peak callout, switchable halftone service breakdown, lazy-loaded Europe choropleth, day-by-hour traffic heatmap, violin latency distribution, and an 11-node service mesh with live Layered/Force/Circular layouts.",
+        ["6 linked views", "cross-filtering", "dual-Y + <code>Callout</code>", "Europe GeoJSON", "violin KDE", "11-node mesh"]))
+
     s.push("</div>\n</section>\n")
 
     s.push("<footer class=\"footer\">\n")
@@ -1722,7 +1726,7 @@ pub fn demos_html() -> str {
 }
 
 test "all docs pages share the five-link editorial navigation" {
-    for page in [site_html(), examples_html(), demos_html(), benchmark_html(), brush_html(), fx_html()] {
+    for page in [site_html(), examples_html(), demos_html(), benchmark_html(), brush_html(), dashboard_html(), fx_html()] {
         assert page.contains("href=\"./index.html\"")
         assert page.contains(">Showcase</a>")
         assert page.contains("href=\"./examples.html\"")
@@ -1740,7 +1744,7 @@ test "all docs pages share the five-link editorial navigation" {
     }
     assert site_html().contains("<a class=\"active\" href=\"./index.html\" aria-current=\"page\">Showcase</a>")
     assert examples_html().contains("<a class=\"active\" href=\"./examples.html\" aria-current=\"page\">Cookbook</a>")
-    for page in [demos_html(), benchmark_html(), brush_html()] {
+    for page in [demos_html(), benchmark_html(), brush_html(), dashboard_html()] {
         assert page.contains("<a class=\"active\" href=\"./demos.html\" aria-current=\"page\">Demos</a>")
     }
     assert !site_html().contains("cdn.jsdelivr.net")
@@ -1755,7 +1759,10 @@ test "demos_html links to the interactive demos" {
     assert page.contains("<link rel=\"icon\" type=\"image/svg+xml\" href=\"./favicon.svg\">")
     assert page.contains("class=\"demo-grid\"")
     let card_count = page.split("class=\"demo-card\"").len() - 1u64
-    assert card_count == 4u64
+    assert card_count == 5u64
+    assert page.contains("05 / DASHBOARD")
+    assert page.contains("European Edge Observability")
+    assert page.contains("href=\"./dashboard.html\"")
     assert !page.contains("./livebench/index.html")
     assert page.contains("01 / PLAYGROUND")
     assert page.contains("Interactive Wasm Playground")
@@ -1843,4 +1850,5 @@ pub fn main() needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.write_text("docs/fx.html", fx_html())?
     std.sys.write_text("docs/benchmark.html", benchmark_html())?
     std.sys.write_text("docs/brush.html", brush_html())?
+    std.sys.write_text("docs/dashboard.html", dashboard_html())?
 }
