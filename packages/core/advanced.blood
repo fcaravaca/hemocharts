@@ -430,8 +430,258 @@ pub struct GraphEdge {
     pub weight: f64 = 1.0
 }
 
-/// Directed weighted node-link graph with deterministic circular layout.
-pub fn graph(nodes: Vec<GraphNode>, edges: Vec<GraphEdge>, opts: Options, theme: Theme) -> Frame {
+/// Layout strategy for node-link graphs.
+@derive(Copy, Eq)
+pub enum GraphLayout {
+    /// Evenly spaced nodes around a circle.
+    Circular
+    /// Deterministic Fruchterman-Reingold force-directed layout.
+    Force
+    /// Left-to-right hierarchical layers with barycenter crossing reduction.
+    Layered
+    /// Aspect-matched rectangular grid.
+    Grid
+}
+
+/// Display and layout options for `graph_with`.
+pub struct GraphOptions {
+    pub layout: GraphLayout = .Circular
+    /// Draw directional arrowheads at target node boundaries.
+    pub directed: bool = true
+    /// Draw quadratic Bezier arcs (separating bidirectional edges cleanly).
+    pub curved_edges: bool = false
+    /// Scale each node's radius proportionally to its total degree (in + out).
+    pub size_by_degree: bool = false
+    /// Render numeric edge weights at each edge midpoint.
+    pub show_edge_labels: bool = false
+}
+
+priv fn adv_graph_fit(
+    xs: Vec<f64>, ys: Vec<f64>, left: f64, right: f64, top: f64, bottom: f64
+) -> (Vec<f64>, Vec<f64>) {
+    let n = xs.len()
+    let ox: Vec<f64> = []
+    let oy: Vec<f64> = []
+    if n == 0u64 { return (ox, oy) }
+    if n == 1u64 {
+        ox.push((left + right) * 0.5)
+        oy.push((top + bottom) * 0.5)
+        return (ox, oy)
+    }
+    let min_x = xs[0]
+    let max_x = xs[0]
+    let min_y = ys[0]
+    let max_y = ys[0]
+    for i in 1..n {
+        if xs[i] < min_x { min_x = xs[i] }
+        if xs[i] > max_x { max_x = xs[i] }
+        if ys[i] < min_y { min_y = ys[i] }
+        if ys[i] > max_y { max_y = ys[i] }
+    }
+    let span_x = max_x - min_x
+    let span_y = max_y - min_y
+    let w = std.num.max(1.0, right - left)
+    let h = std.num.max(1.0, bottom - top)
+    let cx = (left + right) * 0.5
+    let cy = (top + bottom) * 0.5
+    for i in 0..n {
+        let nx = if span_x > 1e-9 { left + (xs[i] - min_x) / span_x * w } else { cx }
+        let ny = if span_y > 1e-9 { top + (ys[i] - min_y) / span_y * h } else { cy }
+        ox.push(nx)
+        oy.push(ny)
+    }
+    (ox, oy)
+}
+
+// Deterministic Fruchterman-Reingold force-directed layout with center gravity.
+priv fn adv_graph_force(
+    n: u64, edges: Vec<GraphEdge>, max_w: f64, left: f64, right: f64, top: f64, bottom: f64
+) -> (Vec<f64>, Vec<f64>) {
+    let xs: Vec<f64> = []
+    let ys: Vec<f64> = []
+    let golden: f64 = 2.399963229728653
+    for i in 0..n {
+        let r = (i.to_f64() + 0.5).sqrt() / (n.to_f64().sqrt() + 0.5)
+        let ang = i.to_f64() * golden
+        xs.push(r * ang.cos())
+        ys.push(r * ang.sin())
+    }
+    let k = (4.0 / std.num.max(1.0, n.to_f64())).sqrt()
+    let k2 = k * k
+    let iters: u64 = 90u64
+    for step in 0..iters {
+        let temp = 0.28 * (1.0 - step.to_f64() / iters.to_f64())
+        let dx: Vec<f64> = []
+        let dy: Vec<f64> = []
+        for _ in 0..n {
+            dx.push(0.0)
+            dy.push(0.0)
+        }
+        // Pairwise repulsion + gentle center gravity.
+        for i in 0..n {
+            dx[i] -= xs[i] * 0.08
+            dy[i] -= ys[i] * 0.08
+            let j = i + 1u64
+            while j < n {
+                let rx = xs[i] - xs[j]
+                let ry = ys[i] - ys[j]
+                let dist = (rx * rx + ry * ry).sqrt()
+                let safe = std.num.max(dist, 0.01)
+                let rep = k2 / safe
+                let fx = (rx / safe) * rep
+                let fy = (ry / safe) * rep
+                dx[i] += fx
+                dy[i] += fy
+                dx[j] -= fx
+                dy[j] -= fy
+                j += 1u64
+            }
+        }
+        // Edge attraction scaled gently by normalized weight.
+        for e in edges {
+            if e.from >= n || e.to >= n || e.from == e.to { continue }
+            if !std.f64.is_finite(e.weight) || e.weight <= 0.0 { continue }
+            let rx = xs[e.from] - xs[e.to]
+            let ry = ys[e.from] - ys[e.to]
+            let dist = (rx * rx + ry * ry).sqrt()
+            let safe = std.num.max(dist, 0.01)
+            let wn = if max_w > 0.0 { 0.75 + 0.5 * (e.weight / max_w) } else { 1.0 }
+            let att = (safe * safe / k) * wn
+            let fx = (rx / safe) * att
+            let fy = (ry / safe) * att
+            dx[e.from] -= fx
+            dy[e.from] -= fy
+            dx[e.to] += fx
+            dy[e.to] += fy
+        }
+        for i in 0..n {
+            let mag = (dx[i] * dx[i] + dy[i] * dy[i]).sqrt()
+            if mag > 1e-9 {
+                let step_len = std.num.min(mag, temp)
+                xs[i] += (dx[i] / mag) * step_len
+                ys[i] += (dy[i] / mag) * step_len
+            }
+        }
+    }
+    adv_graph_fit(xs, ys, left, right, top, bottom)
+}
+
+// Left-to-right layered DAG layout with barycenter ordering to reduce crossings.
+priv fn adv_graph_layered(
+    n: u64, edges: Vec<GraphEdge>, left: f64, right: f64, top: f64, bottom: f64
+) -> (Vec<f64>, Vec<f64>) {
+    let layer: Vec<u64> = []
+    for _ in 0..n { layer.push(0u64) }
+    // Longest-path relaxation capped at n-1 passes (handles cycles safely).
+    let max_pass = if n > 1u64 { n - 1u64 } else { 0u64 }
+    for _ in 0..max_pass {
+        let changed = false
+        for e in edges {
+            if e.from >= n || e.to >= n || e.from == e.to { continue }
+            if !std.f64.is_finite(e.weight) || e.weight <= 0.0 { continue }
+            let next_l = layer[e.from] + 1u64
+            if next_l > layer[e.to] && next_l < n {
+                layer[e.to] = next_l
+                changed = true
+            }
+        }
+        if !changed { break }
+    }
+    let max_layer: u64 = 0u64
+    for l in layer {
+        if l > max_layer { max_layer = l }
+    }
+    let xs: Vec<f64> = []
+    let ys: Vec<f64> = []
+    for _ in 0..n {
+        xs.push(0.0)
+        ys.push(0.0)
+    }
+    let w = std.num.max(1.0, right - left)
+    let h = std.num.max(1.0, bottom - top)
+    let buckets: Vec<Vec<u64>> = []
+    for _ in 0..=max_layer { buckets.push([]) }
+    for i in 0..n {
+        buckets[layer[i]].push(i)
+    }
+    // Initial vertical placement per layer.
+    for l in 0..=max_layer {
+        let b = buckets[l]
+        let cnt = b.len()
+        let lx = if max_layer == 0u64 { (left + right) * 0.5 } else { left + w * l.to_f64() / max_layer.to_f64() }
+        for k in 0..cnt {
+            let idx = b[k]
+            xs[idx] = lx
+            ys[idx] = if cnt == 1u64 { (top + bottom) * 0.5 } else { top + h * (k.to_f64() + 0.5) / cnt.to_f64() }
+        }
+    }
+    // Two barycenter sweeps to reduce edge crossings between adjacent layers.
+    for _ in 0..2u64 {
+        let l: u64 = 1u64
+        while l <= max_layer {
+            let b = buckets[l].clone()
+            let cnt = b.len()
+            if cnt > 1u64 {
+                let scores: Vec<f64> = []
+                for k in 0..cnt {
+                    let node = b[k]
+                    let sum_y: f64 = 0.0
+                    let deg: u64 = 0u64
+                    for e in edges {
+                        if e.to == node && e.from < n && layer[e.from] < l {
+                            sum_y += ys[e.from]
+                            deg += 1u64
+                        }
+                    }
+                    scores.push(if deg > 0u64 { sum_y / deg.to_f64() } else { ys[node] })
+                }
+                // Insertion sort bucket by barycenter score.
+                for a in 1..cnt {
+                    let key_n = b[a]
+                    let key_s = scores[a]
+                    let pos = a
+                    while pos > 0u64 && scores[pos - 1u64] > key_s {
+                        b[pos] = b[pos - 1u64]
+                        scores[pos] = scores[pos - 1u64]
+                        pos -= 1u64
+                    }
+                    b[pos] = key_n
+                    scores[pos] = key_s
+                }
+                for k in 0..cnt {
+                    ys[b[k]] = top + h * (k.to_f64() + 0.5) / cnt.to_f64()
+                }
+                buckets[l] = b
+            }
+            l += 1u64
+        }
+    }
+    (xs, ys)
+}
+
+priv fn adv_graph_grid(n: u64, left: f64, right: f64, top: f64, bottom: f64) -> (Vec<f64>, Vec<f64>) {
+    let xs: Vec<f64> = []
+    let ys: Vec<f64> = []
+    let w = std.num.max(1.0, right - left)
+    let h = std.num.max(1.0, bottom - top)
+    let aspect = w / h
+    let cols = std.num.max(1u64, (n.to_f64() * aspect).sqrt().ceil().to_u64())
+    let rows = (n + cols - 1u64) / cols
+    for i in 0..n {
+        let r = i / cols
+        let c = i % cols
+        let gx = if cols <= 1u64 { (left + right) * 0.5 } else { left + w * c.to_f64() / (cols - 1u64).to_f64() }
+        let gy = if rows <= 1u64 { (top + bottom) * 0.5 } else { top + h * r.to_f64() / (rows - 1u64).to_f64() }
+        xs.push(gx)
+        ys.push(gy)
+    }
+    (xs, ys)
+}
+
+/// Directed or undirected weighted node-link graph with configurable layout and styling.
+pub fn graph_with(
+    nodes: Vec<GraphNode>, edges: Vec<GraphEdge>, gopts: GraphOptions, opts: Options, theme: Theme
+) -> Frame {
     let f = adv_init_frame(opts, theme)
     let n = nodes.len()
     if n == 0u64 {
@@ -448,27 +698,74 @@ pub fn graph(nodes: Vec<GraphNode>, edges: Vec<GraphEdge>, opts: Options, theme:
         return f
     }
 
-    let node_r = std.num.min(10.0, std.num.max(8.0, radius * 0.14))
-    let xs: Vec<f64> = []
-    let ys: Vec<f64> = []
-    let angles: Vec<f64> = []
-    for i in 0..n {
-        if n == 1u64 {
-            xs.push(cx)
-            ys.push(cy)
-            angles.push(-ADV_HALF_PI)
-        } else {
-            let a = -ADV_HALF_PI + ADV_TAU * i.to_f64() / n.to_f64()
-            xs.push(cx + radius * a.cos())
-            ys.push(cy + radius * a.sin())
-            angles.push(a)
-        }
-    }
+    let left = pad + 16.0
+    let right = std.num.max(left + 4.0, opts.width.to_f64() - pad - 24.0)
+    let top = pad
+    let bottom = std.num.max(top + 4.0, opts.height.to_f64() - pad - 14.0)
 
     let max_w: f64 = 0.0
+    let deg: Vec<u64> = []
+    for _ in 0..n { deg.push(0u64) }
     for e in edges {
         if e.from < n && e.to < n && e.from != e.to && std.f64.is_finite(e.weight) && e.weight > 0.0 {
             if e.weight > max_w { max_w = e.weight }
+            deg[e.from] += 1u64
+            deg[e.to] += 1u64
+        }
+    }
+    let max_deg: u64 = 1u64
+    for d in deg {
+        if d > max_deg { max_deg = d }
+    }
+
+    let base_r = std.num.min(10.0, std.num.max(7.5, radius * 0.13))
+    let max_deg_r = if n > 12u64 { 12.0 } else { 14.5 }
+    let min_deg_r = if n > 12u64 { 5.5 } else { 6.5 }
+    let radii: Vec<f64> = []
+    for i in 0..n {
+        if gopts.size_by_degree {
+            let frac = deg[i].to_f64() / max_deg.to_f64()
+            radii.push(min_deg_r + (max_deg_r - min_deg_r) * frac)
+        } else {
+            radii.push(base_r)
+        }
+    }
+
+    let xs: Vec<f64> = []
+    let ys: Vec<f64> = []
+    let angles: Vec<f64> = []
+    match gopts.layout {
+        .Circular => {
+            for i in 0..n {
+                if n == 1u64 {
+                    xs.push(cx)
+                    ys.push(cy)
+                    angles.push(-ADV_HALF_PI)
+                } else {
+                    let a = -ADV_HALF_PI + ADV_TAU * i.to_f64() / n.to_f64()
+                    xs.push(cx + radius * a.cos())
+                    ys.push(cy + radius * a.sin())
+                    angles.push(a)
+                }
+            }
+        }
+        .Force => {
+            let (fx, fy) = adv_graph_force(n, edges, max_w, left, right, top, bottom)
+            xs = fx
+            ys = fy
+            for _ in 0..n { angles.push(ADV_HALF_PI) }
+        }
+        .Layered => {
+            let (lx, ly) = adv_graph_layered(n, edges, left, right, top, bottom)
+            xs = lx
+            ys = ly
+            for _ in 0..n { angles.push(ADV_HALF_PI) }
+        }
+        .Grid => {
+            let (gx, gy) = adv_graph_grid(n, left, right, top, bottom)
+            xs = gx
+            ys = gy
+            for _ in 0..n { angles.push(ADV_HALF_PI) }
         }
     }
 
@@ -476,6 +773,7 @@ pub fn graph(nodes: Vec<GraphNode>, edges: Vec<GraphEdge>, opts: Options, theme:
     let arrow_angle: f64 = 0.45
     let ca = arrow_angle.cos()
     let sa = arrow_angle.sin()
+    let bg = if !theme.background.is_empty() { theme.background.clone() } else { "#ffffff" }
 
     for e in edges {
         if e.from >= n || e.to >= n || e.from == e.to { continue }
@@ -484,64 +782,135 @@ pub fn graph(nodes: Vec<GraphNode>, edges: Vec<GraphEdge>, opts: Options, theme:
         let y1 = ys[e.from]
         let x2 = xs[e.to]
         let y2 = ys[e.to]
+        let r1 = radii[e.from]
+        let r2 = radii[e.to]
         let dx = x2 - x1
         let dy = y2 - y1
         let dist = (dx * dx + dy * dy).sqrt()
-        if dist <= 2.0 * node_r + 2.0 || !std.f64.is_finite(dist) { continue }
+        if dist <= r1 + r2 + 2.0 || !std.f64.is_finite(dist) { continue }
 
         let ux = dx / dist
         let uy = dy / dist
-        let sx = x1 + ux * node_r
-        let sy = y1 + uy * node_r
-        let tx = x2 - ux * (node_r + 1.0)
-        let ty = y2 - uy * (node_r + 1.0)
         let w = if max_w > 0.0 { 1.0 + 2.5 * (e.weight / max_w) } else { 1.5 }
 
-        f.prims.push(Prim.Line { x1: sx, y1: sy, x2: tx, y2: ty, stroke: edge_stroke.clone(), width: w })
+        let tip_x: f64 = 0.0
+        let tip_y: f64 = 0.0
+        let dir_x = ux
+        let dir_y = uy
+        let mid_x = (x1 + x2) * 0.5
+        let mid_y = (y1 + y2) * 0.5
 
-        // Arrowhead lines pointing into the target node boundary.
-        let alen = std.num.min(7.0, dist * 0.25)
-        let bx = -ux * alen
-        let by = -uy * alen
-        let ax1 = tx + (bx * ca - by * sa)
-        let ay1 = ty + (bx * sa + by * ca)
-        let ax2 = tx + (bx * ca + by * sa)
-        let ay2 = ty + (-bx * sa + by * ca)
-        f.prims.push(Prim.Line { x1: tx, y1: ty, x2: ax1, y2: ay1, stroke: edge_stroke.clone(), width: std.num.min(w, 2.0) })
-        f.prims.push(Prim.Line { x1: tx, y1: ty, x2: ax2, y2: ay2, stroke: edge_stroke.clone(), width: std.num.min(w, 2.0) })
+        if gopts.curved_edges {
+            // Perpendicular control point naturally separates A->B and B->A arcs.
+            let bend = std.num.min(44.0, dist * 0.17)
+            let cpx = (x1 + x2) * 0.5 - uy * bend
+            let cpy = (y1 + y2) * 0.5 + ux * bend
+            mid_x = 0.25 * x1 + 0.5 * cpx + 0.25 * x2
+            mid_y = 0.25 * y1 + 0.5 * cpy + 0.25 * y2
+            let t_start = std.num.min(0.4, (r1 + 1.5) / dist)
+            let t_end = std.num.max(t_start + 0.05, 1.0 - (r2 + 2.0) / dist)
+            let segs: u64 = 10u64
+            let px: f64 = 0.0
+            let py: f64 = 0.0
+            for k in 0..=segs {
+                let t = t_start + (t_end - t_start) * k.to_f64() / segs.to_f64()
+                let mt = 1.0 - t
+                let qx = mt * mt * x1 + 2.0 * mt * t * cpx + t * t * x2
+                let qy = mt * mt * y1 + 2.0 * mt * t * cpy + t * t * y2
+                if k > 0u64 {
+                    f.prims.push(Prim.Line { x1: px, y1: py, x2: qx, y2: qy, stroke: edge_stroke.clone(), width: w })
+                }
+                if k == segs {
+                    let tdx = qx - px
+                    let tdy = qy - py
+                    let tlen = (tdx * tdx + tdy * tdy).sqrt()
+                    if tlen > 1e-6 {
+                        dir_x = tdx / tlen
+                        dir_y = tdy / tlen
+                    }
+                    tip_x = qx
+                    tip_y = qy
+                }
+                px = qx
+                py = qy
+            }
+        } else {
+            let sx = x1 + ux * r1
+            let sy = y1 + uy * r1
+            tip_x = x2 - ux * (r2 + 1.5)
+            tip_y = y2 - uy * (r2 + 1.5)
+            f.prims.push(Prim.Line { x1: sx, y1: sy, x2: tip_x, y2: tip_y, stroke: edge_stroke.clone(), width: w })
+        }
+
+        if gopts.directed {
+            let alen = std.num.min(7.5, dist * 0.25)
+            let bx = -dir_x * alen
+            let by = -dir_y * alen
+            let ax1 = tip_x + (bx * ca - by * sa)
+            let ay1 = tip_y + (bx * sa + by * ca)
+            let ax2 = tip_x + (bx * ca + by * sa)
+            let ay2 = tip_y + (-bx * sa + by * ca)
+            f.prims.push(Prim.Line { x1: tip_x, y1: tip_y, x2: ax1, y2: ay1, stroke: edge_stroke.clone(), width: std.num.min(w, 2.0) })
+            f.prims.push(Prim.Line { x1: tip_x, y1: tip_y, x2: ax2, y2: ay2, stroke: edge_stroke.clone(), width: std.num.min(w, 2.0) })
+        }
+
+        if gopts.show_edge_labels {
+            f.prims.push(Prim.Text {
+                x: mid_x, y: mid_y - 3.0, text: adv_format_flow(e.weight),
+                size: std.num.max(8.0, theme.font_size * 0.8), fill: edge_stroke.clone(), anchor: .Middle
+            })
+        }
     }
 
-    let label_ink = if !theme.text.is_empty() { theme.text.clone() } else { adv_contrast_ink(if !theme.background.is_empty() { theme.background.clone() } else { "#ffffff" }) }
+    let label_ink = if !theme.text.is_empty() { theme.text.clone() } else { adv_contrast_ink(bg.clone()) }
+    let cw = opts.width.to_f64()
+    let ch = opts.height.to_f64()
 
     for i in 0..n {
-        // Use the dedicated saturated node ramp so no group ever falls back to
-        // `#090909` or a low-chroma gray on either dark or light themes.
+        let nr = radii[i]
+        // Subtle background halo separates incoming edges cleanly from the node disc.
+        f.prims.push(Prim.Circle { cx: xs[i], cy: ys[i], r: nr + 2.5, fill: bg.clone() })
         let fill = adv_node_color(theme.clone(), nodes[i].group)
         f.hits.push(Hit { series: 0, point: i, prim: f.prims.len() })
-        f.prims.push(Prim.Circle { cx: xs[i], cy: ys[i], r: node_r, fill })
+        f.prims.push(Prim.Circle { cx: xs[i], cy: ys[i], r: nr, fill })
 
         if !nodes[i].label.is_empty() {
-            let a = angles[i]
-            let c = a.cos()
-            let out = node_r + 8.0
-            let lx = xs[i] + out * c
-            let ly = ys[i] + out * a.sin() + theme.font_size * 0.35
-            let anchor = if c > 0.25 {
-                Anchor.Start
-            } else if c < -0.25 {
-                Anchor.End
+            if gopts.layout is .Circular {
+                let a = angles[i]
+                let c = a.cos()
+                let out = nr + 8.0
+                let lx = xs[i] + out * c
+                let ly = ys[i] + out * a.sin() + theme.font_size * 0.35
+                let anchor = if c > 0.25 {
+                    Anchor.Start
+                } else if c < -0.25 {
+                    Anchor.End
+                } else {
+                    Anchor.Middle
+                }
+                f.prims.push(Prim.Text {
+                    x: lx, y: ly, text: nodes[i].label.clone(),
+                    size: theme.font_size, fill: label_ink.clone(), anchor
+                })
             } else {
-                Anchor.Middle
+                let lx = std.num.clamp(xs[i], 34.0, std.num.max(34.0, cw - 34.0))
+                let below = ys[i] + nr + theme.font_size + 3.0
+                let ly = if below <= ch - 6.0 { below } else { ys[i] - nr - 5.0 }
+                f.prims.push(Prim.Text {
+                    x: lx, y: ly, text: nodes[i].label.clone(),
+                    size: theme.font_size, fill: label_ink.clone(), anchor: .Middle
+                })
             }
-            f.prims.push(Prim.Text {
-                x: lx, y: ly, text: nodes[i].label.clone(),
-                size: theme.font_size, fill: label_ink.clone(), anchor
-            })
         }
     }
 
     reindex(mut f)
     f
+}
+
+/// Directed weighted node-link graph with deterministic circular layout.
+pub fn graph(nodes: Vec<GraphNode>, edges: Vec<GraphEdge>, opts: Options, theme: Theme) -> Frame {
+    graph_with(nodes, edges, GraphOptions {}, opts, theme)
 }
 
 // ============================================================================

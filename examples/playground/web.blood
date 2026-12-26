@@ -9,6 +9,7 @@ pub enum Msg {
     Code,
     Ink, Vault, Paper, Light, Json, Pattern,
     AddData,
+    GraphLayout, GraphCurved, GraphDirected,
     Replay,
     AnimTick { gen: u64 }
 }
@@ -42,6 +43,10 @@ pub struct Model {
     anim_prev_pan: i64 = 0
     /// Regions loaded from GeoJSON in Wasm; empty uses the compact fallback.
     geo: Vec<hemocharts.MapRegion> = []
+    /// Graph options: 0 = Force, 1 = Layered, 2 = Circular, 3 = Grid.
+    graph_layout: u64 = 0
+    graph_curved: bool = true
+    graph_directed: bool = true
 }
 
 priv fn week(previous: bool) -> Vec<u64> {
@@ -1362,7 +1367,22 @@ priv fn frame_for_sized(s: Model, width: u64, height: u64) -> hemocharts.Frame {
         return hemocharts.treemap(treemap_items(e), opts, theme)
     }
     if s.kind == 26u64 {
-        return hemocharts.graph(graph_nodes(e), graph_edges(e), opts, theme)
+        let layout = match s.graph_layout {
+            0u64 => hemocharts.GraphLayout.Force
+            1u64 => hemocharts.GraphLayout.Layered
+            2u64 => hemocharts.GraphLayout.Circular
+            _ => hemocharts.GraphLayout.Grid
+        }
+        return hemocharts.graph_with(
+            graph_nodes(e), graph_edges(e),
+            hemocharts.GraphOptions {
+                layout,
+                directed: s.graph_directed,
+                curved_edges: s.graph_curved,
+                size_by_degree: true
+            },
+            opts, theme
+        )
     }
     if s.kind == 27u64 {
         return hemocharts.wordcloud(word_items(e), opts, theme)
@@ -2377,7 +2397,8 @@ priv fn code_lines(s: Model) -> Vec<str> {
             out.push("    GraphNode { label: \"SVG\", group: 3 }, GraphNode { label: \"Canvas\", group: 3 }]")
             out.push("let edges = [GraphEdge { from: 0, to: 1, weight: 2.5 }, GraphEdge { from: 0, to: 2, weight: 1.0 },")
             out.push("    GraphEdge { from: 1, to: 3, weight: 3.0 }, GraphEdge { from: 3, to: 4, weight: 3.5 }]")
-            out.push("let frame = hemocharts.graph(nodes, edges, opts, theme)")
+            out.push("let gopts = GraphOptions { layout: .Force, curved_edges: true, size_by_degree: true }")
+            out.push("let frame = hemocharts.graph_with(nodes, edges, gopts, opts, theme)")
         }
         27 => {
             out.push("// 18 weighted terms; top 8 shown")
@@ -2848,6 +2869,19 @@ impl ui.App<Msg> for Model {
                 if s.kind == 0u64 {
                     v.button_styled("labels", labels_label, flat, Msg.Labels)
                 }
+                if s.kind == 26u64 {
+                    let gl_lbl = match s.graph_layout {
+                        0u64 => "layout: force"
+                        1u64 => "layout: layered"
+                        2u64 => "layout: circular"
+                        _ => "layout: grid"
+                    }
+                    let gc_lbl = if s.graph_curved { "curved" } else { "straight" }
+                    let gd_lbl = if s.graph_directed { "arrows" } else { "undirected" }
+                    v.button_styled("g_layout", gl_lbl, flat, Msg.GraphLayout)
+                    v.button_styled("g_curved", gc_lbl, flat, Msg.GraphCurved)
+                    v.button_styled("g_dir", gd_lbl, flat, Msg.GraphDirected)
+                }
                 v.button_styled("pattern", pattern_label, flat, Msg.Pattern)
                 v.button_styled("add_data", "+ data", flat, Msg.AddData)
                 v.button_styled("replay", "replay", flat, Msg.Replay)
@@ -2918,6 +2952,9 @@ impl ui.App<Msg> for Model {
             Msg.Replay => { next_mode = 2u64 }
             Msg.Week => { s.previous = !s.previous; next_mode = 1u64 }
             Msg.Labels => s.labels = !s.labels
+            Msg.GraphLayout => s.graph_layout = (s.graph_layout + 1u64) % 4u64
+            Msg.GraphCurved => s.graph_curved = !s.graph_curved
+            Msg.GraphDirected => s.graph_directed = !s.graph_directed
             Msg.Theme => s.theme = (s.theme + 1u64) % 4u64
             Msg.Ink => s.theme = 0u64
             Msg.Vault => s.theme = 1u64
@@ -3656,6 +3693,10 @@ pub struct GalleryModel {
     reveal: f64 = 1.0
     /// Regions loaded from GeoJSON in Wasm; empty uses the compact fallback.
     geo: Vec<hemocharts.MapRegion> = []
+    /// Graph options: 0 = Force, 1 = Layered, 2 = Circular, 3 = Grid.
+    graph_layout: u64 = 0
+    graph_curved: bool = true
+    graph_directed: bool = true
 }
 
 impl ui.App<GalleryMsg> for GalleryModel {

@@ -538,7 +538,24 @@ priv fn paint_crosshatch_rect<Msg>(
     paint_diagonal_pass(mut v, x0, y0, dx_span, dy_span, p_ink, step, 0.26, false)
 }
 
-priv fn paint_shape<Msg>(mut v: ui.View<Msg>, p: hemocharts.Prim, halftone_budget: u64, halftone_step: f64) {
+priv fn paint_circle_tri<Msg>(mut v: ui.View<Msg>, cx: f64, cy: f64, r: f64, ink: ui.Color) {
+    let segs: u64 = 20u64
+    let step = 6.283185307179586 / segs.to_f64()
+    let cxf = cx.to_f32()
+    let cyf = cy.to_f32()
+    let prev_x = (cx + r).to_f32()
+    let prev_y = cyf
+    for k in 1..=segs {
+        let ang = step * k.to_f64()
+        let nx = (cx + r * ang.cos()).to_f32()
+        let ny = (cy + r * ang.sin()).to_f32()
+        v.tri(ui.engine.tri_solid(cxf, cyf, prev_x, prev_y, nx, ny, ink, 1.0, ui.engine.NO_CLIP, 0u32))
+        prev_x = nx
+        prev_y = ny
+    }
+}
+
+priv fn paint_shape<Msg>(mut v: ui.View<Msg>, p: hemocharts.Prim, halftone_budget: u64, halftone_step: f64, circles_as_tris: bool) {
     match p {
         .Rect { x, y, w, h, fill, radius, pattern, pattern_ink, pattern_scale, pattern_horizontal, .. } => {
             if w <= 0.0 || h <= 0.0 { return }
@@ -557,11 +574,15 @@ priv fn paint_shape<Msg>(mut v: ui.View<Msg>, p: hemocharts.Prim, halftone_budge
             let rr = std.num.max(r.to_f32(), 0.5)
             let d = rr * 2.0
             if !std.f32.is_finite(d) || d > 65504.0 { return }
-            let _ = v.paint_rect(ui.PaintRect {
-                at: ui.Rect.new(cx.to_f32() - rr, cy.to_f32() - rr, d, d),
-                fill: parse_color(fill),
-                radius: rr
-            })
+            if circles_as_tris {
+                paint_circle_tri(mut v, cx, cy, rr.to_f64(), parse_color(fill))
+            } else {
+                let _ = v.paint_rect(ui.PaintRect {
+                    at: ui.Rect.new(cx.to_f32() - rr, cy.to_f32() - rr, d, d),
+                    fill: parse_color(fill),
+                    radius: rr
+                })
+            }
         }
         .Sector { cx, cy, inner, outer, start, end, fill } => {
             paint_sector(mut v, cx, cy, inner, outer, start, end, fill)
@@ -645,7 +666,7 @@ pub fn paint_prim<Msg>(mut v: ui.View<Msg>, prim: hemocharts.Prim, font_scale: f
         })
         return
     }
-    paint_shape(mut v, prim, 450u64, 2.2)
+    paint_shape(mut v, prim, 450u64, 2.2, false)
 }
 
 /// Paint a frame with exact per-primitive colors and text, using vector
@@ -656,9 +677,12 @@ pub fn paint_colored<Msg>(mut v: ui.View<Msg>, frame: hemocharts.Frame, font_sca
     // Split one shared halftone quad budget across all patterned rects so
     // dense Area fills stay fast while a handful of bars keep full detail.
     let ht_count: u64 = 0
+    let has_diag_line = false
     for prim in frame.prims {
         if prim is .Rect { pattern, .. } {
             if pattern is .Halftone { ht_count += 1 }
+        } else if prim is .Line { x1, y1, x2, y2, .. } {
+            if (x2 - x1).abs() >= 1e-6 && (y2 - y1).abs() >= 1e-6 { has_diag_line = true }
         }
     }
     // Dense frames (Stacked, Area) use a 3px square halftone lattice and a
@@ -667,7 +691,7 @@ pub fn paint_colored<Msg>(mut v: ui.View<Msg>, frame: hemocharts.Frame, font_sca
     let per_rect = if ht_count <= 12u64 { 650u64 } else { std.num.max(12u64, 2400u64 / ht_count) }
     v.stack("shapes", ui.Box.fixed(w, h), |mut v| {
         for i in 0..frame.prims.len() {
-            paint_shape(mut v, frame.prims[i], per_rect, grid_step)
+            paint_shape(mut v, frame.prims[i], per_rect, grid_step, has_diag_line)
         }
     })
     for i in 0..frame.prims.len() {

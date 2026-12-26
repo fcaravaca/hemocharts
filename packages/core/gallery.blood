@@ -698,7 +698,13 @@ pub fn frame(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64) -> 
         return hemocharts.heatmap_themed(rows, opts, th)
     }
     if card == 22 { return hemocharts.treemap(treemap_items(), opts, th) }
-    if card == 23 { return hemocharts.graph(graph_nodes(), graph_edges(), opts, th) }
+    if card == 23 {
+        return hemocharts.graph_with(
+            graph_nodes(), graph_edges(),
+            hemocharts.GraphOptions { layout: .Force, curved_edges: true, size_by_degree: true },
+            opts, th
+        )
+    }
     if card == 24 { return hemocharts.wordcloud(word_items(), opts, th) }
     if card == 25 { return hemocharts.sankey(sankey_nodes(), sankey_links(), opts, th) }
     if card == 27 { return hemocharts.calendar_matrix(calendar_values(), 3u64, opts, th) }

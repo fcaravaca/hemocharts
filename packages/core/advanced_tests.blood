@@ -867,3 +867,66 @@ test "sankey labels carry node totals and the last layer aligns to the left" {
     assert names_seen == 8u64
     assert nums_seen == 8u64
 }
+
+test "graph_with supports Force, Layered, Grid, curved edges, degree sizing and edge labels" {
+    let nodes: Vec<GraphNode> = [
+        GraphNode { label: "In", group: 0u64 },
+        GraphNode { label: "Hub", group: 1u64 },
+        GraphNode { label: "A", group: 2u64 },
+        GraphNode { label: "B", group: 2u64 },
+        GraphNode { label: "Out", group: 3u64 },
+    ]
+    let edges: Vec<GraphEdge> = [
+        GraphEdge { from: 0u64, to: 1u64, weight: 2.0 },
+        GraphEdge { from: 1u64, to: 2u64, weight: 3.0 },
+        GraphEdge { from: 1u64, to: 3u64, weight: 1.5 },
+        GraphEdge { from: 2u64, to: 4u64, weight: 2.5 },
+        GraphEdge { from: 3u64, to: 4u64, weight: 1.0 },
+    ]
+    let opts = Options { width: 480u64, height: 280u64, pad: 24.0 }
+
+    // Force layout is deterministic and keeps every node inside viewport bounds.
+    let f1 = graph_with(nodes, edges, GraphOptions { layout: .Force, size_by_degree: true }, opts, Theme.blood())
+    let f2 = graph_with(nodes, edges, GraphOptions { layout: .Force, size_by_degree: true }, opts, Theme.blood())
+    assert f1.hits.len() == 5u64
+    assert f1.prims.len() == f2.prims.len()
+    let hub_r: f64 = 0.0
+    let in_r: f64 = 0.0
+    for i in 0..5u64 {
+        let .Circle { cx: x1, cy: y1, r: r1, .. } = f1.prims[f1.hits[i].prim] else { assert false; return }
+        let .Circle { cx: x2, cy: y2, r: r2, .. } = f2.prims[f2.hits[i].prim] else { assert false; return }
+        assert (x1 - x2).abs() < 1e-9 && (y1 - y2).abs() < 1e-9 && (r1 - r2).abs() < 1e-9
+        assert x1 > 0.0 && x1 < 480.0 && y1 > 0.0 && y1 < 280.0
+        if i == 0u64 { in_r = r1 }
+        if i == 1u64 { hub_r = r1 }
+    }
+    // Hub (degree 3) has a strictly larger radius than In (degree 1).
+    assert hub_r > in_r + 2.0
+
+    // Layered layout orders DAG layers strictly left-to-right (In < Hub < A/B < Out).
+    let fl = graph_with(nodes, edges, GraphOptions { layout: .Layered }, opts, Theme.blood())
+    let .Circle { cx: x_in, .. } = fl.prims[fl.hits[0].prim] else { assert false; return }
+    let .Circle { cx: x_hub, .. } = fl.prims[fl.hits[1].prim] else { assert false; return }
+    let .Circle { cx: x_a, .. } = fl.prims[fl.hits[2].prim] else { assert false; return }
+    let .Circle { cx: x_out, .. } = fl.prims[fl.hits[4].prim] else { assert false; return }
+    assert x_in < x_hub && x_hub < x_a && x_a < x_out
+
+    // Directed vs undirected, curved vs straight, and edge labels.
+    let f_dir = graph_with(nodes, edges, GraphOptions { layout: .Grid, directed: true, curved_edges: false }, opts, Theme.blood())
+    let f_undir = graph_with(nodes, edges, GraphOptions { layout: .Grid, directed: false, curved_edges: false }, opts, Theme.blood())
+    let f_curved = graph_with(nodes, edges, GraphOptions { layout: .Grid, directed: false, curved_edges: true, show_edge_labels: true }, opts, Theme.blood())
+    let lines_dir: u64 = 0u64
+    let lines_undir: u64 = 0u64
+    let lines_curved: u64 = 0u64
+    let texts_labeled: u64 = 0u64
+    for p in f_dir.prims { if p is .Line { .. } { lines_dir += 1u64 } }
+    for p in f_undir.prims { if p is .Line { .. } { lines_undir += 1u64 } }
+    for p in f_curved.prims {
+        if p is .Line { .. } { lines_curved += 1u64 }
+        if p is .Text { .. } { texts_labeled += 1u64 }
+    }
+    assert lines_dir > lines_undir
+    assert lines_curved > lines_undir * 4u64
+    // 5 node labels + 5 edge weight labels.
+    assert texts_labeled == 10u64
+}
