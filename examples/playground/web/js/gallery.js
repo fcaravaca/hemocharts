@@ -161,7 +161,7 @@ async function start() {
     if (tipEl.textContent !== text) tipEl.textContent = text
     tipEl.style.display = 'block'
     tipEl.style.left = Math.min(clientX + 12, window.innerWidth - tipEl.offsetWidth - 8) + 'px'
-    tipEl.style.top = Math.max(clientY - 28, 8) + 'px'
+    tipEl.style.top = Math.max(clientY - tipEl.offsetHeight - 8, 8) + 'px'
   }
 
   const wasmReadyMs = performance.now() - t0
@@ -206,8 +206,24 @@ async function start() {
     plot.textContent = ''
     const canvas = document.createElement('canvas')
     canvas.className = 'card-canvas'
-    canvas.setAttribute('aria-hidden', 'true')
-    plot.appendChild(canvas)
+    // Transfer the static image label to the interactive surface.
+    canvas.setAttribute('role', 'img')
+    canvas.setAttribute('aria-label', plot.getAttribute('aria-label') || 'Chart')
+    plot.removeAttribute('role')
+    plot.removeAttribute('aria-label')
+    canvas.tabIndex = 0
+    const hint = document.createElement('span')
+    hint.id = 'chart-keys-' + domIndex
+    hint.className = 'hc-status'
+    hint.textContent = 'Arrow keys move the cursor. Hold Shift for fine steps. Enter toggles a legend item. Escape hides the cursor.'
+    canvas.setAttribute('aria-describedby', hint.id)
+    const status = document.createElement('span')
+    status.className = 'hc-status'
+    status.setAttribute('role', 'status')
+    const cursor = document.createElement('span')
+    cursor.className = 'hc-cursor'
+    cursor.hidden = true
+    plot.append(canvas, hint, status, cursor)
     const [, draw] = canvas2dRenderer(canvas)
     const state = {
       index: Number(article.dataset.card ?? domIndex),
@@ -233,7 +249,53 @@ async function start() {
       return [Math.round(x * 16), Math.round(y * 16)]
     }
 
+    let x = LOGICAL_W / 2, y = LOGICAL_H / 2
+    function dismiss() {
+      if (state.pending) cancelAnimationFrame(state.pending)
+      state.pending = 0
+      cursor.hidden = true
+      status.textContent = ''
+      renderState(state, EV.move, -16, -16)
+      moveTip('', 0, 0)
+    }
+    canvas.addEventListener('blur', dismiss)
+    canvas.addEventListener('focus', () => {
+      if (!canvas.matches(':focus-visible')) return
+      const rect = canvas.getBoundingClientRect()
+      moveTip(hint.textContent, rect.left, rect.top + 10)
+    })
+    canvas.addEventListener('keydown', e => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return
+      const step = e.shiftKey ? 1 : 8
+      const activate = e.key === 'Enter' || e.key === ' '
+      switch (e.key) {
+        case 'ArrowLeft': x = Math.max(0, x - step); break
+        case 'ArrowRight': x = Math.min(LOGICAL_W, x + step); break
+        case 'ArrowUp': y = Math.max(0, y - step); break
+        case 'ArrowDown': y = Math.min(LOGICAL_H, y + step); break
+        case 'Escape': dismiss(); return
+        default: if (!activate) return
+      }
+      e.preventDefault()
+      if (activate && e.repeat) return
+      if (state.pending) cancelAnimationFrame(state.pending)
+      state.pending = 0
+      const rect = canvas.getBoundingClientRect()
+      const dx = x * rect.width / LOGICAL_W, dy = y * rect.height / LOGICAL_H
+      cursor.hidden = false
+      cursor.style.left = (canvas.offsetLeft + dx) + 'px'
+      cursor.style.top = (canvas.offsetTop + dy) + 'px'
+      const before = state.hidden
+      const result = renderState(state, activate ? EV.down : EV.move, x * 16, y * 16)
+      if (!result) return
+      const change = before ^ state.hidden
+      const message = change ? (change & state.hidden ? 'Series hidden' : 'Series shown') : result.tip
+      moveTip(message, rect.left + dx, rect.top + dy)
+      status.textContent = message || ('Cursor ' + x + ', ' + y)
+    })
+
     canvas.addEventListener('pointermove', e => {
+      cursor.hidden = true
       const pt = point(e)
       if (!pt) return
       if (state.pending) cancelAnimationFrame(state.pending)
@@ -244,15 +306,11 @@ async function start() {
       })
     })
 
-    canvas.addEventListener('pointerleave', () => {
-      if (state.pending) cancelAnimationFrame(state.pending)
-      state.pending = 0
-      renderState(state, EV.move, -16, -16)
-      moveTip('', 0, 0)
-    })
+    canvas.addEventListener('pointerleave', dismiss)
 
     canvas.addEventListener('pointerdown', e => {
       if (e.button !== 0) return
+      cursor.hidden = true
       const pt = point(e)
       if (!pt) return
       const res = renderState(state, EV.down, pt[0], pt[1])

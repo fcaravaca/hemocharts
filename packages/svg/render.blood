@@ -37,7 +37,8 @@ pub fn line_chart(points: Vec<hemocharts.Point>, opts: hemocharts.Options) -> st
     let bottom = opts.height.to_f64() - opts.pad
 
     let s = ""
-    s.push("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ${opts.width} ${opts.height}\">\n")
+    s.push("<svg xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" viewBox=\"0 0 ${opts.width} ${opts.height}\">\n")
+    s.push("<title>Line chart</title>\n<desc>Points: ${points.len()}.</desc>\n")
     s.push("<rect x=\"0\" y=\"0\" width=\"${opts.width}\" height=\"${opts.height}\" fill=\"white\"/>\n")
     s.push("<line x1=\"${left}\" y1=\"${top}\" x2=\"${left}\" y2=\"${bottom}\" stroke=\"black\"/>\n")
     s.push("<line x1=\"${left}\" y1=\"${bottom}\" x2=\"${right}\" y2=\"${bottom}\" stroke=\"black\"/>\n")

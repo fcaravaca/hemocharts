@@ -403,10 +403,31 @@ priv fn push_hit(mut s: str, p: hemocharts.Prim, tip: str) {
     }
 }
 
-/// Render a frame as an SVG document.
+/// Render a frame with an automatic legend summary.
 pub fn svg(f: hemocharts.Frame) -> str {
+    svg_named(f, "Chart", "")
+}
+
+/// Render an accessible SVG. Supply a localized title and a plain-text
+/// description of important trends. Empty descriptions use the legend.
+pub fn svg_named(f: hemocharts.Frame, title: str, description: str) -> str {
+    let names = series_names(f)
+    let label = if title.is_empty() { "Chart" } else { title }
+    let summary = ""
+    if description.is_empty() {
+        for name in names {
+            if !name.is_empty() {
+                if summary.is_empty() { summary.push("Legend: ") } else { summary.push(", ") }
+                summary.push(name)
+            }
+        }
+        if summary.is_empty() { summary.push("${f.width} by ${f.height} pixels.") }
+    } else {
+        summary.push(description)
+    }
     let s = ""
     s.push("<svg xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" viewBox=\"0 0 ${f.width} ${f.height}\" width=\"${f.width}\" height=\"${f.height}\">\n")
+    s.push("<title>${escape_xml(label)}</title>\n<desc>${escape_xml(summary)}</desc>\n")
     let defs = collect_patterns(f.prims)
     if !defs.is_empty() {
         s.push("<defs>\n")
@@ -418,7 +439,6 @@ pub fn svg(f: hemocharts.Frame) -> str {
     for i in 0..f.prims.len() {
         push_prim(mut s, f.prims[i], defs)
     }
-    let names = series_names(f)
     let tips: Vec<str> = []
     for i in 0..f.hits.len() {
         let h = f.hits[i]

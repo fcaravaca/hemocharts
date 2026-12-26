@@ -277,3 +277,17 @@ test "render_themed applies the requested theme palette and background" {
     assert out.contains("#090909")
     assert out.contains("#ff4057")
 }
+
+test "named svg escapes title and description as text" {
+    let f = hemocharts.Frame { width: 120, height: 80, prims: [] }
+    let out = svg_named(f, "A & B", "x < y </desc><script>")
+    assert out.contains("<title>A &amp; B</title>")
+    assert out.contains("<desc>x &lt; y &lt;/desc&gt;&lt;script&gt;</desc>")
+    assert !out.contains("<script>")
+}
+
+test "svg supplies a name and a description for bare frames" {
+    let out = svg(hemocharts.Frame { width: 120, height: 80, prims: [] })
+    assert out.contains("<title>Chart</title>")
+    assert out.contains("<desc>120 by 80 pixels.</desc>")
+}
