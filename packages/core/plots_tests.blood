@@ -494,7 +494,7 @@ test "waterfall handles empty and non-finite steps" {
     assert f.hits[1].point == 2
 }
 
-test "error_band renders patterned strips, caps, line, and hits" {
+test "error_band renders continuous confidence ribbon polygon, line, and hits" {
     let vault = Theme.blood_vault()
     let pts: Vec<BandPoint> = [
         BandPoint { x: 0.0, y: 10.0, lo: 7.0, hi: 13.0 },
@@ -506,15 +506,15 @@ test "error_band renders patterned strips, caps, line, and hits" {
     assert f.x_map is .Some(_)
     assert f.y_map is .Some(_)
 
-    // At least 3 patterned strip rects (plus background rect).
-    let halftone_rects: u64 = 0
+    // Continuous confidence ribbon polygon (3 upper + 3 lower vertices = 6).
+    let ribbons: u64 = 0
     for p in f.prims {
-        if p is .Rect {
-            let .Rect { pattern, .. } = p else { continue }
-            if pattern is .Halftone { halftone_rects += 1 }
+        if p is .Polygon { points: rp, .. } {
+            assert rp.len() == 6u64
+            ribbons += 1
         }
     }
-    assert halftone_rects == 3
+    assert ribbons == 1
 
     let .Circle { cx, cy, fill, .. } = f.prims[f.hits[1].prim] else {
         assert false

@@ -587,16 +587,27 @@ pub fn error_band(points: Vec<BandPoint>, labels: Vec<str>, opts: Options, theme
 
     let n = points.len()
     let slot_w = (canvas.right - canvas.left) / std.num.max(1u64, n).to_f64()
-    let strip_w = std.num.max(4.0, std.num.min(slot_w * 0.6, 28.0))
-    let cap_w = strip_w * 0.6
-    let x_start = canvas.left + strip_w / 2.0
-    let x_end = canvas.right - strip_w / 2.0
+    let x_start = canvas.left
+    let x_end = canvas.right
 
     let line_ink = if !theme.palette.is_empty() { theme.palette[0].clone() } else { "#ff4057" }
-    let band_ink = if theme.palette.len() > 2 { theme.palette[2].clone() } else { theme.muted_text.clone() }
-    let cap_ink = if !theme.muted_text.is_empty() { theme.muted_text.clone() } else { theme.axis.clone() }
-    let pat_ink = if theme.pattern_ink.is_empty() { theme.background.clone() } else { theme.pattern_ink.clone() }
+    let band_fill = if line_ink.len() == 7u64 && line_ink.byte(0u64) == 35u8 {
+        "${line_ink}33"
+    } else if theme.palette.len() > 2 {
+        theme.palette[2].clone()
+    } else {
+        theme.muted_text.clone()
+    }
+    let bound_ink = if line_ink.len() == 7u64 && line_ink.byte(0u64) == 35u8 {
+        "${line_ink}77"
+    } else if !theme.muted_text.is_empty() {
+        theme.muted_text.clone()
+    } else {
+        theme.axis.clone()
+    }
 
+    let upper: Vec<Point> = []
+    let lower: Vec<Point> = []
     for i in 0..n {
         let p = points[i]
         if !band_point_finite(p) { continue }
@@ -611,22 +622,36 @@ pub fn error_band(points: Vec<BandPoint>, labels: Vec<str>, opts: Options, theme
 
         let y_lo_px = canvas.py(std.num.min(p.lo, p.hi))
         let y_hi_px = canvas.py(std.num.max(p.lo, p.hi))
-        let band_top = std.num.min(y_lo_px, y_hi_px)
-        let band_h = std.num.max(1.0, (y_lo_px - y_hi_px).abs())
+        upper.push(Point { x: px, y: y_hi_px })
+        lower.push(Point { x: px, y: y_lo_px })
+    }
 
-        f.prims.push(Prim.Rect {
-            x: px - strip_w / 2.0, y: band_top, w: strip_w, h: band_h,
-            fill: band_ink.clone(),
-            pattern: theme.pattern, pattern_ink: pat_ink.clone(), pattern_scale: theme.pattern_scale
-        })
-
+    // Continuous confidence ribbon polygon (upper forward, lower backward).
+    if upper.len() >= 2u64 {
+        let ribbon: Vec<Point> = []
+        for pt in upper { ribbon.push(pt) }
+        let k = lower.len()
+        while k > 0u64 {
+            k -= 1u64
+            ribbon.push(lower[k])
+        }
+        f.prims.push(Prim.Polygon { points: move ribbon, fill: band_fill })
+        for i in 1..upper.len() {
+            f.prims.push(Prim.Line {
+                x1: upper[i - 1u64].x, y1: upper[i - 1u64].y,
+                x2: upper[i].x, y2: upper[i].y,
+                stroke: bound_ink.clone(), width: 1.0
+            })
+            f.prims.push(Prim.Line {
+                x1: lower[i - 1u64].x, y1: lower[i - 1u64].y,
+                x2: lower[i].x, y2: lower[i].y,
+                stroke: bound_ink.clone(), width: 1.0
+            })
+        }
+    } else if upper.len() == 1u64 {
         f.prims.push(Prim.Line {
-            x1: px - cap_w / 2.0, y1: y_lo_px, x2: px + cap_w / 2.0, y2: y_lo_px,
-            stroke: cap_ink.clone(), width: 1.5
-        })
-        f.prims.push(Prim.Line {
-            x1: px - cap_w / 2.0, y1: y_hi_px, x2: px + cap_w / 2.0, y2: y_hi_px,
-            stroke: cap_ink.clone(), width: 1.5
+            x1: upper[0].x, y1: upper[0].y, x2: lower[0].x, y2: lower[0].y,
+            stroke: bound_ink, width: 2.0
         })
     }
 
