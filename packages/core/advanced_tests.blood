@@ -930,3 +930,27 @@ test "graph_with supports Force, Layered, Grid, curved edges, degree sizing and 
     // 5 node labels + 5 edge weight labels.
     assert texts_labeled == 10u64
 }
+
+test "graph_with handles cyclic graphs and isolated nodes safely in Layered and Force" {
+    let nodes: Vec<GraphNode> = [
+        GraphNode { label: "A", group: 0u64 },
+        GraphNode { label: "B", group: 1u64 },
+        GraphNode { label: "C", group: 2u64 },
+        GraphNode { label: "Solo", group: 3u64 },
+    ]
+    let edges: Vec<GraphEdge> = [
+        GraphEdge { from: 0u64, to: 1u64, weight: 1.0 },
+        GraphEdge { from: 1u64, to: 2u64, weight: 1.0 },
+        GraphEdge { from: 2u64, to: 0u64, weight: 1.0 },
+    ]
+    let opts = Options { width: 420u64, height: 240u64, pad: 20.0 }
+    for layout in [GraphLayout.Layered, GraphLayout.Force] {
+        let f = graph_with(nodes, edges, GraphOptions { layout, curved_edges: true }, opts, Theme.blood())
+        assert f.hits.len() == 4u64
+        for h in f.hits {
+            let .Circle { cx, cy, r, .. } = f.prims[h.prim] else { assert false; return }
+            assert std.f64.is_finite(cx) && std.f64.is_finite(cy) && r > 0.0
+            assert cx >= 0.0 && cx <= 420.0 && cy >= 0.0 && cy <= 240.0
+        }
+    }
+}
