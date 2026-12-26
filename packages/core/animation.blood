@@ -427,6 +427,7 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
         }
     }
     let kde_polygons = f.y_map is .Some(_) && has_polygon
+    let stream_polygons = kde_polygons && !f.legend_items.is_empty()
     let wordcloud = !sankey && reveal_is_wordcloud(f, hit_prims)
     let (sk_left, sk_right, _) = reveal_col_values(f, hit_prims)
     let sk_cut = sk_left + (sk_right - sk_left) * e
@@ -617,6 +618,21 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
                     }
                 } else if n == 0 {
                     .Polygon { points: move points, fill: fill.clone() }
+                } else if stream_polygons {
+                    // Streamgraph ribbons sweep left-to-right one by one (staggered by e_elem).
+                    if e_elem <= 0.0 {
+                        .Polygon { points: [], fill: fill.clone() }
+                    } else {
+                        let min_x = std.f64.INFINITY
+                        let max_x = -std.f64.INFINITY
+                        for p in points {
+                            if p.x < min_x { min_x = p.x }
+                            if p.x > max_x { max_x = p.x }
+                        }
+                        let cut = min_x + (max_x - min_x) * e_elem
+                        let clipped = reveal_clip_polygon(points, cut)
+                        .Polygon { points: move clipped, fill: fill.clone() }
+                    }
                 } else if kde_polygons {
                     // Violin KDE silhouettes bloom horizontally from their
                     // central axis cx while keeping every y fixed, in lockstep
