@@ -42,7 +42,7 @@ pub fn fx_html() -> str {
 <h2>Rendering a Frame with WebGL2</h2>
 <p><code>hemocharts.fx</code> is an optional renderer. Blood lays out the chart once, recording geometry and hit targets in a <code>Frame</code>. A material controls how light, color and motion appear inside those shapes.</p>
 <p>The playground uses precomputed frames. Its JavaScript host uploads geometry or a shape mask to WebGL2, compiles the selected shaders and updates time and pointer position. A material change keeps the selected mark and the original scale.</p>
-<p>Use a workspace checkout containing <code>packages/fx</code>. The installation tag on the Showcase predates this package.</p>"##)
+<p>Add <code>packages/fx</code> via <code>blood pkg add github:fcaravaca/hemocharts@v0.3.0-blood0.0.23 --path=packages/fx --name=hemocharts.fx</code>, or use a workspace checkout.</p>"##)
     let deps = r#"deps: [
     Dep { name: "hemocharts", source: .Workspace }
     Dep { name: "hemocharts.fx", source: .Workspace }

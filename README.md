@@ -25,8 +25,8 @@ native vector rendering on Canvas 2D.
 
 ```sh
 blood new demo && cd demo
-blood pkg add github:fcaravaca/hemocharts@v0.2.3-blood0.0.22 --path=packages/core --name=hemocharts
-blood pkg add github:fcaravaca/hemocharts@v0.2.3-blood0.0.22 --path=packages/svg --name=hemocharts.svg
+blood pkg add github:fcaravaca/hemocharts@v0.3.0-blood0.0.23 --path=packages/core --name=hemocharts
+blood pkg add github:fcaravaca/hemocharts@v0.3.0-blood0.0.23 --path=packages/svg --name=hemocharts.svg
 blood pkg lock
 ```
 
@@ -241,7 +241,7 @@ item to toggle it, and press Escape to dismiss the cursor.
 
 [Open the FX playground](https://fcaravaca.github.io/hemocharts/fx.html) to try animated materials on gallery charts. The optional renderer reuses geometry from a Blood `Frame`. The browser host uploads geometry and masks to WebGL2, compiles GLSL from `hemocharts.fx` and handles animation and picking. Switch materials without changing the layout or the selected mark.
 
-Use a workspace checkout containing `packages/fx`. The installation tag above predates FX. See `examples/studio/material_host.blood` for the browser integration and `packages/fx/effects/` for the material implementations.
+Add `packages/fx` with `blood pkg add github:fcaravaca/hemocharts@v0.3.0-blood0.0.23 --path=packages/fx --name=hemocharts.fx` (or use a workspace checkout). See `examples/studio/material_host.blood` for the browser integration and `packages/fx/effects/` for the material implementations.
 
 ## Integrating the core
 
