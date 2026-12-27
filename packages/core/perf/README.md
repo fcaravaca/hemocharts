@@ -17,7 +17,7 @@ packages/core/perf/bench.sh
 
 Requirements:
 
-- WSL2/Linux (tested on Ubuntu under WSL2) with `blood` 0.0.19+ on `PATH`
+- Linux with `blood` on `PATH`
   (or point `BLOOD` at it), Clang 16+, and a POSIX shell.
 - GNU `date` for nanosecond timestamps; other `date`s fall back to whole
   seconds for the build/run totals (the in-program timings are unaffected).
