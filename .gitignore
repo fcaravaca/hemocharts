@@ -8,7 +8,7 @@
 *.obj
 
 /examples/playground/web/surface.wasm
-/docs/playground/surface.wasm
+/docs/
 /examples/gallery/web.html
 /examples/preview/preview.html
 /examples/qa/dump.json

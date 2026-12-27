@@ -39,6 +39,10 @@ jobs:
       - name: Run test suite
         run: blood test
 
+      - name: Build docs and Wasm modules
+        if: github.event_name == 'pull_request'
+        run: bash examples/site/build_docs.sh
+
       - name: Run Python numerical oracle
         run: |
           python3 -m pip install --quiet numpy scipy
