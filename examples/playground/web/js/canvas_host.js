@@ -68,13 +68,14 @@ function halftoneDensity(t) {
   return Math.max(0.18, 0.35 - (t - 0.70) * (0.17 / 0.30))
 }
 
-function paintHalftone(ctx, x, y, w, h, fill, ink, scale, horizontal) {
+function paintHalftone(ctx, x, y, w, h, fill, ink, scale, horizontal, budget = 650, gridStep = 2.2) {
   ctx.fillStyle = ink || '#090909'
   ctx.fillRect(x, y, w, h)
   ctx.fillStyle = fill
   const flipped = scale < 0
   const absScale = Math.abs(scale)
-  const step = Math.max(2.0, absScale > 0 ? absScale : 2.2)
+  const baseStep = Math.max(absScale > 0 ? Math.max(2.0, absScale) : 2.2, gridStep)
+  const dotBudget = Math.max(1, budget)
   const ridge = Math.min(1.8, horizontal ? w : h)
   const gradFlipped = horizontal ? !flipped : flipped
   if (horizontal) {
@@ -95,26 +96,27 @@ function paintHalftone(ctx, x, y, w, h, fill, ink, scale, horizontal) {
   const span = p1 - p0
   if (span <= 0.5) return
 
+  let count = 0
   const crossLen = cross1 - cross0
   if (crossLen < 6.0) {
     // Global-quantized square lattice for narrow Area/Band strips so adjacent
     // slices share one seamless 4x4 Bayer dot matrix without vertical stripes.
-    const gp0 = Math.floor(p0 / step)
-    const gp1 = Math.ceil(p1 / step)
-    const gc0 = Math.floor(cross0 / step)
-    const gc1 = Math.ceil(cross1 / step)
-    for (let gp = gp0; gp < gp1; gp++) {
-      const dpRaw = gp * step
+    const gp0 = Math.floor(p0 / baseStep)
+    const gp1 = Math.ceil(p1 / baseStep)
+    const gc0 = Math.floor(cross0 / baseStep)
+    const gc1 = Math.ceil(cross1 / baseStep)
+    for (let gp = gp0; gp < gp1 && count < dotBudget; gp++) {
+      const dpRaw = gp * baseStep
       const rp0 = Math.max(p0, dpRaw)
       const d = gradFlipped ? p1 - rp0 : rp0 - p0
       const t = Math.min(1, Math.max(0, d / span))
       const density = halftoneDensity(t)
-      const dot = Math.min(step * 0.82, 1.2 + (1 - t) * 0.6)
+      const dot = Math.min(baseStep * 0.82, 1.2 + (1 - t) * 0.6)
       const rp1 = Math.min(p1, dpRaw + dot)
       if (rp1 - rp0 < 0.4) continue
       const gpu = gp < 0 ? 0 : gp
-      for (let gc = gc0; gc < gc1; gc++) {
-        const dcRaw = gc * step
+      for (let gc = gc0; gc < gc1 && count < dotBudget; gc++) {
+        const dcRaw = gc * baseStep
         const rc0 = Math.max(cross0, dcRaw)
         const rc1 = Math.min(cross1, dcRaw + dot)
         if (rc1 - rc0 < 0.35) continue
@@ -123,28 +125,33 @@ function paintHalftone(ctx, x, y, w, h, fill, ink, scale, horizontal) {
         if (density > thresh) {
           if (horizontal) ctx.fillRect(rp0, rc0, rp1 - rp0, rc1 - rc0)
           else ctx.fillRect(rc0, rp0, rc1 - rc0, rp1 - rp0)
+          count++
         }
       }
     }
     return
   }
 
+  const area = Math.max(0, (crossLen - 1) * span)
+  const step = Math.max(baseStep, Math.sqrt((0.72 * area) / dotBudget))
+  const scaleF = Math.min(step / 2.2, 1.8)
   const c0 = cross0 + 0.8
   const c1 = cross1 - 0.6
-  for (let row = 0, rp = p0; rp + 0.6 <= p1; row++, rp += step) {
+  for (let row = 0, rp = p0; rp + 0.6 <= p1 && count < dotBudget; row++, rp += step) {
     const d = gradFlipped ? p1 - rp : rp - p0
     const t = Math.min(1, Math.max(0, d / span))
     const density = halftoneDensity(t)
-    const dot = Math.min(step * 0.82, 1.2 + (1 - t) * 0.6)
+    const dot = Math.min(step * 0.82, Math.max(step * 0.72, (1.2 + (1 - t) * 0.6) * scaleF))
     const dp = Math.min(dot, p1 - rp)
     if (dp < 0.5) continue
-    for (let col = 0, rc = c0; rc + 0.6 <= c1; col++, rc += step) {
+    for (let col = 0, rc = c0; rc + 0.6 <= c1 && count < dotBudget; col++, rc += step) {
       const thresh = horizontal ? bayer4(row, col) : bayer4(col, row)
       if (density > thresh) {
         const dc = Math.min(dot, c1 - rc)
         if (dc >= 0.5) {
           if (horizontal) ctx.fillRect(rp, rc, dp, dc)
           else ctx.fillRect(rc, rp, dc, dp)
+          count++
         }
       }
     }
@@ -205,6 +212,13 @@ function rectPath(ctx, x, y, w, h, radius) {
 export function paintPacked(ctx, frame, sx, sy, opts = {}) {
   const { dv, primCount, strings, polyBase } = frame
   const batchLines = Boolean(opts.batchLines)
+  let htCount = 0
+  for (let i = 0; i < primCount; i++) {
+    const off = PACK_HEADER_BYTES + i * 48
+    if (dv.getUint32(off, true) === 1 && (dv.getUint32(off + 36, true) & 15) === 1) htCount++
+  }
+  const htGridStep = htCount > 30 ? 3.0 : 2.2
+  const htPerRect = htCount <= 12 ? 650 : Math.max(12, Math.floor(2400 / htCount))
   ctx.save()
   ctx.setTransform(sx, 0, 0, sy, 0, 0)
   ctx.lineJoin = opts.lineJoin || 'round'
@@ -262,7 +276,7 @@ export function paintPacked(ctx, frame, sx, sy, opts = {}) {
       const pat = u(9)
       const patKind = pat & 15
       if (patKind === 1 && fill && w > 0.25 && h > 0.25) {
-        paintHalftone(ctx, x, y, w, h, fill, strings[u(10)] || '#090909', f(11), (pat & 16) !== 0)
+        paintHalftone(ctx, x, y, w, h, fill, strings[u(10)] || '#090909', f(11), (pat & 16) !== 0, htPerRect, htGridStep)
       } else if (fill) {
         ctx.fillStyle = fill
         if (rectPath(ctx, x, y, w, h, radius)) ctx.fill()
