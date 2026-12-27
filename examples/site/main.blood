@@ -294,8 +294,8 @@ priv fn docs() -> str {
     let s = "<div class=\"api-grid\">\n"
 
     let install = r#"blood new demo && cd demo
-blood pkg add github:fcaravaca/hemocharts@v0.3.0-blood0.0.23 --path=packages/core --name=hemocharts
-blood pkg add github:fcaravaca/hemocharts@v0.3.0-blood0.0.23 --path=packages/svg --name=hemocharts.svg
+blood pkg add github:fcaravaca/hemocharts@v0.4.0-blood0.0.25 --path=packages/core --name=hemocharts
+blood pkg add github:fcaravaca/hemocharts@v0.4.0-blood0.0.25 --path=packages/svg --name=hemocharts.svg
 blood pkg lock"#
     s.push(doc_card("Install with blood pkg", "00 / INSTALL", highlight_shell(install),
         "Requires Blood 0.0.25; use blood pkg add with github:owner/repo@tag."))
@@ -640,6 +640,8 @@ let values = [48.0, 36.0, 82.0, 63.0, 95.0, 55.0, 41.0]
 let chart = hemocharts.categories_with(days, values, opts)
 chart.series[0].bar_labels = true
 chart.series[0].color = "#ff4057"
+chart.x.label = "Day"
+chart.y.label = "Visits"
 chart.legend = false
 
 let frame = chart.render(theme)"##
@@ -652,7 +654,8 @@ let series = [
 ]
 let chart = hemocharts.Chart {
     series,
-    x: hemocharts.Axis { kind: .Category },
+    x: hemocharts.Axis { kind: .Category, label: "Quarter" },
+    y: hemocharts.Axis { label: "Users" },
     options: opts
 }
 let frame = chart.render(theme)"##
@@ -678,7 +681,12 @@ let theme = hemocharts.Theme.blood()
 let trend = [6.0, 11.0, 8.0, 17.0, 14.0, 22.0, 19.0]
 let chart = hemocharts.Chart {
     series: [hemocharts.Series.line("trend", trend)],
-    x: hemocharts.Axis { tight: true },
+    x: hemocharts.Axis { tight: true, label: "Day" },
+    y: hemocharts.Axis { label: "Index" },
+    annotations: [
+        .YBand { y0: 10.0, y1: 18.0, label: "Target", fill: "#ff405728", color: "#ff8fb1" },
+        .Callout { x: 5.0, y: 22.0, label: "Peak 22", color: "#ffe6a3" },
+    ],
     options: opts
 }
 chart.legend = false
@@ -709,7 +717,8 @@ let theme = hemocharts.Theme.blood_vault()
 let trend = [6.0, 11.0, 8.0, 17.0, 14.0, 22.0, 19.0]
 let chart = hemocharts.Chart {
     series: [hemocharts.Series.area("area", trend)],
-    x: hemocharts.Axis { tight: true },
+    x: hemocharts.Axis { tight: true, label: "Sample" },
+    y: hemocharts.Axis { label: "Volume" },
     options: opts
 }
 let frame = chart.render(theme)"##
@@ -725,6 +734,8 @@ let points = [
 ]
 let chart = hemocharts.Chart {
     series: [hemocharts.Series.scatter("points", points)],
+    x: hemocharts.Axis { label: "Latency (ms)" },
+    y: hemocharts.Axis { label: "Requests" },
     options: opts
 }
 let frame = chart.render(theme)"##
@@ -750,18 +761,27 @@ let points = [
     hemocharts.Point { x: 6.0, y: 8.0 }
 ]
 let s = hemocharts.Series { kind: .Stem, color: "#ffe6a3", name: "stems", points }
-let frame = hemocharts.Chart { series: [s], options: opts }.render(theme)"##
+let chart = hemocharts.Chart {
+    series: [s],
+    x: hemocharts.Axis { tight: true },
+    options: opts
+}
+let frame = chart.render(theme)"##
         10 => r##"let opts = hemocharts.Options { width: 420, height: 240 }
 let theme = hemocharts.Theme.blood_vault()
 
 let points = [
-    hemocharts.Point { x: 1.0, y: 1.0 }, hemocharts.Point { x: 2.0, y: 10.0 },
-    hemocharts.Point { x: 3.0, y: 100.0 }, hemocharts.Point { x: 4.0, y: 1000.0 }
+    hemocharts.Point { x: 1.0, y: 1.5 }, hemocharts.Point { x: 2.0, y: 4.0 },
+    hemocharts.Point { x: 3.0, y: 12.0 }, hemocharts.Point { x: 4.0, y: 38.0 },
+    hemocharts.Point { x: 5.0, y: 95.0 }, hemocharts.Point { x: 6.0, y: 260.0 },
+    hemocharts.Point { x: 7.0, y: 740.0 }, hemocharts.Point { x: 8.0, y: 2100.0 },
+    hemocharts.Point { x: 9.0, y: 5400.0 }, hemocharts.Point { x: 10.0, y: 9600.0 }
 ]
-let s = hemocharts.Series { kind: .Scatter, color: "#ff8fb1", name: "log", points }
+let s = hemocharts.Series { kind: .Line, color: "#ff8fb1", name: "requests", points }
 let chart = hemocharts.Chart {
     series: [s],
-    y: hemocharts.Axis { kind: .Log },
+    x: hemocharts.Axis { tight: true, label: "Step" },
+    y: hemocharts.Axis { kind: .Log, label: "Count", format: .Compact },
     options: opts
 }
 let frame = chart.render(theme)"##
@@ -774,8 +794,9 @@ revenue.secondary = true
 
 let chart = hemocharts.Chart {
     series: [units, revenue],
-    x: hemocharts.Axis { kind: .Category },
-    y2: hemocharts.Axis { label: "€" },
+    x: hemocharts.Axis { kind: .Category, label: "Month" },
+    y: hemocharts.Axis { label: "Units" },
+    y2: hemocharts.Axis { format: .CompactAffix { prefix: "€" } },
     options: opts
 }
 let frame = chart.render(theme)"##
@@ -944,7 +965,11 @@ let edges = [
     hemocharts.GraphEdge { from: 5u64, to: 7u64, weight: 1.2 },
     hemocharts.GraphEdge { from: 6u64, to: 7u64, weight: 1.0 }
 ]
-let frame = hemocharts.graph(nodes, edges, opts, theme)"##
+let frame = hemocharts.graph_with(
+    nodes, edges,
+    hemocharts.GraphOptions { layout: .Force, curved_edges: true, size_by_degree: true },
+    opts, theme
+)"##
         24 => r##"let opts = hemocharts.Options { width: 420, height: 240 }
 let theme = hemocharts.Theme.blood()
 
@@ -1414,8 +1439,8 @@ test "site_html renders the editorial page" {
     assert page.contains("01 / QUICK CARTESIAN")
     assert page.contains("new demo &amp;&amp; cd demo")
     assert page.contains("blood pkg add")
-    assert page.contains("github:fcaravaca/hemocharts@v0.3.0-blood0.0.23 <span class=\"tok-enum\">--path=packages/core</span>")
-    assert page.contains("github:fcaravaca/hemocharts@v0.3.0-blood0.0.23 <span class=\"tok-enum\">--path=packages/svg</span>")
+    assert page.contains("github:fcaravaca/hemocharts@v0.4.0-blood0.0.25 <span class=\"tok-enum\">--path=packages/core</span>")
+    assert page.contains("github:fcaravaca/hemocharts@v0.4.0-blood0.0.25 <span class=\"tok-enum\">--path=packages/svg</span>")
     assert page.contains("<span class=\"tok-enum\">--name=hemocharts.svg</span>")
     assert !page.contains("--branch=main")
     assert page.contains("<span class=\"tok-kw\">blood</span>")
@@ -1841,6 +1866,39 @@ test "benchmark_html renders the four-engine live benchmark" {
     let sum_count = page.split("class=\"sum-canvas\"").len() - 1u64
     assert sum_count == 2u64
     assert !page.contains("class=\"sum-row\"")
+}
+
+test "cookbook snippets stay in sync with gallery.blood charts" {
+    for card in 0u64..hemocharts.gallery.COUNT {
+        let snip = gallery_snippet(card)
+        assert !snip.is_empty()
+        assert snip.contains("let frame =")
+        let c = hemocharts.gallery.chart(card, hemocharts.gallery.default_theme(card), 0u64, 420u64, 240u64)
+        if !c.series.is_empty() {
+            if !c.x.label.is_empty() {
+                assert snip.contains("label: \"${c.x.label}\"") || snip.contains("x.label = \"${c.x.label}\"")
+            }
+            if !c.y.label.is_empty() {
+                assert snip.contains("label: \"${c.y.label}\"") || snip.contains("y.label = \"${c.y.label}\"")
+            }
+            if c.x.tight { assert snip.contains("tight: true") }
+            if c.y.kind is .Log { assert snip.contains(".Log") }
+            if c.y.format is .Compact { assert snip.contains(".Compact") }
+            if c.y2.format is .CompactAffix { .. } { assert snip.contains(".CompactAffix") }
+            if !c.annotations.is_empty() { assert snip.contains("annotations:") }
+            match c.series[0u64].kind {
+                .Line => assert snip.contains("Series.line") || snip.contains(".Line") || card == 20u64 || card == 26u64
+                .Smooth => assert snip.contains("Series.smooth") || snip.contains(".Smooth")
+                .Step => assert snip.contains("Series.step") || snip.contains(".Step")
+                .Area => assert snip.contains("Series.area") || snip.contains(".Area")
+                .Scatter => assert snip.contains("Series.scatter") || snip.contains(".Scatter")
+                .Bubble => assert snip.contains(".Bubble")
+                .Stem => assert snip.contains(".Stem")
+                .Bar => assert snip.contains("Series.bar") || snip.contains("categories_with") || snip.contains("histogram")
+            }
+        }
+        if card == 23u64 { assert snip.contains("graph_with(") }
+    }
 }
 
 pub fn main() needs { std.sys.Fs } fails { std.sys.IoError } {

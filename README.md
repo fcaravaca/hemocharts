@@ -5,7 +5,7 @@
 > [!NOTE]
 > **Experimental pre-alpha.** Built out of curiosity to see what data visualization looks like in Blood. Core scales, projections, and statistical builders are verified by mathematical invariant tests and an independent Python numerical oracle (`examples/qa/verify_oracle.py` against NumPy, SciPy, Decimal, and UTC), though APIs may still evolve before `1.0`.
 >
-> **Blood compatibility:** Blood itself is in active pre-alpha development and upstream language/stdlib changes may break this repository at any time. **Last tested Blood version:** `0.0.25` (`435/435` Blood tests + `14/14` numerical oracle checks passing).
+> **Blood compatibility:** Blood itself is in active pre-alpha development and upstream language/stdlib changes may break this repository at any time. **Last tested Blood version:** `0.0.25` (`438/438` Blood tests + `14/14` numerical oracle checks passing).
 >
 > **Live docs & WebAssembly playground:** https://fcaravaca.github.io/hemocharts/
 
@@ -18,8 +18,8 @@ WebAssembly.
 
 ```sh
 blood new demo && cd demo
-blood pkg add github:fcaravaca/hemocharts@v0.3.0-blood0.0.23 --path=packages/core --name=hemocharts
-blood pkg add github:fcaravaca/hemocharts@v0.3.0-blood0.0.23 --path=packages/svg --name=hemocharts.svg
+blood pkg add github:fcaravaca/hemocharts@v0.4.0-blood0.0.25 --path=packages/core --name=hemocharts
+blood pkg add github:fcaravaca/hemocharts@v0.4.0-blood0.0.25 --path=packages/svg --name=hemocharts.svg
 blood pkg lock
 ```
 
@@ -107,7 +107,7 @@ browser host uploads geometry/masks and compiles the GLSL shaders. Switch
 materials without changing the layout or the selected mark.
 
 Add `packages/fx` with
-`blood pkg add github:fcaravaca/hemocharts@v0.3.0-blood0.0.23 --path=packages/fx --name=hemocharts.fx`
+`blood pkg add github:fcaravaca/hemocharts@v0.4.0-blood0.0.25 --path=packages/fx --name=hemocharts.fx`
 (or use a workspace checkout).
 
 ## Structure
