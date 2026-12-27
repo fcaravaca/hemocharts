@@ -1,0 +1,211 @@
+namespace hemocharts
+
+/// Position a tooltip along one axis in CSS pixels.
+/// Prefers right (horizontal) and above (vertical), flipping at the viewport edge
+/// and clamping long wrapped labels inside `[8, viewport - size - 8]`.
+pub fn tooltip_axis(pointer: f64, size: f64, viewport: f64, vertical: bool) -> f64 {
+    let edge = 8.0
+    let gap = if !vertical { 12.0 } else { 8.0 }
+    let before = pointer - size - gap
+    let after = pointer + gap
+    let hi = std.num.max(edge, viewport - size - edge)
+    let place_before = if !vertical { after > hi } else { before >= edge }
+    std.num.clamp(if place_before { before } else { after }, edge, hi)
+}
+
+/// Logical keyboard cursor inside a chart viewport, independent of device pixel ratio.
+@derive(Copy)
+pub struct Cursor {
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+    pub width: f64 = 420.0
+    pub height: f64 = 240.0
+}
+
+/// Advance a keyboard cursor: 1 left, 2 right, 3 up, 4 down, 0 no move.
+/// Coarse steps move 8 logical units; fine steps (Shift) move 1 unit.
+pub fn Cursor.step(mut c: Cursor, action: u32, fine: bool) {
+    let dist = if fine { 1.0 } else { 8.0 }
+    if action == 1u32 { c.x = std.num.clamp(c.x - dist, 0.0, c.width) }
+    else if action == 2u32 { c.x = std.num.clamp(c.x + dist, 0.0, c.width) }
+    else if action == 3u32 { c.y = std.num.clamp(c.y - dist, 0.0, c.height) }
+    else if action == 4u32 { c.y = std.num.clamp(c.y + dist, 0.0, c.height) }
+}
+
+/// Pack logical cursor coordinates into two unsigned 16-bit lanes (`x + y * 65536`).
+pub fn Cursor.pack_u32(c: Cursor) -> u32 {
+    c.x.to_u32() + 65536u32 * c.y.to_u32()
+}
+
+/// Result of feeding a pointer lifecycle event into `Brush.event`.
+@derive(Copy)
+pub enum BrushOutcome {
+    /// Capture the active pointer without redrawing yet.
+    Capture
+    /// Ignore the event (wrong pointer, out of order, or sub-threshold drag).
+    Ignore
+    /// Clear the active selection back to the full chart domain.
+    Clear
+    /// Apply normalized rectangular bounds in logical chart units.
+    Select { x: f64, y: f64, w: f64, h: f64 }
+}
+
+/// Single-pointer rectangular brush state machine with preview and cancel rollback.
+@derive(Copy)
+pub struct Brush {
+    pub pointer: i32 = -1
+    pub saved_x: f64 = -1.0
+    pub saved_y: f64 = 0.0
+    pub saved_w: f64 = 0.0
+    pub saved_h: f64 = 0.0
+    pub anchor_x: f64 = 0.0
+    pub anchor_y: f64 = 0.0
+}
+
+/// Pointer lifecycle: 0 begin, 1 move, 2 finish, 3 cancel, 4 clear.
+/// A drag previews changes; cancellation restores the last committed brush.
+pub fn Brush.event(mut b: Brush, action: u32, pointer: i32, x: f64, y: f64, width: f64, height: f64) -> BrushOutcome {
+    if action > 4u32 { return .Ignore }
+    let px = std.num.clamp(x, 0.0, width)
+    let py = std.num.clamp(y, 0.0, height)
+    if action == 0u32 && b.pointer == -1 && pointer >= 0 {
+        b.pointer = pointer
+        b.anchor_x = px
+        b.anchor_y = py
+        return .Capture
+    }
+    if action == 0u32 || (action != 4u32 && (b.pointer < 0 || pointer != b.pointer)) {
+        return .Ignore
+    }
+    let ax = b.anchor_x
+    let ay = b.anchor_y
+    let dx = px - ax
+    let dy = py - ay
+    let click = dx * dx + dy * dy < 9.0
+    if action == 1u32 && click { return .Ignore }
+    if action != 1u32 { b.pointer = -1 }
+    if action == 3u32 {
+        if b.saved_x < 0.0 { return .Clear }
+        return .Select { x: b.saved_x, y: b.saved_y, w: b.saved_w, h: b.saved_h }
+    }
+    if click || action == 4u32 {
+        if action != 1u32 { b.saved_x = -1.0 }
+        return .Clear
+    }
+    let rx = std.num.min(ax, px)
+    let ry = std.num.min(ay, py)
+    let rw = dx.abs()
+    let rh = dy.abs()
+    if action != 1u32 {
+        b.saved_x = rx
+        b.saved_y = ry
+        b.saved_w = rw
+        b.saved_h = rh
+    }
+    .Select { x: rx, y: ry, w: rw, h: rh }
+}
+
+/// Shared hover + pinned selection + keyboard navigation state for indexed marks.
+/// Hover never overwrites a pinned selection.
+@derive(Copy)
+pub struct Selection {
+    pub count: u64 = 0
+    pub hover: i32 = -1
+    pub pin: i32 = -1
+}
+
+/// Active index: temporary hover takes precedence over the pinned selection.
+pub fn Selection.active(s: Selection) -> i32 {
+    if s.hover >= 0 { s.hover } else { s.pin }
+}
+
+/// Pack `(pin, hover)` into two 16-bit lanes biased by one (`0` = none).
+pub fn Selection.pack_u32(s: Selection) -> u32 {
+    (s.pin + 1).to_u32() + (s.hover + 1).to_u32() * 65536u32
+}
+
+/// Apply an interaction event:
+/// 0 move (`picked`), 1 click (`picked`), 2 leave, 3 previous, 4 next,
+/// 5 home, 6 end, 7 clear, 8 select explicit `index`.
+pub fn Selection.step(mut s: Selection, action: u32, picked: i32, index: i32) {
+    if s.count == 0u64 {
+        s.hover = -1
+        s.pin = -1
+        return
+    }
+    let n = s.count.to_i32()
+    s.hover = -1
+    if action == 0u32 {
+        s.hover = if picked >= 0 && picked < n { picked } else { -1 }
+    } else if action == 1u32 {
+        let hit = if picked >= 0 && picked < n { picked } else { -1 }
+        s.hover = hit
+        if hit >= 0 { s.pin = hit }
+    } else if action == 3u32 {
+        s.pin = if s.pin <= 0 { n - 1 } else { s.pin - 1 }
+    } else if action == 4u32 {
+        s.pin = (s.pin + 1) % n
+    } else if action == 5u32 {
+        s.pin = 0
+    } else if action == 6u32 {
+        s.pin = n - 1
+    } else if action == 7u32 {
+        s.pin = -1
+    } else if action == 8u32 && index >= 0 && index < n {
+        s.pin = index
+    }
+}
+
+test "core tooltip_axis flips around pointer and clamps wide labels" {
+    assert tooltip_axis(40.0, 100.0, 320.0, false) == 52.0
+    assert tooltip_axis(310.0, 100.0, 320.0, false) == 198.0
+    assert tooltip_axis(10.0, 60.0, 240.0, true) == 18.0
+    assert tooltip_axis(220.0, 60.0, 240.0, true) == 152.0
+    assert tooltip_axis(150.0, 310.0, 320.0, false) == 8.0
+}
+
+test "core Cursor clamps bounds and supports coarse and fine steps" {
+    let c = Cursor { x: 2.0, y: 239.0, width: 420.0, height: 240.0 }
+    c.step(1u32, false)
+    assert c.x == 0.0
+    c.step(2u32, true)
+    assert c.x == 1.0
+    c.step(4u32, false)
+    assert c.y == 240.0
+    assert c.pack_u32() == 1u32 + 240u32 * 65536u32
+}
+
+test "core Brush previews, commits, rolls back on cancel, and clears on click" {
+    let b = Brush {}
+    assert b.event(0u32, 1, 300.0, 240.0, 420.0, 240.0) is .Capture
+    assert b.event(1u32, 2, 20.0, 20.0, 420.0, 240.0) is .Ignore
+    assert b.event(1u32, 1, 299.0, 239.0, 420.0, 240.0) is .Ignore
+    let .Select { x: x1, y: y1, w: w1, h: h1 } = b.event(2u32, 1, 100.0, 40.0, 420.0, 240.0) else { assert false; return }
+    assert x1 == 100.0 && y1 == 40.0 && w1 == 200.0 && h1 == 200.0
+    assert b.event(0u32, 2, 0.0, 0.0, 420.0, 240.0) is .Capture
+    let .Select { x: x2, y: y2, w: w2, h: h2 } = b.event(1u32, 2, 15.0, 15.0, 420.0, 240.0) else { assert false; return }
+    assert x2 == 0.0 && y2 == 0.0 && w2 == 15.0 && h2 == 15.0
+    let .Select { x: x3, y: y3, w: w3, h: h3 } = b.event(3u32, 2, 0.0, 0.0, 420.0, 240.0) else { assert false; return }
+    assert x3 == 100.0 && y3 == 40.0 && w3 == 200.0 && h3 == 200.0
+    assert b.event(0u32, 3, 50.0, 50.0, 420.0, 240.0) is .Capture
+    assert b.event(2u32, 3, 50.0, 50.0, 420.0, 240.0) is .Clear
+}
+
+test "core Selection preserves pin across hover and wraps keyboard navigation" {
+    let s = Selection { count: 4u64 }
+    assert s.active() == -1
+    s.step(1u32, 2, 0)
+    assert s.pin == 2 && s.hover == 2
+    s.step(0u32, 1, 0)
+    assert s.pin == 2 && s.hover == 1 && s.active() == 1
+    s.step(2u32, -1, 0)
+    assert s.pin == 2 && s.hover == -1 && s.active() == 2
+    s.step(6u32, -1, 0)
+    assert s.pin == 3
+    s.step(4u32, -1, 0)
+    assert s.pin == 0
+    s.step(3u32, -1, 0)
+    assert s.pin == 3
+    s.step(7u32, -1, 0)
+    assert s.pin == -1 && s.active() == -1
+}

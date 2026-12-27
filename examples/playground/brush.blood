@@ -26,14 +26,7 @@ struct BrushHistMeta {
 }
 
 struct BrushState {
-    pointer: i32 = -1
-    // A drag previews changes. Cancellation restores the last completed brush.
-    saved_x: f64 = -1.0
-    saved_y: f64 = 0.0
-    saved_w: f64 = 0.0
-    saved_h: f64 = 0.0
-    anchor_x: f64 = 0.0
-    anchor_y: f64 = 0.0
+    brush: hemocharts.Brush = hemocharts.Brush {}
     points: Vec<hemocharts.Point> = []
     frame: Option<hemocharts.Frame> = .None
     scatter_packed: Vec<u8> = []
@@ -365,50 +358,23 @@ pub fn brush_event(handle: u64, action: u32, pointer: i32, x: f64, y: f64, mut o
     let st = std.hot.box_take<BrushState>(handle)
     let w = BRUSH_WIDTH.to_f64()
     let h = BRUSH_HEIGHT.to_f64()
-    let px = std.num.clamp(x,0.0,w)
-    let py = std.num.clamp(y,0.0,h)
-    if action == 0 && st.pointer == -1 && pointer >= 0 {
-        st.pointer = pointer
-        st.anchor_x = px
-        st.anchor_y = py
-        std.hot.box_put<BrushState>(handle, move st)
-        return -2
-    }
-    if action == 0 || (action != 4 && (st.pointer < 0 || pointer != st.pointer)) {
-        std.hot.box_put<BrushState>(handle, move st)
-        return -1
-    }
-    let ax = st.anchor_x
-    let ay = st.anchor_y
-    let dx = px-ax
-    let dy = py-ay
-    let click = dx*dx+dy*dy < 9.0
-    if action == 1 && click {
-        std.hot.box_put<BrushState>(handle, move st)
-        return -1
-    }
-    if action != 1 { st.pointer = -1 }
-    if action == 3 {
-        out[0] = st.saved_x
-        out[1] = st.saved_y
-        out[2] = st.saved_w
-        out[3] = st.saved_h
-    } else {
-        out[0] = std.num.min(ax,px)
-        out[1] = std.num.min(ay,py)
-        out[2] = dx.abs()
-        out[3] = dy.abs()
-        if click || action == 4 { out[0] = -1.0 }
-        if action != 1 {
-            st.saved_x = out[0]
-            st.saved_y = out[1]
-            st.saved_w = out[2]
-            st.saved_h = out[3]
+    let outcome = st.brush.event(action, pointer, x, y, w, h)
+    std.hot.box_put<BrushState>(handle, move st)
+    match outcome {
+        .Capture => -2
+        .Ignore => -1
+        .Clear => {
+            out[0] = -1.0
+            brush_select(handle, 0.0, 0.0, w, h).to_i32()
+        }
+        .Select { x: bx, y: by, w: bw, h: bh } => {
+            out[0] = bx
+            out[1] = by
+            out[2] = bw
+            out[3] = bh
+            brush_select(handle, bx, by, bx + bw, by + bh).to_i32()
         }
     }
-    std.hot.box_put<BrushState>(handle, move st)
-    if out[0] < 0.0 { return brush_select(handle,0.0,0.0,w,h).to_i32() }
-    brush_select(handle,out[0],out[1],out[0]+out[2],out[1]+out[3]).to_i32()
 }
 
 @export("brush_read_scatter")

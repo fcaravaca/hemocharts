@@ -73,7 +73,8 @@ priv fn selected(s: Interaction) -> i32 {
 
 // Two 16-bit indices, biased by one to reserve zero for no selection.
 priv fn snapshot(s: Interaction) -> u32 {
-    (selected(s)+1).to_u32() + (s.hover+1).to_u32()*65536u32
+    let sel = hemocharts.Selection { count: s.count, hover: s.hover, pin: selected(s) }
+    sel.pack_u32()
 }
 
 @export("fx_scene")
@@ -123,21 +124,15 @@ pub fn fx_event(handle: u64, action: u32, x: f64, y: f64) -> u32 {
     if handle == 0 { return 0 }
     let s = std.hot.box_take<Interaction>(handle)
     if s.count > 0 {
-        let n = s.count.to_i32()
-        let current = selected(s)
-        let next: i32 = -1
-        s.hover = -1
-        if action <= 1 {
-            s.hover = pick(s,x,y)
-            if action == 1 { next = s.hover }
-        } else if action == 3 { next = if current <= 0 { n-1 } else { current-1 } }
-        else if action == 4 { next = (current+1)%n }
-        else if action == 5 { next = 0 }
-        else if action == 6 { next = n-1 }
-        else if action == 8 && x >= 0.0 && x < n.to_f64() { next = x.to_i32() }
-        if next >= 0 || action == 7 {
+        let before = selected(s)
+        let sel = hemocharts.Selection { count: s.count, hover: s.hover, pin: before }
+        let picked = if action <= 1 { pick(s, x, y) } else { -1 }
+        let idx = if action == 8 && std.f64.is_finite(x) && x >= 0.0 { x.to_i32() } else { -1 }
+        sel.step(action, picked, idx)
+        s.hover = sel.hover
+        if sel.pin != before || action == 7 {
             let slot = if s.chart < 5 { 0u64 } else { s.chart }
-            s.pins[slot] = if s.chart == 4 && next >= 0 { next*4 } else { next }
+            s.pins[slot] = if s.chart == 4 && sel.pin >= 0 { sel.pin * 4 } else { sel.pin }
         }
     }
     let result = snapshot(s)
