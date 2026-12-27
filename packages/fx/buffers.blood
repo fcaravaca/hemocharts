@@ -1,0 +1,93 @@
+namespace hemocharts.fx
+
+/// GPU geometry, per-mark samples, and hit-test records serialized in logical
+/// chart units once per `Frame` so a browser host can upload them directly.
+pub struct Buffers {
+    pub boxes: str = ""
+    pub samples: str = ""
+    pub hits: str = ""
+}
+
+/// Append one interactive primitive target to `b` for the given FX `shape` tag.
+pub fn add_target(mut b: Buffers, p: hemocharts.Prim, index: u64, shape: u64) {
+    match p {
+        .Rect { x, y, w, h, fill, .. } => {
+            b.hits.push("1,${index},${x},${y},${w},${h},")
+            if shape == 0u64 || shape == 8u64 {
+                b.boxes.push("${x},${y},${w},${std.num.max(1.0, h)},")
+                if shape == 8u64 {
+                    let down = if fill == "#ff4057" { 1u64 } else { 0u64 }
+                    b.samples.push("${down},0,0,")
+                }
+            }
+        }
+        .Circle { cx, cy, r, .. } => {
+            b.hits.push("3,${index},${cx},${cy},${r},")
+            if shape == 3u64 { b.boxes.push("${cx - r},${cy - r},${2.0 * r},${2.0 * r},") }
+            if shape == 1u64 || shape == 2u64 { b.samples.push("${cx},${cy},0,") }
+        }
+        .Sector { cx, cy, inner, outer, start, end, .. } => {
+            b.hits.push("4,${index},${cx},${cy},${inner},${outer},${start},${end},")
+            if shape == 4u64 {
+                b.boxes.push("${cx - outer},${cy - outer},${2.0 * outer},${2.0 * outer},")
+                b.samples.push("${start},${end},${inner},")
+            }
+        }
+        .Line { x1, y1, x2, y2, .. } => b.hits.push("0,${index},${x1},${y1},${x2},${y2},")
+        .Polygon { points, .. } => {
+            b.hits.push("5,${index},${points.len() * 2u64},")
+            for pt in points {
+                std.text.push_f64_trimmed(mut b.hits, pt.x, 2u8)
+                b.hits.push(",")
+                std.text.push_f64_trimmed(mut b.hits, pt.y, 2u8)
+                b.hits.push(",")
+            }
+        }
+        _ => ()
+    }
+}
+
+/// Format accumulated `Buffers` as a compact JS object literal for WebGL2 hosts.
+pub fn buffers_json(b: Buffers, shape: u64) -> str {
+    let boxes = if b.boxes.is_empty() { "0,0,960,420" } else { b.boxes }
+    "{shape:${shape},boxes:[${boxes}],samples:[${b.samples}],hits:[${b.hits}]}"
+}
+
+/// UI accent, sequential scale ink, and 6-slot categorical palette for a `Material`.
+pub struct Swatch {
+    pub name: str
+    pub accent: str
+    pub scale: str
+    pub inks: Vec<str>
+}
+
+pub fn swatch(m: Material) -> Swatch {
+    match m {
+        .Neon => Swatch { name: "Neon", accent: "#ba8bff", scale: "#ef88ff", inks: ["37ebff", "6539ed", "ff78c4", "3455ff", "cb57ff", "28a8d7"] }
+        .Aurora => Swatch { name: "Aurora", accent: "#70f9d1", scale: "#59ffe5", inks: ["47f8d5", "6735cb", "75baff", "128989", "c999ff", "3154cd"] }
+        .Ember => Swatch { name: "Ember", accent: "#ff9841", scale: "#ffbd55", inks: ["ffbd45", "b12615", "ff8142", "852548", "ffe090", "eb4916"] }
+        .Sanguine => Swatch { name: "Sanguine", accent: "#ff4962", scale: "#ff5979", inks: ["ff8f87", "850e3d", "ff4052", "6a1335", "ffad96", "c01733"] }
+    }
+}
+
+/// Serialize a material's `Swatch` as a compact JS object literal.
+pub fn swatch_json(m: Material) -> str {
+    let c = swatch(m)
+    let s = "{name:'${c.name}',accent:'${c.accent}',scale:'${c.scale}',inks:["
+    for ink in c.inks { s.push("'${ink}',") }
+    s.push("]}")
+    s
+}
+
+test "FX swatches provide six inks and buffers encode target geometry" {
+    let sw = swatch(.Neon)
+    assert sw.name == "Neon" && sw.inks.len() == 6u64
+    assert swatch_json(.Aurora).contains("name:'Aurora'")
+
+    let b = Buffers {}
+    add_target(mut b, .Rect { x: 10.0, y: 20.0, w: 30.0, h: 40.0, fill: "#ff4057" }, 0u64, 0u64)
+    let js = buffers_json(b, 0u64)
+    assert js.contains("shape:0")
+    assert js.contains("boxes:[10.0,20.0,30.0,40.0,]")
+    assert js.contains("hits:[1,0,10.0,20.0,30.0,40.0,]")
+}

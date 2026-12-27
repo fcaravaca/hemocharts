@@ -1,0 +1,44 @@
+namespace hemocharts.fx
+
+/// Monotonic animation clock for FX shaders.
+/// Clamps individual frame deltas to 60 ms and suspends cleanly across tab switches or pauses.
+@derive(Copy)
+pub struct Clock {
+    pub time: f64 = 0.0
+    pub last: f64 = -1.0
+    pub paused: bool = false
+}
+
+/// Playback actions: 0 play, 1 pause, 2 toggle, 3 suspend until next visible frame.
+/// Returns `true` when paused.
+pub fn Clock.playback(mut c: Clock, action: u32) -> bool {
+    if action == 2u32 { c.paused = !c.paused }
+    else if action <= 1u32 { c.paused = action == 1u32 }
+    c.last = -1.0
+    c.paused
+}
+
+/// Advance the clock with a millisecond timestamp (`now`) and return elapsed seconds.
+pub fn Clock.tick(mut c: Clock, now: f64) -> f64 {
+    if !c.paused && std.f64.is_finite(now) {
+        if c.last >= 0.0 {
+            c.time += std.num.clamp(now - c.last, 0.0, 60.0) / 1000.0
+        }
+        c.last = now
+    }
+    c.time
+}
+
+test "FX Clock advances smoothly, clamps spikes, and ignores paused/suspended intervals" {
+    let c = Clock {}
+    assert c.tick(0.0) == 0.0
+    assert c.tick(25.0) == 0.025
+    assert (c.tick(500.0) - 0.085).abs() < 1e-12
+    assert c.playback(1u32)
+    assert (c.tick(900.0) - 0.085).abs() < 1e-12
+    assert !c.playback(2u32)
+    assert (c.tick(1200.0) - 0.085).abs() < 1e-12
+    assert !c.playback(3u32)
+    assert (c.tick(1500.0) - 0.085).abs() < 1e-12
+    assert (c.tick(1525.0) - 0.11).abs() < 1e-12
+}

@@ -60,17 +60,17 @@ priv fn gallery_frames() -> str {
             }
         }
         out.push("],[")
-        let buf = Buffers {}
+        let buf = hemocharts.fx.Buffers {}
         let shape = if card == 18 { 4u64 } else if card == 16 { 8u64 } else { 7u64 }
         let j = 0u64
         for hit in f.hits {
-            add_target(mut buf,f.prims[hit.prim],j,shape)
+            hemocharts.fx.add_target(mut buf,f.prims[hit.prim],j,shape)
             j += 1
             let text = hemocharts.gallery.tooltip(card, 0, 0, 960, 420, hit)
             let label = text.replace("\\","\\\\").replace("'","\\'").replace("\n"," ").replace("\r"," ")
             out.push("[${hit.prim},'${label}'],")
         }
-        out.push("],${buffers_json(buf,shape)}],")
+        out.push("],${hemocharts.fx.buffers_json(buf,shape)}],")
     }
     out.push("]")
     out

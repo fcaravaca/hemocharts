@@ -17,13 +17,13 @@ priv fn flow_scene() -> str {
     let nodes = hemocharts.gallery.sankey_nodes()
     let links = hemocharts.gallery.sankey_links()
     let frame = hemocharts.sankey(nodes, links, hemocharts.Options { width: 960, height: 420, pad: 40.0 }, hemocharts.Theme.blood())
-    let buf = Buffers {}
+    let buf = hemocharts.fx.Buffers {}
     let out = "["
     let i = 0u64
     for prim in frame.prims {
         if prim is .Polygon { points, .. } {
             let link = links[i]
-            add_target(mut buf,prim,i,5)
+            hemocharts.fx.add_target(mut buf,prim,i,5)
             buf.samples.push("${link.value/100.0},${links.len()+link.from},${links.len()+link.to},")
             out.push("[0,0,0,0,${link.value},'${nodes[link.from].label} → ${nodes[link.to].label}',true,${link.from},${link.to}],")
             i += 1u64
@@ -38,20 +38,20 @@ priv fn flow_scene() -> str {
             if link.to == hit.point { incoming += link.value }
         }
         let n = nodes[hit.point]
-        add_target(mut buf,frame.prims[hit.prim],i,5)
+        hemocharts.fx.add_target(mut buf,frame.prims[hit.prim],i,5)
         i += 1
         let route = links.len()+hit.point
         buf.samples.push("${std.num.max(incoming,outgoing)/100.0},${route},${route},")
         out.push("[${x},${y},${w},${h},${std.num.max(incoming,outgoing)},'${n.label}',null,${hit.point},${n.layer}],")
     }
-    out.push("],${buffers_json(buf,5)}")
+    out.push("],${hemocharts.fx.buffers_json(buf,5)}")
     out
 }
 
 priv fn europe_scene(raw: str) -> str {
     let regions = hemocharts.from_geojson(raw)
     let frame = hemocharts.choropleth(regions, .Equirectangular, hemocharts.Options { width: 960, height: 420, pad: 8.0 }, hemocharts.Theme.blood())
-    let buf = Buffers {}
+    let buf = hemocharts.fx.Buffers {}
     let out = "["
     let j = 0u64
     for i in 0u64..regions.len() {
@@ -61,7 +61,7 @@ priv fn europe_scene(raw: str) -> str {
             if hit.point != i { continue }
             if frame.prims[hit.prim] is .Polygon { points, .. } {
                 present = true
-                add_target(mut buf,frame.prims[hit.prim],j,6)
+                hemocharts.fx.add_target(mut buf,frame.prims[hit.prim],j,6)
             }
         }
         if !present { continue }
@@ -70,7 +70,7 @@ priv fn europe_scene(raw: str) -> str {
         let name = reg.name.replace("\\", "\\\\").replace("'", "\\'").replace("<", "&lt;").replace("\n"," ").replace("\r"," ")
         out.push("[0,0,0,0,${reg.value},'${name}',true],")
     }
-    out.push("],${buffers_json(buf,6)}")
+    out.push("],${hemocharts.fx.buffers_json(buf,6)}")
     out
 }
 

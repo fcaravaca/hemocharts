@@ -34,14 +34,14 @@ priv fn material_scene(kind: u64, values: Vec<f64>) -> str {
             options: opts
         })
     }
-    let buf = Buffers {}
+    let buf = hemocharts.fx.Buffers {}
     let first = 0.0
     let last = 0.0
     let count = 0u64
     let marks = "["
     for hit in f.hits {
         let value = ys[hit.point]
-        add_target(mut buf,f.prims[hit.prim],count,kind)
+        hemocharts.fx.add_target(mut buf,f.prims[hit.prim],count,kind)
         if f.prims[hit.prim] is .Circle { cx,.. } {
             if count == 0 { first = cx }
             last = cx
@@ -58,7 +58,7 @@ priv fn material_scene(kind: u64, values: Vec<f64>) -> str {
         let baseline = if f.y_map is .Some(axis) { axis.start } else { 420.0 }
         buf.boxes.push("${first},0,${last-first},${baseline}")
     }
-    marks.push("],${buffers_json(buf,kind)}")
+    marks.push("],${hemocharts.fx.buffers_json(buf,kind)}")
     marks
 }
 
@@ -72,7 +72,7 @@ priv fn materials_page(raw: str) -> str {
     let effects: Vec<hemocharts.fx.Material> = [.Neon,.Aurora,.Ember,.Sanguine]
     for effect in effects { s.push("`${hemocharts.fx.material_fragment(effect)}`,") }
     s.push("],swatches=[")
-    for effect in effects { s.push("${swatch_json(effect)},") }
+    for effect in effects { s.push("${hemocharts.fx.swatch_json(effect)},") }
     s.push("];\n")
     s.push(gallery_host())
     s.push(material_host().replace("// region helpers",region_host()))

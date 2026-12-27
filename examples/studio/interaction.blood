@@ -2,9 +2,7 @@ namespace studio
 
 // Independent state per embedded chart. A hover never overwrites a pin.
 priv struct Interaction {
-    time: f64 = 0.0
-    last: f64 = -1.0
-    paused: bool = false
+    clock: hemocharts.fx.Clock = hemocharts.fx.Clock {}
     frame: hemocharts.Frame
     chart: u64 = 0
     count: u64 = 0
@@ -191,10 +189,7 @@ test "FX islands share a country and unrelated charts have independent pins" {
 pub fn fx_playback(handle: u64, action: u32) -> u32 {
     if handle == 0 { return 1 }
     let s = std.hot.box_take<Interaction>(handle)
-    if action == 2 { s.paused = !s.paused }
-    else if action <= 1 { s.paused = action == 1 }
-    s.last = -1.0
-    let paused = if s.paused { 1u32 } else { 0u32 }
+    let paused = if s.clock.playback(action) { 1u32 } else { 0u32 }
     std.hot.box_put<Interaction>(handle, move s)
     paused
 }
@@ -203,13 +198,7 @@ pub fn fx_playback(handle: u64, action: u32) -> u32 {
 pub fn fx_tick(handle: u64, now: f64) -> f64 {
     if handle == 0 { return 0.0 }
     let s = std.hot.box_take<Interaction>(handle)
-    if !s.paused && std.f64.is_finite(now) {
-        if s.last >= 0.0 {
-            s.time += std.num.clamp(now-s.last,0.0,60.0)/1000.0
-        }
-        s.last = now
-    }
-    let t = s.time
+    let t = s.clock.tick(now)
     std.hot.box_put<Interaction>(handle, move s)
     t
 }
