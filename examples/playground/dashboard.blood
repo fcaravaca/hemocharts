@@ -35,6 +35,7 @@ struct DashKpi {
 }
 
 struct DashState {
+    crosshair: f64 = -1.0
     range: u64 = 0u64
     theme_id: u64 = 0u64
     service: i64 = -1i64
@@ -524,6 +525,7 @@ priv fn dash_build_graph(svc: i64, layout_id: u64, theme: hemocharts.Theme) -> h
 }
 
 priv fn dash_rebuild(mut st: DashState) {
+    st.crosshair = -1.0
     let theme = dash_theme(st.theme_id)
     let geo_len = st.geo.len()
     let (f0, labels, p50, p95, rps_v, avg50, avg95, avg_rps) = dash_build_latency(st.range, st.service, st.country, geo_len, theme.clone())
@@ -604,6 +606,55 @@ pub fn dash_update(
     1u32
 }
 
+// Host actions: 1 range, 2 theme, 3 metric, 4 layout, 5 service,
+// 6 country, 7 reset filters and controls while preserving the theme.
+@export("dash_action")
+pub fn dash_action(handle: u64, action: u32, value: i32) -> u32 {
+    if handle == 0 { return 0 }
+    let st = std.hot.box_take<DashState>(handle)
+    let range = st.range
+    let theme = st.theme_id
+    let metric = st.svc_metric
+    let layout = st.graph_layout
+    let service = st.service
+    let country = st.country
+    let id = value.to_i64()
+    match action {
+        1 => if value >= 0 && value <= 2 { st.range = value.to_u64() }
+        2 => if value >= 0 && value <= 3 { st.theme_id = value.to_u64() }
+        3 => if value >= 0 && value <= 2 { st.svc_metric = value.to_u64() }
+        4 => if value >= 0 && value <= 2 { st.graph_layout = value.to_u64() }
+        5 => if id >= -1 && id < dash_service_names().len().to_i64() {
+            st.service = if st.service == id { -1i64 } else { id }
+        }
+        6 => if id >= -1 && id < st.geo.len().to_i64() {
+            st.country = if st.country == id { -1i64 } else { id }
+        }
+        7 => {
+            st.range = 0
+            st.service = -1
+            st.country = -1
+            st.svc_metric = 0
+            st.graph_layout = 0
+        }
+        _ => ()
+    }
+    let changed = range != st.range || theme != st.theme_id || metric != st.svc_metric ||
+        layout != st.graph_layout || service != st.service || country != st.country
+    if changed { dash_rebuild(mut st) }
+    std.hot.box_put<DashState>(handle, move st)
+    if changed { 1u32 } else { 0u32 }
+}
+
+@export("dash_crosshair")
+pub fn dash_crosshair(handle: u64) -> f64 {
+    if handle == 0 { return -1.0 }
+    let st = std.hot.box_take<DashState>(handle)
+    let x = st.crosshair
+    std.hot.box_put<DashState>(handle, move st)
+    x
+}
+
 @export("dash_read_frame")
 pub fn dash_read_frame(handle: u64, slot: u32, mut out: [u8]) -> u32 {
     if handle == 0u64 { return 0u32 }
@@ -645,7 +696,7 @@ pub fn dash_read_summary(handle: u64, mut out: [u8]) -> u32 {
     }
     let rps_int = st.kpi.rps.round().to_u64()
     let slo_ok = if st.kpi.p95_ms <= 60.0 { "Within SLO" } else { "SLO breach" }
-    let json = "{\"p50\":\"${dash_fmt1(st.kpi.p50_ms)} ms\",\"p95\":\"${dash_fmt1(st.kpi.p95_ms)} ms\",\"rps\":\"${rps_int}\",\"err\":\"${dash_fmt2(st.kpi.err_pct)}%\",\"dp95\":\"${dash_fmt_signed1(st.kpi.delta_p95)}\",\"drps\":\"${dash_fmt_signed1(st.kpi.delta_rps)}\",\"slo\":\"${slo_ok}\",\"service\":\"${svc_label}\",\"country\":\"${cty_label}\",\"regions\":${st.geo.len()}}"
+    let json = "{\"p50\":\"${dash_fmt1(st.kpi.p50_ms)} ms\",\"p95\":\"${dash_fmt1(st.kpi.p95_ms)} ms\",\"rps\":\"${rps_int}\",\"err\":\"${dash_fmt2(st.kpi.err_pct)}%\",\"dp95\":\"${dash_fmt_signed1(st.kpi.delta_p95)}\",\"drps\":\"${dash_fmt_signed1(st.kpi.delta_rps)}\",\"slo\":\"${slo_ok}\",\"service\":\"${svc_label}\",\"country\":\"${cty_label}\",\"regions\":${st.geo.len()},\"range\":${st.range},\"theme\":${st.theme_id},\"metric\":${st.svc_metric},\"layout\":${st.graph_layout},\"serviceId\":${st.service},\"countryId\":${st.country}}"
     let n = dash_write_str(json, mut out)
     std.hot.box_put<DashState>(handle, move st)
     n
@@ -664,6 +715,7 @@ pub fn dash_pick(handle: u64, slot: u32, x: f64, y: f64, mut out: [u8]) -> i32 {
     let ret: i32 = -1i32
 
     if idx == 0u64 {
+        st.crosshair = -1.0
         if frame.x_map is .Some(xm) && !st.lat_labels.is_empty() {
             let lo_px = std.num.min(xm.start, xm.end)
             let hi_px = std.num.max(xm.start, xm.end)
@@ -674,7 +726,8 @@ pub fn dash_pick(handle: u64, slot: u32, x: f64, y: f64, mut out: [u8]) -> i32 {
                 let bi = (frac * max_i).round().to_u64()
                 let snap_x = xm.start + (bi.to_f64() / std.num.max(1.0, max_i)) * (xm.end - xm.start)
                 let rps_k = dash_fmt1(st.lat_rps[bi] / 1000.0)
-                let tip = "${dash_fmt1(snap_x)}|${st.lat_labels[bi]} · p50 ${dash_fmt1(st.lat_p50[bi])} ms · p95 ${dash_fmt1(st.lat_p95[bi])} ms · ${rps_k}k req/s"
+                st.crosshair = snap_x
+                let tip = "${st.lat_labels[bi]} · p50 ${dash_fmt1(st.lat_p50[bi])} ms · p95 ${dash_fmt1(st.lat_p95[bi])} ms · ${rps_k}k req/s"
                 dash_write_str(tip, mut out)
                 ret = bi.to_i32()
             }
@@ -775,12 +828,34 @@ test "dash_open and dash_update build all 6 linked frames and respond to cross-f
     assert !s1.contains("\"country\":\"All Europe\"")
     assert s1 != s0
 
-    // Vertical X-sweep pick on dual-Y latency chart returns a valid bucket and crosshair prefix
+    // Vertical X-sweep pick on dual-Y latency chart returns a valid bucket and a separate crosshair position
     let tip = Vec.zeroed_u8(256u64)
     let bi = dash_pick(handle, 0u32, 300.0, 140.0, mut tip)
     assert bi >= 0i32
     let tip_str = std.text.from_utf8_slice(tip.view_of()[0..140u64]) ?? ""
-    assert tip_str.contains("|") && tip_str.contains("p50") && tip_str.contains("req/s")
+    assert dash_crosshair(handle) > 0.0
+    assert !tip_str.contains("|") && tip_str.contains("p50") && tip_str.contains("req/s")
 
     dash_close(handle)
+}
+
+test "dashboard filter toggles and reset retain the chosen theme" {
+    let h = dash_open()
+    dash_action(h,2,2)
+    assert dash_action(h,1,1) == 1
+    assert dash_action(h,1,1) == 0
+    assert dash_action(h,1,99) == 0
+    assert dash_action(h,99,0) == 0
+    dash_action(h,5,1)
+    dash_action(h,6,0)
+    dash_action(h,5,1)
+    let s = std.hot.box_take<DashState>(h)
+    assert s.service == -1 && s.country == 0 && s.range == 1
+    std.hot.box_put<DashState>(h, move s)
+    assert dash_action(h,7,-1) == 1
+    assert dash_action(h,7,-1) == 0
+    let reset = std.hot.box_take<DashState>(h)
+    assert reset.range == 0 && reset.country == -1 && reset.theme_id == 2
+    std.hot.box_put<DashState>(h, move reset)
+    dash_close(h)
 }

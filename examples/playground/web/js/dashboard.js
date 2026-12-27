@@ -1,3 +1,5 @@
+import { createTooltip } from './tooltip.js'
+
 // Live European Edge Observability Dashboard: 6 cross-filtered hemocharts
 // views computed in Blood Wasm (`dash_*` exports on surface.wasm) and painted
 // onto Canvas 2D with zero external charting libraries.
@@ -191,33 +193,15 @@ async function start() {
   }
   ensureBuffer(512 * 1024)
 
-  const tipEl = document.createElement('div')
-  tipEl.className = 'hc-tip'
-  document.body.appendChild(tipEl)
+  const { moveTip, hideTip } = createTooltip(e)
 
-  function hideTip() {
-    tipEl.style.display = 'none'
-  }
-  function moveTip(text, clientX, clientY) {
-    if (!text) {
-      hideTip()
-      return
-    }
-    if (tipEl.textContent !== text) tipEl.textContent = text
-    tipEl.style.display = 'block'
-    tipEl.style.left = Math.min(clientX + 12, window.innerWidth - tipEl.offsetWidth - 8) + 'px'
-    tipEl.style.top = Math.max(clientY - 30, 8) + 'px'
-  }
+  const actions = { range: 1, theme: 2, metric: 3, layout: 4, service: 5, country: 6, reset: 7 }
+  const controls = [
+    ['data-dash-range', 'range'], ['data-dash-theme-btn', 'theme'],
+    ['data-svc-metric', 'metric'], ['data-graph-layout', 'layout'],
+  ]
+  let crosshairX = null
 
-  const state = {
-    range: 0,
-    theme: 0,
-    service: -1,
-    country: -1,
-    svcMetric: 0,
-    graphLayout: 0,
-    crosshairX: null,
-  }
 
   const views = PANELS.map(cfg => {
     const canvas = document.getElementById(cfg.id)
@@ -261,8 +245,8 @@ async function start() {
   function drawLatencyOverlay(v) {
     v.ctx.setTransform(1, 0, 0, 1, 0, 0)
     v.ctx.drawImage(v.back, 0, 0)
-    if (state.crosshairX === null) return
-    const px = state.crosshairX * v.sx
+    if (crosshairX === null) return
+    const px = crosshairX * v.sx
     v.ctx.save()
     v.ctx.strokeStyle = 'rgba(255, 64, 87, 0.72)'
     v.ctx.lineWidth = Math.max(1, v.sx)
@@ -278,6 +262,14 @@ async function start() {
     const n = e.dash_read_summary(handle, bufPtr, bufCap) >>> 0
     if (!n) return
     const info = JSON.parse(decoder.decode(new Uint8Array(e.memory.buffer, bufPtr, n)))
+    for (const [attr, key] of controls) {
+      for (const button of document.querySelectorAll('[' + attr + ']')) {
+        const active = Number(button.getAttribute(attr)) === info[key]
+        button.classList.toggle('on', active)
+        button.setAttribute('aria-pressed', String(active))
+        if (active && key === 'theme') shell.dataset.dashTheme = button.dataset.themeName
+      }
+    }
     if (p50El) p50El.textContent = info.p50
     if (p95El) p95El.textContent = info.p95
     if (dp95El) dp95El.textContent = info.dp95
@@ -290,20 +282,20 @@ async function start() {
     if (errEl) errEl.textContent = info.err
     if (svcLabel) svcLabel.textContent = info.service
     if (ctyLabel) ctyLabel.textContent = info.country
-    if (svcPill) svcPill.dataset.active = state.service >= 0 ? '1' : '0'
-    if (ctyPill) ctyPill.dataset.active = state.country >= 0 ? '1' : '0'
-    if (clearSvcBtn) clearSvcBtn.hidden = state.service < 0
-    if (clearCtyBtn) clearCtyBtn.hidden = state.country < 0
+    if (svcPill) svcPill.dataset.active = info.serviceId >= 0 ? '1' : '0'
+    if (ctyPill) ctyPill.dataset.active = info.countryId >= 0 ? '1' : '0'
+    if (clearSvcBtn) clearSvcBtn.hidden = info.serviceId < 0
+    if (clearCtyBtn) clearCtyBtn.hidden = info.countryId < 0
     if (regionsEl) regionsEl.textContent = `${info.regions} regions`
     statusEl.textContent = `Active slice: ${info.service} · ${info.country} · click any service bar, violin group, country, or mesh node to cross-filter`
   }
 
-  function refresh() {
-    hideTip()
-    state.crosshairX = null
+  function refresh(action, value = -1) {
     const t0 = performance.now()
-    e.dash_update(handle, state.range, state.theme, state.service, state.country, state.svcMetric, state.graphLayout)
+    if (action && e.dash_action(handle, action, value) === 0) return
     const us = (performance.now() - t0) * 1000
+    hideTip()
+    crosshairX = null
     if (usEl) usEl.textContent = us.toFixed(0)
     for (const v of views) paintView(v)
     updateSummary()
@@ -332,26 +324,15 @@ async function start() {
     v.canvas.addEventListener('pointermove', ev => {
       const hit = pickAt(v, ev)
       if (v.sweep) {
-        if (hit.id >= 0 && hit.text.includes('|')) {
-          const sep = hit.text.indexOf('|')
-          state.crosshairX = parseFloat(hit.text.slice(0, sep))
-          drawLatencyOverlay(v)
-          moveTip(hit.text.slice(sep + 1), ev.clientX, ev.clientY)
-        } else {
-          if (state.crosshairX !== null) {
-            state.crosshairX = null
-            drawLatencyOverlay(v)
-          }
-          hideTip()
-        }
-      } else {
-        moveTip(hit.text, ev.clientX, ev.clientY)
+        crosshairX = hit.id < 0 ? null : e.dash_crosshair(handle)
+        drawLatencyOverlay(v)
       }
+      moveTip(hit.text, ev.clientX, ev.clientY)
     })
 
     v.canvas.addEventListener('pointerleave', () => {
-      if (v.sweep && state.crosshairX !== null) {
-        state.crosshairX = null
+      if (v.sweep) {
+        crosshairX = null
         drawLatencyOverlay(v)
       }
       hideTip()
@@ -361,80 +342,19 @@ async function start() {
       v.canvas.addEventListener('click', ev => {
         const hit = pickAt(v, ev)
         if (hit.id < 0) return
-        if (v.filter === 'service') {
-          state.service = state.service === hit.id ? -1 : hit.id
-        } else if (v.filter === 'country') {
-          state.country = state.country === hit.id ? -1 : hit.id
-        }
-        refresh()
+        refresh(actions[v.filter], hit.id)
       })
     }
   }
 
-  document.querySelectorAll('[data-dash-range]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      state.range = parseInt(btn.dataset.dashRange, 10) || 0
-      document.querySelectorAll('[data-dash-range]').forEach(b => {
-        const on = b === btn
-        b.classList.toggle('on', on)
-        b.setAttribute('aria-pressed', on ? 'true' : 'false')
-      })
-      refresh()
-    })
-  })
-
-  document.querySelectorAll('[data-dash-theme-btn]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      state.theme = parseInt(btn.dataset.dashThemeBtn, 10) || 0
-      shell.dataset.dashTheme = btn.dataset.themeName || 'ink'
-      document.querySelectorAll('[data-dash-theme-btn]').forEach(b => {
-        const on = b === btn
-        b.classList.toggle('on', on)
-        b.setAttribute('aria-pressed', on ? 'true' : 'false')
-      })
-      refresh()
-    })
-  })
-
-  document.querySelectorAll('[data-svc-metric]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      state.svcMetric = parseInt(btn.dataset.svcMetric, 10) || 0
-      document.querySelectorAll('[data-svc-metric]').forEach(b => b.classList.toggle('on', b === btn))
-      refresh()
-    })
-  })
-
-  document.querySelectorAll('[data-graph-layout]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      state.graphLayout = parseInt(btn.dataset.graphLayout, 10) || 0
-      document.querySelectorAll('[data-graph-layout]').forEach(b => b.classList.toggle('on', b === btn))
-      refresh()
-    })
-  })
-
-  clearSvcBtn?.addEventListener('click', () => {
-    state.service = -1
-    refresh()
-  })
-  clearCtyBtn?.addEventListener('click', () => {
-    state.country = -1
-    refresh()
-  })
-  resetBtn?.addEventListener('click', () => {
-    state.range = 0
-    state.service = -1
-    state.country = -1
-    state.svcMetric = 0
-    state.graphLayout = 0
-    document.querySelectorAll('[data-dash-range]').forEach(b => {
-      const on = b.dataset.dashRange === '0'
-      b.classList.toggle('on', on)
-      b.setAttribute('aria-pressed', on ? 'true' : 'false')
-    })
-    document.querySelectorAll('[data-svc-metric]').forEach(b => b.classList.toggle('on', b.dataset.svcMetric === '0'))
-    document.querySelectorAll('[data-graph-layout]').forEach(b => b.classList.toggle('on', b.dataset.graphLayout === '0'))
-    refresh()
-  })
+  for (const [attr, key] of controls) {
+    for (const button of document.querySelectorAll('[' + attr + ']')) {
+      button.addEventListener('click', () => refresh(actions[key], Number(button.getAttribute(attr))))
+    }
+  }
+  clearSvcBtn?.addEventListener('click', () => refresh(actions.service))
+  clearCtyBtn?.addEventListener('click', () => refresh(actions.country))
+  resetBtn?.addEventListener('click', () => refresh(actions.reset))
 
   refresh()
 

@@ -1,3 +1,5 @@
+import { createTooltip } from './tooltip.js'
+
 // Live four-engine browser benchmark.
 //
 // One deterministic (x, y, radius) dataset is fed to all four engines on this
@@ -286,25 +288,7 @@ function makeHemochartsRunner(e) {
   let wired = false
   let pinned = false
 
-  const tipEl = document.createElement('div')
-  tipEl.className = 'hc-tip'
-  document.body.appendChild(tipEl)
-
-  function hideTip() {
-    tipEl.style.display = 'none'
-  }
-
-  function moveTip(text, color, clientX, clientY) {
-    if (!text) {
-      hideTip()
-      return
-    }
-    if (tipEl.textContent !== text) tipEl.textContent = text
-    tipEl.style.borderColor = color
-    tipEl.style.display = 'block'
-    tipEl.style.left = Math.min(clientX + 12, window.innerWidth - tipEl.offsetWidth - 8) + 'px'
-    tipEl.style.top = Math.max(clientY - 28, 8) + 'px'
-  }
+  const { moveTip, hideTip } = createTooltip(e)
 
   function clearHover() {
     if (!live) return
@@ -360,7 +344,7 @@ function makeHemochartsRunner(e) {
       drawHighlight(hit)
       live.hovered = hit.idx
     }
-    moveTip(`#${hit.idx + 1} · (${hit.x.toFixed(2)}, ${hit.y.toFixed(1)})`, COLORS[hit.series], clientX, clientY)
+    moveTip(`#${hit.idx + 1} · (${hit.x.toFixed(2)}, ${hit.y.toFixed(1)})`, clientX, clientY, COLORS[hit.series])
     return hit
   }
 

@@ -1,5 +1,7 @@
+import { createTooltip } from './tooltip.js'
+
 // Shared Wasm gallery bridge: one `surface.wasm` instance and one `ui.web.Surface`
-// drive the 2 hero figures and all 34 gallery cards. Zero external JS dependencies, zero idle CPU.
+// drive the Canvas hero and all gallery cards. Zero external JS dependencies, zero idle CPU.
 
 import {
   ABI_VERSION, HEADER_WORDS, HEADER_BYTES, HEADER, STRIDE, EV, decodeWakeup,
@@ -96,10 +98,8 @@ async function start() {
   }
 
   function step(card, kind = 0, a = 0, b = 0, now = performance.now()) {
-    e.gallery_select(
-      handle, BigInt(card.index), BigInt(card.theme), BigInt(card.hidden),
-      Math.round(card.reveal * 1000),
-    )
+    const phase = e.gallery_present(handle, card.slot, BigInt(card.index), BigInt(card.theme), now)
+    if (!phase) throw Error('Invalid gallery card')
     const ok = e.gallery_step(handle, msToNs(now), kind, 0, a, b, headerPtr, HEADER_WORDS)
     if (!ok) throw Error('Gallery surface rejected frame')
     const hv = new DataView(e.memory.buffer, headerPtr, HEADER_BYTES)
@@ -146,23 +146,11 @@ async function start() {
     const tip = tipLen > 0 && tipLen <= TIP_CAP
       ? decoder.decode(new Uint8Array(e.memory.buffer, tipPtr, tipLen))
       : ''
-    return { frame, tip, hidden: Number(e.gallery_hidden(handle)) }
+    return { frame, tip, animating: phase === 1 }
   }
 
-  const tipEl = document.createElement('div')
-  tipEl.className = 'hc-tip'
-  document.body.appendChild(tipEl)
-
-  function moveTip(text, clientX, clientY) {
-    if (!text) {
-      tipEl.style.display = 'none'
-      return
-    }
-    if (tipEl.textContent !== text) tipEl.textContent = text
-    tipEl.style.display = 'block'
-    tipEl.style.left = Math.min(clientX + 12, window.innerWidth - tipEl.offsetWidth - 8) + 'px'
-    tipEl.style.top = Math.max(clientY - tipEl.offsetHeight - 8, 8) + 'px'
-  }
+  const { moveTip } = createTooltip(e)
+  const keys = new Map([['ArrowLeft', 1], ['ArrowRight', 2], ['ArrowUp', 3], ['ArrowDown', 4]])
 
   const wasmReadyMs = performance.now() - t0
   const states = []
@@ -189,7 +177,6 @@ async function start() {
     if (!syncSize(state)) return null
     const t = performance.now()
     const result = step(state, kind, a, b, t)
-    state.hidden = result.hidden
     state.draw(result.frame, LOGICAL_W, LOGICAL_H, state.scale)
     const elapsed = performance.now() - t
     if (!state.painted) {
@@ -232,8 +219,8 @@ async function start() {
       canvas,
       draw,
       theme: Number(article.dataset.theme || 0),
-      hidden: 0,
-      reveal: reduced ? 1 : 0,
+      initialTheme: Number(article.dataset.altTheme ?? article.dataset.theme ?? 0),
+      slot: domIndex,
       revealed: false,
       painted: false,
       scale: 1,
@@ -249,7 +236,6 @@ async function start() {
       return [Math.round(x * 16), Math.round(y * 16)]
     }
 
-    let x = LOGICAL_W / 2, y = LOGICAL_H / 2
     function dismiss() {
       if (state.pending) cancelAnimationFrame(state.pending)
       state.pending = 0
@@ -264,20 +250,16 @@ async function start() {
       const rect = canvas.getBoundingClientRect()
       moveTip(hint.textContent, rect.left, rect.top + 10)
     })
-    canvas.addEventListener('keydown', e => {
-      if (e.altKey || e.ctrlKey || e.metaKey) return
-      const step = e.shiftKey ? 1 : 8
-      const activate = e.key === 'Enter' || e.key === ' '
-      switch (e.key) {
-        case 'ArrowLeft': x = Math.max(0, x - step); break
-        case 'ArrowRight': x = Math.min(LOGICAL_W, x + step); break
-        case 'ArrowUp': y = Math.max(0, y - step); break
-        case 'ArrowDown': y = Math.min(LOGICAL_H, y + step); break
-        case 'Escape': dismiss(); return
-        default: if (!activate) return
-      }
-      e.preventDefault()
-      if (activate && e.repeat) return
+    canvas.addEventListener('keydown', event => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return
+      const fine = Number(event.shiftKey)
+      const activate = event.key === 'Enter' || event.key === ' '
+      if (event.key === 'Escape') return dismiss()
+      if (!activate && !keys.has(event.key)) return
+      const position = e.gallery_cursor(handle, domIndex, keys.get(event.key) ?? 0, fine)
+      const x = position & 65535, y = position >>> 16
+      event.preventDefault()
+      if (activate && event.repeat) return
       if (state.pending) cancelAnimationFrame(state.pending)
       state.pending = 0
       const rect = canvas.getBoundingClientRect()
@@ -285,11 +267,9 @@ async function start() {
       cursor.hidden = false
       cursor.style.left = (canvas.offsetLeft + dx) + 'px'
       cursor.style.top = (canvas.offsetTop + dy) + 'px'
-      const before = state.hidden
       const result = renderState(state, activate ? EV.down : EV.move, x * 16, y * 16)
       if (!result) return
-      const change = before ^ state.hidden
-      const message = change ? (change & state.hidden ? 'Series hidden' : 'Series shown') : result.tip
+      const message = result.tip
       moveTip(message, rect.left + dx, rect.top + dy)
       status.textContent = message || ('Cursor ' + x + ', ' + y)
     })
@@ -318,6 +298,16 @@ async function start() {
     })
   })
 
+  // Only watch plots that intersected before they had a usable width.
+  const pendingSize = new ResizeObserver(entries => {
+    for (const { target } of entries) {
+      if (!target.clientWidth) continue
+      pendingSize.unobserve(target)
+      const state = states.find(s => s.plot === target)
+      if (state) reveal(state)
+    }
+  })
+
   function reveal(state) {
     if (state.revealed) {
       if (!state.painted) renderState(state)
@@ -326,27 +316,19 @@ async function start() {
     state.theme = Number(state.article.dataset.theme || 0)
     const start = performance.now()
     if (!firstRevealStart) firstRevealStart = start
-    if (reduced) {
-      state.reveal = 1
-      state.revealed = true
-      renderState(state)
-      lastRevealEnd = performance.now()
-      return
-    }
-    const duration = 320
-    function frame(now) {
-      const t = Math.min(1, (now - start) / duration)
-      state.reveal = t
-      renderState(state)
-      if (t < 1) {
-        requestAnimationFrame(frame)
-      } else {
+    function frame() {
+      const result = renderState(state)
+      if (!result) {
+        pendingSize.observe(state.plot)
+        return
+      }
+      if (result.animating) requestAnimationFrame(frame)
+      else {
         state.revealed = true
-        state.reveal = 1
         lastRevealEnd = performance.now()
       }
     }
-    requestAnimationFrame(frame)
+    frame()
   }
 
   const observer = new IntersectionObserver(entries => {
@@ -380,7 +362,7 @@ async function start() {
       })
       for (const state of states) {
         const next = activeTheme === 'alternate'
-          ? Number(state.article.dataset.altTheme || state.article.dataset.theme || 0)
+          ? state.initialTheme
           : Number(activeTheme)
         state.article.dataset.theme = String(next)
         const figTheme = state.article.querySelector('.fig-theme')

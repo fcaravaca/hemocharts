@@ -3735,6 +3735,10 @@ pub enum GalleryMsg {
 }
 
 pub struct GalleryModel {
+    cards: Vec<GalleryCard> = []
+    slot: u64 = 0
+    reduced: bool = false
+    announcement: str = ""
     card: u64 = 0u64
     theme: u64 = 0u64
     hidden: u64 = 0u64
@@ -3846,6 +3850,8 @@ impl ui.App<GalleryMsg> for GalleryModel {
                 let bit = 1u64 << series
                 if (s.hidden & bit) == 0u64 && visible <= 1u64 { return }
                 s.hidden = s.hidden ^ bit
+                if s.slot < s.cards.len() { s.cards[s.slot].hidden = s.hidden }
+                s.announcement = if (s.hidden & bit) != 0 { "Series hidden" } else { "Series shown" }
                 s.hover_on = false
             }
         }
@@ -3854,7 +3860,7 @@ impl ui.App<GalleryMsg> for GalleryModel {
 
 @export("gallery_open")
 pub fn gallery_open(reduced: u32) -> u64 {
-    hemocharts.web.open<GalleryMsg, GalleryModel>(GalleryModel {}, 420.0, 240.0, reduced != 0u32)
+    hemocharts.web.open<GalleryMsg, GalleryModel>(GalleryModel { reduced: reduced != 0 }, 420.0, 240.0, reduced != 0u32)
 }
 
 @export("gallery_close")
@@ -3862,18 +3868,26 @@ pub fn gallery_close(handle: u64) {
     hemocharts.web.close<GalleryMsg, GalleryModel>(handle)
 }
 
-@export("gallery_select")
-pub fn gallery_select(handle: u64, card: u64, theme: u64, hidden: u64, reveal_milli: u32) -> u32 {
-    if card >= hemocharts.gallery.COUNT { return 0u32 }
+// Returns 1 while the entrance animation needs frames, 2 when complete.
+@export("gallery_present")
+pub fn gallery_present(handle: u64, slot: u32, card: u64, theme: u64, now: f64) -> u32 {
+    if handle == 0 || card >= hemocharts.gallery.COUNT || slot > 1024 { return 0 }
     let st = std.hot.box_take<hemocharts.web.WebState<GalleryMsg, GalleryModel>>(handle)
+    let i = slot.to_u64()
+    while st.app.cards.len() <= i { st.app.cards.push(GalleryCard {}) }
+    let c = st.app.cards[i]
+    let progress = card_progress(mut c,now,st.app.reduced)
+    st.app.cards[i] = c
+    st.app.slot = i
     st.app.card = card
     st.app.theme = theme
-    st.app.hidden = hidden
+    st.app.hidden = c.hidden
     st.app.hover_on = false
-    st.app.reveal = reveal_milli.to_f64() / 1000.0
+    st.app.announcement = ""
+    st.app.reveal = progress
     st.surface.win.invalidate()
     std.hot.box_put<hemocharts.web.WebState<GalleryMsg, GalleryModel>>(handle, move st)
-    1u32
+    if progress < 1.0 { 1u32 } else { 2u32 }
 }
 
 @export("gallery_step")
@@ -3883,18 +3897,10 @@ pub fn gallery_step(
     hemocharts.web.step<GalleryMsg, GalleryModel>(handle, now_ns, kind, mods, a, b, mut header)
 }
 
-@export("gallery_hidden")
-pub fn gallery_hidden(handle: u64) -> u64 {
-    let st = std.hot.box_take<hemocharts.web.WebState<GalleryMsg, GalleryModel>>(handle)
-    let hidden = st.app.hidden
-    std.hot.box_put<hemocharts.web.WebState<GalleryMsg, GalleryModel>>(handle, move st)
-    hidden
-}
-
 @export("gallery_tooltip")
 pub fn gallery_tooltip(handle: u64, mut out: [u8]) -> u32 {
     let st = std.hot.box_take<hemocharts.web.WebState<GalleryMsg, GalleryModel>>(handle)
-    let label = if st.app.hover_on {
+    let label = if !st.app.announcement.is_empty() { st.app.announcement.clone() } else if st.app.hover_on {
         hemocharts.gallery.tooltip_with_regions(
             st.app.geo.view_of(), st.app.card, st.app.theme, st.app.hidden, 420u64, 240u64,
             hemocharts.Hit {

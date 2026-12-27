@@ -26,6 +26,14 @@ struct BrushHistMeta {
 }
 
 struct BrushState {
+    pointer: i32 = -1
+    // A drag previews changes. Cancellation restores the last completed brush.
+    saved_x: f64 = -1.0
+    saved_y: f64 = 0.0
+    saved_w: f64 = 0.0
+    saved_h: f64 = 0.0
+    anchor_x: f64 = 0.0
+    anchor_y: f64 = 0.0
     points: Vec<hemocharts.Point> = []
     frame: Option<hemocharts.Frame> = .None
     scatter_packed: Vec<u8> = []
@@ -348,6 +356,61 @@ pub fn brush_select(handle: u64, x0: f64, y0: f64, x1: f64, y1: f64) -> u64 {
     count
 }
 
+// Pointer lifecycle: 0 begin, 1 move, 2 finish, 3 cancel, 4 clear.
+// Return -2 to capture, -1 for no redraw, otherwise the selected count.
+// The four output doubles are the normalized overlay bounds in chart units.
+@export("brush_event")
+pub fn brush_event(handle: u64, action: u32, pointer: i32, x: f64, y: f64, mut out: [f64]) -> i32 {
+    if handle == 0 || out.len() < 4 || action > 4 { return -1 }
+    let st = std.hot.box_take<BrushState>(handle)
+    let w = BRUSH_WIDTH.to_f64()
+    let h = BRUSH_HEIGHT.to_f64()
+    let px = std.num.clamp(x,0.0,w)
+    let py = std.num.clamp(y,0.0,h)
+    if action == 0 && st.pointer == -1 && pointer >= 0 {
+        st.pointer = pointer
+        st.anchor_x = px
+        st.anchor_y = py
+        std.hot.box_put<BrushState>(handle, move st)
+        return -2
+    }
+    if action == 0 || (action != 4 && (st.pointer < 0 || pointer != st.pointer)) {
+        std.hot.box_put<BrushState>(handle, move st)
+        return -1
+    }
+    let ax = st.anchor_x
+    let ay = st.anchor_y
+    let dx = px-ax
+    let dy = py-ay
+    let click = dx*dx+dy*dy < 9.0
+    if action == 1 && click {
+        std.hot.box_put<BrushState>(handle, move st)
+        return -1
+    }
+    if action != 1 { st.pointer = -1 }
+    if action == 3 {
+        out[0] = st.saved_x
+        out[1] = st.saved_y
+        out[2] = st.saved_w
+        out[3] = st.saved_h
+    } else {
+        out[0] = std.num.min(ax,px)
+        out[1] = std.num.min(ay,py)
+        out[2] = dx.abs()
+        out[3] = dy.abs()
+        if click || action == 4 { out[0] = -1.0 }
+        if action != 1 {
+            st.saved_x = out[0]
+            st.saved_y = out[1]
+            st.saved_w = out[2]
+            st.saved_h = out[3]
+        }
+    }
+    std.hot.box_put<BrushState>(handle, move st)
+    if out[0] < 0.0 { return brush_select(handle,0.0,0.0,w,h).to_i32() }
+    brush_select(handle,out[0],out[1],out[0]+out[2],out[1]+out[3]).to_i32()
+}
+
 @export("brush_read_scatter")
 pub fn brush_read_scatter(handle: u64, mut out: [u8]) -> u32 {
     if handle == 0u64 { return 0u32 }
@@ -521,4 +584,26 @@ test "brush_select conserves selected points into linked histogram bin counts" {
         std.hot.box_put<BrushState>(handle, move st)
     }
     brush_close(handle)
+}
+
+test "brush follows one pointer, commits the final bounds and clears on click" {
+    let h = brush_open()
+    let bounds: Vec<f64> = [0.0,0.0,0.0,0.0]
+    assert brush_event(h,0,1,300.0,240.0,mut bounds) == -2
+    assert brush_event(h,1,2,20.0,20.0,mut bounds) == -1
+    assert brush_event(h,1,1,299.0,239.0,mut bounds) == -1
+    let count = brush_event(h,2,1,100.0,40.0,mut bounds)
+    assert count > 0 && count < BRUSH_COUNT.to_i32()
+    assert bounds[0] == 100.0 && bounds[1] == 40.0
+    assert bounds[2] == 200.0 && bounds[3] == 200.0
+    assert brush_event(h,3,1,0.0,0.0,mut bounds) == -1
+    assert brush_event(h,0,2,0.0,0.0,mut bounds) == -2
+    assert brush_event(h,1,2,5.0,5.0,mut bounds) != count
+    assert brush_event(h,3,2,0.0,0.0,mut bounds) == count
+    assert bounds[0] == 100.0 && bounds[1] == 40.0
+    assert bounds[2] == 200.0 && bounds[3] == 200.0
+    assert brush_event(h,0,3,50.0,50.0,mut bounds) == -2
+    assert brush_event(h,2,3,50.0,50.0,mut bounds) == BRUSH_COUNT.to_i32()
+    assert bounds[0] < 0.0
+    brush_close(h)
 }

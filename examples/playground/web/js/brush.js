@@ -1,3 +1,5 @@
+import { createTooltip } from './tooltip.js'
+
 // Brush + Linked Views: drag a rectangle on the left scatter canvas and watch
 // the right histogram rebuild in Blood Wasm on every pointermove; hover any
 // histogram bar for an exact hemocharts.hit_test tooltip.
@@ -139,33 +141,14 @@ async function start() {
     bufPtr = alloc(e, bufCap, 1)
   }
 
-  const tipEl = document.createElement('div')
-  tipEl.className = 'hc-tip'
-  document.body.appendChild(tipEl)
-
-  function hideTip() {
-    tipEl.style.display = 'none'
-  }
-
-  function moveTip(text, clientX, clientY) {
-    if (!text) {
-      hideTip()
-      return
-    }
-    if (tipEl.textContent !== text) tipEl.textContent = text
-    tipEl.style.display = 'block'
-    tipEl.style.left = Math.min(clientX + 12, window.innerWidth - tipEl.offsetWidth - 8) + 'px'
-    tipEl.style.top = Math.max(clientY - 28, 8) + 'px'
-  }
+  const { moveTip, hideTip } = createTooltip(e)
 
   const scatterCtx = scatter.getContext('2d', { alpha: false })
   const histCtx = hist.getContext('2d', { alpha: false })
   const scene = document.createElement('canvas')
   const sceneCtx = scene.getContext('2d', { alpha: false })
   let box = null
-  let dragging = false
-  let dragStart = null
-  let pointerId = null
+  const bounds = alloc(e, 32, 8)
 
   function resizeCanvas(canvas) {
     const rect = canvas.getBoundingClientRect()
@@ -199,10 +182,8 @@ async function start() {
     scatterCtx.drawImage(scene, 0, 0)
     if (!box) return
     const [sx, sy] = resizeCanvas(scatter)
-    const x = Math.min(box.x0, box.x1) * sx
-    const y = Math.min(box.y0, box.y1) * sy
-    const w = Math.abs(box.x1 - box.x0) * sx
-    const h = Math.abs(box.y1 - box.y0) * sy
+    const x = box[0] * sx, y = box[1] * sy
+    const w = box[2] * sx, h = box[3] * sy
     scatterCtx.save()
     scatterCtx.fillStyle = 'rgba(255, 64, 87, 0.16)'
     scatterCtx.fillRect(x, y, w, h)
@@ -224,71 +205,47 @@ async function start() {
     paintPacked(histCtx, frame.dv, frame.primCount, frame.strings, frame.polyBase, sx, sy)
   }
 
-  function applyBrush(x0, y0, x1, y1) {
+  function brush(action, ev) {
+    const rect = scatter.getBoundingClientRect()
+    const x = ev ? (ev.clientX - rect.left) * LOGICAL_W / rect.width : 0
+    const y = ev ? (ev.clientY - rect.top) * LOGICAL_H / rect.height : 0
     const t0 = performance.now()
-    const selected = e.brush_select(handle, x0, y0, x1, y1)
+    const selected = e.brush_event(handle, action, ev?.pointerId ?? -1, x, y, bounds, 4)
     const us = (performance.now() - t0) * 1000
+    if (selected === -2) {
+      try {
+        scatter.setPointerCapture(ev.pointerId)
+      } catch (error) {
+        brush(3, ev)
+        if (!(error instanceof DOMException)) throw error
+        return
+      }
+      if (!scatter.hasPointerCapture(ev.pointerId)) return brush(3, ev)
+      ev.preventDefault()
+    }
+    if (selected < 0) return
+    const result = new Float64Array(e.memory.buffer, bounds, 4)
+    box = result[0] < 0 ? null : result.slice()
     selectedEl.textContent = `Selected: ${selected.toLocaleString()} / ${POINTS.toLocaleString()} pts`
     usEl.textContent = us.toFixed(0)
-    box = { x0, y0, x1, y1 }
     paintHistogram()
     drawScatter()
-    statusEl.textContent = selected
-      ? `${selected.toLocaleString()} points inside brush · linked 16-bin histogram rebuilt`
+    statusEl.textContent = !box
+      ? `Unbrushed · showing all ${POINTS.toLocaleString()} Y values`
+      : selected ? `${selected.toLocaleString()} points inside brush · linked 16-bin histogram rebuilt`
       : 'No points inside brush · drag a rectangle to select'
   }
 
-  function clearSelection() {
-    // Full-frame select_rect restores the complete 2,000-point distribution.
-    const t0 = performance.now()
-    const selected = e.brush_select(handle, 0.0, 0.0, LOGICAL_W, LOGICAL_H)
-    const us = (performance.now() - t0) * 1000
-    selectedEl.textContent = `Selected: ${selected.toLocaleString()} / ${POINTS.toLocaleString()} pts`
-    usEl.textContent = us.toFixed(0)
-    box = null
-    paintHistogram()
-    drawScatter()
-    statusEl.textContent = `Unbrushed · showing all ${POINTS.toLocaleString()} Y values`
-  }
-
-  function logicalPoint(ev) {
-    const rect = scatter.getBoundingClientRect()
-    const x = Math.max(0, Math.min(LOGICAL_W, (ev.clientX - rect.left) * LOGICAL_W / rect.width))
-    const y = Math.max(0, Math.min(LOGICAL_H, (ev.clientY - rect.top) * LOGICAL_H / rect.height))
-    return { x, y }
-  }
-
+  const clearSelection = () => brush(4)
   scatter.addEventListener('pointerdown', ev => {
-    if (ev.button !== 0 && ev.pointerType === 'mouse') return
-    dragging = true
-    dragStart = logicalPoint(ev)
-    pointerId = ev.pointerId
-    scatter.setPointerCapture(ev.pointerId)
-    ev.preventDefault()
+    if (ev.button === 0) brush(0, ev)
   })
-
   scatter.addEventListener('pointermove', ev => {
-    if (!dragging || ev.pointerId !== pointerId) return
-    const p = logicalPoint(ev)
-    const dx = p.x - dragStart.x
-    const dy = p.y - dragStart.y
-    if (dx * dx + dy * dy < 9) return
-    applyBrush(dragStart.x, dragStart.y, p.x, p.y)
+    if (scatter.hasPointerCapture(ev.pointerId)) brush(1, ev)
   })
-
-  function finishDrag(ev) {
-    if (!dragging || ev.pointerId !== pointerId) return
-    dragging = false
-    pointerId = null
-    if (scatter.hasPointerCapture(ev.pointerId)) scatter.releasePointerCapture(ev.pointerId)
-    const p = logicalPoint(ev)
-    const dx = p.x - dragStart.x
-    const dy = p.y - dragStart.y
-    if (dx * dx + dy * dy < 9) clearSelection()
-  }
-
-  scatter.addEventListener('pointerup', finishDrag)
-  scatter.addEventListener('pointercancel', finishDrag)
+  scatter.addEventListener('pointerup', ev => brush(2, ev))
+  scatter.addEventListener('pointercancel', ev => brush(3, ev))
+  scatter.addEventListener('lostpointercapture', ev => brush(3, ev))
 
   function histLogicalPoint(ev) {
     const rect = hist.getBoundingClientRect()

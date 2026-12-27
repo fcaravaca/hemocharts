@@ -10,19 +10,19 @@ Package {
         Dep { name: "ui.web", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
     ]
     ffi: Ffi { symbols: [
-        "hc_load_geojson",
+        "hc_load_geojson", "hc_tip_axis", "gallery_cursor",
         "open_surface", "close_surface", "step_surface", "edit_surface",
         "read_surface_quads", "read_surface_tris", "read_surface_icons", "read_surface_runs",
         "read_surface_glyphs", "read_surface_strokes", "read_surface_images", "read_surface_clips",
         "read_surface_text", "read_surface_controls", "read_surface_names", "read_surface_surfaces",
-        "gallery_open", "gallery_close", "gallery_select", "gallery_step", "gallery_hidden", "gallery_tooltip",
+        "gallery_open", "gallery_close", "gallery_present", "gallery_step", "gallery_tooltip",
         "read_gallery_quads", "read_gallery_tris", "read_gallery_icons", "read_gallery_runs",
         "read_gallery_glyphs", "read_gallery_strokes", "read_gallery_images", "read_gallery_clips",
         "read_gallery_text", "read_gallery_controls", "read_gallery_names", "read_gallery_surfaces",
         "bench_render", "bench_hit1000", "bench_pick", "bench_close",
         "bench_hbar", "bench_hbar_read",
         "stream_open", "stream_tick", "stream_read", "stream_close",
-        "brush_open", "brush_select", "brush_read_scatter", "brush_read_hist", "brush_hist_pick", "brush_close",
-        "dash_open", "dash_close", "dash_load_geojson", "dash_update", "dash_read_frame", "dash_read_summary", "dash_pick",
+        "brush_event", "brush_open", "brush_select", "brush_read_scatter", "brush_read_hist", "brush_hist_pick", "brush_close",
+        "dash_action", "dash_crosshair", "dash_open", "dash_close", "dash_load_geojson", "dash_update", "dash_read_frame", "dash_read_summary", "dash_pick",
     ] }
 }

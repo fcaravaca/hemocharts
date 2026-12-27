@@ -1,0 +1,89 @@
+namespace playground
+
+// Browser measurements and pointer coordinates are in CSS pixels. Prefer
+// right and above, flip at the viewport edge and clamp long wrapped labels.
+@export("hc_tip_axis")
+pub fn hc_tip_axis(pointer: f64, size: f64, viewport: f64, vertical: u32) -> f64 {
+    let edge = 8.0
+    let gap = if vertical == 0u32 { 12.0 } else { 8.0 }
+    let before = pointer - size - gap
+    let after = pointer + gap
+    let hi = std.num.max(edge, viewport - size - edge)
+    let place_before = if vertical == 0u32 { after > hi } else { before >= edge }
+    std.num.clamp(if place_before { before } else { after }, edge, hi)
+}
+
+// The gallery cursor travels in logical chart units, independent of DPR.
+priv fn gallery_cursor_step(position: f64, direction: i32, fine: u32, limit: f64) -> f64 {
+    let distance = if fine == 0u32 { 8.0 } else { 1.0 }
+    let delta = if direction < 0i32 { -distance } else { distance }
+    std.num.clamp(position + delta, 0.0, limit)
+}
+
+test "tooltips flip around the pointer and fit wrapped labels" {
+    assert hc_tip_axis(40.0, 100.0, 320.0, 0u32) == 52.0
+    assert hc_tip_axis(310.0, 100.0, 320.0, 0u32) == 198.0
+    assert hc_tip_axis(10.0, 60.0, 240.0, 1u32) == 18.0
+    assert hc_tip_axis(220.0, 60.0, 240.0, 1u32) == 152.0
+    assert hc_tip_axis(150.0, 310.0, 320.0, 0u32) == 8.0
+}
+
+test "gallery keyboard cursor respects bounds and fine steps" {
+    assert gallery_cursor_step(2.0, -1i32, 0u32, 420.0) == 0.0
+    assert gallery_cursor_step(2.0, -1i32, 1u32, 420.0) == 1.0
+    assert gallery_cursor_step(210.0, 1i32, 0u32, 420.0) == 218.0
+    assert gallery_cursor_step(239.0, 1i32, 0u32, 240.0) == 240.0
+}
+
+// A card is identified by its DOM slot, not its chart type. The same chart
+// can appear twice on one page with independent cursors and legends.
+@derive(Copy)
+struct GalleryCard {
+    x: f64 = 210.0
+    y: f64 = 120.0
+    start: f64 = -1.0
+    hidden: u64 = 0
+}
+
+fn card_progress(mut card: GalleryCard, now: f64, reduced: bool) -> f64 {
+    if card.start < 0.0 { card.start = now }
+    if reduced { return 1.0 }
+    std.num.clamp((now-card.start)/320.0,0.0,1.0)
+}
+
+// Return logical coordinates in two 16-bit lanes. Action 0 reads the
+// current position for Enter/Space without moving it.
+@export("gallery_cursor")
+pub fn gallery_cursor(handle: u64, slot: u32, action: u32, fine: u32) -> u32 {
+    if handle == 0 || slot > 1024 { return 0 }
+    let st = std.hot.box_take<hemocharts.web.WebState<GalleryMsg, GalleryModel>>(handle)
+    let i = slot.to_u64()
+    while st.app.cards.len() <= i { st.app.cards.push(GalleryCard {}) }
+    let c = st.app.cards[i]
+    if action == 1 || action == 2 {
+        c.x = gallery_cursor_step(c.x,if action == 1 { -1i32 } else { 1i32 },fine,420.0)
+    } else if action == 3 || action == 4 {
+        c.y = gallery_cursor_step(c.y,if action == 3 { -1i32 } else { 1i32 },fine,240.0)
+    }
+    let result = c.x.to_u32()+65536u32*c.y.to_u32()
+    st.app.cards[i] = c
+    std.hot.box_put<hemocharts.web.WebState<GalleryMsg, GalleryModel>>(handle, move st)
+    result
+}
+
+test "gallery cards animate independently and retain separate keyboard cursors" {
+    let a = GalleryCard {}
+    let b = GalleryCard {}
+    assert card_progress(mut a,100.0,false) == 0.0
+    assert card_progress(mut a,260.0,false) == 0.5
+    assert card_progress(mut b,260.0,true) == 1.0
+    assert card_progress(mut a,430.0,false) == 1.0
+    let h = gallery_open(0)
+    assert gallery_present(h,0,6,0,100.0) == 1
+    assert gallery_cursor(h,0,2,0) == 120u32*65536u32+218u32
+    assert gallery_present(h,1,6,0,450.0) == 1
+    assert gallery_cursor(h,1,0,0) == 120u32*65536u32+210u32
+    assert gallery_present(h,0,6,0,460.0) == 2
+    assert gallery_cursor(h,0,0,0) == 120u32*65536u32+218u32
+    gallery_close(h)
+}
