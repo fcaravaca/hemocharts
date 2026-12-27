@@ -610,7 +610,7 @@ pub fn venn(sets: Vec<VennSet>, overlaps: Vec<VennOverlap>, opts: Options, theme
     let w = opts.width.to_f64()
     let h = opts.height.to_f64()
     let pad = e2_pad(opts)
-    let font = e2_font(theme)
+    let base_font = e2_font(theme)
     let ring_w = std.num.max(1.4, theme.axis_width * 1.4)
     let clear = pad + ring_w + 2.0
     let cx = w * 0.5
@@ -632,6 +632,7 @@ pub fn venn(sets: Vec<VennSet>, overlaps: Vec<VennOverlap>, opts: Options, theme
         ]
         (rr, cs)
     }
+    let font = std.num.max(base_font + 1.0, std.num.min(18.0, (r * 0.14).round()))
     if r < 12.0 {
         reindex(mut f)
         return f

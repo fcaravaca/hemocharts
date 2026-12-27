@@ -111,7 +111,8 @@ function galleryMask(){
       // Preserve hairline grid and axes, but keep data strokes legible at preview size.
       const guide=ink==='#23211e'||ink==='#343230'
       ctx.strokeStyle=ink
-      ctx.lineWidth=guide?c:Math.max(2.4,c*1.35)
+      const wide=['Smooth line','Step','Logarithmic axis','Dual Y axis','Error band','Radar','Slopegraph','Dumbbell','UTC time series'].includes(name)
+      ctx.lineWidth=guide?c:wide?Math.max(4.5,c*2.2):Math.max(2.4,c*1.35)
       ctx.lineCap=guide?'butt':'round'
       ctx.stroke(path)
     }else{
@@ -122,7 +123,11 @@ function galleryMask(){
   })
   galleryPaths.length=0
   marks=hits.map(([i,label])=>{
-    galleryPaths.push({path:paths[i],type:prims[i][0]})
+    const prim=prims[i], next=prims[i+1]
+    const word=name==='Wordcloud'&&prim[0]===1&&next&&next[0]===2
+      ? {x:prim[2],y:prim[3],w:prim[4],h:prim[5],tx:next[2],ty:next[3],text:next[4],size:next[5],align:next[6]}
+      : null
+    galleryPaths.push({path:paths[i],type:prim[0],word})
     return [0,0,0,0,0,label]
   })
   if(candles){
@@ -133,7 +138,16 @@ function galleryMask(){
 }
 function galleryOutline(j){
   if(shaderShape===4||shaderShape===8)return
-  const {path,type}=galleryPaths[j]
+  const {path,type,word}=galleryPaths[j]
+  if(word){
+    stroke.font=word.size+'px monospace'
+    stroke.textAlign=word.align
+    stroke.fillStyle='#ffffff'
+    stroke.fillText(word.text,word.tx,word.ty)
+    stroke.fillStyle=colors[fx]
+    stroke.fillRect(word.x+2,word.y+word.h-2,Math.max(2,word.w-4),2)
+    return
+  }
   stroke.lineJoin='round'
   stroke.strokeStyle='#090909'
   stroke.lineWidth=type===0?6:3

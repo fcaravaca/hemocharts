@@ -3,9 +3,18 @@ namespace hemocharts.fx
 /// WebGL2 material presets for an existing chart frame.
 pub enum Material { Neon, Aurora, Ember, Sanguine }
 
+/// Default smooth curve tension for FX Area and Line charts (0 = linear, 1 = full monotone cubic).
+pub const DEFAULT_SMOOTH: f64 = 0.75
+
 /// Shapes: 0 bars, 1 area, 2 polyline, 3 discs, 4 sectors, 5 ribbons, 6 regions, 7 gallery ink, 8 candles.
 /// The lab uploads ordered samples (xy) or sector angles and radius ratio (xyz).
 pub fn material_fragment(material: Material) -> str {
+    material_fragment_with(material, DEFAULT_SMOOTH)
+}
+
+/// Like `material_fragment`, with configurable curve smoothing for Area and Line
+/// charts (`smooth` is clamped to `[0.0, 1.0]`, where `0.0` is linear and `0.35` is the default).
+pub fn material_fragment_with(material: Material, smooth: f64) -> str {
     let source = match material {
         .Neon => neon_fragment()
         .Aurora => aurora_fragment()
@@ -13,7 +22,7 @@ pub fn material_fragment(material: Material) -> str {
         .Sanguine => sanguine_vessel_fragment()
     }
     let output = if material is .Sanguine { "fragColor" } else { "color" }
-    wrap_material_fragment(source, output, material is .Sanguine)
+    wrap_material_fragment(source, output, material is .Sanguine, smooth)
 }
 
 /// Wrap a user-supplied GLSL ES 3.00 fragment shader with the shared chart
@@ -22,12 +31,16 @@ pub fn material_fragment(material: Material) -> str {
 /// `output_var` is the shader's `out vec4` identifier (defaults to `"color"` if empty).
 pub fn custom_material_fragment(source: str, output_var: str) -> str {
     let out = if output_var.is_empty() { "color" } else { output_var }
-    wrap_material_fragment(source, out, false)
+    wrap_material_fragment(source, out, false, DEFAULT_SMOOTH)
 }
 
-priv fn wrap_material_fragment(source: str, output: str, blood_surface: bool) -> str {
+priv fn wrap_material_fragment(source: str, output: str, blood_surface: bool, smooth: f64) -> str {
+    let clamped = std.num.clamp(if std.f64.is_finite(smooth) { smooth } else { DEFAULT_SMOOTH }, 0.0, 1.0)
+    let smooth_lit = ""
+    std.text.push_f64_trimmed(mut smooth_lit, clamped, 4u8)
+    if !smooth_lit.contains(".") { smooth_lit.push(".0") }
     let shader = source.replace("#version 300 es", "#version 300 es\n#define main paintMaterial")
-    shader.push("\n#undef main\n#define pixel ${output}\n")
+    shader.push("\n#undef main\n#define pixel ${output}\nconst float CURVE_SMOOTH = ${smooth_lit};\n")
     if blood_surface {
         shader.push("#define BLOOD_SURFACE\n")
         shader.push(sanguine_map_light())
@@ -39,6 +52,14 @@ uniform vec3 scaleInk;
 uniform vec3 samples[64];
 uniform float focusId, pointerId;
 uniform vec3 sectorInk[6];
+float aaCoverage(float distance){
+    float width=max(fwidth(distance),0.0001);
+    return smoothstep(-0.5*width,0.5*width,distance);
+}
+float hermiteY(float u, float y0, float y1, float m0, float m1){
+    float u2=u*u, u3=u2*u;
+    return (2.*u3-3.*u2+1.)*y0+(u3-2.*u2+u)*m0+(-2.*u3+3.*u2)*y1+(u3-u2)*m1;
+}
 #ifdef BLOOD_SURFACE
 // Sample in chart units rather than stretching one column's optical model.
 vec3 bloodSurface(vec2 point){
@@ -81,8 +102,30 @@ void main(){
             pixel=vec4(mix(mask.rgb,material,weight),mask.a);
             return;
         }
-        if(mask.a<.1)discard;
-        float id=floor(mask.r*255.+.5)-1.;
+        // Sample coverage across the pixel footprint without interpolating the integer region ID.
+        ivec2 ts=textureSize(regions,0);
+        vec2 tc=uv*vec2(ts)-0.5;
+        vec2 stepTex=max(vec2(1.),fwidth(uv)*vec2(ts)*0.5);
+        float covSum=0., bSum=0., bestA=-1.;
+        vec4 bestTex=vec4(0.);
+        for(int oy=-1;oy<=1;oy++){
+            for(int ox=-1;ox<=1;ox++){
+                ivec2 ij=clamp(ivec2(floor(tc+vec2(float(ox),float(oy))*stepTex+0.5)),ivec2(0),ts-1);
+                vec4 s=texelFetch(regions,ij,0);
+                float w=(ox==0 && oy==0) ? 2.0 : ((ox==0 || oy==0) ? 1.0 : 0.5);
+                covSum+=s.a*w;
+                bSum+=s.b*s.a*w;
+                if(s.a>bestA || (s.a==bestA && ox==0 && oy==0)){
+                    bestA=s.a;
+                    bestTex=s;
+                }
+            }
+        }
+        float cov=covSum/8.0;
+        if(cov<.004)discard;
+        float id=floor(bestTex.r*255.+.5)-1.;
+        float isNode=bestTex.g;
+        float border=bSum/max(covSum,.0001);
         float activeIndex=pointerId>=0.?pointerId:focusId;
         float focus=1.-step(.4,abs(id-activeIndex));
         vec3 mark=samples[int(clamp(id,0.,63.))];
@@ -95,6 +138,8 @@ void main(){
             pixel.rgb=tint*(.86+.16*clamp(length(pixel.rgb),0.,1.5))+.07*pixel.rgb;
             pixel.rgb+=vec3(.11)*focus;
 #endif
+            // Keep only subtle interior country borders; no dark fringe on outer coastlines.
+            pixel.rgb=mix(pixel.rgb,vec3(.025,.034,.07),border*.35*smoothstep(.85,.98,cov));
         }else{
             float route=mark.y;
             float related=1.-step(.4,min(abs(route-activeIndex),abs(mark.z-activeIndex)));
@@ -102,15 +147,20 @@ void main(){
             vec3 tint=sectorInk[int(route)%6];
             pixel.rgb=.56*pixel.rgb+.56*tint+wave*(.10+.18*focus);
             pixel.rgb*=.76+.25*focus+.23*related;
-            if(mask.g>.5)pixel.rgb=tint*.85+.15+focus*.3;
+            if(isNode>.5)pixel.rgb=tint*.85+.15+focus*.3;
         }
-        pixel.rgb=mix(pixel.rgb,vec3(.025,.034,.07),mask.b*.82);
-        pixel.a=mask.a;
+        pixel.a=cov;
         return;
     }
     if(shape==0 || shape==8){
         if(abs(seed-focusId)<.4 || abs(seed-pointerId)<.4)
             pixel.rgb+=vec3(.21,.17,.13);
+        vec2 localBox=pos-box.xy;
+        vec2 boxEdge=min(localBox,box.zw-localBox);
+        float boxDist=min(boxEdge.x,boxEdge.y);
+        float boxCov=aaCoverage(boxDist);
+        float boxHalo=exp(-max(0.,-boxDist)*.48)*.26;
+        pixel.a=clamp(boxCov+(1.-boxCov)*boxHalo,0.,1.);
         return;
     }
     vec2 local=pos-box.xy;
@@ -129,9 +179,10 @@ void main(){
         float a=mod(atan(v.y,v.x)-arc.x+6.2831853,6.2831853);
         float r=length(v);
         float span=arc.y-arc.x;
-        if(a>span)discard;
-        float gap=min(a,span-a)*r;
+        float aDist=a<=span ? min(a,span-a) : -min(a-span,6.2831853-a);
+        float gap=aDist*r;
         distanceIn=min(min(centre.x-r,r-arc.z),gap-1.6);
+        if(distanceIn<-6.*max(fwidth(pos.x),.5))discard;
         vec3 ink=sectorInk[int(seed)%6];
         float luminance=dot(pixel.rgb,vec3(.30,.59,.11));
         pixel.rgb=mix(pixel.rgb,ink*(.63+.99*luminance),.74);
@@ -140,30 +191,78 @@ void main(){
         float top=box.y+box.w;
 
         for(int i=0;i<64;i++){
-            if(i>=count)break;
-            vec2 start=samples[i].xy;
-
             if(i+1>=count)break;
-            vec2 seg=samples[i+1].xy-start;
-            vec2 rel=pos-start;
-            float t=clamp(dot(rel,seg)/max(.001,dot(seg,seg)),0.,1.);
-            nearest=min(nearest,length(rel-seg*t));
-            if(rel.x>=0. && rel.x<=seg.x)top=start.y+seg.y*rel.x/max(.001,seg.x);
+            vec2 start=samples[i].xy;
+            vec2 end=samples[i+1].xy;
+            float dx=max(.001,end.x-start.x);
+            if(pos.x<start.x-48. || pos.x>end.x+48.)continue;
+            float sec=(end.y-start.y)/dx;
+            float m0=sec, m1=sec;
+            if(CURVE_SMOOTH>0.0001){
+                if(i>0){
+                    float prevDx=max(.001,start.x-samples[i-1].x);
+                    float prevSec=(start.y-samples[i-1].y)/prevDx;
+                    if(prevSec*sec<=0.)m0=0.;
+                    else{
+                        float avg=.5*(prevSec+sec);
+                        float lim=3.*min(abs(prevSec),abs(sec));
+                        m0=sign(avg)*min(abs(avg),lim)*CURVE_SMOOTH;
+                    }
+                }else{
+                    m0=sec*CURVE_SMOOTH;
+                }
+                if(i+2<count){
+                    float nextDx=max(.001,samples[i+2].x-end.x);
+                    float nextSec=(samples[i+2].y-end.y)/nextDx;
+                    if(sec*nextSec<=0.)m1=0.;
+                    else{
+                        float avg=.5*(sec+nextSec);
+                        float lim=3.*min(abs(sec),abs(nextSec));
+                        m1=sign(avg)*min(abs(avg),lim)*CURVE_SMOOTH;
+                    }
+                }else{
+                    m1=sec*CURVE_SMOOTH;
+                }
+            }
+            float t0=m0*dx, t1=m1*dx;
+            if(pos.x>=start.x && pos.x<=end.x){
+                top=hermiteY((pos.x-start.x)/dx,start.y,end.y,t0,t1);
+            }
+            // Exact distance over 6 sub-chords of the C1 monotone Hermite curve.
+            vec2 prevPt=start;
+            for(int k=1;k<=6;k++){
+                float uk=float(k)/6.0;
+                vec2 curPt=vec2(start.x+uk*dx,hermiteY(uk,start.y,end.y,t0,t1));
+                vec2 seg=curPt-prevPt;
+                vec2 rel=pos-prevPt;
+                float proj=clamp(dot(rel,seg)/max(.001,dot(seg,seg)),0.,1.);
+                nearest=min(nearest,length(rel-seg*proj));
+                prevPt=curPt;
+            }
         }
-        distanceIn=shape==1 ? min(pos.y-top,box.w-local.y) : 5.-nearest;
+        if(shape==1){
+            float topDist=(pos.y>=top ? nearest : -nearest);
+            float boxBounds=min(box.w-local.y,min(local.x,box.z-local.x));
+            distanceIn=min(topDist,boxBounds);
+        }else{
+            distanceIn=5.-nearest;
+        }
 #ifdef BLOOD_SURFACE
-        pixel.rgb+=vec3(.43,.025,.038)*exp(-nearest*.066)+vec3(.8,.33,.23)*exp(-nearest*.72);
+        if(shape==1)pixel.rgb+=vec3(.43,.025,.038)*exp(-nearest*.066)+vec3(.8,.33,.23)*exp(-nearest*.72);
+        else pixel.rgb+=vec3(.32,.03,.04)*exp(-nearest*.45);
 #else
-        pixel.rgb+=vec3(.55,.65,.76)*exp(-nearest*.56);
+        if(shape==1)pixel.rgb+=vec3(.55,.65,.76)*exp(-nearest*.56);
+        else pixel.rgb=pixel.rgb*1.15+pixel.rgb*.22*exp(-nearest*.65);
 #endif
-        if(shape==2)pixel.rgb*=1.5;
     }
     // The host draws a single marker for continuous series.
     float focus=(shape==1 || shape==2)?0.:1.-step(.4,min(abs(seed-pointerId),abs(seed-focusId)));
-    float aa=max(.65,(shape==4?fwidth(pos.x):fwidth(distanceIn))*.65);
-    float rim=exp(-abs(distanceIn)*.45);
-    pixel.rgb+=rim*(.15+.46*focus)+vec3(.22,.22,.18)*focus;
-    pixel.a=max(smoothstep(-aa,aa,distanceIn),rim*(.25+.45*focus));
+    float cov=aaCoverage(distanceIn);
+    float rim=exp(-abs(distanceIn)*.55);
+    float halo=exp(-max(0.,-distanceIn)*.65)*(.18+.36*focus);
+    float rimGain=shape==2 ? .08 : (.14+.44*focus);
+    pixel.rgb+=rim*rimGain*cov+vec3(.22,.22,.18)*focus*cov;
+    pixel.a=clamp(cov+(1.-cov)*halo,0.,1.);
 }"##)
     shader
 }
@@ -179,4 +278,14 @@ test "custom_material_fragment wraps external GLSL without modifying Material" {
 
     let fallback = custom_material_fragment(src, "")
     assert fallback.contains("#define pixel color")
+}
+
+test "material_fragment uses analytic AA and configurable curve smoothing" {
+    let def = material_fragment(.Neon)
+    let sharp = material_fragment_with(.Neon, 0.0)
+    let full = material_fragment_with(.Neon, 1.5)
+    assert def.contains("float aaCoverage(float distance)")
+    assert def.contains("const float CURVE_SMOOTH = 0.75;")
+    assert sharp.contains("const float CURVE_SMOOTH = 0.0;")
+    assert full.contains("const float CURVE_SMOOTH = 1.0;")
 }
