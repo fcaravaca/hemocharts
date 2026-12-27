@@ -114,7 +114,7 @@ export function paintPacked(ctx, frame, sx, sy, opts = {}) {
   const batchLines = Boolean(opts.batchLines)
   let markOffset = frame.marksBase
   ctx.save()
-  ctx.setTransform(sx, 0, 0, sy, 0, 0)
+  ctx.setTransform(sx, 0, 0, sy, (opts.x ?? 0) * sx, (opts.y ?? 0) * sy)
   ctx.lineJoin = opts.lineJoin || 'round'
   let base = PACK_HEADER_BYTES
   const f = slot => dv.getInt32(base + slot * 4, true) / PACK_FP
@@ -209,9 +209,21 @@ export function paintPacked(ctx, frame, sx, sy, opts = {}) {
       ctx.fillText(strings[u(3)] || '', f(1), f(2))
     } else if (kind === 3) {
       flushPath()
-      ctx.fillStyle = strings[u(4)] || '#ff4057'
+      const color = u(4)
+      const fill = strings[color] || '#ff4057'
+      const batch = opts.batchCircles && /^#[0-9a-f]{6}$/i.test(fill)
+      ctx.fillStyle = fill
       ctx.beginPath()
-      ctx.arc(f(1), f(2), Math.max(0.1, f(3)), 0, Math.PI * 2)
+      for (;;) {
+        const x = f(1), y = f(2), radius = Math.max(0.1, f(3))
+        ctx.moveTo(x + radius, y)
+        ctx.arc(x, y, radius, 0, Math.PI * 2)
+        if (!batch || i + 1 >= primCount) break
+        const next = base + 48
+        if (dv.getUint32(next, true) !== 3 || dv.getUint32(next + 16, true) !== color) break
+        base = next
+        i++
+      }
       ctx.fill()
     } else if (kind === 4) {
       flushPath()

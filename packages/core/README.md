@@ -285,10 +285,9 @@ in-place edit keeping the same length requires rebuilding the index.
 `Frame` is renderer-independent: `hemocharts.svg.svg(frame)` emits SVG with
 `<defs>` / `<pattern>` tiles for non-solid `FillPattern`s, while
 `hemocharts.ui.adapter_canvas.paint_colored` emits vector triangles through
-`ui.engine.tri_solid`. The playground's Canvas 2D fallback draws those triangles
-with `drawTris2d` (batched by clip and color for seam-free edges) and uses a
-direct `fillRect` fast path for plain quads and halftone dots plus batched paths
-for circles.
+`ui.engine.tri_solid`. The browser playground uses
+`hemocharts.web.pack_frame` to send the same frame used for hit testing to
+Canvas 2D. Blood UI handles controls, layout and input independently.
 
 From the repository root run `blood check hemocharts`, `blood test packages/core`,
 and `blood lint hemocharts`. Consumers exhaustively matching `SeriesKind`,

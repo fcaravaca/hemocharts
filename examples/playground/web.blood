@@ -14,7 +14,14 @@ pub enum Msg {
     AnimTick { gen: u64 }
 }
 
+struct ChartBuffer {
+    control: u64 = 0
+    bytes: Vec<u8> = []
+}
+
 pub struct Model {
+    // Owned by open_surface/close_surface. Each window publishes its own display list.
+    chart_buffer: u64 = 0
     kind: u64 = 0
     previous: bool = false
     labels: bool = true
@@ -1468,70 +1475,78 @@ priv struct Palette {
     soft_ink: ui.Color
 }
 
-priv fn ink(hex: str) -> ui.Color { hemocharts.ui.parse_color(hex) }
+// Blood UI expects linear channels for the playground controls.
+priv fn linear_channel(byte: u32) -> f32 {
+    let x = (byte & 255u32).to_f32() / 255.0
+    if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).pow(2.4) }
+}
+
+priv fn ink(rgb: u32) -> ui.Color {
+    ui.Color { r: linear_channel(rgb >> 16u32), g: linear_channel(rgb >> 8u32), b: linear_channel(rgb), a: 1.0 }
+}
 
 priv fn palette(t: u64) -> Palette {
     if t == 1u64 {
         return Palette {
-            bg: ink("#090909"),
-            frame: ink("#0c0c0c"),
-            frame_border: ink("#2a2826"),
-            ink: ink("#e3e1dd"),
-            muted: ink("#8f8c86"),
-            accent: ink("#ff4057"),
-            primary: ink("#ff4057"),
-            primary_ink: ink("#090909"),
-            primary_hover: ink("#ff5a6e"),
-            soft: ink("#161514"),
-            soft_border: ink("#343230"),
-            soft_ink: ink("#e3e1dd")
+            bg: ink(0x090909u32),
+            frame: ink(0x0c0c0cu32),
+            frame_border: ink(0x2a2826u32),
+            ink: ink(0xe3e1ddu32),
+            muted: ink(0x8f8c86u32),
+            accent: ink(0xff4057u32),
+            primary: ink(0xff4057u32),
+            primary_ink: ink(0x090909u32),
+            primary_hover: ink(0xff5a6eu32),
+            soft: ink(0x161514u32),
+            soft_border: ink(0x343230u32),
+            soft_ink: ink(0xe3e1ddu32)
         }
     }
     if t == 2u64 {
         return Palette {
-            bg: ink("#eae8e2"),
-            frame: ink("#f2f0ea"),
-            frame_border: ink("#cbc7bf"),
-            ink: ink("#090909"),
-            muted: ink("#6f6c66"),
-            accent: ink("#e84c61"),
-            primary: ink("#ff4057"),
-            primary_ink: ink("#090909"),
-            primary_hover: ink("#e84c61"),
-            soft: ink("#eae8e2"),
-            soft_border: ink("#b9b5ad"),
-            soft_ink: ink("#090909")
+            bg: ink(0xeae8e2u32),
+            frame: ink(0xf2f0eau32),
+            frame_border: ink(0xcbc7bfu32),
+            ink: ink(0x090909u32),
+            muted: ink(0x6f6c66u32),
+            accent: ink(0xe84c61u32),
+            primary: ink(0xff4057u32),
+            primary_ink: ink(0x090909u32),
+            primary_hover: ink(0xe84c61u32),
+            soft: ink(0xeae8e2u32),
+            soft_border: ink(0xb9b5adu32),
+            soft_ink: ink(0x090909u32)
         }
     }
     if t == 3u64 {
         return Palette {
-            bg: ink("#f2f6f6"),
-            frame: ink("#ffffff"),
-            frame_border: ink("#d6e0e2"),
-            ink: ink("#172326"),
-            muted: ink("#54686d"),
-            accent: ink("#0c7d66"),
-            primary: ink("#0c7d66"),
-            primary_ink: ink("#ffffff"),
-            primary_hover: ink("#0e977b"),
-            soft: ink("#ffffff"),
-            soft_border: ink("#cfdbde"),
-            soft_ink: ink("#1d2c30")
+            bg: ink(0xf2f6f6u32),
+            frame: ink(0xffffffu32),
+            frame_border: ink(0xd6e0e2u32),
+            ink: ink(0x172326u32),
+            muted: ink(0x54686du32),
+            accent: ink(0x0c7d66u32),
+            primary: ink(0x0c7d66u32),
+            primary_ink: ink(0xffffffu32),
+            primary_hover: ink(0x0e977bu32),
+            soft: ink(0xffffffu32),
+            soft_border: ink(0xcfdbdeu32),
+            soft_ink: ink(0x1d2c30u32)
         }
     }
     Palette {
-        bg: ink("#090909"),
-        frame: ink("#0c0c0c"),
-        frame_border: ink("#23211e"),
-        ink: ink("#e3e1dd"),
-        muted: ink("#8f8c86"),
-        accent: ink("#ff4057"),
-        primary: ink("#ff4057"),
-        primary_ink: ink("#090909"),
-        primary_hover: ink("#ff4258"),
-        soft: ink("#131211"),
-        soft_border: ink("#343230"),
-        soft_ink: ink("#e3e1dd")
+        bg: ink(0x090909u32),
+        frame: ink(0x0c0c0cu32),
+        frame_border: ink(0x23211eu32),
+        ink: ink(0xe3e1ddu32),
+        muted: ink(0x8f8c86u32),
+        accent: ink(0xff4057u32),
+        primary: ink(0xff4057u32),
+        primary_ink: ink(0x090909u32),
+        primary_hover: ink(0xff4258u32),
+        soft: ink(0x131211u32),
+        soft_border: ink(0x343230u32),
+        soft_ink: ink(0xe3e1ddu32)
     }
 }
 
@@ -2033,65 +2048,6 @@ priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
     "${kind_name(s.kind)} · point #${hit.point + 1u64}"
 }
 
-priv fn paint_rect_at<Msg>(mut v: ui.View<Msg>, x: f32, y: f32, w: f32, h: f32, ink: ui.Color, radius: f32) {
-    if !(w > 0.0 && h > 0.0) { return }
-    let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x, y, w, h), fill: ink, radius })
-}
-
-// Editorial hover highlight: crisp outlines/rings without obscuring interior color or texture.
-priv fn paint_hover_shape<Msg>(mut v: ui.View<Msg>, prim: hemocharts.Prim, hi_str: str, hi_ink: ui.Color, accent: ui.Color) {
-    match prim {
-        .Line { x1, y1, x2, y2, width, .. } => {
-            hemocharts.ui.paint_prim(mut v, .Line { x1, y1, x2, y2, stroke: hi_str.clone(), width: std.num.max(width, 2.0) + 1.5 }, 1.0)
-            let mx = x2.to_f32()
-            let my = y2.to_f32()
-            paint_rect_at(mut v, mx - 4.0, my - 4.0, 8.0, 8.0, hi_ink, 4.0)
-            paint_rect_at(mut v, mx - 2.0, my - 2.0, 4.0, 4.0, accent, 2.0)
-        }
-        .Rect { x, y, w, h, .. } => {
-            let rx = x.to_f32()
-            let ry = y.to_f32()
-            let rw = w.to_f32()
-            let rh = h.to_f32()
-            let bw: f32 = if rw >= 4.0 && rh >= 4.0 { 2.0 } else { 1.5 }
-            paint_rect_at(mut v, rx, ry, rw, bw, hi_ink, 0.0)
-            paint_rect_at(mut v, rx, ry + rh - bw, rw, bw, hi_ink, 0.0)
-            paint_rect_at(mut v, rx, ry, bw, rh, hi_ink, 0.0)
-            paint_rect_at(mut v, rx + rw - bw, ry, bw, rh, hi_ink, 0.0)
-        }
-        .Circle { cx, cy, r, fill } => {
-            hemocharts.ui.paint_prim(mut v, .Circle { cx, cy, r: r + 2.5, fill: hi_str.clone() }, 1.0)
-            hemocharts.ui.paint_prim(mut v, .Circle { cx, cy, r, fill: fill.clone() }, 1.0)
-        }
-        .Sector { cx, cy, inner, outer, start, end, .. } => {
-            if (end - start).abs() >= 6.283185307179586 - 1e-6 {
-                // Full-circle rim (Venn): highlight flush inside the circle edge.
-                hemocharts.ui.paint_prim(mut v, .Sector {
-                    cx, cy, inner: std.num.max(inner, outer - 2.0), outer,
-                    start, end, fill: hi_str.clone()
-                }, 1.0)
-            } else {
-                hemocharts.ui.paint_prim(mut v, .Sector { cx, cy, inner: outer + 3.0, outer: outer + 7.0, start, end, fill: hi_str.clone() }, 1.0)
-            }
-        }
-        .Polygon { points, .. } => {
-            let n = points.len()
-            if n < 3u64 { return }
-            let j = n - 1u64
-            for i in 0..n {
-                let a = points[j]
-                let b = points[i]
-                hemocharts.ui.paint_prim(mut v, .Line {
-                    x1: a.x, y1: a.y, x2: b.x, y2: b.y,
-                    stroke: hi_str.clone(), width: 2.5
-                }, 1.0)
-                j = i
-            }
-        }
-        .Text { .. } => ()
-    }
-}
-
 priv fn hover_anchor(prim: hemocharts.Prim) -> (f64, f64) {
     match prim {
         .Line { x2, y2, .. } => (x2, y2)
@@ -2111,19 +2067,6 @@ priv fn hover_anchor(prim: hemocharts.Prim) -> (f64, f64) {
         }
         .Text { x, y, .. } => (x, y)
     }
-}
-
-priv fn paint_hover_for_frame<Msg>(mut v: ui.View<Msg>, frame: hemocharts.Frame, prim_idx: u64, hi_str: str, hi_ink: ui.Color, accent: ui.Color) {
-    if prim_idx + 1u64 < frame.prims.len() {
-        if frame.prims[prim_idx] is .Rect { x, y, w, h, .. }
-            && frame.prims[prim_idx + 1u64] is .Text { x: tx, y: ty, text, size, anchor, bold: true, .. } {
-            // Wordcloud word: highlight with bright text + crisp accent underline instead of a box.
-            paint_rect_at(mut v, x.to_f32() + 2.0, (y + h - 2.0).to_f32(), std.num.max(2.0, (w - 4.0).to_f32()), 2.0, accent, 0.0)
-            hemocharts.ui.paint_prim(mut v, .Text { x: tx, y: ty, text: text.clone(), size, fill: hi_str.clone(), anchor, bold: true }, 1.0)
-            return
-        }
-    }
-    paint_hover_shape(mut v, frame.prims[prim_idx], hi_str, hi_ink, accent)
 }
 
 priv fn is_x_sweep_playground(kind: u64) -> bool {
@@ -2161,45 +2104,16 @@ priv fn pick_chart_hit(frame: hemocharts.Frame, px: f64, py: f64, x_sweep: bool)
     best
 }
 
-priv fn paint_crosshair<Msg>(mut v: ui.View<Msg>, frame: hemocharts.Frame, prim: hemocharts.Prim, p: Palette) {
-    let .Some(ym) = frame.y_map else { return }
-    let (ax, _) = hover_anchor(prim)
-    let y0 = std.num.min(ym.start, ym.end).to_f32()
-    let y1 = std.num.max(ym.start, ym.end).to_f32()
-    let guide = if p.ink.r > 0.35 { ink("#ffffff30") } else { ink("#09090930") }
-    paint_rect_at(mut v, ax.to_f32() - 0.5, y0, 1.0, y1 - y0, guide, 0.0)
-}
-
-priv fn paint_hover<Msg>(mut v: ui.View<Msg>, frame: hemocharts.Frame, hit: hemocharts.Hit, label: str, p: Palette, x_sweep: bool) {
-    if hit.prim >= frame.prims.len() { return }
-    let prim = frame.prims[hit.prim]
-    let hi_str = if p.ink.r > 0.35 { "#ffffff" } else { "#090909" }
-    let hi_ink = ink(hi_str)
-    if x_sweep { paint_crosshair(mut v, frame, prim, p) }
-    paint_hover_for_frame(mut v, frame, hit.prim, hi_str, hi_ink, p.accent)
-    let (ax, ay) = hover_anchor(prim)
-    let fw = frame.width.to_f32()
-    let fh = frame.height.to_f32()
-    let font = ui.Font.sized(10.0, ui.FACE_MEDIUM)
-    let tw = v.measure_text(label, font) + 10.0
-    let th = 18.0
-    let tx = ax.to_f32() + 10.0
-    let ty = ay.to_f32() - th / 2.0
-    if tx + tw > fw - 4.0 { tx = ax.to_f32() - tw - 10.0 }
-    tx = std.num.clamp(tx, 4.0, std.num.max(4.0, fw - tw - 4.0))
-    ty = std.num.clamp(ty, 4.0, std.num.max(4.0, fh - th - 4.0))
-    let dark_theme = p.ink.r > 0.35
-    let border_c = if dark_theme { ink("#4a4640") } else { ink("#c8c3ba") }
-    let bg_c = if dark_theme { ink("#141312") } else { ink("#faf8f5") }
-    paint_rect_at(mut v, tx, ty, tw, th, border_c, 0.0)
-    paint_rect_at(mut v, tx + 1.0, ty + 1.0, tw - 2.0, th - 2.0, bg_c, 0.0)
-    let _ = v.paint_text(label, ui.PaintText {
-        at: ui.Rect.new(tx + 5.0, ty + 4.0, tw - 8.0, th - 6.0),
-        color: p.ink,
-        font,
-        pin_x: .Start,
-        pin_y: .Start
-    })
+priv fn append_tooltip(mut f: hemocharts.Frame, ax: f64, ay: f64, label: str, text_width: f64, dark: bool) {
+    let tw = std.num.min(f.width.to_f64() - 8.0, text_width + 10.0)
+    let right = ax + 10.0
+    let x = if right + tw > f.width.to_f64() - 4.0 { std.num.max(4.0, ax - tw - 10.0) } else { right }
+    let y = std.num.clamp(ay - 9.0, 4.0, f.height.to_f64() - 22.0)
+    f.prims.push(.Rect { x, y, w: tw, h: 18.0, width: 1.0,
+        stroke: if dark { "#4a4640" } else { "#c8c3ba" },
+        fill: if dark { "#141312" } else { "#faf8f5" } })
+    f.prims.push(.Text { x: x + 5.0, y: y + 12.0, text: label.clone(), size: 10.0,
+        fill: if dark { "#e3e1dd" } else { "#090909" }, anchor: .Start })
 }
 
 priv fn code_lines(s: Model) -> Vec<str> {
@@ -2874,15 +2788,22 @@ impl ui.App<Msg> for Model {
                 })
             }
             else {
+                if s.chart_buffer != 0u64 {
+                    if hover is .Some(hit) && hit.prim < frame.prims.len() {
+                        let (ax, ay) = hover_anchor(frame.prims[hit.prim])
+                        let dark = p.ink.r > 0.35
+                        let theme = core_theme(s.theme)
+                        append_chart_hover(mut frame, is_x_sweep_playground(s.kind), hit.prim, dark, theme.accent.clone())
+                        let text_width = v.measure_text(hover_text, ui.Font.sized(10.0, ui.FACE_MONO))
+                        append_tooltip(mut frame, ax, ay, hover_text, text_width.to_f64(), dark)
+                    }
+                    let packed = hemocharts.web.pack_frame(frame)
+                    let control = v.scope_id().child("chart_card").child("chart_area").bits
+                    let _ = std.hot.box_take<ChartBuffer>(s.chart_buffer)
+                    std.hot.box_put<ChartBuffer>(s.chart_buffer, ChartBuffer { control, bytes: move packed })
+                }
                 v.col("chart_card", ui.Box { gap: 0.0 }, |mut v| {
-                    v.stack("chart_area", ui.Box.fixed(frame_w.to_f32(), frame_h.to_f32()), |mut v| {
-                        hemocharts.ui.paint_colored(mut v, frame.clone(), 1.0)
-                        if hover is .Some(hit) {
-                            v.stack("hover_layer", ui.Box.fill(), |mut v| {
-                                paint_hover(mut v, frame, hit, hover_text, p, is_x_sweep_playground(s.kind))
-                            })
-                        }
-                    })
+                    v.rect("chart_area", ui.Box.fixed(frame_w.to_f32(), frame_h.to_f32()))
                     v.on_input(|move ev| match ev.kind {
                         .Move => {
                             match pick_chart_hit(frame, ev.x.to_f64(), ev.y.to_f64(), is_x_sweep_playground(s.kind)) {
@@ -2909,6 +2830,7 @@ impl ui.App<Msg> for Model {
                         .Cancel => if s.hover_on { .Send(Msg.HoverOut) } else { .Take },
                         _ => .Pass
                     })
+                    v.describe_image("${kind_name(s.kind)} chart")
                 })
             }
             v.rect("rule_bench", ui.Box { style: rule_style, ..ui.Box.fixed(v.width(), 1.0) })
@@ -3639,12 +3561,48 @@ test "hc_load_geojson parses multi-country GeoJSON into the Map and gallery stat
 
 @export("open_surface")
 pub fn open_surface(width: f32, height: f32, reduced: u32) -> u64 {
-    hemocharts.web.open<Msg, Model>(Model {}, width, height, reduced != 0u32)
+    let chart_buffer = std.hot.box_new<ChartBuffer>(ChartBuffer {})
+    hemocharts.web.open<Msg, Model>(Model { chart_buffer }, width, height, reduced != 0u32)
 }
 
 @export("close_surface")
 pub fn close_surface(handle: u64) {
+    let buf = chart_handle(handle)
     hemocharts.web.close<Msg, Model>(handle)
+    if buf != 0u64 { std.hot.box_drop<ChartBuffer>(buf) }
+}
+
+priv fn chart_handle(handle: u64) -> u64 {
+    match std.hot.try_with_box<hemocharts.web.WebState<Msg, Model>, u64>(handle, |st| st.app.chart_buffer) {
+        .Some(id) => id
+        .None => 0u64
+    }
+}
+
+@export("chart_control")
+pub fn chart_control(handle: u64) -> u64 {
+    match std.hot.try_with_box<ChartBuffer, u64>(chart_handle(handle), |buf| buf.control) {
+        .Some(id) => id
+        .None => 0u64
+    }
+}
+
+@export("chart_bytes")
+pub fn chart_bytes(handle: u64) -> u32 {
+    match std.hot.try_with_box<ChartBuffer, u32>(chart_handle(handle), |buf| buf.bytes.len().to_u32()) {
+        .Some(n) => n
+        .None => 0u32
+    }
+}
+
+@export("read_chart")
+pub fn read_chart(handle: u64, mut out: [u8]) -> u32 {
+    let id = chart_handle(handle)
+    if id == 0u64 { return 0u32 }
+    let packed = std.hot.box_take<ChartBuffer>(id)
+    let n = hemocharts.web.copy_packed(packed.bytes.view_of(), mut out)
+    std.hot.box_put<ChartBuffer>(id, move packed)
+    n
 }
 
 @export("step_surface")
@@ -3652,6 +3610,20 @@ pub fn step_surface(
     handle: u64, now_ns: u64, kind: u32, mods: u32, a: i32, b: i32, mut header: [u32],
 ) -> u32 {
     hemocharts.web.step<Msg, Model>(handle, now_ns, kind, mods, a, b, mut header)
+}
+
+test "playground exports the rendered chart separately from UI controls" {
+    let h = open_surface(960.0, 630.0, 1u32)
+    let header = [0u32; 32]
+    assert step_surface(h, 0u64, 0u32, 0u32, 0i32, 0i32, mut header) > 0u32
+    assert chart_control(h) != 0u64
+    let size = chart_bytes(h)
+    assert size.to_u64() > hemocharts.web.PACK_HEADER_BYTES
+    let bytes = Vec.zeroed_u8(size.to_u64())
+    assert read_chart(h, mut bytes) == size
+    assert std.bytes.load_u32_le(bytes.view_of(), 0u64) == hemocharts.web.PACK_MAGIC
+    assert std.bytes.load_u32_le(bytes.view_of(), 8u64) == size
+    close_surface(h)
 }
 
 @export("edit_surface")
@@ -3770,11 +3742,11 @@ priv fn gallery_base_frame(st: GalleryState) -> hemocharts.Frame {
     f
 }
 
-priv fn append_gallery_hover(mut f: hemocharts.Frame, card: u64, prim_idx: u64, dark: bool, accent: str) {
+priv fn append_chart_hover(mut f: hemocharts.Frame, x_sweep: bool, prim_idx: u64, dark: bool, accent: str) {
     if prim_idx >= f.prims.len() { return }
     let prim = f.prims[prim_idx].clone()
     let hi_str = if dark { "#ffffff" } else { "#090909" }
-    if is_x_sweep_gallery(card) {
+    if x_sweep {
         if f.y_map is .Some(ym) {
             let (ax, _) = hover_anchor(prim)
             let y0 = std.num.min(ym.start, ym.end)
@@ -3918,7 +3890,7 @@ pub fn gallery_step(handle: u64, kind: u32, x: f64, y: f64) -> u32 {
     if st.hover_on && st.hover_prim < f.prims.len() {
         let th = hemocharts.gallery.theme(st.theme)
         let dark = palette(st.theme).ink.r > 0.35
-        append_gallery_hover(mut f, st.card, st.hover_prim, dark, th.accent.clone())
+        append_chart_hover(mut f, is_x_sweep_gallery(st.card), st.hover_prim, dark, th.accent.clone())
     }
     let packed = hemocharts.web.pack_frame(f)
     let len = packed.len().to_u32()

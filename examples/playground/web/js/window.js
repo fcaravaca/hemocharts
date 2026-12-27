@@ -1,10 +1,11 @@
+import { decodePacked } from './canvas_host.js'
 import {
   ABI_VERSION, HEADER_WORDS, HEADER_BYTES, MAX_EDIT_BYTES,
   FLAG_RING, FLAG_QUIT, FLAG_HAS_FOCUS_VALUE, FLAG_MODAL, SURFACE_VISIBLE, SURFACE_OVERLAY, CTRL_OVERLAY,
   HEADER, STRIDE, A11Y, SURFACE, decodeWakeup,
-} from './abi.js'
-import { readRuns } from './render.js'
-import { formatTrap } from './trap.js'
+} from './runtime/abi.js'
+import { readRuns } from './runtime/render.js'
+import { formatTrap } from './runtime/trap.js'
 
 export { ABI_VERSION, HEADER_WORDS, MAX_EDIT_BYTES }
 
@@ -126,6 +127,7 @@ export async function openWindow(bytes, width, height, reduced) {
     throw err
   }
   const planes = {
+    chart: makePlane(1, e.read_chart),
     quads: makePlane(STRIDE.quad, e.read_surface_quads),
     tris: makePlane(STRIDE.tri, e.read_surface_tris),
     icons: makePlane(STRIDE.icon, e.read_surface_icons),
@@ -285,10 +287,17 @@ export async function openWindow(bytes, width, height, reduced) {
         const nnames = pull(planes.names, wantNames)
         const nsurf = pull(planes.surfaces, wantSurf)
 
+        // Read the chart before borrowing any views that memory.grow could detach.
+        const controls = readControls(e.memory.buffer, nctrl, nnames)
+        const chartId = BigInt.asUintN(64, e.chart_control(handle))
+        const area = controls.find(c => c.id === chartId)
+        const bytes = area ? e.chart_bytes(handle) : 0
+        if (bytes && pull(planes.chart, bytes) !== bytes) throw Error('Incomplete chart display list')
+        const chart = bytes ? { rect: area.rect, data: decodePacked(e, planes.chart.ptr, bytes) } : null
+
         // Refresh memory.buffer after any blood_alloc that may have called memory.grow.
         const buffer = e.memory.buffer
         const clips = viewBytes(planes.clips, nc)
-        const controls = readControls(buffer, nctrl, nnames)
         const surfaces = readSurfaces(buffer, nsurf)
         const runs = readRuns(buffer, planes.runs.ptr, nr, planes.text.ptr, ntext, clips, nc)
         let focusValue = null
@@ -304,7 +313,7 @@ export async function openWindow(bytes, width, height, reduced) {
           abi,
           quit: !!(flags & FLAG_QUIT),
           selection: [anchor, caret],
-          controls,
+          controls, chart,
           surfaces,
           ring: !!(flags & FLAG_RING),
           modal: !(flags & FLAG_QUIT) && !!(flags & FLAG_MODAL),

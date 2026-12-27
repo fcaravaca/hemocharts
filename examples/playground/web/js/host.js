@@ -1,7 +1,8 @@
-import { EV, A11Y_ACT, ROLE, A11Y_FLAG, CTRL_OVERLAY, EDIT_OP, STRIDE } from './abi.js'
-import { bindEditor } from './editor.js'
+import { paintPacked } from './canvas_host.js'
+import { EV, A11Y_ACT, ROLE, A11Y_FLAG, CTRL_OVERLAY, EDIT_OP, STRIDE } from './runtime/abi.js'
+import { bindEditor } from './runtime/editor.js'
 import { openWindow } from './window.js'
-import { load, renderer } from './render.js'
+import { load, renderer } from './runtime/render.js'
 
 // Browsers wrap `setTimeout` delays past signed 32-bit int max to 1 ms.
 export const MAX_TIMEOUT_MS = 2_147_483_647
@@ -931,6 +932,16 @@ export async function start(opts = {}) {
 
   function paint(frame) {
     lastInterleaved = !!draw(frame, width, height, scale, { baseInk: ink, overlayInk, showShapes, showLabels })
+    if (frame.chart) {
+      const [x, y, w, h] = frame.chart.rect
+      ink.save()
+      ink.setTransform(scale, 0, 0, scale, 0, 0)
+      ink.beginPath()
+      ink.rect(x, y, w, h)
+      ink.clip()
+      paintPacked(ink, frame.chart.data, scale, scale, { x, y, batchCircles: true })
+      ink.restore()
+    }
   }
 
   function releasePointer() {

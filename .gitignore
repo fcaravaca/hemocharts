@@ -8,6 +8,7 @@
 *.obj
 
 /examples/playground/web/surface.wasm
+/examples/playground/web/js/runtime/
 /docs/
 /examples/gallery/web.html
 /examples/preview/preview.html

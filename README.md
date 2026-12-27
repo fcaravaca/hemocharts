@@ -121,7 +121,7 @@ Start with [the package guide](https://fcaravaca.github.io/hemocharts/#packages)
 | `packages/ui` | `hemocharts.ui` | `Frame` -> `ui.View` adapters (`adapter_canvas` for vector-triangle Canvas 2D / WebGPU rendering and `adapter` for custom styles). |
 | `packages/web` | `hemocharts.web` | Binary `Frame` encoder for Canvas 2D (`pack_frame`) and a bridge over `ui.web` (`open`/`close`/`step`/`edit`/`read_*` helpers for Wasm `@export` entry points). |
 | `packages/fx` | `hemocharts.fx` | Optional animated materials and GLSL ES 3.00 shader sources for WebGL2. |
-| `examples/playground` | `playground` | Interactive Wasm playground, 35-card gallery, brush + linked histogram, 6-panel dashboard, and live 4-engine benchmark. |
+| `examples/playground` | `playground` | Wasm playground with Blood UI controls and a separate Canvas 2D chart, 35-card gallery, brush + linked histogram, 6-panel dashboard, and live 4-engine benchmark. |
 | `examples/studio` | `studio` | FX WebGL2 lab and Wasm interaction module (`interaction.wasm`). |
 | `examples/gallery`, `examples/preview` | `gallery`, `preview` | Standalone HTML/SVG galleries (no UI or Wasm required). |
 
@@ -162,7 +162,8 @@ oracle.
 blood check
 blood test
 
-# Build docs and Wasm modules (surface.wasm, interaction.wasm) into docs/
+# Fetch the locked runtime and build the site, including both Wasm modules
+blood pkg fetch
 bash examples/site/build_docs.sh
 
 # Run the numerical oracle (requires numpy and scipy)

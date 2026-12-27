@@ -1,4 +1,4 @@
-"""Check rendered bars, not just DOM controls. Requires Playwright Chromium and Pillow."""
+"""Check rendered bars and sectors as well as DOM controls. Requires Playwright Chromium and Pillow."""
 from io import BytesIO
 from sys import argv
 
@@ -64,6 +64,18 @@ with sync_playwright() as pw:
             assert count == 7, (width, label, count)
             if i < 2:
                 click(page, label)
+        # Stock Blood UI draws the controls. Verify the separate chart layer
+        # paints actual sectors when switching away from a rectangular chart.
+        click(page, "Pie")
+        chart = page.get_by_role("button", name="Pie chart", exact=True)
+        chart.wait_for()
+        image = Image.open(BytesIO(chart.screenshot())).convert("RGB")
+        colored = sum(max(rgb) - min(rgb) > 40 for rgb in (image.get_flattened_data() if hasattr(image, "get_flattened_data") else image.getdata()))
+        assert colored > 1000, (width, "missing pie sectors", colored)
+        click(page, "View code")
+        chart.wait_for(state="detached")
+        click(page, "back to chart")
+        chart.wait_for()
         print(width, "OK")
         page.close()
     browser.close()

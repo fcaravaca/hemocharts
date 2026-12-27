@@ -4,13 +4,12 @@ Package {
     entry: "playground.main"
     deps: [
         Dep { name: "hemocharts", source: .Path { path: "../../packages/core" } }
-        Dep { name: "hemocharts.ui", source: .Path { path: "../../packages/ui" } }
         Dep { name: "hemocharts.web", source: .Path { path: "../../packages/web" } }
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
         Dep { name: "ui.web", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
     ]
     ffi: Ffi { symbols: [
-        "hc_load_geojson", "hc_tip_axis", "gallery_cursor",
+        "chart_control", "chart_bytes", "read_chart", "hc_load_geojson", "hc_tip_axis", "gallery_cursor",
         "open_surface", "close_surface", "step_surface", "edit_surface",
         "read_surface_quads", "read_surface_tris", "read_surface_icons", "read_surface_runs",
         "read_surface_glyphs", "read_surface_strokes", "read_surface_images", "read_surface_clips",
