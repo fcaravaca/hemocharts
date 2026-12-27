@@ -9,9 +9,11 @@ namespace hemocharts.web
 //   prims: prim_count * 48 bytes (12 u32 slots per Prim)
 //   polygon points: poly_point_count * 8 bytes (x, y fixed-point pairs)
 //   strings: [u32 len][utf8 bytes] entries indexed by the prim slots
+//   v2: one block per Halftone rect in primitive order, after the strings.
+//       [u32 count][count * (x, y, w, h)] in fixed point, ridge first.
 
 pub const PACK_MAGIC: u32 = 0x4843424eu32
-pub const PACK_VERSION: u32 = 1u32
+pub const PACK_VERSION: u32 = 2u32
 pub const PACK_HEADER_BYTES: u64 = 72u64
 pub const PACK_RECORD_SLOTS: u64 = 12u64
 pub const PACK_FP: f64 = 1024.0
@@ -59,6 +61,7 @@ pub fn pack_frame(f: hemocharts.Frame) -> Vec<u8> {
         0u32, 0u32, 0u32, 0u32, 0u32, 0u32,
         0u32, 0u32, 0u32, 0u32, 0u32, 0u32
     ]
+    let patterns: Vec<u64> = []
     for p in f.prims {
         let s = blank
         match p {
@@ -81,6 +84,7 @@ pub fn pack_frame(f: hemocharts.Frame) -> Vec<u8> {
                 s[6] = pack_intern(mut e, stroke)
                 s[7] = pack_fp(width)
                 s[8] = pack_fp(radius)
+                if pattern is .Halftone { patterns.push((e.buf.len() - PACK_HEADER_BYTES) / 48u64) }
                 s[9] = match pattern {
                     .Solid => 0u32
                     .Halftone => if pattern_horizontal { 17u32 } else { 1u32 }
@@ -151,6 +155,22 @@ pub fn pack_frame(f: hemocharts.Frame) -> Vec<u8> {
         e.buf.push_u32_le(owned.len().to_u32())
         e.buf.push_str(owned)
     }
+    let string_bytes = e.buf.len() - string_offset
+    if patterns.len() > 0 {
+        let (budget, step) = hemocharts.halftone_settings(patterns.len())
+        for idx in patterns {
+            if f.prims[idx] is .Rect { x, y, w, h, radius, pattern_scale, pattern_horizontal, .. } {
+                let marks = hemocharts.halftone_rects(x, y, w, h, radius, pattern_scale, pattern_horizontal, budget, step)
+                e.buf.push_u32_le(marks.len().to_u32())
+                for m in marks {
+                    e.buf.push_u32_le(pack_fp(m.x))
+                    e.buf.push_u32_le(pack_fp(m.y))
+                    e.buf.push_u32_le(pack_fp(m.w))
+                    e.buf.push_u32_le(pack_fp(m.h))
+                }
+            }
+        }
+    }
     let (xl, xh, xs, xe) = pack_map_axis(f.x_map, 0.0, 10.0)
     let (yl, yh, ys, ye) = pack_map_axis(f.y_map, 0.0, 100.0)
     e.buf.put_u32_le(0u64, PACK_MAGIC)
@@ -162,7 +182,7 @@ pub fn pack_frame(f: hemocharts.Frame) -> Vec<u8> {
     e.buf.put_u32_le(24u64, (poly.len() / 8u64).to_u32())
     e.buf.put_u32_le(28u64, poly_offset.to_u32())
     e.buf.put_u32_le(32u64, string_offset.to_u32())
-    e.buf.put_u32_le(36u64, (e.buf.len() - string_offset).to_u32())
+    e.buf.put_u32_le(36u64, string_bytes.to_u32())
     e.buf.put_u32_le(40u64, xl)
     e.buf.put_u32_le(44u64, xh)
     e.buf.put_u32_le(48u64, xs)
@@ -221,6 +241,11 @@ test "pack_frame encodes all six primitives, interns strings, and preserves axis
     // Rect horizontal halftone bit: 16 | 1 = 17
     let rect_off = PACK_HEADER_BYTES + 48u64
     assert std.bytes.load_u32_le(packed.view_of(), rect_off + 9u64 * 4u64) == 17u32
+    let block = std.bytes.load_u32_le(packed.view_of(), 32u64).to_u64() + std.bytes.load_u32_le(packed.view_of(), 36u64).to_u64()
+    let count = std.bytes.load_u32_le(packed.view_of(), block).to_u64()
+    assert count > 1 && block + 4 + count * 16 == packed.len()
+    assert std.bytes.load_u32_le(packed.view_of(), block + 4) == pack_fp(38.2)
+    assert std.bytes.load_u32_le(packed.view_of(), block + 16) == pack_fp(40.0)
     // String interning: "#ff4057" is interned once (id 0) and reused by Line, Rect, and Circle
     assert std.bytes.load_u32_le(packed.view_of(), PACK_HEADER_BYTES + 5u64 * 4u64) == 0u32
     assert std.bytes.load_u32_le(packed.view_of(), rect_off + 5u64 * 4u64) == 0u32

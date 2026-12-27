@@ -3,7 +3,7 @@
 The `hemocharts` package converts data into an environment-independent `Frame`.
 Coordinates are expressed in canvas units with the origin at the top-left; the
 screen Y axis grows downward. The package has no DOM, GPU, SVG or Blood UI
-dependency and provides all 28 chart builders, themes and `FillPattern`
+dependency and provides builders for 35 chart types, themes and `FillPattern`
 textures, hit testing, viewport math and frame animation. The 2k/20k
 stress-test clouds in the playground and gallery are `Bubble` series, not
 distinct chart types.
@@ -133,9 +133,9 @@ theme.pattern_scale = 2.0
 let frame = chart.render(theme)
 ```
 
-## Chart types (28)
+## Chart types
 
-### Cartesian (12)
+### Cartesian (13)
 
 | API | Data and behavior |
 | --- | --- |
@@ -145,8 +145,9 @@ let frame = chart.render(theme)
 | `.Bar` | Simple, grouped, stacked, or grouped-by-stack category bars. |
 | `hbar(categories, values, opts, theme)` | Horizontal bars with category labels, vertical grid, value labels, and 1 hit per bar. Returns `Frame`. |
 | `Series.secondary = true` + `Chart.y2` | Dual Y axis with an independent domain, ticks and stack keys. |
+| `dumbbell(items, opts, theme)` | Connects two values per category to show the gap between them. |
 
-### Statistical (4)
+### Statistical (6)
 
 | API | Data and behavior |
 | --- | --- |
@@ -154,6 +155,8 @@ let frame = chart.render(theme)
 | `boxplot(groups, opts, theme)` | Whiskers, caps, patterned IQR box, high-contrast median line and outlier markers from `BoxGroup` values (`min`, `q1`, `median`, `q3`, `max`, `outliers`). |
 | `error_band(points, labels, opts, theme)` | Patterned vertical `lo..hi` confidence strips, caps, center line and markers from `BandPoint` values. |
 | `violin(groups, opts, theme)` | Gaussian KDE density silhouettes with inner IQR whiskers, high-contrast median dot and 1 hit per `ViolinGroup`. |
+| `ridgeline(groups, opts, theme)` | Compares distributions using overlapping density curves. |
+| `hexbin(points, cols, opts, theme)` | Groups points into hexagonal cells and colors them by density. |
 
 ### Financial (2)
 
@@ -169,7 +172,7 @@ let frame = chart.render(theme)
 | `pie(slices, opts)`, `doughnut(slices, opts, hole)` | Clockwise sectors from the top. `Slice { value, color }`. Non-positive weights are skipped. `hole` is a fraction of the radius. |
 | `radar(series, maximum, opts)`, `radar_labeled(series, labels, maximum, opts, theme)` | Three or more axes with a common positive maximum; the labeled variant adds axis names and themed rings. |
 
-### Hierarchical, relational & matrix (5)
+### Hierarchical, relational, matrix & geo (8)
 
 | API | Data and behavior |
 | --- | --- |
@@ -178,18 +181,22 @@ let frame = chart.render(theme)
 | `graph(nodes, edges, opts, theme)` | Directed weighted node-link graph with deterministic circular layout and arrowheads from `GraphNode`/`GraphEdge`. |
 | `wordcloud(words, opts, theme)` | Spiral placement with bounding-box collision avoidance from `WordItem { text, weight, color }`. |
 | `sankey(nodes, links, opts, theme)` | Layered flow diagram with cubic Hermite ribbons and node bars from `SankeyNode`/`SankeyLink`. |
+| `slopegraph(left_title, right_title, items, opts, theme)` | Connects paired values across two labeled columns. |
+| `venn(sets, overlaps, opts, theme)` | Shows sets and their intersections. |
+| `choropleth(regions, proj, opts, theme)` | Colors projected map regions by value. |
 
-### Temporal (2)
+### Temporal (3)
 
 | API | Data and behavior |
 | --- | --- |
 | `Axis { kind: .Time }` | Unix seconds in UTC; ticks align to fixed intervals and support anchored zoom/pan. |
 | `calendar_matrix(values, start_weekday, opts, theme)` | GitHub-style 7-row contribution calendar with a 5-level intensity ramp and 1 hit per day. |
+| `streamgraph(labels, series, opts, theme)` | Stacks series around a moving baseline to show changes in composition. |
 
 ### Interactive stress-test clouds (2, not chart types)
 
 These are `Bubble`-based stress benchmarks used in the playground and gallery,
-labeled separately from the 28 chart types above.
+labeled separately from the chart types above.
 
 | API | Data and behavior |
 | --- | --- |

@@ -1,0 +1,182 @@
+namespace hemocharts
+
+/// A solid foreground mark in a Halftone fill, in logical chart units.
+@derive(Copy)
+pub struct HalftoneRect {
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+    pub radius: f64 = 0.0
+}
+
+/// Per-rectangle dot budget and grid spacing for a frame.
+pub fn halftone_settings(count: u64) -> (u64, f64) {
+    let step: f64 = if count > 30u64 { 3.0 } else { 2.2 }
+    let budget: u64 = if count <= 12u64 { 650u64 } else { std.num.max(12u64, 2400u64 / count) }
+    (budget, step)
+}
+
+priv fn bayer4(gx: u64, gy: u64) -> f64 {
+    let x0 = gx & 1u64
+    let x1 = (gx >> 1u64) & 1u64
+    let y0 = gy & 1u64
+    let y1 = (gy >> 1u64) & 1u64
+    let b0 = 2u64 * (x0 ^ y0) + y0
+    let b1 = 2u64 * (x1 ^ y1) + y1
+    let v = 4u64 * b0 + b1
+    (v.to_f64() + 0.5) / 16.0
+}
+
+priv fn halftone_density(t: f64) -> f64 {
+    if t <= 0.25 {
+        return 1.0 - t * 0.6
+    }
+    if t <= 0.70 {
+        return 0.85 - (t - 0.25) * (0.50 / 0.45)
+    }
+    // Keep a crisp halftone floor at the base of every bar and stacked block.
+    std.num.max(0.18, 0.35 - (t - 0.70) * (0.17 / 0.30))
+}
+
+// Normalized distance from the bright ridge: 0 at the ridge edge, 1 at the
+// opposite edge. A negative pattern_scale flips the gradient.
+priv fn halftone_t(rp: f64, p0: f64, p1: f64, span_p: f64, flipped: bool) -> f64 {
+    let d = if flipped { p1 - rp } else { rp - p0 }
+    std.num.min(1.0, std.num.max(0.0, d / span_p))
+}
+
+// Map a dot from gradient-axis (p) / cross-axis (c) coordinates to screen
+// space; horizontal halftone is the exact 90° rotation of the vertical one.
+priv fn halftone_dot_rect(horizontal: bool, p: f64, c: f64, dp: f64, dc: f64) -> HalftoneRect {
+    if horizontal {
+        HalftoneRect { x: p, y: c, w: dp, h: dc }
+    } else {
+        HalftoneRect { x: c, y: p, w: dc, h: dp }
+    }
+}
+
+priv fn halftone_bayer(horizontal: bool, col: u64, row: u64) -> f64 {
+    if horizontal { bayer4(row, col) } else { bayer4(col, row) }
+}
+
+/// Bayer 4x4 fading dot matrix on the gradient axis `p0..p1` and cross axis
+/// `c0..c1` (with `cross0..cross1` the full cross extent for narrow strips).
+priv fn halftone_grid(
+    mut dots: Vec<HalftoneRect>,
+    p0: f64, p1: f64, cross0: f64, cross1: f64, c0: f64, c1: f64,
+    horizontal: bool, flipped: bool, abs_scale: f64, budget: u64, grid_step: f64
+) {
+    let span_p = p1 - p0
+    if span_p <= 0.5 { return }
+    let step_base = if abs_scale > 0.0 { std.num.max(2.0, abs_scale) } else { 2.2 }
+    let base_step = std.num.max(step_base, grid_step)
+    let dot_budget = std.num.max(1u64, budget)
+    let count: u64 = 0
+    let cross_len = cross1 - cross0
+    if cross_len < 6.0 {
+        // Uniform square lattice for narrow Area/Band strips: step_x and step_y
+        // share the frame-wide grid step and never stretch with a row stride,
+        // so dots stay round (no horizontal stripes) and the 4x4 Bayer matrix
+        // stays pixel-aligned across neighbours without diagonal moire.
+        let gp0 = (p0 / base_step).floor().to_i64()
+        let gp1 = (p1 / base_step).ceil().to_i64()
+        let gc0 = (cross0 / base_step).floor().to_i64()
+        let gc1 = (cross1 / base_step).ceil().to_i64()
+        let gp = gp0
+        while gp < gp1 && count < dot_budget {
+            let dp_raw = gp.to_f64() * base_step
+            let rp0 = std.num.max(p0, dp_raw)
+            let t = halftone_t(rp0, p0, p1, span_p, flipped)
+            let density = halftone_density(t)
+            let dot = std.num.min(base_step * 0.82, 1.2 + (1.0 - t) * 0.6)
+            let rp1 = std.num.min(p1, dp_raw + dot)
+            if rp1 - rp0 >= 0.4 {
+                let gpu = if gp < 0 { 0u64 } else { gp.to_u64() }
+                let gc = gc0
+                while gc < gc1 && count < dot_budget {
+                    let dc_raw = gc.to_f64() * base_step
+                    let rc0 = std.num.max(cross0, dc_raw)
+                    let rc1 = std.num.min(cross1, dc_raw + dot)
+                    if rc1 - rc0 >= 0.35 {
+                        let gcu = if gc < 0 { 0u64 } else { gc.to_u64() }
+                        if density > halftone_bayer(horizontal, gcu, gpu) {
+                            dots.push(halftone_dot_rect(horizontal, rp0, rc0, rp1 - rp0, rc1 - rc0))
+                            count += 1
+                        }
+                    }
+                    gc += 1
+                }
+            }
+            gp += 1
+        }
+        return
+    }
+    let area = std.num.max(0.0, (cross_len - 1.0) * span_p)
+    // One uniform square step on both axes keeps wide Stacked bars and narrow
+    // Area strips equally dense, with round dots instead of horizontal stripes.
+    // Use a 0.72 average-density headroom over the real Bayer threshold so
+    // dot_budget never runs out before p reaches p1, leaving a black base.
+    let step = std.num.max(base_step, (0.72 * area / dot_budget.to_f64()).sqrt())
+    let scale_f = std.num.min(step / 2.2, 1.8)
+    let row: u64 = 0
+    let rp = p0
+    while rp + 0.6 <= p1 && count < dot_budget {
+        let t = halftone_t(rp, p0, p1, span_p, flipped)
+        let density = halftone_density(t)
+        let dot = std.num.min(step * 0.82, std.num.max(step * 0.72, (1.2 + (1.0 - t) * 0.6) * scale_f))
+        let dp = std.num.min(dot, p1 - rp)
+        if dp >= 0.5 {
+            let rc = c0
+            let col: u64 = 0
+            while rc + 0.6 <= c1 && count < dot_budget {
+                if density > halftone_bayer(horizontal, col, row) {
+                    let dc = std.num.min(dot, c1 - rc)
+                    if dc >= 0.5 {
+                        dots.push(halftone_dot_rect(horizontal, rp, rc, dp, dc))
+                        count += 1
+                    }
+                }
+                rc += step
+                col += 1
+            }
+        }
+        rp += step
+        row += 1
+    }
+}
+
+/// Foreground rectangles in drawing order. The first is the ridge, then the dots.
+/// A negative scale reverses the gradient. Horizontal bars rotate it by 90 degrees.
+pub fn halftone_rects(x: f64, y: f64, w: f64, h: f64, radius: f64, pattern_scale: f64,
+    horizontal: bool, budget: u64, grid_step: f64) -> Vec<HalftoneRect> {
+    let dots: Vec<HalftoneRect> = []
+    if w <= 0.0 || h <= 0.0 { return dots }
+    let flipped = pattern_scale < 0.0
+    let abs_scale = pattern_scale.abs()
+    let ridge = std.num.min(1.8, if horizontal { w } else { h })
+    let ridge_r = if radius > 0.0 && w > 2.0 && h > 2.0 { std.num.min(radius, 1.0) } else { 0.0 }
+    if horizontal {
+        let h_flipped = !flipped
+        let ridge_x = if h_flipped { x + w - ridge } else { x }
+        dots.push(HalftoneRect { x: ridge_x, y, w: ridge, h, radius: ridge_r })
+        let x0 = if h_flipped { x + 0.4 } else { x + ridge + 0.6 }
+        let x1 = if h_flipped { x + w - ridge - 0.6 } else { x + w - 0.4 }
+        halftone_grid(mut dots, x0, x1, y, y + h, y + 0.8, y + h - 0.6, true, h_flipped, abs_scale, budget, grid_step)
+    } else {
+        let ridge_y = if flipped { y + h - ridge } else { y }
+        dots.push(HalftoneRect { x, y: ridge_y, w, h: ridge, radius: ridge_r })
+        let y0 = if flipped { y + 0.4 } else { y + ridge + 0.6 }
+        let y1 = if flipped { y + h - ridge - 0.6 } else { y + h - 0.4 }
+        halftone_grid(mut dots, y0, y1, x, x + w, x + 0.8, x + w - 0.6, false, flipped, abs_scale, budget, grid_step)
+    }
+    dots
+}
+
+test "halftone density follows the ridge, midpoint and floor" {
+    assert (halftone_density(0.0) - 1.0).abs() < 1e-9
+    assert (halftone_density(0.25) - 0.85).abs() < 1e-9
+    assert (halftone_density(0.70) - 0.35).abs() < 1e-9
+    assert (halftone_density(1.0) - 0.18).abs() < 1e-9
+    assert halftone_density(1.0) >= 0.18
+}

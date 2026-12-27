@@ -5,7 +5,7 @@
 > [!NOTE]
 > **Experimental pre-alpha.** Built out of curiosity to see what data visualization looks like in Blood. Core scales, projections, and statistical builders are verified by mathematical invariant tests and an independent Python numerical oracle (`examples/qa/verify_oracle.py` against NumPy, SciPy, Decimal, and UTC), though APIs may still evolve before `1.0`.
 >
-> **Blood compatibility:** Blood itself is in active pre-alpha development and upstream language/stdlib changes may break this repository at any time. **Last tested Blood version:** `0.0.25` (`438/438` Blood tests + `14/14` numerical oracle checks passing).
+> **Blood compatibility:** Blood itself is in active pre-alpha development and upstream language/stdlib changes may break this repository at any time. **Last tested Blood version:** `0.0.25` (400+ Blood tests and 14 numerical oracle checks passing).
 >
 > **Live docs & WebAssembly playground:** https://fcaravaca.github.io/hemocharts/
 
@@ -116,10 +116,10 @@ Start with [the package guide](https://fcaravaca.github.io/hemocharts/#packages)
 
 | Path | Package | Contents |
 | --- | --- | --- |
-| `packages/core` | `hemocharts` | Pure model (`Chart`, `Series`, `Axis`, `Annotation`, `Theme`, `FillPattern`), scales, ticks, layout to `Frame`/`Prim`, all 35 chart builders, `hit_test`, `select_rect`, zoom/pan, patterns, and frame interpolation. Zero dependencies. |
+| `packages/core` | `hemocharts` | Pure model (`Chart`, `Series`, `Axis`, `Annotation`, `Theme`, `FillPattern`), scales, ticks, layout to `Frame`/`Prim`, builders for all chart types, `hit_test`, `select_rect`, zoom/pan, patterns, and frame interpolation. Zero dependencies. |
 | `packages/svg` | `hemocharts.svg` | SVG renderer (`svg(Frame) -> str`, `svg_named`) with `<pattern>` fill overlays and helpers. |
 | `packages/ui` | `hemocharts.ui` | `Frame` -> `ui.View` adapters (`adapter_canvas` for vector-triangle Canvas 2D / WebGPU rendering and `adapter` for custom styles). |
-| `packages/web` | `hemocharts.web` | Reusable bridge over `ui.web` (`open`/`close`/`step`/`edit`/`read_*` helpers for Wasm `@export` entry points). |
+| `packages/web` | `hemocharts.web` | Binary `Frame` encoder for Canvas 2D (`pack_frame`) and a bridge over `ui.web` (`open`/`close`/`step`/`edit`/`read_*` helpers for Wasm `@export` entry points). |
 | `packages/fx` | `hemocharts.fx` | Optional animated materials and GLSL ES 3.00 shader sources for WebGL2. |
 | `examples/playground` | `playground` | Interactive Wasm playground, 35-card gallery, brush + linked histogram, 6-panel dashboard, and live 4-engine benchmark. |
 | `examples/studio` | `studio` | FX WebGL2 lab and Wasm interaction module (`interaction.wasm`). |

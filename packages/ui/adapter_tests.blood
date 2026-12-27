@@ -412,12 +412,6 @@ test "narrow halftone strips share a global row phase without moire" {
 }
 
 test "halftone density keeps a 0.18 floor so bar bases stay dotted" {
-    assert (halftone_density(0.0) - 1.0).abs() < 1e-9
-    assert (halftone_density(0.25) - 0.85).abs() < 1e-9
-    assert (halftone_density(0.70) - 0.35).abs() < 1e-9
-    assert (halftone_density(1.0) - 0.18).abs() < 1e-9
-    assert halftone_density(1.0) >= 0.18
-
     let frame = halftone_frame(0.0)
     let w = ui.Scene.open<u64>(83, 100.0, 100.0)
     w.prefer(.Instant)
