@@ -2118,8 +2118,8 @@ priv fn paint_hover_for_frame<Msg>(mut v: ui.View<Msg>, frame: hemocharts.Frame,
         if frame.prims[prim_idx] is .Rect { x, y, w, h, .. }
             && frame.prims[prim_idx + 1u64] is .Text { x: tx, y: ty, text, size, anchor, bold: true, .. } {
             // Wordcloud word: highlight with bright text + crisp accent underline instead of a box.
-            hemocharts.ui.paint_prim(mut v, .Text { x: tx, y: ty, text: text.clone(), size, fill: hi_str.clone(), anchor, bold: true }, 1.0)
             paint_rect_at(mut v, x.to_f32() + 2.0, (y + h - 2.0).to_f32(), std.num.max(2.0, (w - 4.0).to_f32()), 2.0, accent, 0.0)
+            hemocharts.ui.paint_prim(mut v, .Text { x: tx, y: ty, text: text.clone(), size, fill: hi_str.clone(), anchor, bold: true }, 1.0)
             return
         }
     }
@@ -3789,8 +3789,10 @@ impl ui.App<GalleryMsg> for GalleryModel {
                     }
                     if hit.prim < f.prims.len() {
                         let hi_str = if p.ink.r > 0.35 { "#ffffff" } else { "#090909" }
-                        if is_x_sweep_gallery(s.card) { paint_crosshair(mut v, f, f.prims[hit.prim], p) }
-                        paint_hover_for_frame(mut v, f, hit.prim, hi_str, ink(hi_str), p.accent)
+                        v.stack("hover_layer", ui.Box.fill(), |mut v| {
+                            if is_x_sweep_gallery(s.card) { paint_crosshair(mut v, f, f.prims[hit.prim], p) }
+                            paint_hover_for_frame(mut v, f, hit.prim, hi_str, ink(hi_str), p.accent)
+                        })
                     }
                 }
                 v.on_input(|move ev| match ev.kind {
@@ -4607,4 +4609,20 @@ test "stream_tick advances the sliding window monotonically and produces a valid
     }
     std.hot.box_put<StreamState>(handle, move st)
     stream_close(handle)
+}
+
+test "gallery hover emits vertical crosshair and highlight quads on Stem card" {
+    let h = gallery_open(1u32)
+    assert h != 0u64
+    let hdr: Vec<u32> = []
+    for _ in 0u64..32u64 { hdr.push(0u32) }
+    assert gallery_present(h, 0u32, 9u64, 0u64, 1000.0) == 2u32
+    assert gallery_step(h, 1000000000u64, 0u32, 0u32, 0i32, 0i32, mut hdr) == 1u32
+    let base_quads = hdr[2u64]
+    assert base_quads > 0u32
+    assert gallery_present(h, 0u32, 9u64, 0u64, 1100.0) == 2u32
+    assert gallery_step(h, 1100000000u64, ui.engine.EV_MOVE, 0u32, 210i32 * 16i32, 120i32 * 16i32, mut hdr) == 1u32
+    let hover_quads = hdr[2u64]
+    assert hover_quads >= base_quads + 3u32
+    gallery_close(h)
 }
