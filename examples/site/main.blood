@@ -217,12 +217,50 @@ pub fn styles() -> str {
     s.push("td.num{color:#ff4057;font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}\n")
     s.push("td.muted{color:#8f8c86;font-size:11px}\n")
     s.push(".ok{color:#e3e1dd}\n")
-    s.push(r##".package-list{margin:20px 0 34px;border-top:1px solid #343230}
-.package-list>div{display:grid;grid-template-columns:minmax(190px,24%) 1fr;gap:12px;padding:15px 0;border-bottom:1px solid #23211e}
-.package-list dt{color:#ff4057;font-size:14px}.package-list dt small{display:block;color:#a6a29c;font-size:11px}
-.package-list dd{margin:0;color:#c7c4be;font-size:13px;line-height:1.6}.package-list strong{color:#fff}
-.package-list a{color:inherit;text-underline-offset:3px}
-@media(max-width:600px){.package-list>div{grid-template-columns:1fr;gap:5px}.package-list dt small{display:inline;margin-left:12px}}"##)
+    s.push(r##".pkg-arch{margin:24px 0 38px}
+.pkg-core{border:1px solid #ff4057;background:linear-gradient(180deg,#161112,#100e0f);padding:18px 20px}
+.pkg-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:8px}
+.pkg-name{font-size:15px;font-weight:700;color:#fff;letter-spacing:.04em}
+.pkg-path{font-size:11px;color:#8f8c86}
+.pkg-tag{font-size:9px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;padding:2px 8px;border:1px solid #343230;color:#c7c4be}
+.pkg-tag.req{background:#ff4057;border-color:#ff4057;color:#090909}
+.pkg-tag.dep{margin-left:auto;color:#8f8c86;border-color:#262421}
+.pkg-copy{margin:0;color:#c7c4be;font-size:12.5px;line-height:1.6}
+.pkg-copy strong{color:#fff}
+.pkg-copy a{color:#ff8fb1;text-underline-offset:3px}
+.pkg-stem{position:relative;display:flex;justify-content:center;align-items:center;height:56px}
+.pkg-tree{position:absolute;inset:0;pointer-events:none}
+.pkg-tree i{position:absolute;display:block;background:#343230;transition:background .15s,opacity .15s}
+.pkg-tree .st{top:0;left:50%;width:1px;height:50%;margin-left:-.5px}
+.pkg-tree .rl{top:50%;left:16.4%;right:16.4%;height:1px}
+.pkg-tree .dp{top:50%;width:1px;height:50%;margin-left:-.5px}
+.pkg-tree .dp.b1{left:16.4%}.pkg-tree .dp.b2{left:50%}.pkg-tree .dp.b3{left:83.6%}
+.pkg-tree .hi{top:50%;height:2px;margin-top:-.5px;background:#ff4057;opacity:0}
+.pkg-tree .hi.b1{left:16.4%;width:33.6%}.pkg-tree .hi.b3{left:50%;width:33.6%}
+.pkg-arch:has(.pkg-opt:hover) .pkg-tree .st{background:#ff4057;width:2px;margin-left:-1px}
+.pkg-arch:has(.pkg-opt:hover) .pkg-stem span{border-color:#ff4057;color:#fff}
+.pkg-arch:has(.pkg-opt[data-b="1"]:hover) .pkg-tree .b1,
+.pkg-arch:has(.pkg-opt[data-b="2"]:hover) .pkg-tree .b2,
+.pkg-arch:has(.pkg-opt[data-b="2w"]:hover) .pkg-tree .b2,
+.pkg-arch:has(.pkg-opt[data-b="3"]:hover) .pkg-tree .b3{background:#ff4057;opacity:1}
+.pkg-arch:has(.pkg-opt[data-b="1"]:hover) .pkg-tree .dp.b1,
+.pkg-arch:has(.pkg-opt[data-b="2"]:hover) .pkg-tree .dp.b2,
+.pkg-arch:has(.pkg-opt[data-b="2w"]:hover) .pkg-tree .dp.b2,
+.pkg-arch:has(.pkg-opt[data-b="3"]:hover) .pkg-tree .dp.b3{width:2px;margin-left:-1px}
+.pkg-arch:has(.pkg-opt[data-b="2w"]:hover) .pkg-opt[data-b="2"]{border-color:#ff4057}
+.pkg-arch:has(.pkg-opt[data-b="2w"]:hover) .pkg-sub-link::before{background:#ff4057;width:2px;margin-left:-1px}
+.pkg-arch:has(.pkg-opt[data-b="2w"]:hover) .pkg-sub-link span{border-color:#ff4057;color:#fff}
+.pkg-stem span{position:relative;z-index:1;background:#090909;padding:2px 10px;border:1px solid #343230;font-size:9px;letter-spacing:.18em;text-transform:uppercase;color:#a6a29c;transition:border-color .15s,color .15s}
+.pkg-branches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start}
+.pkg-col{display:flex;flex-direction:column}
+.pkg-sub-link{position:relative;display:flex;justify-content:center;align-items:center;height:30px}
+.pkg-sub-link::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:1px;margin-left:-.5px;background:#343230;transition:background .15s}
+.pkg-sub-link span{position:relative;z-index:1;background:#090909;padding:1px 8px;border:1px solid #2a2825;font-size:8.5px;letter-spacing:.16em;text-transform:uppercase;color:#8f8c86;transition:border-color .15s,color .15s}
+.pkg-opt{border:1px solid #23211e;background:#111110;padding:15px 16px;display:flex;flex-direction:column;gap:8px;transition:border-color .15s}
+.pkg-opt:hover{border-color:#ff4057}
+.pkg-opt .pkg-name{color:#ff4057;font-size:13.5px}
+.pkg-opt .pkg-foot{margin-top:auto;padding-top:8px;border-top:1px solid #1d1b19;font-size:10px;letter-spacing:.08em;color:#8f8c86}
+@media(max-width:780px){.pkg-branches{grid-template-columns:1fr}.pkg-tree{display:none}.pkg-stem{height:34px}}"##)
     s.push(".status-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}\n")
     s.push(".status-card{border:1px solid #23211e;background:#111110;padding:18px}\n")
     s.push(".status-card h3{margin:0 0 12px;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#ff4057}\n")
@@ -1338,14 +1376,51 @@ pub fn site_html() -> str {
     s.push("</div></div>\n")
     s.push(r##"<div id="packages">
 <h2>Which package do I need?</h2>
-<p class="sec-desc">Start with <code>hemocharts</code>. It computes the chart once. Choose how to draw it based on where the chart will run. Keeping the renderers separate lets a report generator run without a UI toolkit and a dashboard run without loading effects.</p>
-<dl class="package-list">
-<div><dt>hemocharts<small>packages/core</small></dt><dd><strong>Build the chart.</strong> Turn data into a <code>Frame</code> with scales, shapes, labels and hit targets. Use this package alone for custom drawing or hit testing. It depends only on the Blood standard library.</dd></div>
-<div><dt>hemocharts.svg<small>packages/svg</small></dt><dd><strong>Export a document.</strong> Add this to the core for standalone SVG files in reports, articles or static sites.</dd></div>
-<div><dt>hemocharts.ui<small>packages/ui</small></dt><dd><strong>Draw in a Blood app.</strong> Paint the frame in a Blood UI view. Use it for interactive charts in native apps or the browser.</dd></div>
-<div><dt>hemocharts.web<small>packages/web</small></dt><dd><strong>Connect a Wasm app to the browser.</strong> Use this bridge with Blood UI to pass events, state and drawing commands between Wasm and the host. The <a href="#playground">Playground</a> uses it alongside <code>hemocharts.ui</code>.</dd></div>
-<div><dt>hemocharts.fx<small>packages/fx</small></dt><dd><strong>Animate chart surfaces.</strong> Add materials and palettes to an existing frame. The <a href="./fx.html">FX playground</a> uses a WebGL2 host to run the shaders. Available in the workspace checkout.</dd></div>
-</dl></div>"##)
+<p class="sec-desc">Always start with <code>hemocharts</code> (the core). Then add only the output renderer your target needs — reports never pull a UI toolkit, and dashboards never load WebGL shaders.</p>
+<div class="pkg-arch">
+  <div class="pkg-core">
+    <div class="pkg-head">
+      <span class="pkg-tag req">Required · Core</span>
+      <span class="pkg-name">hemocharts</span>
+      <span class="pkg-path">packages/core</span>
+      <span class="pkg-tag dep">Zero dependencies</span>
+    </div>
+    <p class="pkg-copy"><strong>Build the chart once.</strong> Turns data into a renderer-independent <code>Frame</code> with scales, shapes, labels, and hit targets. Use it alone for custom drawing or hit-testing.</p>
+  </div>
+  <div class="pkg-stem">
+    <div class="pkg-tree" aria-hidden="true">
+      <i class="st"></i><i class="rl"></i>
+      <i class="dp b1"></i><i class="dp b2"></i><i class="dp b3"></i>
+      <i class="hi b1"></i><i class="hi b3"></i>
+    </div>
+    <span>↓ Optional outputs · pick what you need</span>
+  </div>
+  <div class="pkg-branches">
+    <div class="pkg-opt" data-b="1">
+      <div class="pkg-head"><span class="pkg-name">hemocharts.svg</span><span class="pkg-path">packages/svg</span></div>
+      <p class="pkg-copy"><strong>Export static SVG.</strong> Standalone vector documents for reports, articles, or static sites.</p>
+      <div class="pkg-foot">Requires: core</div>
+    </div>
+    <div class="pkg-col">
+      <div class="pkg-opt" data-b="2">
+        <div class="pkg-head"><span class="pkg-name">hemocharts.ui</span><span class="pkg-path">packages/ui</span></div>
+        <p class="pkg-copy"><strong>Draw in a Blood app.</strong> Paint a <code>Frame</code> inside a Blood UI view for interactive native or browser apps.</p>
+        <div class="pkg-foot">Requires: core + Blood ui</div>
+      </div>
+      <div class="pkg-sub-link"><span>↓ For Wasm / browser</span></div>
+      <div class="pkg-opt" data-b="2w">
+        <div class="pkg-head"><span class="pkg-name">hemocharts.web</span><span class="pkg-path">packages/web</span></div>
+        <p class="pkg-copy"><strong>Bridge Blood UI to Wasm.</strong> Passes events, state, and draw commands between Wasm and the browser host (<a href="#playground">Playground</a>).</p>
+        <div class="pkg-foot">Requires: Blood ui + ui.web</div>
+      </div>
+    </div>
+    <div class="pkg-opt" data-b="3">
+      <div class="pkg-head"><span class="pkg-name">hemocharts.fx</span><span class="pkg-path">packages/fx</span></div>
+      <p class="pkg-copy"><strong>Animated WebGL2 materials.</strong> GLSL shaders and palettes over an existing <code>Frame</code> (<a href="./fx.html">FX Lab</a>).</p>
+      <div class="pkg-foot">Requires: core</div>
+    </div>
+  </div>
+</div></div>"##)
     s.push(docs())
     s.push("</section>\n")
 
@@ -1363,7 +1438,7 @@ pub fn site_html() -> str {
     s.push("<li><span>Reveal</span> &amp; <span>interpolate_eased</span> animations</li>\n")
     s.push("<li><span>hit_test</span>, <span>select_rect</span>, zoom &amp; pan</li>\n")
     s.push("<li><span>Wasm32</span> Canvas 2D playground and SVG renderer</li>\n")
-    s.push("<li><span>Verified core</span> — 426 Blood tests + 14-check NumPy/SciPy/Decimal/UTC numerical oracle in CI</li>\n")
+    s.push("<li><span>Verified core</span> — 438 Blood tests + 14-check NumPy/SciPy/Decimal/UTC numerical oracle in CI</li>\n")
     s.push("</ul></div>\n")
     s.push("<div class=\"status-card\"><h3>Pre-alpha caveats</h3><ul>\n")
     s.push("<li>Experimental <span>Blood 0.0.25</span> project; APIs may change without notice before 1.0</li>\n")
@@ -1411,8 +1486,9 @@ test "site_html renders the editorial page" {
     assert page.contains("id=\"gallery\"")
     assert page.contains("id=\"api\"")
     assert page.contains("id=\"packages\"")
+    assert page.contains("Required · Core")
     for pkg in ["core","svg","ui","web","fx"] {
-        assert page.contains("<small>packages/${pkg}</small>")
+        assert page.contains("packages/${pkg}")
     }
     assert page.contains("id=\"status\"")
     assert page.contains("Theme.blood_vault()")
