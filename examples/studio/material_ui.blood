@@ -80,7 +80,7 @@ html.hero,.hero body{width:100%;height:100%;overflow:hidden;background:#090909;m
 .hero.failed #stage{display:none}
 </style><script>if(location.hash==='#hero')document.documentElement.classList.add('hero');else if(window.name==='fxGuide'||location.hash==='#guide')document.documentElement.classList.add('embedded');else location.replace('../fx.html')</script>
 <div class="shell">
-<div class="masthead"><span>HEMOCHARTS / FX</span><span>v0.0.24</span></div>
+<div class="masthead"><span>HEMOCHARTS / FX</span><span>v0.0.25</span></div>
 <h2 class="pg-title">fx playground</h2>
 <p class="pg-sub">35 chart types · WebGL2 GLSL materials over Blood Frames. Neon, Aurora, Ember and Sanguine.</p>
 <div id="materials" role="group" aria-label="Material"></div>
@@ -94,7 +94,7 @@ html.hero,.hero body{width:100%;height:100%;overflow:hidden;background:#090909;m
 <small id="note"></small><div id="legend" hidden></div></figure>
 </main>
 <div class="nav-row"><button id="prev" aria-label="Previous chart">&lt;</button><button id="next" aria-label="Next chart">&gt;</button><button id="motion">pause</button><button id="code-btn" aria-pressed="false">View code</button></div>
-<footer><span>hemocharts 0.0.24</span><span id="hint">webgl2 · hover to inspect · click to pin</span></footer>
+<footer><span>hemocharts 0.0.25</span><span id="hint">webgl2 · hover to inspect · click to pin</span></footer>
 </div>
 <noscript>Enable JavaScript for the WebGL2 preview.</noscript>"##
 }
