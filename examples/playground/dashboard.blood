@@ -770,7 +770,7 @@ pub fn dash_pick(handle: u64, slot: u32, x: f64, y: f64, mut out: [u8]) -> i32 {
     } else if idx == 4u64 {
         if hemocharts.hit_test(frame, x, y, 6.0) is .Some(h) {
             let names = dash_service_names()
-            let gi = h.series
+            let gi = h.point
             if gi < names.len() && gi < st.violin_meds.len() {
                 let tip = "${names[gi]} · mean ${dash_fmt1(st.violin_meds[gi])} ms · click to filter"
                 dash_write_str(tip, mut out)
@@ -852,5 +852,27 @@ test "dashboard filter toggles and reset retain the chosen theme" {
     let reset = std.hot.box_take<DashState>(h)
     assert reset.range == 0 && reset.country == -1 && reset.theme_id == 2
     std.hot.box_put<DashState>(h, move reset)
+    dash_close(h)
+}
+
+test "dashboard violin pick resolves each service group rather than always gateway" {
+    let h = dash_open()
+    let st = std.hot.box_take<DashState>(h)
+    let vf = st.frames[4u64].clone()
+    std.hot.box_put<DashState>(h, move st)
+    assert vf.hits.len() >= 3u64
+    let hit = vf.hits[2u64]
+    let (px, py): (f64, f64) = match vf.prims[hit.prim] {
+        .Polygon { points, .. } => {
+            let sx: f64 = 0.0
+            let sy: f64 = 0.0
+            for p in points { sx += p.x; sy += p.y }
+            (sx / points.len().to_f64(), sy / points.len().to_f64())
+        }
+        _ => (0.0, 0.0)
+    }
+    let tip = Vec.zeroed_u8(256u64)
+    let picked = dash_pick(h, 4u32, px, py, mut tip)
+    assert picked == hit.point.to_i32() && picked == 2i32
     dash_close(h)
 }

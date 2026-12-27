@@ -56,36 +56,96 @@ export function decodePacked(e, ptr, len) {
   return { dv, primCount, hitCount, indexSide, strings, polyBase, axis }
 }
 
+function bayer4(gx, gy) {
+  const b0 = 2 * ((gx & 1) ^ (gy & 1)) + (gy & 1)
+  const b1 = 2 * (((gx >> 1) & 1) ^ ((gy >> 1) & 1)) + ((gy >> 1) & 1)
+  return (4 * b0 + b1 + 0.5) / 16
+}
+
+function halftoneDensity(t) {
+  if (t <= 0.25) return 1 - t * 0.6
+  if (t <= 0.70) return 0.85 - (t - 0.25) * (0.50 / 0.45)
+  return Math.max(0.18, 0.35 - (t - 0.70) * (0.17 / 0.30))
+}
+
 function paintHalftone(ctx, x, y, w, h, fill, ink, scale, horizontal) {
   ctx.fillStyle = ink || '#090909'
   ctx.fillRect(x, y, w, h)
   ctx.fillStyle = fill
+  const flipped = scale < 0
+  const absScale = Math.abs(scale)
+  const step = Math.max(2.0, absScale > 0 ? absScale : 2.2)
   const ridge = Math.min(1.8, horizontal ? w : h)
-  if (horizontal) ctx.fillRect(x + w - ridge, y, ridge, h)
-  else ctx.fillRect(x, y, w, ridge)
-  const step = Math.max(2.0, scale > 0 ? scale : 2.2)
-  const p0 = horizontal ? x + 0.4 : y + ridge + 0.6
-  const pEnd = horizontal ? x + w - ridge - 0.6 : y + h - 0.4
-  const c0 = horizontal ? y + 0.8 : x + 0.8
-  const cEnd = horizontal ? y + h - 0.6 : x + w - 0.6
-  const span = Math.max(0.5, pEnd - p0)
-  for (let row = 0, rp = p0; rp + 0.6 <= pEnd; row++, rp += step) {
-    const rawT = Math.min(1, Math.max(0, (rp - p0) / span))
-    const t = horizontal ? 1 - rawT : rawT
-    const density = t <= 0.25 ? 1 - t * 0.6
-      : t <= 0.70 ? 0.85 - (t - 0.25) * (0.50 / 0.45)
-        : Math.max(0.18, 0.35 - (t - 0.70) * (0.17 / 0.30))
+  const gradFlipped = horizontal ? !flipped : flipped
+  if (horizontal) {
+    const ridgeX = gradFlipped ? x + w - ridge : x
+    ctx.fillRect(ridgeX, y, ridge, h)
+  } else {
+    const ridgeY = gradFlipped ? y + h - ridge : y
+    ctx.fillRect(x, ridgeY, w, ridge)
+  }
+  const p0 = horizontal
+    ? (gradFlipped ? x + 0.4 : x + ridge + 0.6)
+    : (gradFlipped ? y + 0.4 : y + ridge + 0.6)
+  const p1 = horizontal
+    ? (gradFlipped ? x + w - ridge - 0.6 : x + w - 0.4)
+    : (gradFlipped ? y + h - ridge - 0.6 : y + h - 0.4)
+  const cross0 = horizontal ? y : x
+  const cross1 = horizontal ? y + h : x + w
+  const span = p1 - p0
+  if (span <= 0.5) return
+
+  const crossLen = cross1 - cross0
+  if (crossLen < 6.0) {
+    // Global-quantized square lattice for narrow Area/Band strips so adjacent
+    // slices share one seamless 4x4 Bayer dot matrix without vertical stripes.
+    const gp0 = Math.floor(p0 / step)
+    const gp1 = Math.ceil(p1 / step)
+    const gc0 = Math.floor(cross0 / step)
+    const gc1 = Math.ceil(cross1 / step)
+    for (let gp = gp0; gp < gp1; gp++) {
+      const dpRaw = gp * step
+      const rp0 = Math.max(p0, dpRaw)
+      const d = gradFlipped ? p1 - rp0 : rp0 - p0
+      const t = Math.min(1, Math.max(0, d / span))
+      const density = halftoneDensity(t)
+      const dot = Math.min(step * 0.82, 1.2 + (1 - t) * 0.6)
+      const rp1 = Math.min(p1, dpRaw + dot)
+      if (rp1 - rp0 < 0.4) continue
+      const gpu = gp < 0 ? 0 : gp
+      for (let gc = gc0; gc < gc1; gc++) {
+        const dcRaw = gc * step
+        const rc0 = Math.max(cross0, dcRaw)
+        const rc1 = Math.min(cross1, dcRaw + dot)
+        if (rc1 - rc0 < 0.35) continue
+        const gcu = gc < 0 ? 0 : gc
+        const thresh = horizontal ? bayer4(gpu, gcu) : bayer4(gcu, gpu)
+        if (density > thresh) {
+          if (horizontal) ctx.fillRect(rp0, rc0, rp1 - rp0, rc1 - rc0)
+          else ctx.fillRect(rc0, rp0, rc1 - rc0, rp1 - rp0)
+        }
+      }
+    }
+    return
+  }
+
+  const c0 = cross0 + 0.8
+  const c1 = cross1 - 0.6
+  for (let row = 0, rp = p0; rp + 0.6 <= p1; row++, rp += step) {
+    const d = gradFlipped ? p1 - rp : rp - p0
+    const t = Math.min(1, Math.max(0, d / span))
+    const density = halftoneDensity(t)
     const dot = Math.min(step * 0.82, 1.2 + (1 - t) * 0.6)
-    for (let col = 0, rc = c0; rc + 0.6 <= cEnd; col++, rc += step) {
-      const bx = horizontal ? row & 3 : col & 3
-      const by = horizontal ? col & 3 : row & 3
-      const b0 = 2 * ((bx & 1) ^ (by & 1)) + (by & 1)
-      const b1 = 2 * ((bx >> 1) ^ (by >> 1)) + ((by >> 1) & 1)
-      if (density > (4 * b0 + b1 + 0.5) / 16) {
-        const dp = Math.min(dot, pEnd - rp)
-        const dc = Math.min(dot, cEnd - rc)
-        if (horizontal) ctx.fillRect(rp, rc, dp, dc)
-        else ctx.fillRect(rc, rp, dc, dp)
+    const dp = Math.min(dot, p1 - rp)
+    if (dp < 0.5) continue
+    for (let col = 0, rc = c0; rc + 0.6 <= c1; col++, rc += step) {
+      const thresh = horizontal ? bayer4(row, col) : bayer4(col, row)
+      if (density > thresh) {
+        const dc = Math.min(dot, c1 - rc)
+        if (dc >= 0.5) {
+          if (horizontal) ctx.fillRect(rp, rc, dp, dc)
+          else ctx.fillRect(rc, rp, dc, dp)
+        }
       }
     }
   }
@@ -201,7 +261,7 @@ export function paintPacked(ctx, frame, sx, sy, opts = {}) {
       const radius = f(8)
       const pat = u(9)
       const patKind = pat & 15
-      if (patKind === 1 && fill && w > 2 && h > 3) {
+      if (patKind === 1 && fill && w > 0.25 && h > 0.25) {
         paintHalftone(ctx, x, y, w, h, fill, strings[u(10)] || '#090909', f(11), (pat & 16) !== 0)
       } else if (fill) {
         ctx.fillStyle = fill
