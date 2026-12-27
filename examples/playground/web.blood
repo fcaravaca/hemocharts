@@ -3574,9 +3574,8 @@ pub fn hc_load_geojson(handle: u64, raw: [u8]) -> u32 {
     }).is_some() {
         return count
     }
-    if std.hot.try_with_box_mut<hemocharts.web.WebState<GalleryMsg, GalleryModel>, ()>(handle, |mut st| {
-        st.app.geo = move regions
-        st.surface.win.invalidate()
+    if std.hot.try_with_box_mut<GalleryState, ()>(handle, |mut st| {
+        st.geo = move regions
     }).is_some() {
         return count
     }
@@ -3630,7 +3629,7 @@ test "hc_load_geojson parses multi-country GeoJSON into the Map and gallery stat
     let gal = gallery_open(0u32)
     assert gal != 0u64
     assert hc_load_geojson(gal, raw.view_of()) == 3u32
-    assert std.hot.try_with_box<hemocharts.web.WebState<GalleryMsg, GalleryModel>, u64>(gal, |st| st.app.geo.len()) == .Some(3u64)
+    assert std.hot.try_with_box<GalleryState, u64>(gal, |st| st.geo.len()) == .Some(3u64)
     let gf = hemocharts.gallery.frame_with_regions(regions.view_of(), 34u64, 0u64, 0u64, 420u64, 240u64)
     assert gf.hits.len() == 5u64
     let tip = hemocharts.gallery.tooltip_with_regions(regions.view_of(), 34u64, 0u64, 0u64, 420u64, 240u64, gf.hits[0])
@@ -3723,18 +3722,11 @@ pub fn read_surface_surfaces(handle: u64, mut out: [ui.web.SurfaceWire]) -> u32 
 }
 
 // ---------------------------------------------------------------------------
-// Shared gallery surface: all 34 site cards driven by one Wasm instance and
-// one ui.web.Surface, switched card-by-card from the JS host.
+// Shared gallery surface: all site cards driven by one Wasm instance using
+// pure hemocharts.Frame + hemocharts.web.pack_frame (no ui.web dependency).
 // ---------------------------------------------------------------------------
 
-@derive(Copy)
-pub enum GalleryMsg {
-    Hover { series: u64, point: u64, prim: u64 }
-    HoverOut
-    Legend { series: u64 }
-}
-
-pub struct GalleryModel {
+pub struct GalleryState {
     cards: Vec<GalleryCard> = []
     slot: u64 = 0
     reduced: bool = false
@@ -3749,168 +3741,213 @@ pub struct GalleryModel {
     reveal: f64 = 1.0
     /// Regions loaded from GeoJSON in Wasm; empty uses the compact fallback.
     geo: Vec<hemocharts.MapRegion> = []
-    /// Graph options: 0 = Force, 1 = Layered, 2 = Circular, 3 = Grid.
-    graph_layout: u64 = 0
-    graph_curved: bool = true
-    graph_directed: bool = true
+    packed: Vec<u8> = []
 }
 
-impl ui.App<GalleryMsg> for GalleryModel {
-    fn draw(s: GalleryModel, mut v: ui.View<GalleryMsg>) {
-        let f0 = hemocharts.gallery.frame_with_regions(
-            s.geo.view_of(), s.card, s.theme, s.hidden, 420u64, 240u64
-        )
-        let f = if s.reveal < 0.999 {
-            hemocharts.reveal(f0, s.reveal, .EaseOut)
-        } else { f0 }
-        // Gallery cards shrink below their 420px layout on narrow screens.
-        // Strengthen data strokes only, preserving the theme's grid and axes.
-        let th = hemocharts.gallery.theme(s.theme)
-        for i in 0u64..f.prims.len() {
-            let line = match f.prims[i] {
-                .Line { x1, y1, x2, y2, stroke, width } => {
-                    if width <= 0.0 || stroke == th.grid || stroke == th.axis { continue }
-                    hemocharts.Prim.Line {
-                        x1, y1, x2, y2, stroke: stroke.clone()
-                        width: std.num.max(1.8, width * 1.3)
-                    }
+priv fn gallery_base_frame(st: GalleryState) -> hemocharts.Frame {
+    let f0 = hemocharts.gallery.frame_with_regions(
+        st.geo.view_of(), st.card, st.theme, st.hidden, 420u64, 240u64
+    )
+    let f = if st.reveal < 0.999 {
+        hemocharts.reveal(f0, st.reveal, .EaseOut)
+    } else { f0 }
+    // Gallery cards shrink below their 420px layout on narrow screens.
+    // Strengthen data strokes only, preserving the theme's grid and axes.
+    let th = hemocharts.gallery.theme(st.theme)
+    for i in 0u64..f.prims.len() {
+        let line = match f.prims[i] {
+            .Line { x1, y1, x2, y2, stroke, width } => {
+                if width <= 0.0 || stroke == th.grid || stroke == th.axis { continue }
+                hemocharts.Prim.Line {
+                    x1, y1, x2, y2, stroke: stroke.clone(),
+                    width: std.num.max(1.8, width * 1.3)
                 }
-                _ => continue
             }
-            f.prims[i] = move line
+            _ => continue
         }
-        let p = palette(s.theme)
-        v.col("gallery_root", ui.Box.fill(), |mut v| {
-            v.stack("gallery_card", ui.Box.fill(), |mut v| {
-                hemocharts.ui.paint_colored(mut v, f.clone(), 1.0)
-                if s.hover_on {
-                    let hit = hemocharts.Hit {
-                        series: s.hover_series, point: s.hover_point, prim: s.hover_prim
-                    }
-                    if hit.prim < f.prims.len() {
-                        let hi_str = if p.ink.r > 0.35 { "#ffffff" } else { "#090909" }
-                        v.stack("hover_layer", ui.Box.fill(), |mut v| {
-                            if is_x_sweep_gallery(s.card) { paint_crosshair(mut v, f, f.prims[hit.prim], p) }
-                            paint_hover_for_frame(mut v, f, hit.prim, hi_str, ink(hi_str), p.accent)
-                        })
-                    }
-                }
-                v.on_input(|move ev| match ev.kind {
-                    .Move => {
-                        match pick_chart_hit(f, ev.x.to_f64(), ev.y.to_f64(), is_x_sweep_gallery(s.card)) {
-                            .Some(h) => {
-                                if s.hover_on && s.hover_series == h.series
-                                    && s.hover_point == h.point && s.hover_prim == h.prim {
-                                    .Take
-                                } else {
-                                    .Send(GalleryMsg.Hover { series: h.series, point: h.point, prim: h.prim })
-                                }
-                            }
-                            .None => if s.hover_on { .Send(GalleryMsg.HoverOut) } else { .Take }
-                        }
-                    }
-                    .Down { button, .. } => {
-                        if button is ui.Button.Left {
-                            match hemocharts.legend_hit(f, ev.x.to_f64(), ev.y.to_f64()) {
-                                .Some(idx) => if idx < 12u64 {
-                                    .Send(GalleryMsg.Legend { series: idx })
-                                } else { .Pass },
-                                .None => .Pass
-                            }
-                        } else { .Pass }
-                    }
-                    .Leave => if s.hover_on { .Send(GalleryMsg.HoverOut) } else { .Take },
-                    .Cancel => if s.hover_on { .Send(GalleryMsg.HoverOut) } else { .Take },
-                    _ => .Pass
-                })
-            })
-        })
+        f.prims[i] = move line
     }
+    f
+}
 
-    fn on(mut s: GalleryModel, msg: GalleryMsg, mut cmds: ui.Cmds<GalleryMsg>) {
-        match msg {
-            GalleryMsg.Hover { series, point, prim } => {
-                s.hover_on = true
-                s.hover_series = series
-                s.hover_point = point
-                s.hover_prim = prim
-                return
-            }
-            GalleryMsg.HoverOut => {
-                s.hover_on = false
-                return
-            }
-            GalleryMsg.Legend { series } => if series < 12u64 {
-                // Keep at least one visible series so axes and scales stay well-defined.
-                let c = hemocharts.gallery.chart(s.card, s.theme, s.hidden, 420u64, 240u64)
-                let visible: u64 = 0
-                let i: u64 = 0
-                while i < c.series.len() {
-                    if !c.series[i].hidden { visible += 1u64 }
-                    i += 1
-                }
-                let bit = 1u64 << series
-                if (s.hidden & bit) == 0u64 && visible <= 1u64 { return }
-                s.hidden = s.hidden ^ bit
-                if s.slot < s.cards.len() { s.cards[s.slot].hidden = s.hidden }
-                s.announcement = if (s.hidden & bit) != 0 { "Series hidden" } else { "Series shown" }
-                s.hover_on = false
+priv fn append_gallery_hover(mut f: hemocharts.Frame, card: u64, prim_idx: u64, dark: bool, accent: str) {
+    if prim_idx >= f.prims.len() { return }
+    let prim = f.prims[prim_idx].clone()
+    let hi_str = if dark { "#ffffff" } else { "#090909" }
+    if is_x_sweep_gallery(card) {
+        if f.y_map is .Some(ym) {
+            let (ax, _) = hover_anchor(prim)
+            let y0 = std.num.min(ym.start, ym.end)
+            let y1 = std.num.max(ym.start, ym.end)
+            let guide = if dark { "#ffffff30" } else { "#09090930" }
+            f.prims.push(.Rect { x: ax - 0.5, y: y0, w: 1.0, h: y1 - y0, fill: guide })
+        }
+    }
+    if prim_idx + 1u64 < f.prims.len() {
+        let next_prim = f.prims[prim_idx + 1u64].clone()
+        if prim is .Rect { x, y, w, h, .. }
+            && next_prim is .Text { x: tx, y: ty, text, size, anchor, bold: true, .. } {
+            f.prims.push(.Rect { x: x + 2.0, y: y + h - 2.0, w: std.num.max(2.0, w - 4.0), h: 2.0, fill: accent.clone() })
+            f.prims.push(.Text { x: tx, y: ty, text: text.clone(), size, fill: hi_str.clone(), anchor, bold: true })
+            return
+        }
+    }
+    match prim {
+        .Line { x1, y1, x2, y2, width, .. } => {
+            f.prims.push(.Line { x1, y1, x2, y2, stroke: hi_str.clone(), width: std.num.max(width, 2.0) + 1.5 })
+            f.prims.push(.Circle { cx: x2, cy: y2, r: 4.0, fill: hi_str.clone() })
+            f.prims.push(.Circle { cx: x2, cy: y2, r: 2.0, fill: accent.clone() })
+        }
+        .Rect { x, y, w, h, .. } => {
+            let bw = if w >= 4.0 && h >= 4.0 { 2.0 } else { 1.5 }
+            f.prims.push(.Rect { x, y, w, h: bw, fill: hi_str.clone() })
+            f.prims.push(.Rect { x, y: y + h - bw, w, h: bw, fill: hi_str.clone() })
+            f.prims.push(.Rect { x, y, w: bw, h, fill: hi_str.clone() })
+            f.prims.push(.Rect { x: x + w - bw, y, w: bw, h, fill: hi_str.clone() })
+        }
+        .Circle { cx, cy, r, fill } => {
+            f.prims.push(.Circle { cx, cy, r: r + 2.5, fill: hi_str.clone() })
+            f.prims.push(.Circle { cx, cy, r, fill: fill.clone() })
+        }
+        .Sector { cx, cy, inner, outer, start, end, .. } => {
+            if (end - start).abs() >= 6.283185307179586 - 1e-6 {
+                f.prims.push(.Sector {
+                    cx, cy, inner: std.num.max(inner, outer - 2.0), outer,
+                    start, end, fill: hi_str.clone()
+                })
+            } else {
+                f.prims.push(.Sector {
+                    cx, cy, inner: outer + 3.0, outer: outer + 7.0,
+                    start, end, fill: hi_str.clone()
+                })
             }
         }
+        .Polygon { points, .. } => {
+            let n = points.len()
+            if n < 3u64 { return }
+            let j = n - 1u64
+            for i in 0..n {
+                let a = points[j]
+                let b = points[i]
+                f.prims.push(.Line {
+                    x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+                    stroke: hi_str.clone(), width: 2.5
+                })
+                j = i
+            }
+        }
+        .Text { .. } => ()
     }
 }
 
 @export("gallery_open")
 pub fn gallery_open(reduced: u32) -> u64 {
-    hemocharts.web.open<GalleryMsg, GalleryModel>(GalleryModel { reduced: reduced != 0 }, 420.0, 240.0, reduced != 0u32)
+    std.hot.box_new<GalleryState>(GalleryState { reduced: reduced != 0u32 })
 }
 
 @export("gallery_close")
 pub fn gallery_close(handle: u64) {
-    hemocharts.web.close<GalleryMsg, GalleryModel>(handle)
+    if handle != 0u64 { std.hot.box_drop<GalleryState>(handle) }
 }
 
 // Returns 1 while the entrance animation needs frames, 2 when complete.
 @export("gallery_present")
 pub fn gallery_present(handle: u64, slot: u32, card: u64, theme: u64, now: f64) -> u32 {
     if handle == 0 || card >= hemocharts.gallery.COUNT || slot > 1024 { return 0 }
-    let st = std.hot.box_take<hemocharts.web.WebState<GalleryMsg, GalleryModel>>(handle)
+    let st = std.hot.box_take<GalleryState>(handle)
     let i = slot.to_u64()
-    while st.app.cards.len() <= i { st.app.cards.push(GalleryCard {}) }
-    let c = st.app.cards[i]
-    let progress = card_progress(mut c,now,st.app.reduced)
-    st.app.cards[i] = c
-    st.app.slot = i
-    st.app.card = card
-    st.app.theme = theme
-    st.app.hidden = c.hidden
-    st.app.hover_on = false
-    st.app.announcement = ""
-    st.app.reveal = progress
-    st.surface.win.invalidate()
-    std.hot.box_put<hemocharts.web.WebState<GalleryMsg, GalleryModel>>(handle, move st)
+    while st.cards.len() <= i { st.cards.push(GalleryCard {}) }
+    let c = st.cards[i]
+    let progress = card_progress(mut c, now, st.reduced)
+    st.cards[i] = c
+    st.slot = i
+    st.card = card
+    st.theme = theme
+    st.hidden = c.hidden
+    st.hover_on = false
+    st.announcement = ""
+    st.reveal = progress
+    std.hot.box_put<GalleryState>(handle, move st)
     if progress < 1.0 { 1u32 } else { 2u32 }
 }
 
+// kind: 0 = paint only, 1 = pointer move (x, y in logical 420x240), 2 = left click.
+// Returns the packed Frame byte length ready to copy with `gallery_read`.
 @export("gallery_step")
-pub fn gallery_step(
-    handle: u64, now_ns: u64, kind: u32, mods: u32, a: i32, b: i32, mut header: [u32],
-) -> u32 {
-    hemocharts.web.step<GalleryMsg, GalleryModel>(handle, now_ns, kind, mods, a, b, mut header)
+pub fn gallery_step(handle: u64, kind: u32, x: f64, y: f64) -> u32 {
+    if handle == 0u64 { return 0u32 }
+    let st = std.hot.box_take<GalleryState>(handle)
+    let f = gallery_base_frame(st)
+    if kind == 1u32 {
+        if x < 0.0 || y < 0.0 {
+            st.hover_on = false
+        } else {
+            match pick_chart_hit(f, x, y, is_x_sweep_gallery(st.card)) {
+                .Some(h) => {
+                    st.hover_on = true
+                    st.hover_series = h.series
+                    st.hover_point = h.point
+                    st.hover_prim = h.prim
+                }
+                .None => {
+                    st.hover_on = false
+                }
+            }
+        }
+    } else if kind == 2u32 {
+        if hemocharts.legend_hit(f, x, y) is .Some(idx) {
+            if idx < 12u64 {
+                let c = hemocharts.gallery.chart(st.card, st.theme, st.hidden, 420u64, 240u64)
+                let visible: u64 = 0
+                let i: u64 = 0
+                while i < c.series.len() {
+                    if !c.series[i].hidden { visible += 1u64 }
+                    i += 1u64
+                }
+                let bit = 1u64 << idx
+                if (st.hidden & bit) != 0u64 || visible > 1u64 {
+                    st.hidden = st.hidden ^ bit
+                    if st.slot < st.cards.len() { st.cards[st.slot].hidden = st.hidden }
+                    st.announcement = if (st.hidden & bit) != 0u64 { "Series hidden" } else { "Series shown" }
+                    st.hover_on = false
+                    f = gallery_base_frame(st)
+                }
+            }
+        }
+    }
+    if st.hover_on && st.hover_prim < f.prims.len() {
+        let th = hemocharts.gallery.theme(st.theme)
+        let dark = palette(st.theme).ink.r > 0.35
+        append_gallery_hover(mut f, st.card, st.hover_prim, dark, th.accent.clone())
+    }
+    let packed = hemocharts.web.pack_frame(f)
+    let len = packed.len().to_u32()
+    st.packed = packed
+    std.hot.box_put<GalleryState>(handle, move st)
+    len
+}
+
+@export("gallery_read")
+pub fn gallery_read(handle: u64, mut out: [u8]) -> u32 {
+    if handle == 0u64 { return 0u32 }
+    let st = std.hot.box_take<GalleryState>(handle)
+    let n = hemocharts.web.copy_packed(st.packed.view_of(), mut out)
+    std.hot.box_put<GalleryState>(handle, move st)
+    n
 }
 
 @export("gallery_tooltip")
 pub fn gallery_tooltip(handle: u64, mut out: [u8]) -> u32 {
-    let st = std.hot.box_take<hemocharts.web.WebState<GalleryMsg, GalleryModel>>(handle)
-    let label = if !st.app.announcement.is_empty() { st.app.announcement.clone() } else if st.app.hover_on {
+    let st = std.hot.box_take<GalleryState>(handle)
+    let label = if !st.announcement.is_empty() { st.announcement.clone() } else if st.hover_on {
         hemocharts.gallery.tooltip_with_regions(
-            st.app.geo.view_of(), st.app.card, st.app.theme, st.app.hidden, 420u64, 240u64,
+            st.geo.view_of(), st.card, st.theme, st.hidden, 420u64, 240u64,
             hemocharts.Hit {
-                series: st.app.hover_series, point: st.app.hover_point, prim: st.app.hover_prim
+                series: st.hover_series, point: st.hover_point, prim: st.hover_prim
             }
         )
     } else { "" }
-    std.hot.box_put<hemocharts.web.WebState<GalleryMsg, GalleryModel>>(handle, move st)
+    std.hot.box_put<GalleryState>(handle, move st)
     if label.len > out.len() { return 0u32 }
     let i: u64 = 0
     while i < label.len {
@@ -3918,66 +3955,6 @@ pub fn gallery_tooltip(handle: u64, mut out: [u8]) -> u32 {
         i += 1
     }
     label.len.to_u32()
-}
-
-@export("read_gallery_quads")
-pub fn read_gallery_quads(handle: u64, mut out: [ui.engine.QuadInst]) -> u32 {
-    hemocharts.web.read_quads<GalleryMsg, GalleryModel>(handle, mut out)
-}
-
-@export("read_gallery_tris")
-pub fn read_gallery_tris(handle: u64, mut out: [ui.engine.TriInst]) -> u32 {
-    hemocharts.web.read_tris<GalleryMsg, GalleryModel>(handle, mut out)
-}
-
-@export("read_gallery_icons")
-pub fn read_gallery_icons(handle: u64, mut out: [ui.engine.IconRun]) -> u32 {
-    hemocharts.web.read_icons<GalleryMsg, GalleryModel>(handle, mut out)
-}
-
-@export("read_gallery_runs")
-pub fn read_gallery_runs(handle: u64, mut out: [ui.engine.TextRun]) -> u32 {
-    hemocharts.web.read_runs<GalleryMsg, GalleryModel>(handle, mut out)
-}
-
-@export("read_gallery_glyphs")
-pub fn read_gallery_glyphs(handle: u64, mut out: [ui.engine.GlyphInst]) -> u32 {
-    hemocharts.web.read_glyphs<GalleryMsg, GalleryModel>(handle, mut out)
-}
-
-@export("read_gallery_strokes")
-pub fn read_gallery_strokes(handle: u64, mut out: [ui.engine.StrokeInst]) -> u32 {
-    hemocharts.web.read_strokes<GalleryMsg, GalleryModel>(handle, mut out)
-}
-
-@export("read_gallery_images")
-pub fn read_gallery_images(handle: u64, mut out: [ui.engine.ImageInst]) -> u32 {
-    hemocharts.web.read_images<GalleryMsg, GalleryModel>(handle, mut out)
-}
-
-@export("read_gallery_clips")
-pub fn read_gallery_clips(handle: u64, mut out: [ui.engine.ClipRect]) -> u32 {
-    hemocharts.web.read_clips<GalleryMsg, GalleryModel>(handle, mut out)
-}
-
-@export("read_gallery_text")
-pub fn read_gallery_text(handle: u64, mut out: [u8]) -> u32 {
-    hemocharts.web.read_text<GalleryMsg, GalleryModel>(handle, mut out)
-}
-
-@export("read_gallery_controls")
-pub fn read_gallery_controls(handle: u64, mut out: [ui.engine.A11yNode]) -> u32 {
-    hemocharts.web.read_controls<GalleryMsg, GalleryModel>(handle, mut out)
-}
-
-@export("read_gallery_names")
-pub fn read_gallery_names(handle: u64, mut out: [u8]) -> u32 {
-    hemocharts.web.read_names<GalleryMsg, GalleryModel>(handle, mut out)
-}
-
-@export("read_gallery_surfaces")
-pub fn read_gallery_surfaces(handle: u64, mut out: [ui.web.SurfaceWire]) -> u32 {
-    hemocharts.web.read_surfaces<GalleryMsg, GalleryModel>(handle, mut out)
 }
 
 // ---------------------------------------------------------------------------
@@ -3999,166 +3976,11 @@ pub fn read_gallery_surfaces(handle: u64, mut out: [ui.web.SurfaceWire]) -> u32 
 //   strings: [u32 len][utf8 bytes] entries indexed by the prim slots
 // ---------------------------------------------------------------------------
 
-const BENCH_MAGIC: u32 = 0x4843424eu32
-const BENCH_VERSION: u32 = 1u32
-const BENCH_HEADER_BYTES: u64 = 72u64
-const BENCH_RECORD_SLOTS: u64 = 12u64
-const BENCH_FP: f64 = 1024.0
+const BENCH_HEADER_BYTES: u64 = hemocharts.web.PACK_HEADER_BYTES
+const BENCH_FP: f64 = hemocharts.web.PACK_FP
 
-priv fn bench_fp(v: f64) -> u32 {
-    (v * BENCH_FP).round().to_i32().to_u32()
-}
-
-priv fn bench_map_axis(a: Option<hemocharts.AxisMap>, lo: f64, hi: f64) -> (u32, u32, u32, u32) {
-    if a is .Some(m) {
-        (bench_fp(m.lo), bench_fp(m.hi), bench_fp(m.start), bench_fp(m.end))
-    } else {
-        (bench_fp(lo), bench_fp(hi), 0u32, 0u32)
-    }
-}
-
-struct BenchEncoder {
-    buf: Vec<u8> = []
-    poly: Vec<u8> = []
-    strings: Vec<str> = []
-    lookup: std.Map<str, u32> = Map.new<str, u32>()
-}
-
-priv fn bench_intern(mut e: BenchEncoder, s: str) -> u32 {
-    match e.lookup.lookup(s) {
-        .Some(id) => id
-        .None => {
-            let id = e.strings.len().to_u32()
-            e.strings.push(s.clone())
-            e.lookup.insert(s.clone(), id)
-            id
-        }
-    }
-}
-
-priv fn bench_encode(f: hemocharts.Frame) -> Vec<u8> {
-    let e = BenchEncoder {}
-    let i: u64 = 0
-    while i < BENCH_HEADER_BYTES {
-        e.buf.push_u32_le(0u32)
-        i += 4u64
-    }
-    let blank: [u32; 12] = [
-        0u32, 0u32, 0u32, 0u32, 0u32, 0u32,
-        0u32, 0u32, 0u32, 0u32, 0u32, 0u32
-    ]
-    for p in f.prims {
-        let s = blank
-        match p {
-            .Line { x1, y1, x2, y2, stroke, width } => {
-                s[0] = 0u32
-                s[1] = bench_fp(x1)
-                s[2] = bench_fp(y1)
-                s[3] = bench_fp(x2)
-                s[4] = bench_fp(y2)
-                s[5] = bench_intern(mut e, stroke)
-                s[6] = bench_fp(width)
-            }
-            .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale, pattern_horizontal } => {
-                s[0] = 1u32
-                s[1] = bench_fp(x)
-                s[2] = bench_fp(y)
-                s[3] = bench_fp(w)
-                s[4] = bench_fp(h)
-                s[5] = bench_intern(mut e, fill)
-                s[6] = bench_intern(mut e, stroke)
-                s[7] = bench_fp(width)
-                s[8] = bench_fp(radius)
-                s[9] = match pattern {
-                    .Solid => 0u32
-                    .Halftone => if pattern_horizontal { 17u32 } else { 1u32 }
-                    .Scanlines => 2u32
-                    .Stipple => 3u32
-                    .Hatch => 4u32
-                    .Crosshatch => 5u32
-                }
-                s[10] = bench_intern(mut e, pattern_ink)
-                s[11] = bench_fp(pattern_scale)
-            }
-            .Text { x, y, text, size, fill, anchor } => {
-                s[0] = 2u32
-                s[1] = bench_fp(x)
-                s[2] = bench_fp(y)
-                s[3] = bench_intern(mut e, text)
-                s[4] = bench_fp(size)
-                s[5] = bench_intern(mut e, fill)
-                s[6] = match anchor {
-                    .Start => 0u32
-                    .Middle => 1u32
-                    .End => 2u32
-                }
-            }
-            .Circle { cx, cy, r, fill } => {
-                s[0] = 3u32
-                s[1] = bench_fp(cx)
-                s[2] = bench_fp(cy)
-                s[3] = bench_fp(r)
-                s[4] = bench_intern(mut e, fill)
-            }
-            .Sector { cx, cy, inner, outer, start, end, fill } => {
-                s[0] = 4u32
-                s[1] = bench_fp(cx)
-                s[2] = bench_fp(cy)
-                s[3] = bench_fp(inner)
-                s[4] = bench_fp(outer)
-                s[5] = bench_fp(start)
-                s[6] = bench_fp(end)
-                s[7] = bench_intern(mut e, fill)
-            }
-            .Polygon { points, fill } => {
-                let off = (e.poly.len() / 8u64).to_u32()
-                let cnt = points.len().to_u32()
-                for pt in points {
-                    e.poly.push_u32_le(bench_fp(pt.x))
-                    e.poly.push_u32_le(bench_fp(pt.y))
-                }
-                s[0] = 5u32
-                s[1] = off
-                s[2] = cnt
-                s[3] = bench_intern(mut e, fill)
-            }
-        }
-        let j: u64 = 0
-        while j < BENCH_RECORD_SLOTS {
-            e.buf.push_u32_le(s[j])
-            j += 1u64
-        }
-    }
-    let poly_offset = e.buf.len()
-    let poly = e.poly.clone()
-    e.buf.push_bytes(poly.view_of())
-    let string_offset = e.buf.len()
-    for s in e.strings {
-        let owned = s.clone()
-        e.buf.push_u32_le(owned.len().to_u32())
-        e.buf.push_str(owned)
-    }
-    let (xl, xh, xs, xe) = bench_map_axis(f.x_map, 0.0, 10.0)
-    let (yl, yh, ys, ye) = bench_map_axis(f.y_map, 0.0, 100.0)
-    e.buf.put_u32_le(0u64, BENCH_MAGIC)
-    e.buf.put_u32_le(4u64, BENCH_VERSION)
-    e.buf.put_u32_le(8u64, e.buf.len().to_u32())
-    e.buf.put_u32_le(12u64, f.prims.len().to_u32())
-    e.buf.put_u32_le(16u64, f.hits.len().to_u32())
-    e.buf.put_u32_le(20u64, f.index.side.to_u32())
-    e.buf.put_u32_le(24u64, (poly.len() / 8u64).to_u32())
-    e.buf.put_u32_le(28u64, poly_offset.to_u32())
-    e.buf.put_u32_le(32u64, string_offset.to_u32())
-    e.buf.put_u32_le(36u64, (e.buf.len() - string_offset).to_u32())
-    e.buf.put_u32_le(40u64, xl)
-    e.buf.put_u32_le(44u64, xh)
-    e.buf.put_u32_le(48u64, xs)
-    e.buf.put_u32_le(52u64, xe)
-    e.buf.put_u32_le(56u64, yl)
-    e.buf.put_u32_le(60u64, yh)
-    e.buf.put_u32_le(64u64, ys)
-    e.buf.put_u32_le(68u64, ye)
-    e.buf
+priv fn bench_axis_span(a: Option<hemocharts.AxisMap>, fallback: f64) -> (f64, f64) {
+    if a is .Some(m) { (m.start, m.end) } else { (0.0, fallback) }
 }
 
 priv fn bench_series_group(points: [f64], start: u64, count: u64, name: str, color: str) -> hemocharts.Series {
@@ -4200,13 +4022,9 @@ pub fn bench_render(
         return 0u64
     }
     let f = bench_chart(width.to_u64(), height.to_u64(), points).render(hemocharts.Theme.blood())
-    let packed = bench_encode(f)
+    let packed = hemocharts.web.pack_frame(f)
     if out.len() < packed.len() { return 0u64 }
-    let i: u64 = 0
-    while i < packed.len() {
-        out[i] = packed[i]
-        i += 1u64
-    }
+    let _ = hemocharts.web.copy_packed(packed.view_of(), mut out)
     std.hot.box_new<hemocharts.Frame>(move f)
 }
 
@@ -4214,8 +4032,8 @@ pub fn bench_render(
 pub fn bench_hit1000(handle: u64, mut out: [u32]) -> u32 {
     let f = std.hot.box_take<hemocharts.Frame>(handle)
     let n = std.num.min(out.len(), 1000u64)
-    let (_, _, xs, xe) = bench_map_axis(f.x_map, 0.0, f.width.to_f64())
-    let (_, _, ys, ye) = bench_map_axis(f.y_map, 0.0, f.height.to_f64())
+    let (xs, xe) = bench_axis_span(f.x_map, f.width.to_f64())
+    let (ys, ye) = bench_axis_span(f.y_map, f.height.to_f64())
     let seed: u64 = 246813579u64
     let found: u32 = 0u32
     let i: u64 = 0
@@ -4224,8 +4042,8 @@ pub fn bench_hit1000(handle: u64, mut out: [u32]) -> u32 {
         let u1 = seed.to_f64() / 2147483647.0
         seed = (seed * 48271u64) % 2147483647u64
         let u2 = seed.to_f64() / 2147483647.0
-        let x = (xs.to_f64() + u1 * (xe.to_f64() - xs.to_f64())) / BENCH_FP
-        let y = (ys.to_f64() + u2 * (ye.to_f64() - ys.to_f64())) / BENCH_FP
+        let x = xs + u1 * (xe - xs)
+        let y = ys + u2 * (ye - ys)
         match hemocharts.hit_test(f, x, y, 2.0) {
             .Some(h) => {
                 out[i] = (h.point + 1u64).to_u32()
@@ -4272,7 +4090,7 @@ priv fn bench_hbar_pack(v0: f64, v1: f64, v2: f64, v3: f64, width: u32, height: 
         opts,
         hemocharts.Theme.blood_vault()
     )
-    bench_encode(f)
+    hemocharts.web.pack_frame(f)
 }
 
 @export("bench_hbar")
@@ -4359,8 +4177,8 @@ test "bench_hbar returns a valid non-empty display list with value labels" {
     assert n > BENCH_HEADER_BYTES
     let buf = Vec.zeroed_u8(n.to_u64())
     assert bench_hbar_read(12.34, 45.67, 8.9, 23.45, width, height, mut buf) == n
-    assert std.bytes.load_u32_le(buf.view_of(), 0u64) == BENCH_MAGIC
-    assert std.bytes.load_u32_le(buf.view_of(), 4u64) == BENCH_VERSION
+    assert std.bytes.load_u32_le(buf.view_of(), 0u64) == hemocharts.web.PACK_MAGIC
+    assert std.bytes.load_u32_le(buf.view_of(), 4u64) == hemocharts.web.PACK_VERSION
     assert std.bytes.load_u32_le(buf.view_of(), 8u64) == n
     assert std.bytes.load_u32_le(buf.view_of(), 12u64) > 10u32
     let f = hemocharts.hbar(
@@ -4549,7 +4367,7 @@ pub fn stream_tick(handle: u64, dt_ms: f64, width: u32, height: u32, mode: u32) 
     st.head = (st.head + 1u64) % st.window.to_u64()
     st.tick_count += 1u64
     let f = stream_frame(st, width.to_u64(), height.to_u64())
-    let packed = bench_encode(f)
+    let packed = hemocharts.web.pack_frame(f)
     let len = packed.len().to_u32()
     st.packed = packed
     std.hot.box_put<StreamState>(handle, move st)
@@ -4611,18 +4429,21 @@ test "stream_tick advances the sliding window monotonically and produces a valid
     stream_close(handle)
 }
 
-test "gallery hover emits vertical crosshair and highlight quads on Stem card" {
+test "gallery hover emits vertical crosshair and highlight prims on Stem card" {
     let h = gallery_open(1u32)
     assert h != 0u64
-    let hdr: Vec<u32> = []
-    for _ in 0u64..32u64 { hdr.push(0u32) }
+    let buf = Vec.zeroed_u8(200000u64)
     assert gallery_present(h, 0u32, 9u64, 0u64, 1000.0) == 2u32
-    assert gallery_step(h, 1000000000u64, 0u32, 0u32, 0i32, 0i32, mut hdr) == 1u32
-    let base_quads = hdr[2u64]
-    assert base_quads > 0u32
+    let n0 = gallery_step(h, 0u32, 0.0, 0.0)
+    assert n0 > BENCH_HEADER_BYTES.to_u32()
+    assert gallery_read(h, mut buf) == n0
+    let base_prims = std.bytes.load_u32_le(buf.view_of(), 12u64)
+    assert base_prims > 0u32
     assert gallery_present(h, 0u32, 9u64, 0u64, 1100.0) == 2u32
-    assert gallery_step(h, 1100000000u64, ui.engine.EV_MOVE, 0u32, 210i32 * 16i32, 120i32 * 16i32, mut hdr) == 1u32
-    let hover_quads = hdr[2u64]
-    assert hover_quads >= base_quads + 3u32
+    let n1 = gallery_step(h, 1u32, 210.0, 120.0)
+    assert n1 > BENCH_HEADER_BYTES.to_u32()
+    assert gallery_read(h, mut buf) == n1
+    let hover_prims = std.bytes.load_u32_le(buf.view_of(), 12u64)
+    assert hover_prims >= base_prims + 3u32
     gallery_close(h)
 }

@@ -1,0 +1,233 @@
+namespace hemocharts.web
+
+// Packed binary display-list wire format shared with thin Canvas 2D browser hosts.
+//
+// Layout (all little-endian u32/i32):
+//   header: 72 bytes (magic, version, total_bytes, prim_count, hit_count,
+//           index_side, poly_point_count, poly_offset, string_offset,
+//           string_bytes, x_lo/x_hi/x_start/x_end, y_lo/y_hi/y_start/y_end)
+//   prims: prim_count * 48 bytes (12 u32 slots per Prim)
+//   polygon points: poly_point_count * 8 bytes (x, y fixed-point pairs)
+//   strings: [u32 len][utf8 bytes] entries indexed by the prim slots
+
+pub const PACK_MAGIC: u32 = 0x4843424eu32
+pub const PACK_VERSION: u32 = 1u32
+pub const PACK_HEADER_BYTES: u64 = 72u64
+pub const PACK_RECORD_SLOTS: u64 = 12u64
+pub const PACK_FP: f64 = 1024.0
+
+priv fn pack_fp(v: f64) -> u32 {
+    (v * PACK_FP).round().to_i32().to_u32()
+}
+
+priv fn pack_map_axis(a: Option<hemocharts.AxisMap>, lo: f64, hi: f64) -> (u32, u32, u32, u32) {
+    if a is .Some(m) {
+        (pack_fp(m.lo), pack_fp(m.hi), pack_fp(m.start), pack_fp(m.end))
+    } else {
+        (pack_fp(lo), pack_fp(hi), 0u32, 0u32)
+    }
+}
+
+struct PackEncoder {
+    buf: Vec<u8> = []
+    poly: Vec<u8> = []
+    strings: Vec<str> = []
+    lookup: std.Map<str, u32> = Map.new<str, u32>()
+}
+
+priv fn pack_intern(mut e: PackEncoder, s: str) -> u32 {
+    match e.lookup.lookup(s) {
+        .Some(id) => id
+        .None => {
+            let id = e.strings.len().to_u32()
+            e.strings.push(s.clone())
+            e.lookup.insert(s.clone(), id)
+            id
+        }
+    }
+}
+
+/// Serialize a rendered `hemocharts.Frame` into the packed binary display list.
+pub fn pack_frame(f: hemocharts.Frame) -> Vec<u8> {
+    let e = PackEncoder {}
+    let i: u64 = 0
+    while i < PACK_HEADER_BYTES {
+        e.buf.push_u32_le(0u32)
+        i += 4u64
+    }
+    let blank: [u32; 12] = [
+        0u32, 0u32, 0u32, 0u32, 0u32, 0u32,
+        0u32, 0u32, 0u32, 0u32, 0u32, 0u32
+    ]
+    for p in f.prims {
+        let s = blank
+        match p {
+            .Line { x1, y1, x2, y2, stroke, width } => {
+                s[0] = 0u32
+                s[1] = pack_fp(x1)
+                s[2] = pack_fp(y1)
+                s[3] = pack_fp(x2)
+                s[4] = pack_fp(y2)
+                s[5] = pack_intern(mut e, stroke)
+                s[6] = pack_fp(width)
+            }
+            .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale, pattern_horizontal } => {
+                s[0] = 1u32
+                s[1] = pack_fp(x)
+                s[2] = pack_fp(y)
+                s[3] = pack_fp(w)
+                s[4] = pack_fp(h)
+                s[5] = pack_intern(mut e, fill)
+                s[6] = pack_intern(mut e, stroke)
+                s[7] = pack_fp(width)
+                s[8] = pack_fp(radius)
+                s[9] = match pattern {
+                    .Solid => 0u32
+                    .Halftone => if pattern_horizontal { 17u32 } else { 1u32 }
+                    .Scanlines => 2u32
+                    .Stipple => 3u32
+                    .Hatch => 4u32
+                    .Crosshatch => 5u32
+                }
+                s[10] = pack_intern(mut e, pattern_ink)
+                s[11] = pack_fp(pattern_scale)
+            }
+            .Text { x, y, text, size, fill, anchor, bold } => {
+                s[0] = 2u32
+                s[1] = pack_fp(x)
+                s[2] = pack_fp(y)
+                s[3] = pack_intern(mut e, text)
+                s[4] = pack_fp(size)
+                s[5] = pack_intern(mut e, fill)
+                s[6] = match anchor {
+                    .Start => 0u32
+                    .Middle => 1u32
+                    .End => 2u32
+                }
+                s[7] = if bold { 1u32 } else { 0u32 }
+            }
+            .Circle { cx, cy, r, fill } => {
+                s[0] = 3u32
+                s[1] = pack_fp(cx)
+                s[2] = pack_fp(cy)
+                s[3] = pack_fp(r)
+                s[4] = pack_intern(mut e, fill)
+            }
+            .Sector { cx, cy, inner, outer, start, end, fill } => {
+                s[0] = 4u32
+                s[1] = pack_fp(cx)
+                s[2] = pack_fp(cy)
+                s[3] = pack_fp(inner)
+                s[4] = pack_fp(outer)
+                s[5] = pack_fp(start)
+                s[6] = pack_fp(end)
+                s[7] = pack_intern(mut e, fill)
+            }
+            .Polygon { points, fill } => {
+                let off = (e.poly.len() / 8u64).to_u32()
+                let cnt = points.len().to_u32()
+                for pt in points {
+                    e.poly.push_u32_le(pack_fp(pt.x))
+                    e.poly.push_u32_le(pack_fp(pt.y))
+                }
+                s[0] = 5u32
+                s[1] = off
+                s[2] = cnt
+                s[3] = pack_intern(mut e, fill)
+            }
+        }
+        let j: u64 = 0
+        while j < PACK_RECORD_SLOTS {
+            e.buf.push_u32_le(s[j])
+            j += 1u64
+        }
+    }
+    let poly_offset = e.buf.len()
+    let poly = e.poly.clone()
+    e.buf.push_bytes(poly.view_of())
+    let string_offset = e.buf.len()
+    for s in e.strings {
+        let owned = s.clone()
+        e.buf.push_u32_le(owned.len().to_u32())
+        e.buf.push_str(owned)
+    }
+    let (xl, xh, xs, xe) = pack_map_axis(f.x_map, 0.0, 10.0)
+    let (yl, yh, ys, ye) = pack_map_axis(f.y_map, 0.0, 100.0)
+    e.buf.put_u32_le(0u64, PACK_MAGIC)
+    e.buf.put_u32_le(4u64, PACK_VERSION)
+    e.buf.put_u32_le(8u64, e.buf.len().to_u32())
+    e.buf.put_u32_le(12u64, f.prims.len().to_u32())
+    e.buf.put_u32_le(16u64, f.hits.len().to_u32())
+    e.buf.put_u32_le(20u64, f.index.side.to_u32())
+    e.buf.put_u32_le(24u64, (poly.len() / 8u64).to_u32())
+    e.buf.put_u32_le(28u64, poly_offset.to_u32())
+    e.buf.put_u32_le(32u64, string_offset.to_u32())
+    e.buf.put_u32_le(36u64, (e.buf.len() - string_offset).to_u32())
+    e.buf.put_u32_le(40u64, xl)
+    e.buf.put_u32_le(44u64, xh)
+    e.buf.put_u32_le(48u64, xs)
+    e.buf.put_u32_le(52u64, xe)
+    e.buf.put_u32_le(56u64, yl)
+    e.buf.put_u32_le(60u64, yh)
+    e.buf.put_u32_le(64u64, ys)
+    e.buf.put_u32_le(68u64, ye)
+    e.buf
+}
+
+/// Copy up to `out.len()` bytes of a packed frame into a caller-provided Wasm buffer.
+pub fn copy_packed(packed: [u8], mut out: [u8]) -> u32 {
+    let n = std.num.min(packed.len(), out.len())
+    let i: u64 = 0
+    while i < n {
+        out[i] = packed[i]
+        i += 1u64
+    }
+    n.to_u32()
+}
+
+test "pack_frame encodes all six primitives, interns strings, and preserves axis maps" {
+    let f = hemocharts.Frame {
+        width: 420u64,
+        height: 240u64,
+        prims: [
+            hemocharts.Prim.Line { x1: 1.0, y1: 2.0, x2: 3.0, y2: 4.0, stroke: "#ff4057", width: 1.5 },
+            hemocharts.Prim.Rect {
+                x: 10.0, y: 20.0, w: 30.0, h: 40.0,
+                fill: "#ff4057", stroke: "#23211e", width: 1.0, radius: 4.0,
+                pattern: .Halftone, pattern_ink: "#090909", pattern_scale: 2.2, pattern_horizontal: true
+            },
+            hemocharts.Prim.Text { x: 5.0, y: 12.0, text: "Peak", size: 11.0, fill: "#e3e1dd", anchor: .Middle },
+            hemocharts.Prim.Circle { cx: 50.0, cy: 60.0, r: 3.5, fill: "#ff4057" },
+            hemocharts.Prim.Sector { cx: 80.0, cy: 80.0, inner: 10.0, outer: 25.0, start: 0.0, end: 1.5, fill: "#4dabf7" },
+            hemocharts.Prim.Polygon {
+                points: [
+                    hemocharts.Point { x: 0.0, y: 0.0 },
+                    hemocharts.Point { x: 10.0, y: 0.0 },
+                    hemocharts.Point { x: 5.0, y: 8.0 }
+                ],
+                fill: "#69db7c"
+            }
+        ],
+        x_map: .Some(hemocharts.AxisMap { kind: .Linear, lo: 0.0, hi: 10.0, start: 40.0, end: 400.0 }),
+        y_map: .Some(hemocharts.AxisMap { kind: .Linear, lo: 0.0, hi: 100.0, start: 210.0, end: 20.0 })
+    }
+    let packed = pack_frame(f)
+    assert packed.len() > PACK_HEADER_BYTES
+    assert std.bytes.load_u32_le(packed.view_of(), 0u64) == PACK_MAGIC
+    assert std.bytes.load_u32_le(packed.view_of(), 4u64) == PACK_VERSION
+    assert std.bytes.load_u32_le(packed.view_of(), 8u64) == packed.len().to_u32()
+    assert std.bytes.load_u32_le(packed.view_of(), 12u64) == 6u32
+    assert std.bytes.load_u32_le(packed.view_of(), 24u64) == 3u32
+    // Rect horizontal halftone bit: 16 | 1 = 17
+    let rect_off = PACK_HEADER_BYTES + 48u64
+    assert std.bytes.load_u32_le(packed.view_of(), rect_off + 9u64 * 4u64) == 17u32
+    // String interning: "#ff4057" is interned once (id 0) and reused by Line, Rect, and Circle
+    assert std.bytes.load_u32_le(packed.view_of(), PACK_HEADER_BYTES + 5u64 * 4u64) == 0u32
+    assert std.bytes.load_u32_le(packed.view_of(), rect_off + 5u64 * 4u64) == 0u32
+    let circle_off = PACK_HEADER_BYTES + 3u64 * 48u64
+    assert std.bytes.load_u32_le(packed.view_of(), circle_off + 4u64 * 4u64) == 0u32
+    // Axis map round-trip
+    let xs = std.bytes.load_u32_le(packed.view_of(), 48u64).to_i32().to_f64() / PACK_FP
+    let xe = std.bytes.load_u32_le(packed.view_of(), 52u64).to_i32().to_f64() / PACK_FP
+    assert xs == 40.0 && xe == 400.0
+}

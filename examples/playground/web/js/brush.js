@@ -1,4 +1,5 @@
 import { createTooltip } from './tooltip.js'
+import { loadWasm, alloc, decodePacked, paintPacked, resizeCanvas } from './canvas_host.js'
 
 // Brush + Linked Views: drag a rectangle on the left scatter canvas and watch
 // the right histogram rebuild in Blood Wasm on every pointermove; hover any
@@ -12,104 +13,8 @@ import { createTooltip } from './tooltip.js'
 const LOGICAL_W = 560
 const LOGICAL_H = 340
 const POINTS = 2000
-const FP = 1024
-const MAGIC = 0x4843424e
 
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
-
-function alloc(e, len, align = 16) {
-  const ptr = e.blood_alloc(len, align) >>> 0
-  if (!ptr || ptr + len > e.memory.buffer.byteLength) {
-    throw Error(`Wasm allocation failed (${len} bytes)`)
-  }
-  return ptr
-}
-
-// Decode one packed Frame into Canvas 2D calls at logical Frame coordinates.
-function paintPacked(ctx, dv, primCount, strings, polyBase, sx, sy) {
-  ctx.save()
-  ctx.setTransform(sx, 0, 0, sy, 0, 0)
-  ctx.lineJoin = 'miter'
-  for (let i = 0; i < primCount; i++) {
-    const base = 72 + i * 48
-    const uAt = slot => dv.getUint32(base + slot * 4, true)
-    const fAt = slot => dv.getInt32(base + slot * 4, true) / FP
-    const kind = uAt(0)
-    if (kind === 0) {
-      ctx.strokeStyle = strings[uAt(5)] || '#343230'
-      ctx.lineWidth = Math.max(0.25, fAt(6))
-      ctx.beginPath()
-      ctx.moveTo(fAt(1), fAt(2))
-      ctx.lineTo(fAt(3), fAt(4))
-      ctx.stroke()
-    } else if (kind === 1) {
-      const x = fAt(1), y = fAt(2), w = fAt(3), h = fAt(4)
-      const fill = strings[uAt(5)] || ''
-      if (fill) {
-        ctx.fillStyle = fill
-        ctx.fillRect(x, y, w, h)
-      }
-      const stroke = strings[uAt(6)] || ''
-      if (stroke && fAt(7) > 0) {
-        ctx.strokeStyle = stroke
-        ctx.lineWidth = fAt(7)
-        ctx.strokeRect(x, y, w, h)
-      }
-    } else if (kind === 2) {
-      const size = fAt(4)
-      ctx.font = `${size}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`
-      ctx.fillStyle = strings[uAt(5)] || '#e3e1dd'
-      ctx.textAlign = ['left', 'center', 'right'][uAt(6)] || 'left'
-      ctx.textBaseline = 'alphabetic'
-      ctx.fillText(strings[uAt(3)] || '', fAt(1), fAt(2))
-    } else if (kind === 3) {
-      ctx.fillStyle = strings[uAt(4)] || '#ff4057'
-      ctx.beginPath()
-      ctx.arc(fAt(1), fAt(2), Math.max(0.1, fAt(3)), 0, Math.PI * 2)
-      ctx.fill()
-    } else if (kind === 4) {
-      const cx = fAt(1), cy = fAt(2), inner = fAt(3), outer = fAt(4)
-      ctx.fillStyle = strings[uAt(7)] || '#ff4057'
-      ctx.beginPath()
-      ctx.arc(cx, cy, outer, fAt(5), fAt(6), false)
-      ctx.arc(cx, cy, inner, fAt(6), fAt(5), true)
-      ctx.closePath()
-      ctx.fill()
-    } else if (kind === 5) {
-      const off = uAt(1) * 2, count = uAt(2)
-      ctx.fillStyle = strings[uAt(3)] || '#ff4057'
-      ctx.beginPath()
-      for (let j = 0; j < count; j++) {
-        const x = dv.getInt32(polyBase + (off + j * 2) * 4, true) / FP
-        const y = dv.getInt32(polyBase + (off + j * 2 + 1) * 4, true) / FP
-        if (j === 0) ctx.moveTo(x, y)
-        else ctx.lineTo(x, y)
-      }
-      ctx.closePath()
-      ctx.fill()
-    }
-  }
-  ctx.restore()
-}
-
-function decodePacked(e, ptr, len) {
-  const dv = new DataView(e.memory.buffer, ptr, len)
-  if (dv.getUint32(0, true) !== MAGIC) throw Error('Invalid packed frame magic')
-  const primCount = dv.getUint32(12, true)
-  const polyBase = 72 + primCount * 48
-  const stringOffset = dv.getUint32(32, true)
-  const stringBytes = dv.getUint32(36, true)
-  const strings = []
-  let p = stringOffset
-  const end = stringOffset + stringBytes
-  while (p < end) {
-    const slen = dv.getUint32(p, true)
-    p += 4
-    strings.push(decoder.decode(new Uint8Array(e.memory.buffer, ptr + p, slen)))
-    p += slen
-  }
-  return { dv, primCount, strings, polyBase }
-}
 
 async function start() {
   const scatter = document.getElementById('brush-scatter')
@@ -120,13 +25,7 @@ async function start() {
   const clearBtn = document.getElementById('brush-clear')
   if (!scatter || !hist || !selectedEl || !usEl || !clearBtn) return
 
-  const wasmUrl = new URL('../surface.wasm', import.meta.url)
-  const bytes = await (await fetch(wasmUrl)).arrayBuffer()
-  const { instance: { exports: e } } = await WebAssembly.instantiate(bytes, {})
-  if (WebAssembly.Module.imports(new WebAssembly.Module(bytes)).length) {
-    throw Error('Unexpected Wasm imports')
-  }
-  e.__wasm_call_ctors?.()
+  const e = await loadWasm()
 
   const handle = e.brush_open()
   if (!handle) throw Error('brush_open failed')
@@ -150,21 +49,8 @@ async function start() {
   let box = null
   const bounds = alloc(e, 32, 8)
 
-  function resizeCanvas(canvas) {
-    const rect = canvas.getBoundingClientRect()
-    if (!rect.width || !rect.height) return [1, 1]
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
-    const w = Math.round(rect.width * dpr)
-    const h = Math.round(rect.height * dpr)
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w
-      canvas.height = h
-    }
-    return [w / LOGICAL_W, h / LOGICAL_H]
-  }
-
   function paintScene() {
-    const [sx, sy] = resizeCanvas(scatter)
+    const [sx, sy] = resizeCanvas(scatter, LOGICAL_W, LOGICAL_H)
     if (scene.width !== scatter.width || scene.height !== scatter.height) {
       scene.width = scatter.width
       scene.height = scatter.height
@@ -174,14 +60,14 @@ async function start() {
     const frame = decodePacked(e, bufPtr, len)
     sceneCtx.setTransform(1, 0, 0, 1, 0, 0)
     sceneCtx.clearRect(0, 0, scene.width, scene.height)
-    paintPacked(sceneCtx, frame.dv, frame.primCount, frame.strings, frame.polyBase, sx, sy)
+    paintPacked(sceneCtx, frame, sx, sy, { lineJoin: 'miter' })
   }
 
   function drawScatter() {
     scatterCtx.setTransform(1, 0, 0, 1, 0, 0)
     scatterCtx.drawImage(scene, 0, 0)
     if (!box) return
-    const [sx, sy] = resizeCanvas(scatter)
+    const [sx, sy] = resizeCanvas(scatter, LOGICAL_W, LOGICAL_H)
     const x = box[0] * sx, y = box[1] * sy
     const w = box[2] * sx, h = box[3] * sy
     scatterCtx.save()
@@ -196,13 +82,13 @@ async function start() {
 
   function paintHistogram() {
     hideTip()
-    const [sx, sy] = resizeCanvas(hist)
+    const [sx, sy] = resizeCanvas(hist, LOGICAL_W, LOGICAL_H)
     const len = e.brush_read_hist(handle, bufPtr, bufCap)
     if (!len) throw Error('brush_read_hist failed')
     const frame = decodePacked(e, bufPtr, len)
     histCtx.setTransform(1, 0, 0, 1, 0, 0)
     histCtx.clearRect(0, 0, hist.width, hist.height)
-    paintPacked(histCtx, frame.dv, frame.primCount, frame.strings, frame.polyBase, sx, sy)
+    paintPacked(histCtx, frame, sx, sy, { lineJoin: 'miter' })
   }
 
   function brush(action, ev) {

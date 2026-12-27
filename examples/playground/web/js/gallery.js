@@ -1,53 +1,34 @@
 import { createTooltip } from './tooltip.js'
+import { loadWasm, alloc, decodePacked, paintPacked } from './canvas_host.js'
 
-// Shared Wasm gallery bridge: one `surface.wasm` instance and one `ui.web.Surface`
-// drive the Canvas hero and all gallery cards. Zero external JS dependencies, zero idle CPU.
-
-import {
-  ABI_VERSION, HEADER_WORDS, HEADER_BYTES, HEADER, STRIDE, EV, decodeWakeup,
-} from './abi.js'
-import { canvas2dRenderer, readRuns } from './render.js'
+// Shared Wasm gallery bridge: one `surface.wasm` instance drives the Canvas
+// hero and all gallery cards via packed `hemocharts.Frame` display lists.
+// Zero external JS dependencies, zero idle CPU.
 
 const LOGICAL_W = 420
 const LOGICAL_H = 240
 const TIP_CAP = 1024
-const MAX_I32 = 0x7fffffff
+
+const EV_NONE = 0
+const EV_MOVE = 1
+const EV_DOWN = 2
 
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
 const encoder = new TextEncoder()
-
-function msToNs(now) {
-  const ns = Math.round(now * 1e6)
-  return ns > 0 ? BigInt(Math.min(ns, Number.MAX_SAFE_INTEGER)) : 0n
-}
-
-function alloc(e, len, align = 16) {
-  const ptr = e.blood_alloc(len, align) >>> 0
-  if (!ptr || ptr + len > e.memory.buffer.byteLength) {
-    throw Error(`Wasm allocation failed (${len} bytes)`)
-  }
-  return ptr
-}
 
 async function start() {
   const t0 = performance.now()
   const cards = Array.from(document.querySelectorAll('[data-card].card'))
   if (!cards.length) return
 
-  const wasmUrl = new URL('../surface.wasm', import.meta.url)
-  const bytes = await (await fetch(wasmUrl)).arrayBuffer()
-  const { instance: { exports: e } } = await WebAssembly.instantiate(bytes, {})
-  if (WebAssembly.Module.imports(new WebAssembly.Module(bytes)).length) {
-    throw Error('Unexpected Wasm imports')
-  }
-  e.__wasm_call_ctors?.()
+  const e = await loadWasm()
 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   const handle = e.gallery_open(reduced ? 1 : 0)
   if (!handle) throw Error('Failed to open gallery surface')
 
-  // Parse UTF-8 GeoJSON bytes inside Wasm (hemocharts.from_geojson) and store the
-  // regions on the gallery's WebState slot; returns the number of parsed regions.
+  // Parse UTF-8 GeoJSON bytes inside Wasm (hemocharts.from_geojson) and store
+  // the regions on the gallery state; returns the number of parsed regions.
   function loadGeojson(text) {
     const payload = encoder.encode(text)
     const ptr = alloc(e, payload.length, 1)
@@ -59,89 +40,27 @@ async function start() {
     }
   }
 
-  const headerPtr = alloc(e, HEADER_BYTES)
+  let bufPtr = 0
+  let bufCap = 0
+  function ensureBuffer(need) {
+    if (need <= bufCap) return
+    const cap = Math.max(need, bufCap * 2, 64 * 1024)
+    if (bufPtr) e.blood_free(bufPtr, bufCap)
+    bufCap = cap
+    bufPtr = alloc(e, bufCap, 1)
+  }
+
   const tipPtr = alloc(e, TIP_CAP, 1)
-  const planes = {}
-  for (const [name, stride, fn] of [
-    ['quads', STRIDE.quad, e.read_gallery_quads],
-    ['tris', STRIDE.tri, e.read_gallery_tris],
-    ['icons', STRIDE.icon, e.read_gallery_icons],
-    ['runs', STRIDE.run, e.read_gallery_runs],
-    ['glyphs', STRIDE.glyph, e.read_gallery_glyphs],
-    ['strokes', STRIDE.stroke, e.read_gallery_strokes],
-    ['images', STRIDE.image, e.read_gallery_images],
-    ['clips', STRIDE.clip, e.read_gallery_clips],
-    ['text', 1, e.read_gallery_text],
-    ['controls', STRIDE.control, e.read_gallery_controls],
-    ['names', 1, e.read_gallery_names],
-    ['surfaces', STRIDE.surface, e.read_gallery_surfaces],
-  ]) {
-    planes[name] = { stride, fn, ptr: 0, cap: 0 }
-  }
 
-  function pull(plane, count) {
-    if (count <= 0) return 0
-    if (count > plane.cap) {
-      let next = plane.cap || 16
-      while (next < count) next *= 2
-      let len = next * plane.stride
-      if (len > MAX_I32) {
-        next = count
-        len = count * plane.stride
-      }
-      if (plane.ptr) e.blood_free(plane.ptr, plane.cap * plane.stride)
-      plane.ptr = alloc(e, len)
-      plane.cap = next
-    }
-    const got = plane.fn(handle, plane.ptr, plane.cap) >>> 0
-    return got > plane.cap ? 0 : Math.min(got, count)
-  }
-
-  function step(card, kind = 0, a = 0, b = 0, now = performance.now()) {
+  function step(card, kind = EV_NONE, x = 0, y = 0, now = performance.now()) {
     const phase = e.gallery_present(handle, card.slot, BigInt(card.index), BigInt(card.theme), now)
     if (!phase) throw Error('Invalid gallery card')
-    const ok = e.gallery_step(handle, msToNs(now), kind, 0, a, b, headerPtr, HEADER_WORDS)
-    if (!ok) throw Error('Gallery surface rejected frame')
-    const hv = new DataView(e.memory.buffer, headerPtr, HEADER_BYTES)
-    if (hv.getUint32(HEADER.abi, true) !== ABI_VERSION) throw Error('Unsupported gallery ABI')
-    // Snapshot header counts before any pull() can grow/detach Wasm linear memory.
-    const want = {
-      quads: hv.getUint32(HEADER.quads, true),
-      tris: hv.getUint32(HEADER.tris, true),
-      icons: hv.getUint32(HEADER.icons, true),
-      runs: hv.getUint32(HEADER.runs, true),
-      glyphs: hv.getUint32(HEADER.glyphs, true),
-      strokes: hv.getUint32(HEADER.strokes, true),
-      images: hv.getUint32(HEADER.images, true),
-      clips: hv.getUint32(HEADER.clips, true),
-      text: hv.getUint32(HEADER.textBytes, true),
-      flags: hv.getUint32(HEADER.flags, true),
-      deadlineNs: hv.getBigUint64(HEADER.deadlineNs, true),
-    }
-    const nq = pull(planes.quads, want.quads)
-    const nt = pull(planes.tris, want.tris)
-    const ni = pull(planes.icons, want.icons)
-    const nr = pull(planes.runs, want.runs)
-    const ng = pull(planes.glyphs, want.glyphs)
-    const ns = pull(planes.strokes, want.strokes)
-    const nim = pull(planes.images, want.images)
-    const nc = pull(planes.clips, want.clips)
-    const ntext = pull(planes.text, want.text)
-    const buf = e.memory.buffer
-    const clips = new Uint8Array(buf, planes.clips.ptr, nc * STRIDE.clip)
-    const frame = {
-      count: nq,
-      quads: new Uint8Array(buf, planes.quads.ptr, nq * STRIDE.quad),
-      triCount: nt, tris: new Uint8Array(buf, planes.tris.ptr, nt * STRIDE.tri),
-      iconCount: ni, icons: new Uint8Array(buf, planes.icons.ptr, ni * STRIDE.icon),
-      glyphCount: ng, glyphs: new Uint8Array(buf, planes.glyphs.ptr, ng * STRIDE.glyph),
-      strokeCount: ns, strokes: new Uint8Array(buf, planes.strokes.ptr, ns * STRIDE.stroke),
-      imageCount: nim, images: new Uint8Array(buf, planes.images.ptr, nim * STRIDE.image),
-      clipCount: nc, clips,
-      textBytes: ntext, text: new Uint8Array(buf, planes.text.ptr, ntext),
-      runs: readRuns(buf, planes.runs.ptr, nr, planes.text.ptr, ntext, clips, nc),
-      wakeup: decodeWakeup(want.flags, want.deadlineNs),
-    }
+    const byteLen = e.gallery_step(handle, kind, x, y) >>> 0
+    if (!byteLen) throw Error('Gallery surface rejected frame')
+    ensureBuffer(byteLen)
+    const got = e.gallery_read(handle, bufPtr, bufCap) >>> 0
+    if (got !== byteLen) throw Error('Gallery read returned short buffer')
+    const frame = decodePacked(e, bufPtr, got)
     const tipLen = e.gallery_tooltip(handle, tipPtr, TIP_CAP) >>> 0
     const tip = tipLen > 0 && tipLen <= TIP_CAP
       ? decoder.decode(new Uint8Array(e.memory.buffer, tipPtr, tipLen))
@@ -173,11 +92,14 @@ async function start() {
     return true
   }
 
-  function renderState(state, kind = 0, a = 0, b = 0, clientX = 0, clientY = 0) {
+  function renderState(state, kind = EV_NONE, x = 0, y = 0) {
     if (!syncSize(state)) return null
     const t = performance.now()
-    const result = step(state, kind, a, b, t)
-    state.draw(result.frame, LOGICAL_W, LOGICAL_H, state.scale)
+    const result = step(state, kind, x, y, t)
+    const ctx = state.ctx
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(0, 0, state.canvas.width, state.canvas.height)
+    paintPacked(ctx, result.frame, state.scale, state.scale)
     const elapsed = performance.now() - t
     if (!state.painted) {
       state.painted = true
@@ -211,13 +133,13 @@ async function start() {
     cursor.className = 'hc-cursor'
     cursor.hidden = true
     plot.append(canvas, hint, status, cursor)
-    const [, draw] = canvas2dRenderer(canvas)
+    const ctx = canvas.getContext('2d', { alpha: false })
     const state = {
       index: Number(article.dataset.card ?? domIndex),
       article,
       plot,
       canvas,
-      draw,
+      ctx,
       theme: Number(article.dataset.theme || 0),
       initialTheme: Number(article.dataset.altTheme ?? article.dataset.theme ?? 0),
       slot: domIndex,
@@ -228,12 +150,12 @@ async function start() {
     }
     states.push(state)
 
-    function point(e) {
+    function point(ev) {
       const rect = canvas.getBoundingClientRect()
       if (rect.width <= 0 || rect.height <= 0) return null
-      const x = (e.clientX - rect.left) * LOGICAL_W / rect.width
-      const y = (e.clientY - rect.top) * LOGICAL_H / rect.height
-      return [Math.round(x * 16), Math.round(y * 16)]
+      const x = (ev.clientX - rect.left) * LOGICAL_W / rect.width
+      const y = (ev.clientY - rect.top) * LOGICAL_H / rect.height
+      return [x, y]
     }
 
     function dismiss() {
@@ -241,7 +163,7 @@ async function start() {
       state.pending = 0
       cursor.hidden = true
       status.textContent = ''
-      renderState(state, EV.move, -16, -16)
+      renderState(state, EV_MOVE, -1, -1)
       moveTip('', 0, 0)
     }
     canvas.addEventListener('blur', dismiss)
@@ -267,33 +189,33 @@ async function start() {
       cursor.hidden = false
       cursor.style.left = (canvas.offsetLeft + dx) + 'px'
       cursor.style.top = (canvas.offsetTop + dy) + 'px'
-      const result = renderState(state, activate ? EV.down : EV.move, x * 16, y * 16)
+      const result = renderState(state, activate ? EV_DOWN : EV_MOVE, x, y)
       if (!result) return
       const message = result.tip
       moveTip(message, rect.left + dx, rect.top + dy)
       status.textContent = message || ('Cursor ' + x + ', ' + y)
     })
 
-    canvas.addEventListener('pointermove', e => {
+    canvas.addEventListener('pointermove', ev => {
       cursor.hidden = true
-      const pt = point(e)
+      const pt = point(ev)
       if (!pt) return
       if (state.pending) cancelAnimationFrame(state.pending)
       state.pending = requestAnimationFrame(() => {
         state.pending = 0
-        const res = renderState(state, EV.move, pt[0], pt[1])
-        if (res) moveTip(res.tip, e.clientX, e.clientY)
+        const res = renderState(state, EV_MOVE, pt[0], pt[1])
+        if (res) moveTip(res.tip, ev.clientX, ev.clientY)
       })
     })
 
     canvas.addEventListener('pointerleave', dismiss)
 
-    canvas.addEventListener('pointerdown', e => {
-      if (e.button !== 0) return
+    canvas.addEventListener('pointerdown', ev => {
+      if (ev.button !== 0) return
       cursor.hidden = true
-      const pt = point(e)
+      const pt = point(ev)
       if (!pt) return
-      const res = renderState(state, EV.down, pt[0], pt[1])
+      const res = renderState(state, EV_DOWN, pt[0], pt[1])
       if (res) moveTip('', 0, 0)
     })
   })

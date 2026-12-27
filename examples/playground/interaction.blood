@@ -26,14 +26,14 @@ fn card_progress(mut card: GalleryCard, now: f64, reduced: bool) -> f64 {
 @export("gallery_cursor")
 pub fn gallery_cursor(handle: u64, slot: u32, action: u32, fine: u32) -> u32 {
     if handle == 0 || slot > 1024 { return 0 }
-    let st = std.hot.box_take<hemocharts.web.WebState<GalleryMsg, GalleryModel>>(handle)
+    let st = std.hot.box_take<GalleryState>(handle)
     let i = slot.to_u64()
-    while st.app.cards.len() <= i { st.app.cards.push(GalleryCard {}) }
-    let c = st.app.cards[i]
+    while st.cards.len() <= i { st.cards.push(GalleryCard {}) }
+    let c = st.cards[i]
     c.cursor.step(action, fine != 0u32)
     let result = c.cursor.pack_u32()
-    st.app.cards[i] = c
-    std.hot.box_put<hemocharts.web.WebState<GalleryMsg, GalleryModel>>(handle, move st)
+    st.cards[i] = c
+    std.hot.box_put<GalleryState>(handle, move st)
     result
 }
 

@@ -1,4 +1,5 @@
 import { createTooltip } from './tooltip.js'
+import { loadWasm, alloc, decodePacked, paintPacked } from './canvas_host.js'
 
 // Live four-engine browser benchmark.
 //
@@ -10,7 +11,6 @@ import { createTooltip } from './tooltip.js'
 const LOGICAL_W = 420
 const LOGICAL_H = 240
 const HIT_QUERIES = 1000
-const FP = 1024
 const COLORS = ['#ff4057', '#4dabf7', '#69db7c']
 const NAMES = ['Core', 'Edge', 'Cloud']
 const ENGINE_COLORS = {
@@ -25,15 +25,12 @@ const SUM_ENGINES = [
   { id: 'echarts', label: 'ECharts 5.6.0' },
   { id: 'uplot', label: 'uPlot 1.6.32' },
 ]
-const BENCH_MAGIC = 0x4843424e
 
 const CLUSTERS = [
   { cx: 1.6, cy: 68, rx: 0.9, ry: 16, rMin: 1.6, rSpan: 2.2 },
   { cx: 5.0, cy: 38, rx: 0.9, ry: 12, rMin: 1.6, rSpan: 2.2 },
   { cx: 8.4, cy: 80, rx: 0.9, ry: 15, rMin: 1.6, rSpan: 2.2 },
 ]
-
-const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
 
 function lcg(state) {
   state = (state * 48271) % 2147483647
@@ -92,14 +89,6 @@ function makeQueries() {
 
 const QUERIES = makeQueries()
 
-function alloc(e, len, align = 16) {
-  const ptr = e.blood_alloc(len, align) >>> 0
-  if (!ptr || ptr + len > e.memory.buffer.byteLength) {
-    throw Error(`Wasm allocation failed (${len} bytes)`)
-  }
-  return ptr
-}
-
 function nextFrame() {
   return new Promise(resolve => requestAnimationFrame(() => resolve()))
 }
@@ -131,152 +120,6 @@ function mergeForUPlot(series) {
 // ---------------------------------------------------------------------------
 // hemocharts Wasm: Chart.render layout + spatial HitIndex + resolved axis maps
 // ---------------------------------------------------------------------------
-
-function paintPacked(ctx, dv, base, primCount, strings, polyBase, sx, sy, batchLines = false) {
-  ctx.save()
-  ctx.setTransform(sx, 0, 0, sy, 0, 0)
-  ctx.lineJoin = 'miter'
-  const start = base
-  const f = slot => dv.getInt32(base + slot * 4, true) / FP
-  const u = slot => dv.getUint32(base + slot * 4, true)
-  let pathStroke = ''
-  let pathWidth = 0
-  let hasPath = false
-  let lastX = NaN
-  let lastY = NaN
-  const flushPath = () => {
-    if (!hasPath) return
-    ctx.strokeStyle = pathStroke
-    ctx.lineWidth = Math.max(0.25, pathWidth)
-    ctx.stroke()
-    hasPath = false
-    lastX = NaN
-    lastY = NaN
-  }
-  for (let i = 0; i < primCount; i++) {
-    base = start + i * 48
-    const kind = u(0)
-    if (kind === 0) {
-      const stroke = strings[u(5)] || '#343230'
-      const width = f(6)
-      if (batchLines) {
-        // Consecutive segments of the same color share one Canvas path: the
-        // 1,000-point ECG needs a handful of strokes per frame, not 2,000.
-        const x1 = f(1), y1 = f(2), x2 = f(3), y2 = f(4)
-        if (hasPath && (stroke !== pathStroke || width !== pathWidth)) flushPath()
-        if (!hasPath) {
-          ctx.beginPath()
-          ctx.moveTo(x1, y1)
-          pathStroke = stroke
-          pathWidth = width
-          hasPath = true
-        } else if (Math.abs(x1 - lastX) > 0.5 || Math.abs(y1 - lastY) > 0.5) {
-          ctx.moveTo(x1, y1)
-        }
-        ctx.lineTo(x2, y2)
-        lastX = x2
-        lastY = y2
-        continue
-      }
-      ctx.strokeStyle = stroke
-      ctx.lineWidth = Math.max(0.25, width)
-      ctx.beginPath()
-      ctx.moveTo(f(1), f(2))
-      ctx.lineTo(f(3), f(4))
-      ctx.stroke()
-    } else if (kind === 1) {
-      flushPath()
-      const x = f(1), y = f(2), w = f(3), h = f(4)
-      const fill = strings[u(5)] || ''
-      const pat = u(9)
-      if ((pat & 15) === 1 && fill && w > 2 && h > 3) {
-        // Halftone: dark base, crisp 1.8px ridge, Bayer 4x4 fading dot matrix.
-        // Bit 4 rotates the gradient 90° for horizontal (hbar) bars.
-        const horizontal = (pat & 16) !== 0
-        ctx.fillStyle = strings[u(10)] || '#090909'
-        ctx.fillRect(x, y, w, h)
-        ctx.fillStyle = fill
-        const ridge = Math.min(1.8, horizontal ? w : h)
-        if (horizontal) ctx.fillRect(x + w - ridge, y, ridge, h)
-        else ctx.fillRect(x, y, w, ridge)
-        const step = Math.max(2.0, f(11) > 0 ? f(11) : 2.2)
-        const p0 = horizontal ? x + 0.4 : y + ridge + 0.6
-        const pEnd = horizontal ? x + w - ridge - 0.6 : y + h - 0.4
-        const c0 = horizontal ? y + 0.8 : x + 0.8
-        const cEnd = horizontal ? y + h - 0.6 : x + w - 0.6
-        const span = Math.max(0.5, pEnd - p0)
-        for (let row = 0, rp = p0; rp + 0.6 <= pEnd; row++, rp += step) {
-          const rawT = Math.min(1, Math.max(0, (rp - p0) / span))
-          const t = horizontal ? 1 - rawT : rawT
-          const density = t <= 0.25 ? 1 - t * 0.6
-            : t <= 0.70 ? 0.85 - (t - 0.25) * (0.50 / 0.45)
-              : Math.max(0.18, 0.35 - (t - 0.70) * (0.17 / 0.30))
-          const dot = Math.min(step * 0.82, 1.2 + (1 - t) * 0.6)
-          for (let col = 0, rc = c0; rc + 0.6 <= cEnd; col++, rc += step) {
-            const bx = horizontal ? row & 3 : col & 3
-            const by = horizontal ? col & 3 : row & 3
-            const b0 = 2 * ((bx & 1) ^ (by & 1)) + (by & 1)
-            const b1 = 2 * ((bx >> 1) ^ (by >> 1)) + ((by >> 1) & 1)
-            if (density > (4 * b0 + b1 + 0.5) / 16) {
-              const dp = Math.min(dot, pEnd - rp)
-              const dc = Math.min(dot, cEnd - rc)
-              if (horizontal) ctx.fillRect(rp, rc, dp, dc)
-              else ctx.fillRect(rc, rp, dc, dp)
-            }
-          }
-        }
-      } else if (fill) {
-        ctx.fillStyle = fill
-        ctx.fillRect(x, y, w, h)
-      }
-      const stroke = strings[u(6)] || ''
-      if (stroke && f(7) > 0) {
-        ctx.strokeStyle = stroke
-        ctx.lineWidth = f(7)
-        ctx.strokeRect(x, y, w, h)
-      }
-    } else if (kind === 2) {
-      flushPath()
-      const size = f(4)
-      ctx.font = `${size}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`
-      ctx.fillStyle = strings[u(5)] || '#e3e1dd'
-      ctx.textAlign = ['left', 'center', 'right'][u(6)] || 'left'
-      ctx.textBaseline = 'alphabetic'
-      ctx.fillText(strings[u(3)] || '', f(1), f(2))
-    } else if (kind === 3) {
-      flushPath()
-      ctx.fillStyle = strings[u(4)] || '#ff4057'
-      ctx.beginPath()
-      ctx.arc(f(1), f(2), Math.max(0.1, f(3)), 0, Math.PI * 2)
-      ctx.fill()
-    } else if (kind === 4) {
-      flushPath()
-      const cx = f(1), cy = f(2), inner = f(3), outer = f(4)
-      const start = f(5), end = f(6)
-      ctx.fillStyle = strings[u(7)] || '#ff4057'
-      ctx.beginPath()
-      ctx.arc(cx, cy, outer, start, end, false)
-      ctx.arc(cx, cy, inner, end, start, true)
-      ctx.closePath()
-      ctx.fill()
-    } else if (kind === 5) {
-      flushPath()
-      const off = u(1) * 2, count = u(2)
-      ctx.fillStyle = strings[u(3)] || '#ff4057'
-      ctx.beginPath()
-      for (let j = 0; j < count; j++) {
-        const x = dv.getInt32(polyBase + (off + j * 2) * 4, true) / FP
-        const y = dv.getInt32(polyBase + (off + j * 2 + 1) * 4, true) / FP
-        if (j === 0) ctx.moveTo(x, y)
-        else ctx.lineTo(x, y)
-      }
-      ctx.closePath()
-      ctx.fill()
-    }
-  }
-  flushPath()
-  ctx.restore()
-}
 
 function makeHemochartsRunner(e) {
   const hitPtr = alloc(e, HIT_QUERIES * 4, 4)
@@ -391,25 +234,10 @@ function makeHemochartsRunner(e) {
     const t0 = performance.now()
     const handle = e.bench_render(count, LOGICAL_W, LOGICAL_H, ptsPtr, flat.length, bufPtr, bufCap)
     if (!handle) throw Error('bench_render failed (output buffer too small)')
-    const dv = new DataView(e.memory.buffer, bufPtr, bufCap)
-    const primCount = dv.getUint32(12, true)
-    const hitCount = dv.getUint32(16, true)
-    const indexSide = dv.getUint32(20, true)
-    const polyBase = 72 + primCount * 48
-    const stringOffset = dv.getUint32(32, true)
-    const stringBytes = dv.getUint32(36, true)
-    const strings = []
-    let p = stringOffset
-    const end = stringOffset + stringBytes
-    while (p < end) {
-      const len = dv.getUint32(p, true)
-      p += 4
-      strings.push(decoder.decode(new Uint8Array(e.memory.buffer, bufPtr + p, len)))
-      p += len
-    }
+    const frame = decodePacked(e, bufPtr, bufCap)
     const sx = canvas.width / LOGICAL_W
     const sy = canvas.height / LOGICAL_H
-    paintPacked(canvas.getContext('2d'), dv, 72, primCount, strings, polyBase, sx, sy)
+    paintPacked(canvas.getContext('2d'), frame, sx, sy, { lineJoin: 'miter' })
     const renderMs = performance.now() - t0
 
     const t1 = performance.now()
@@ -428,18 +256,12 @@ function makeHemochartsRunner(e) {
     scene.getContext('2d').drawImage(canvas, 0, 0)
     live = {
       handle, canvas, scene, flat, count, sx, sy, hovered: -1,
-      axis: {
-        xl: dv.getUint32(40, true) / FP,
-        xh: dv.getUint32(44, true) / FP,
-        xs: dv.getUint32(48, true) / FP,
-        xe: dv.getUint32(52, true) / FP,
-        yl: dv.getUint32(56, true) / FP,
-        yh: dv.getUint32(60, true) / FP,
-        ys: dv.getUint32(64, true) / FP,
-        ye: dv.getUint32(68, true) / FP,
-      },
+      axis: frame.axis,
     }
-    return { renderMs, hitMs, hits: found, prims: primCount, indexedHits: hitCount, indexSide, checksum }
+    return {
+      renderMs, hitMs, hits: found,
+      prims: frame.primCount, indexedHits: frame.hitCount, indexSide: frame.indexSide, checksum,
+    }
   }
 
   function reset() {
@@ -783,21 +605,8 @@ function startStream(e) {
     if (got !== byteLen) throw Error('stream_read returned a short buffer')
     const wasmUs = (performance.now() - t0) * 1000
 
-    const dv = new DataView(e.memory.buffer, bufPtr, bufCap)
-    const primCount = dv.getUint32(12, true)
-    const polyBase = 72 + primCount * 48
-    const stringOffset = dv.getUint32(32, true)
-    const stringBytes = dv.getUint32(36, true)
-    const strings = []
-    let p = stringOffset
-    const end = stringOffset + stringBytes
-    while (p < end) {
-      const len = dv.getUint32(p, true)
-      p += 4
-      strings.push(decoder.decode(new Uint8Array(e.memory.buffer, bufPtr + p, len)))
-      p += len
-    }
-    paintPacked(ctx, dv, 72, primCount, strings, polyBase, sx, sy, true)
+    const frame = decodePacked(e, bufPtr, got)
+    paintPacked(ctx, frame, sx, sy, { batchLines: true, lineJoin: 'miter' })
     const totalMs = performance.now() - t0
 
     emaFps = emaFps * 0.9 + (1000 / dt) * 0.1
@@ -951,23 +760,8 @@ function makeSummaryPainter(e) {
     }
     const got = e.bench_hbar_read(v[0], v[1], v[2], v[3], cssW, cssH, bufPtr, len) >>> 0
     if (got < 72) return
-    const dv = new DataView(e.memory.buffer, bufPtr, got)
-    if (dv.getUint32(0, true) !== BENCH_MAGIC) return
-    const primCount = dv.getUint32(12, true)
-    const polyBase = 72 + primCount * 48
-    const stringOffset = dv.getUint32(32, true)
-    const stringBytes = dv.getUint32(36, true)
-    const strings = []
-    let p = stringOffset
-    const end = stringOffset + stringBytes
-    while (p < end) {
-      const slen = dv.getUint32(p, true)
-      p += 4
-      strings.push(decoder.decode(new Uint8Array(e.memory.buffer, bufPtr + p, slen)))
-      p += slen
-    }
-    paintPacked(canvas.getContext('2d'), dv, 72, primCount, strings, polyBase,
-      canvas.width / cssW, canvas.height / cssH)
+    const frame = decodePacked(e, bufPtr, got)
+    paintPacked(canvas.getContext('2d'), frame, canvas.width / cssW, canvas.height / cssH, { lineJoin: 'miter' })
   }
 
   return {
@@ -1001,13 +795,7 @@ async function start() {
   }
   if (!runBtn || !statusEl || Object.keys(cards).length !== 4) return
 
-  const wasmUrl = new URL('../surface.wasm', import.meta.url)
-  const bytes = await (await fetch(wasmUrl)).arrayBuffer()
-  const { instance: { exports: e } } = await WebAssembly.instantiate(bytes, {})
-  if (WebAssembly.Module.imports(new WebAssembly.Module(bytes)).length) {
-    throw Error('Unexpected Wasm imports')
-  }
-  e.__wasm_call_ctors?.()
+  const e = await loadWasm()
 
   startStream(e)
 

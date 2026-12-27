@@ -1,11 +1,9 @@
 import { createTooltip } from './tooltip.js'
+import { loadWasm, alloc, decodePacked, paintPacked, resizeCanvas } from './canvas_host.js'
 
 // Live European Edge Observability Dashboard: 6 cross-filtered hemocharts
 // views computed in Blood Wasm (`dash_*` exports on surface.wasm) and painted
 // onto Canvas 2D with zero external charting libraries.
-
-const FP = 1024
-const MAGIC = 0x4843424e
 
 const PANELS = [
   { slot: 0, id: 'dash-latency', w: 760, h: 310, sweep: true, filter: null },
@@ -17,141 +15,6 @@ const PANELS = [
 ]
 
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
-
-function alloc(e, len, align = 16) {
-  const ptr = e.blood_alloc(len, align) >>> 0
-  if (!ptr || ptr + len > e.memory.buffer.byteLength) {
-    throw Error(`Wasm allocation failed (${len} bytes)`)
-  }
-  return ptr
-}
-
-function paintRectPattern(ctx, x, y, w, h, pat, ink, scale) {
-  if (!pat || !ink || w <= 1 || h <= 1) return
-  ctx.save()
-  ctx.beginPath()
-  ctx.rect(x, y, w, h)
-  ctx.clip()
-  const step = Math.max(4, scale > 0 ? scale : 6)
-  if (pat === 1 || pat === 17) {
-    ctx.fillStyle = ink
-    const horiz = pat === 17
-    for (let gy = y + step * 0.5; gy < y + h; gy += step) {
-      for (let gx = x + step * 0.5; gx < x + w; gx += step) {
-        const t = horiz ? (gx - x) / Math.max(1, w) : (gy - y) / Math.max(1, h)
-        const r = Math.max(0.6, step * 0.34 * (0.25 + 0.75 * t))
-        ctx.beginPath()
-        ctx.arc(gx, gy, r, 0, Math.PI * 2)
-        ctx.fill()
-      }
-    }
-  } else if (pat === 4 || pat === 5) {
-    ctx.strokeStyle = ink
-    ctx.lineWidth = 1
-    ctx.beginPath()
-    for (let d = -h; d < w + h; d += step) {
-      ctx.moveTo(x + d, y)
-      ctx.lineTo(x + d - h, y + h)
-    }
-    if (pat === 5) {
-      for (let d = -h; d < w + h; d += step) {
-        ctx.moveTo(x + d, y)
-        ctx.lineTo(x + d + h, y + h)
-      }
-    }
-    ctx.stroke()
-  }
-  ctx.restore()
-}
-
-function paintPacked(ctx, dv, primCount, strings, polyBase, sx, sy) {
-  ctx.save()
-  ctx.setTransform(sx, 0, 0, sy, 0, 0)
-  ctx.lineJoin = 'round'
-  for (let i = 0; i < primCount; i++) {
-    const base = 72 + i * 48
-    const uAt = slot => dv.getUint32(base + slot * 4, true)
-    const fAt = slot => dv.getInt32(base + slot * 4, true) / FP
-    const kind = uAt(0)
-    if (kind === 0) {
-      ctx.strokeStyle = strings[uAt(5)] || '#343230'
-      ctx.lineWidth = Math.max(0.25, fAt(6))
-      ctx.beginPath()
-      ctx.moveTo(fAt(1), fAt(2))
-      ctx.lineTo(fAt(3), fAt(4))
-      ctx.stroke()
-    } else if (kind === 1) {
-      const x = fAt(1), y = fAt(2), w = fAt(3), h = fAt(4)
-      const fill = strings[uAt(5)] || ''
-      if (fill) {
-        ctx.fillStyle = fill
-        ctx.fillRect(x, y, w, h)
-      }
-      const pat = uAt(9)
-      if (pat) {
-        paintRectPattern(ctx, x, y, w, h, pat, strings[uAt(10)] || '#090909', fAt(11))
-      }
-      const stroke = strings[uAt(6)] || ''
-      if (stroke && fAt(7) > 0) {
-        ctx.strokeStyle = stroke
-        ctx.lineWidth = fAt(7)
-        ctx.strokeRect(x, y, w, h)
-      }
-    } else if (kind === 2) {
-      const size = fAt(4)
-      ctx.font = `${size}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`
-      ctx.fillStyle = strings[uAt(5)] || '#e3e1dd'
-      ctx.textAlign = ['left', 'center', 'right'][uAt(6)] || 'left'
-      ctx.textBaseline = 'alphabetic'
-      ctx.fillText(strings[uAt(3)] || '', fAt(1), fAt(2))
-    } else if (kind === 3) {
-      ctx.fillStyle = strings[uAt(4)] || '#ff4057'
-      ctx.beginPath()
-      ctx.arc(fAt(1), fAt(2), Math.max(0.1, fAt(3)), 0, Math.PI * 2)
-      ctx.fill()
-    } else if (kind === 4) {
-      const cx = fAt(1), cy = fAt(2), inner = fAt(3), outer = fAt(4)
-      ctx.fillStyle = strings[uAt(7)] || '#ff4057'
-      ctx.beginPath()
-      ctx.arc(cx, cy, outer, fAt(5), fAt(6), false)
-      ctx.arc(cx, cy, inner, fAt(6), fAt(5), true)
-      ctx.closePath()
-      ctx.fill()
-    } else if (kind === 5) {
-      const off = uAt(1) * 2, count = uAt(2)
-      ctx.fillStyle = strings[uAt(3)] || '#ff4057'
-      ctx.beginPath()
-      for (let j = 0; j < count; j++) {
-        const x = dv.getInt32(polyBase + (off + j * 2) * 4, true) / FP
-        const y = dv.getInt32(polyBase + (off + j * 2 + 1) * 4, true) / FP
-        if (j === 0) ctx.moveTo(x, y)
-        else ctx.lineTo(x, y)
-      }
-      ctx.closePath()
-      ctx.fill()
-    }
-  }
-  ctx.restore()
-}
-
-function decodePacked(e, ptr, len) {
-  const dv = new DataView(e.memory.buffer, ptr, len)
-  if (dv.getUint32(0, true) !== MAGIC) throw Error('Invalid packed frame magic')
-  const primCount = dv.getUint32(12, true)
-  const polyBase = 72 + primCount * 48
-  const stringOffset = dv.getUint32(32, true)
-  const stringBytes = dv.getUint32(36, true)
-  const strings = []
-  let p = stringOffset
-  const end = stringOffset + stringBytes
-  while (p < end) {
-    const slen = dv.getUint32(p, true)
-    p += 4
-    strings.push(decoder.decode(new Uint8Array(e.memory.buffer, ptr + p, slen)))
-    p += slen
-  }
-  return { dv, primCount, strings, polyBase }
-}
 
 async function start() {
   const shell = document.getElementById('dash-shell')
@@ -174,10 +37,7 @@ async function start() {
   const regionsEl = document.querySelector('[data-dash-regions]')
   if (!shell || !statusEl) return
 
-  const wasmUrl = new URL('../surface.wasm', import.meta.url)
-  const bytes = await (await fetch(wasmUrl)).arrayBuffer()
-  const { instance: { exports: e } } = await WebAssembly.instantiate(bytes, {})
-  e.__wasm_call_ctors?.()
+  const e = await loadWasm()
 
   const handle = e.dash_open()
   if (!handle) throw Error('dash_open failed')
@@ -212,22 +72,14 @@ async function start() {
   })
 
   function resizeView(v) {
-    const rect = v.canvas.getBoundingClientRect()
-    if (!rect.width || !rect.height) return [1, 1]
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
-    const cw = Math.round(rect.width * dpr)
-    const ch = Math.round(rect.height * dpr)
-    if (v.canvas.width !== cw || v.canvas.height !== ch) {
-      v.canvas.width = cw
-      v.canvas.height = ch
+    const [sx, sy] = resizeCanvas(v.canvas, v.w, v.h)
+    if (v.back && (v.back.width !== v.canvas.width || v.back.height !== v.canvas.height)) {
+      v.back.width = v.canvas.width
+      v.back.height = v.canvas.height
     }
-    if (v.back && (v.back.width !== cw || v.back.height !== ch)) {
-      v.back.width = cw
-      v.back.height = ch
-    }
-    v.sx = cw / v.w
-    v.sy = ch / v.h
-    return [v.sx, v.sy]
+    v.sx = sx
+    v.sy = sy
+    return [sx, sy]
   }
 
   function paintView(v) {
@@ -238,7 +90,7 @@ async function start() {
     const targetCtx = v.backCtx || v.ctx
     targetCtx.setTransform(1, 0, 0, 1, 0, 0)
     targetCtx.clearRect(0, 0, v.canvas.width, v.canvas.height)
-    paintPacked(targetCtx, frame.dv, frame.primCount, frame.strings, frame.polyBase, sx, sy)
+    paintPacked(targetCtx, frame, sx, sy)
     if (v.back) drawLatencyOverlay(v)
   }
 

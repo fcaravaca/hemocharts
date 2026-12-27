@@ -661,14 +661,9 @@ pub fn dash_read_frame(handle: u64, slot: u32, mut out: [u8]) -> u32 {
     let st = std.hot.box_take<DashState>(handle)
     let idx = slot.to_u64()
     let n = if idx < st.frames.len() {
-        let packed = brush_encode(st.frames[idx])
+        let packed = hemocharts.web.pack_frame(st.frames[idx])
         if packed.len() <= out.len() {
-            let i: u64 = 0
-            while i < packed.len() {
-                out[i] = packed[i]
-                i += 1u64
-            }
-            packed.len().to_u32()
+            hemocharts.web.copy_packed(packed.view_of(), mut out)
         } else {
             0u32
         }
