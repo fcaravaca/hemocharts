@@ -374,7 +374,7 @@ let chosen = hemocharts.select_rect(frame, x0, y0, x1, y1)"#
         -> hemocharts.ui.adapter_canvas    // Canvas 2D / WebGPU triangles
         -> hemocharts.web + ui.web         // wasm32 bridge for the playground"#
     s.push(doc_card("Architecture", "05 / PIPELINE", highlight(arch),
-        "Five primitives: Line, Rect, Text, Circle, Sector. The core has no DOM, GPU, UI or JS dependency."))
+        "Six primitives: Line, Rect, Text, Circle, Sector, Polygon. The core has no DOM, GPU or UI dependency."))
 
     s.push("</div>\n")
     s
@@ -1276,9 +1276,9 @@ pub fn site_html() -> str {
 
     // Hero
     s.push("<section class=\"hero\">\n")
-    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>BLOOD 0.0.25</span><span class=\"badge\">Experimental pre-alpha</span><span class=\"rule\"></span><span>Zero JS dependencies · 1 shared Wasm instance</span></div>\n")
+    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>BLOOD 0.0.25</span><span class=\"badge\">Experimental pre-alpha</span><span class=\"rule\"></span><span>Pure Blood core · thin JS host · 1 shared Wasm instance</span></div>\n")
     s.push("<h1 class=\"display\">A zero-dependency charting <em>IR</em> and renderer suite written in <em>Blood</em>.</h1>\n")
-    s.push("<p class=\"hero-lede\">${PROJECT_NAME} turns data into a renderer-independent <code>Frame</code> of drawing primitives in pure Blood, then paints it as standalone SVG or native vector geometry on Canvas 2D. 35 live interactive Wasm charts in six families, four themes, customizable fill patterns, eased animations and a live WebAssembly playground — with no JavaScript charting library, framework or runtime dependency.</p>\n")
+    s.push("<p class=\"hero-lede\">${PROJECT_NAME} turns data into a renderer-independent <code>Frame</code> of drawing primitives in pure Blood, then paints it as standalone SVG or native vector geometry on Canvas 2D. 35 live interactive Wasm charts in six families, four themes, customizable fill patterns, eased animations and a live WebAssembly playground — layout, scales and hit-testing run in Blood WebAssembly, with a thin vanilla JS bridge to Canvas 2D and browser events.</p>\n")
     s.push("<p class=\"hero-warn\"><strong>Experimental pre-alpha.</strong> Built in Blood 0.0.25 to explore zero-dependency data visualization in a new language. Core scales, projections and statistical builders are verified in CI against an independent NumPy/SciPy/Decimal/UTC numerical oracle and invariant tests, though APIs may still evolve before 1.0.</p>\n")
     s.push("<div class=\"cta-row\">\n")
     s.push("<a class=\"btn\" href=\"#playground\">Try Live Playground</a>\n")

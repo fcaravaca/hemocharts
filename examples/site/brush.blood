@@ -93,7 +93,7 @@ let hist = hemocharts.histogram(ys, 16, opts)
 let linked = hemocharts.themed(hist, hemocharts.Theme.blood())"#
     s.push("<pre><code>${highlight(snippet)}</code></pre>\n")
     s.push("</div>\n")
-    s.push("<div class=\"wide-note\"><strong>Shared Wasm surface.</strong> This page loads the same <code>./playground/surface.wasm</code> as the <a href=\"./index.html\">Showcase</a>, <a href=\"./examples.html\">Cookbook</a> and <a href=\"./benchmark.html\">Benchmark</a>, with five dedicated <code>brush_*</code> exports and zero external JS dependencies.</div>\n")
+    s.push("<div class=\"wide-note\"><strong>Shared Wasm surface.</strong> This page loads the same <code>./playground/surface.wasm</code> as the <a href=\"./index.html\">Showcase</a>, <a href=\"./examples.html\">Cookbook</a> and <a href=\"./benchmark.html\">Benchmark</a>, with dedicated <code>brush_*</code> exports and a thin vanilla JS Canvas host.</div>\n")
     s.push("</section>\n")
 
     s.push("<footer class=\"footer\">\n")
