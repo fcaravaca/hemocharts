@@ -5,7 +5,7 @@
 > [!NOTE]
 > **Experimental pre-alpha.** Built out of curiosity to see what data visualization looks like in Blood. Core scales, projections, and statistical builders are verified by mathematical invariant tests and an independent Python numerical oracle (`examples/qa/verify_oracle.py` against NumPy, SciPy, Decimal, and UTC), though APIs may still evolve before `1.0`.
 >
-> **Blood compatibility:** Blood itself is in active pre-alpha development and upstream language/stdlib changes may break this repository at any time. **Last tested Blood version:** `0.0.24` (`426/426` Blood tests + `14/14` numerical oracle checks passing).
+> **Blood compatibility:** Blood itself is in active pre-alpha development and upstream language/stdlib changes may break this repository at any time. **Last tested Blood version:** `0.0.24` (`435/435` Blood tests + `14/14` numerical oracle checks passing).
 >
 > **Live docs & WebAssembly playground:** https://fcaravaca.github.io/hemocharts/
 
@@ -239,9 +239,9 @@ item to toggle it, and press Escape to dismiss the cursor.
 
 ## Animated rendering with hemocharts.fx
 
-[Open the FX playground](https://fcaravaca.github.io/hemocharts/fx.html) to try animated materials on gallery charts. The optional renderer reuses geometry from a Blood `Frame`. The browser host uploads geometry and masks to WebGL2, compiles GLSL from `hemocharts.fx` and handles animation and picking. Switch materials without changing the layout or the selected mark.
+[Open the FX playground](https://fcaravaca.github.io/hemocharts/fx.html) to try animated materials on gallery charts. The optional renderer reuses geometry from a Blood `Frame`. The browser host uploads geometry and masks to WebGL2, compiles GLSL from `hemocharts.fx` and schedules animation. Blood prepares palettes and GPU buffers at build time. A small Blood WebAssembly module handles picking, hover, keyboard navigation, pinned selections and the animation clock. Switch materials without changing the layout or the selected mark.
 
-Add `packages/fx` with `blood pkg add github:fcaravaca/hemocharts@v0.3.0-blood0.0.23 --path=packages/fx --name=hemocharts.fx` (or use a workspace checkout). See `examples/studio/material_host.blood` for the browser integration and `packages/fx/effects/` for the material implementations.
+Add `packages/fx` with `blood pkg add github:fcaravaca/hemocharts@v0.3.0-blood0.0.23 --path=packages/fx --name=hemocharts.fx` (or use a workspace checkout). See `examples/studio/interaction.blood` for the Wasm interaction logic, `examples/studio/material_host.blood` for the browser integration and `packages/fx/effects/` for the material implementations.
 
 ## Integrating the core
 

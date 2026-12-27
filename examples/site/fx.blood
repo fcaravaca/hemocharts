@@ -41,7 +41,7 @@ pub fn fx_html() -> str {
 <p>Use FX for event screens, presentations and editorial charts where motion draws attention to the data. For a dashboard that stays open all day, Canvas avoids the GPU cost of continuous animation.</p>
 <h2>Rendering a Frame with WebGL2</h2>
 <p><code>hemocharts.fx</code> is an optional renderer. Blood lays out the chart once, recording geometry and hit targets in a <code>Frame</code>. A material controls how light, color and motion appear inside those shapes.</p>
-<p>The playground uses precomputed frames. Its JavaScript host uploads geometry or a shape mask to WebGL2, compiles the selected shaders and updates time and pointer position. A material change keeps the selected mark and the original scale.</p>
+<p>Blood prepares palettes and geometry at build time. In the browser, a Blood WebAssembly module runs the animation clock and handles hit testing, hover, keyboard navigation and selection. The JavaScript host forwards browser events, uploads geometry and masks to WebGL2 and schedules the animation. A material change keeps the selected mark and the original scale.</p>
 <p>Add <code>packages/fx</code> via <code>blood pkg add github:fcaravaca/hemocharts@v0.3.0-blood0.0.23 --path=packages/fx --name=hemocharts.fx</code>, or use a workspace checkout.</p>"##)
     let deps = r#"deps: [
     Dep { name: "hemocharts", source: .Workspace }

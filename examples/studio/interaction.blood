@@ -1,0 +1,229 @@
+namespace studio
+
+// Independent state per embedded chart. A hover never overwrites a pin.
+priv struct Interaction {
+    time: f64 = 0.0
+    last: f64 = -1.0
+    paused: bool = false
+    frame: hemocharts.Frame
+    chart: u64 = 0
+    count: u64 = 0
+    hover: i32 = -1
+    pins: Vec<i32> = []
+}
+
+priv fn empty_scene() -> hemocharts.Frame {
+    hemocharts.Frame { width: 960, height: 420, prims: [] }
+}
+
+@export("fx_open")
+pub fn fx_open() -> u64 {
+    std.hot.box_new<Interaction>(move Interaction { frame: empty_scene() })
+}
+
+@export("fx_close")
+pub fn fx_close(handle: u64) {
+    if handle != 0u64 { std.hot.box_drop<Interaction>(handle) }
+}
+
+// Each record is [primitive tag, selectable index, coordinates...]. Multipart
+// regions repeat the index. Only the active chart needs an in-memory hit index.
+priv fn decode_scene(data: [f64], count: u64) -> Option<hemocharts.Frame> {
+    let f = empty_scene()
+    let i = 0u64
+    while i < data.len() {
+        if data.len()-i < 3u64 { return .None }
+        let tag = data[i]
+        let index = data[i+1]
+        if !(index >= 0.0 && index < count.to_f64()) { return .None }
+        i += 2
+        let n = if tag == 5.0 { data[i] } else if tag == 4.0 { 6.0 } else if tag == 3.0 { 3.0 } else { 4.0 }
+        if tag == 5.0 { i += 1 }
+        if !(n >= 3.0 && n <= (data.len()-i).to_f64()) { return .None }
+        let x = data[i]
+        let y = data[i+1]
+        let a = data[i+2]
+        let prim = if tag == 0.0 {
+            hemocharts.Prim.Line { x1:x, y1:y, x2:a, y2:data[i+3], width:10.0, stroke:"" }
+        } else if tag == 1.0 {
+            hemocharts.Prim.Rect { x, y, w:a, h:data[i+3], fill:"" }
+        } else if tag == 3.0 {
+            hemocharts.Prim.Circle { cx:x, cy:y, r:a, fill:"" }
+        } else if tag == 4.0 {
+            hemocharts.Prim.Sector { cx:x, cy:y, inner:a, outer:data[i+3], start:data[i+4], end:data[i+5], fill:"" }
+        } else if tag == 5.0 {
+            let points: Vec<hemocharts.Point> = []
+            for j in 0u64..(n.to_u64()/2u64) {
+                points.push(hemocharts.Point { x:data[i+j*2], y:data[i+j*2+1] })
+            }
+            hemocharts.Prim.Polygon { points: move points, fill:"" }
+        } else { return .None }
+        f.hits.push(hemocharts.Hit { prim:f.prims.len(), series:0, point:index.to_u64() })
+        f.prims.push(move prim)
+        i += n.to_u64()
+    }
+    hemocharts.reindex(mut f)
+    .Some(move f)
+}
+
+priv fn selected(s: Interaction) -> i32 {
+    if s.count == 0 { return -1 }
+    let pin = s.pins[if s.chart < 5 { 0u64 } else { s.chart }]
+    let index = if s.chart == 4 && pin >= 0 { pin / 4 } else { pin }
+    if index < s.count.to_i32() { index } else { -1 }
+}
+
+// Two 16-bit indices, biased by one to reserve zero for no selection.
+priv fn snapshot(s: Interaction) -> u32 {
+    (selected(s)+1).to_u32() + (s.hover+1).to_u32()*65536u32
+}
+
+@export("fx_scene")
+pub fn fx_scene(handle: u64, chart: u32, count: u32, data: [f64]) -> u32 {
+    if handle == 0 || count == 0 || count > 65534 || chart > 1024 { return 4294967295u32 }
+    let .Some(frame) = decode_scene(data, count.to_u64()) else { return 4294967295u32 }
+    let s = std.hot.box_take<Interaction>(handle)
+    s.frame = move frame
+    s.chart = chart.to_u64()
+    s.count = count.to_u64()
+    s.hover = -1
+    while s.pins.len() <= s.chart { s.pins.push(-1i32) }
+    let result = snapshot(s)
+    std.hot.box_put<Interaction>(handle, move s)
+    result
+}
+
+priv fn pick(s: Interaction, x: f64, y: f64) -> i32 {
+    if x < 0.0 || y < 0.0 || x > 960.0 || y > 420.0 { return -1 }
+    // Continuous series select the nearest sample along the time axis.
+    if s.chart == 1 || s.chart == 2 {
+        let best: i32 = -1
+        let distance = 961.0
+        let lo = 960.0
+        let hi = 0.0
+        for hit in s.frame.hits {
+            if s.frame.prims[hit.prim] is .Circle { cx, .. } {
+                lo = std.num.min(lo,cx)
+                hi = std.num.max(hi,cx)
+                if (cx-x).abs() < distance {
+                    distance = (cx-x).abs()
+                    best = hit.point.to_i32()
+                }
+            }
+        }
+        if x < lo-10.0 || x > hi+10.0 { return -1 }
+        return best
+    }
+    if hemocharts.hit_test(s.frame,x,y,0.0) is .Some(hit) { return hit.point.to_i32() }
+    -1
+}
+
+// 0 move, 1 click, 2 leave, 3 previous, 4 next, 5 home, 6 end,
+// 7 clear, 8 select by index (country or route).
+@export("fx_event")
+pub fn fx_event(handle: u64, action: u32, x: f64, y: f64) -> u32 {
+    if handle == 0 { return 0 }
+    let s = std.hot.box_take<Interaction>(handle)
+    if s.count > 0 {
+        let n = s.count.to_i32()
+        let current = selected(s)
+        let next: i32 = -1
+        s.hover = -1
+        if action <= 1 {
+            s.hover = pick(s,x,y)
+            if action == 1 { next = s.hover }
+        } else if action == 3 { next = if current <= 0 { n-1 } else { current-1 } }
+        else if action == 4 { next = (current+1)%n }
+        else if action == 5 { next = 0 }
+        else if action == 6 { next = n-1 }
+        else if action == 8 && x >= 0.0 && x < n.to_f64() { next = x.to_i32() }
+        if next >= 0 || action == 7 {
+            let slot = if s.chart < 5 { 0u64 } else { s.chart }
+            s.pins[slot] = if s.chart == 4 && next >= 0 { next*4 } else { next }
+        }
+    }
+    let result = snapshot(s)
+    std.hot.box_put<Interaction>(handle, move s)
+    result
+}
+
+test "FX hover is temporary and the topmost click survives pointer leave" {
+    let h = fx_open()
+    let bars: Vec<f64> = [1.0,0.0,10.0,10.0,50.0,50.0, 1.0,1.0,40.0,40.0,30.0,30.0]
+    assert fx_scene(h,0,2,bars.view_of()) == 0
+    assert fx_event(h,1,45.0,45.0) == 131074
+    assert fx_event(h,0,20.0,20.0) == 65538
+    assert fx_event(h,2,0.0,0.0) == 2
+    assert fx_event(h,7,0.0,0.0) == 0
+    assert fx_event(h,3,0.0,0.0) == 2
+    assert fx_event(h,4,0.0,0.0) == 1
+    fx_close(h)
+}
+
+test "FX time series share a pin with rings and ignore vertical distance" {
+    let h = fx_open()
+    let samples: Vec<f64> = [3.0,0.0,10.0,40.0,2.0, 3.0,4.0,80.0,30.0,2.0]
+    assert fx_scene(h,1,5,samples.view_of()) == 0
+    assert fx_event(h,1,78.0,300.0) == 327685
+    assert fx_event(h,0,110.0,30.0) == 5
+    let ring: Vec<f64> = [4.0,0.0,50.0,50.0,10.0,30.0,0.0,3.14]
+    assert fx_scene(h,4,2,ring.view_of()) == 2
+    assert fx_event(h,0,50.0,50.0) == 2
+    assert fx_event(h,1,50.0,70.0) == 65537
+    assert fx_scene(h,2,5,samples.view_of()) == 1
+    fx_close(h)
+}
+
+test "FX islands share a country and unrelated charts have independent pins" {
+    let h = fx_open()
+    let islands: Vec<f64> = [5.0,0.0,6.0,0.0,0.0,20.0,0.0,0.0,20.0,
+                            5.0,0.0,6.0,50.0,50.0,70.0,50.0,50.0,70.0]
+    assert fx_scene(h,6,1,islands.view_of()) == 0
+    assert fx_event(h,1,55.0,55.0) == 65537
+    assert fx_event(h,0,5.0,5.0) == 65537
+    assert fx_scene(h,7,1,islands.view_of()) == 0
+    assert fx_scene(h,6,1,islands.view_of()) == 1
+    fx_close(h)
+}
+
+// 0 play, 1 pause, 2 toggle, 3 suspend until the next visible frame.
+@export("fx_playback")
+pub fn fx_playback(handle: u64, action: u32) -> u32 {
+    if handle == 0 { return 1 }
+    let s = std.hot.box_take<Interaction>(handle)
+    if action == 2 { s.paused = !s.paused }
+    else if action <= 1 { s.paused = action == 1 }
+    s.last = -1.0
+    let paused = if s.paused { 1u32 } else { 0u32 }
+    std.hot.box_put<Interaction>(handle, move s)
+    paused
+}
+
+@export("fx_tick")
+pub fn fx_tick(handle: u64, now: f64) -> f64 {
+    if handle == 0 { return 0.0 }
+    let s = std.hot.box_take<Interaction>(handle)
+    if !s.paused && std.f64.is_finite(now) {
+        if s.last >= 0.0 {
+            s.time += std.num.clamp(now-s.last,0.0,60.0)/1000.0
+        }
+        s.last = now
+    }
+    let t = s.time
+    std.hot.box_put<Interaction>(handle, move s)
+    t
+}
+
+test "FX resumes without accumulating time while paused or off screen" {
+    let h = fx_open()
+    assert fx_tick(h,0.0) == 0.0
+    assert fx_tick(h,25.0) == 0.025
+    assert fx_playback(h,1) == 1
+    assert fx_tick(h,500.0) == 0.025
+    assert fx_playback(h,2) == 0
+    assert fx_tick(h,800.0) == 0.025
+    assert fx_playback(h,3) == 0
+    assert fx_tick(h,950.0) == 0.025
+    assert fx_tick(h,975.0) == 0.05
+    fx_close(h)
+}

@@ -3,22 +3,17 @@ namespace studio
 priv fn material_host() -> str {
     r##"
 const $=q=>document.querySelector(q),canvas=$('canvas'), gl=canvas.getContext('webgl2',{premultipliedAlpha:false})
-const names=['Neon','Aurora','Ember','Sanguine'],colors=['#ba8bff','#70f9d1','#ff9841','#ff4962']
-const palettes=[
-  ['37ebff','6539ed','ff78c4','3455ff','cb57ff','28a8d7'],
-  ['47f8d5','6735cb','75baff','128989','c999ff','3154cd'],
-  ['ffbd45','b12615','ff8142','852548','ffe090','eb4916'],
-  ['ff8f87','850e3d','ff4052','6a1335','ffad96','c01733']
-]
+const names=swatches.map(s=>s.name),colors=swatches.map(s=>s.accent)
+const palettes=swatches.map(s=>s.inks),scales=swatches.map(s=>s.scale)
 const shapes=['Bars','Area','Line','Bubble','Doughnut','Sankey','Map']
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 const hero=document.documentElement.classList.contains('hero')
+canvas.setAttribute('aria-valuemin','-1')
 if(hero){
-  canvas.setAttribute('aria-valuemin','-1')
   canvas.setAttribute('aria-keyshortcuts','Space')
   $('#hint').textContent='Use arrow keys to select a bar, Escape to clear and Space to pause or resume.'
 }
-let fx=1,kind=0,hour=-1,hover=-1,program,boxes,marks,time=0,last=0,raf=0,paused=reduced.matches,visible=true
+let fx=1,kind=0,pin=-1,hover=-1,program,boxes,marks,time=0,raf=0,paused=false,visible=true
 const cache=[],starts=new Float32Array(64).fill(-100)
 function fail(message){document.documentElement.classList.add("failed");$('#note').textContent=message;throw Error(message)}
 if(!gl)fail('This preview requires WebGL2. Open the Cookbook for Canvas charts.')
@@ -51,12 +46,36 @@ const geometry=buffer(0,4), motion=buffer(1,1)
 gl.enable(gl.BLEND)
 gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
 // region helpers
-function selected(){return kind>=7?(galleryPins.get(kind)??-1):kind>=5?pinned[kind-5]:kind===4?(hour<0?-1:Math.floor(hour/4)):hour}
+// Transfer only the active scene, in the same logical coordinates as WebGL.
+const response=await fetch('./interaction.wasm')
+if(!response.ok)fail('Could not load the Blood interaction module.')
+const {instance:{exports:input}}=await WebAssembly.instantiate(await response.arrayBuffer(),{})
+input.__wasm_call_ctors?.()
+const handle=input.fx_open()
+if(!handle)fail('Could not initialize chart interaction.')
+window.addEventListener('pagehide',e=>{if(!e.persisted)input.fx_close(handle)})
+let activeScene=-1,lastPointer=null
+function uploadHits(data){
+  lastPointer=null
+  const bytes=data.length*8,ptr=input.blood_alloc(bytes,8)>>>0
+  if(!ptr)fail('Could not allocate chart geometry.')
+  try{
+    new Float64Array(input.memory.buffer,ptr,data.length).set(data)
+    const result=input.fx_scene(handle,kind,marks.length,ptr,data.length)>>>0
+    if(result===0xffffffff)fail('Invalid chart geometry.')
+    applySnapshot(result)
+    activeScene=kind
+  }finally{input.blood_free(ptr,bytes)}
+}
+function applySnapshot(bits){
+  pin=(bits&65535)-1
+  hover=(bits>>>16)-1
+}
 function show(){
-  const j=hover<0?selected():hover
+  const j=hover<0?pin:hover
   const fmt=n=>String(n).padStart(2,'0')+':00'
   const text=j<0?'':kind>=7?marks[j][5]:kind>=5?marks[j][5]+' · '+marks[j][4]:(kind===4?fmt(j*4)+'–'+fmt(j*4+4):fmt(j))+' · '+marks[j][4]
-  if((kind===5||kind===6)&&selected()>=0)$('#legend select').value=selected()
+  if(kind===5||kind===6)$('#legend select').selectedIndex=pin
   outline()
   const m=marks[Math.max(j,0)], dot=$('#marker')
   dot.hidden=(kind!==1&&kind!==2)||j<0
@@ -65,16 +84,17 @@ function show(){
   $('#summary').hidden=kind!==4||j<0
   if(kind===4&&j>=0)$('#summary').innerHTML=m[4]+'<small>'+Math.round(100*m[4]/marks.reduce((s,v)=>s+v[4],0))+'% of day</small>'
   canvas.setAttribute('aria-valuenow',j)
-  canvas.setAttribute('aria-valuetext',text||'No bar selected')
+  canvas.setAttribute('aria-valuetext',text||'No selection')
   canvas.setAttribute('aria-valuemax',marks.length-1)
   $('#motion').textContent=paused?'play':'pause'
   request()
 }
 function setup(){
-  hover=-1
-  marks=scenes[kind]
+  const scene=kind<7?scenes[kind]:gallery[kind-7]
+  const buffers=scene.at(-1)
+  marks=scene[0]
   backdrop.hidden=true
-  shaderShape=Math.min(kind,7)
+  shaderShape=buffers.shape
   $('#labels').replaceChildren()
   $('#legend').hidden=true
   if(kind===4)marks.forEach(([x,y,r,h,v,a,b],j)=>{
@@ -92,10 +112,11 @@ function setup(){
     l.textContent=String(j).padStart(2,'0')+':00'
     $('#labels').append(l)
   })
-  const line=kind===1||kind===2
-  boxes=kind>=5?[[0,0,960,420]]:line?[[marks[0][0],0,marks.at(-1)[0]-marks[0][0],scenes[0][0][1]+scenes[0][0][3]]]:
-    marks.map(([x,y,r,h])=>kind===0?[x,y,r,h]:[x-r,y-r,2*r,2*r])
-  const coords=kind>=7?galleryMask():kind>=5?regions():marks.flatMap(m=>kind===4?[m[5],m[6],m[3]]:[m[0],m[1],0])
+  boxes=buffers.boxes
+  const coords=buffers.samples
+  if(kind>=7)galleryMask()
+  else if(kind>=5)regions()
+  if(activeScene!==kind)uploadHits(buffers.hits)
   program=cache[fx]??=link(fx)
   gl.useProgram(program.p)
   const u=program.u
@@ -106,7 +127,7 @@ function setup(){
   gl.uniform1i(u.count,marks.length)
   if(coords.length)gl.uniform3fv(u['samples[0]'],new Float32Array(coords))
   gl.bindBuffer(gl.ARRAY_BUFFER,geometry)
-  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(boxes.flat()),gl.STATIC_DRAW)
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(boxes),gl.STATIC_DRAW)
   gl.bindBuffer(gl.ARRAY_BUFFER,motion)
   gl.bufferData(gl.ARRAY_BUFFER,starts.fill(-100),gl.DYNAMIC_DRAW)
   document.body.style.setProperty('--accent',colors[fx])
@@ -126,60 +147,55 @@ function setup(){
   $('#note').hidden=kind>=7||showCode
   show()
 }
+function playback(action){
+  paused=!!input.fx_playback(handle,action)
+}
 function request(){if(!raf)raf=requestAnimationFrame(draw)}
 function draw(now){
   raf=0
-  if(!visible||document.hidden){last=0;return}
-  if(!paused&&last)time+=Math.min(.06,(now-last)/1000)
-  last=paused?0:now
+  if(!visible||document.hidden){playback(3);return}
+  time=input.fx_tick(handle,now)
   const dpr=Math.min(devicePixelRatio,2),w=Math.round(canvas.clientWidth*dpr),h=Math.round(canvas.clientHeight*dpr)
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);outline()}
   const u=program.u,line=shaderShape===1||shaderShape===2||shaderShape===5||shaderShape===6||shaderShape===7
   gl.clear(gl.COLOR_BUFFER_BIT)
   gl.uniform1f(u.time,time)
-  gl.uniform1f(u.chosen,line?-1:selected())
+  gl.uniform1f(u.chosen,line?-1:pin)
   gl.uniform1f(u.hovered,line?-1:hover)
-  gl.uniform1f(u.focusId,selected())
+  gl.uniform1f(u.focusId,pin)
   gl.uniform1f(u.pointerId,hover)
   gl.uniform1f(u.stir,0)
-  gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,boxes.length)
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,boxes.length/4)
   if(!paused)request()
 }
-function inspect(j){
-  if(j===hover)return
-  hover=j
-  if(j>=0&&[0,3,4,8].includes(shaderShape)&&!paused){
-    const slot=j
-    starts[slot]=time
-    gl.bufferSubData(gl.ARRAY_BUFFER,slot*4,starts,slot,1)
+const actions={move:0,click:1,leave:2,ArrowLeft:3,ArrowRight:4,Home:5,End:6,Escape:7,select:8}
+function dispatch(action,x=0,y=0){
+  const oldHover=hover,oldPin=pin
+  applySnapshot(input.fx_event(handle,action,x,y))
+  if(hover===oldHover&&pin===oldPin)return
+  if(hover!==oldHover&&hover>=0&&[0,3,4,8].includes(shaderShape)&&!paused){
+    starts[hover]=time
+    gl.bufferSubData(gl.ARRAY_BUFFER,hover*4,starts,hover,1)
   }
   show()
 }
-function pick(e){
-  const rect=canvas.getBoundingClientRect(),a=(e.clientX-rect.left)*960/rect.width,b=(e.clientY-rect.top)*420/rect.height
-  if(kind>=7)return galleryPick(a,b)
-  if(kind>=5)return pickPath(a,b)
-  if(kind===1||kind===2){
-    if(a<marks[0][0]-10||a>marks.at(-1)[0]+10)return -1
-    return marks.reduce((i,m,j)=>Math.abs(a-m[0])<Math.abs(a-marks[i][0])?j:i,0)
-  }
-  return marks.findIndex(([x,y,r,h,v,start,end])=>{
-    if(kind===0)return a>=x&&a<=x+r&&b>=y&&b<=y+h
-    const radius=Math.hypot(a-x,b-y)
-    if(kind===3)return radius<=r
-    return radius>=h&&radius<=r&&(Math.atan2(b-y,a-x)-start+2*Math.PI)%(2*Math.PI)<=end-start
-  })
+function pointer(e,action){
+  const r=canvas.getBoundingClientRect()
+  if(r.width&&r.height)dispatch(action,(e.clientX-r.left)*960/r.width,(e.clientY-r.top)*420/r.height)
 }
-canvas.onpointermove=e=>inspect(pick(e))
-canvas.onpointerleave=()=>inspect(-1)
-canvas.onclick=e=>{const j=pick(e);if(j>=0){pin(j);inspect(j);show()}}
+// Click events can truncate subpixel coordinates. Use the precise position
+// from the same CSS pixel so a thin mark does not move under the pointer.
+canvas.onpointermove=e=>{lastPointer=e;pointer(e,actions.move)}
+canvas.onpointerleave=canvas.onpointercancel=()=>{lastPointer=null;dispatch(actions.leave)}
+canvas.onclick=e=>{
+  const samePixel=lastPointer&&Math.floor(lastPointer.clientX)===e.clientX&&Math.floor(lastPointer.clientY)===e.clientY
+  pointer(samePixel?lastPointer:e,actions.click)
+}
 canvas.onkeydown=e=>{
-  const j=selected(),n=marks.length
-  if(hero&&e.key===' '){e.preventDefault();if(!e.repeat){paused=!paused;show()}return}
-  if(hero&&e.key==='Escape'){hour=-1;hover=-1;show();return}
-  const next={ArrowRight:(j+1)%n,ArrowLeft:j<0?n-1:(j+n-1)%n,Home:0,End:n-1}[e.key]
-  if(next===undefined)return
-  e.preventDefault();pin(next);hover=-1;show()
+  if(hero&&e.key===' '){e.preventDefault();if(!e.repeat){playback(2);show()}return}
+  if(!Object.hasOwn(actions,e.key))return
+  e.preventDefault()
+  dispatch(actions[e.key])
 }
 let shaderShape=0
 const backdrop=document.createElement('canvas')
@@ -211,7 +227,7 @@ function stepChart(delta){
 }
 $('#prev').onclick=()=>stepChart(-1)
 $('#next').onclick=()=>stepChart(1)
-$('#motion').onclick=()=>{paused=!paused;show()}
+$('#motion').onclick=()=>{playback(2);show()}
 $('#code-btn').onclick=()=>{
   showCode=!showCode
   $('#stage').hidden=showCode
@@ -220,10 +236,11 @@ $('#code-btn').onclick=()=>{
   $('#code-btn').textContent=showCode?'Back to chart':'View code'
   $('#note').hidden=kind>=7||showCode
 }
-reduced.onchange=()=>{paused=reduced.matches;show()}
-document.addEventListener('visibilitychange',request)
+reduced.onchange=()=>{playback(Number(reduced.matches));show()}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)playback(3);else request()})
 new ResizeObserver(request).observe(canvas)
 new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;request()}).observe(canvas)
+playback(Number(reduced.matches))
 setup()
 </script></html>"##
 }

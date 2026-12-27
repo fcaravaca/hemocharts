@@ -17,8 +17,9 @@ blood run site.main
 
 # Only the interactive renderer belongs in the published site.
 mkdir -p docs/studio
+blood build examples/studio --target wasm32 --emit cdylib -o docs/studio/interaction.wasm
 blood run studio.main
-chmod 644 docs/studio/{frames.js,materials.html}
+chmod 644 docs/studio/{frames.js,materials.html,interaction.wasm}
 chmod 644 docs/index.html docs/fx.html docs/examples.html docs/demos.html docs/benchmark.html docs/brush.html docs/dashboard.html
 
 # GitHub Pages checks for the presence of .nojekyll; a short note keeps it non-empty.
@@ -29,14 +30,8 @@ rm -rf docs/playground
 mkdir -p docs/playground
 cp -R examples/playground/web/. docs/playground/
 # Natural Earth 110m Europe GeoJSON is fetched lazily by the browser, never embedded in Wasm.
-cp examples/playground/web/europe-110m.geojson docs/playground/europe-110m.geojson
 chmod 644 docs/playground/europe-110m.geojson
-cp examples/playground/web/js/benchmark.js docs/playground/js/benchmark.js
-chmod 644 docs/playground/js/benchmark.js
-cp examples/playground/web/js/brush.js docs/playground/js/brush.js
-chmod 644 docs/playground/js/brush.js
-cp examples/playground/web/js/dashboard.js docs/playground/js/dashboard.js
-chmod 644 docs/playground/js/dashboard.js
+chmod 644 docs/playground/js/*.js
 
 # Brand icon: favicon for the docs pages and the local playground.
 cp assets/hemocharts-icon.svg docs/favicon.svg

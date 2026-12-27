@@ -1,6 +1,7 @@
 Package {
     name: "studio"
     version: "0.1.0"
+    ffi: Ffi { symbols: ["fx_tick", "fx_playback", "fx_open", "fx_scene", "fx_event", "fx_close"] }
     entry: "studio.main"
     deps: [
         Dep { name: "hemocharts", source: .Workspace },
