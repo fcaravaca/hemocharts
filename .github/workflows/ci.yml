@@ -39,6 +39,11 @@ jobs:
       - name: Run test suite
         run: blood test
 
+      # Pull requests run the same check as part of the full docs build.
+      - name: Check public API documentation
+        if: github.event_name != 'pull_request'
+        run: python3 examples/site/api.py --check
+
       - name: Build docs and Wasm modules
         if: github.event_name == 'pull_request'
         run: bash examples/site/build_docs.sh

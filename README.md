@@ -154,13 +154,21 @@ ECharts, and uPlot benchmark results and scripts live in
 
 Requires [Blood](https://github.com/anomalyco/blood) `0.0.25`, `clang` 16+ /
 `lld` / `gcc` for native builds, `clang` 19+ and `wasm-ld` 19 (`BLOOD_WASM_LD`)
-for `--target wasm32`, and Python 3 to serve the playground or run the numerical
-oracle.
+for `--target wasm32`, and Python 3.9+ for the API reference, local server
+and numerical oracle.
+
+Document public declarations, struct fields and enum variants with `///`
+comments in English, before any `@derive` attributes. CI checks the metadata
+reported by `blood map` and `blood show`. Edit the package sources and
+`examples/site/`, then regenerate the site instead of editing `docs/`.
 
 ```sh
 # Check and test the workspace
 blood check
 blood test
+
+# Check public API documentation without building the site
+python3 examples/site/api.py --check
 
 # Fetch the locked runtime and build the site, including both Wasm modules
 blood pkg fetch
