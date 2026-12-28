@@ -2074,7 +2074,7 @@ priv fn is_x_sweep_playground(kind: u64) -> bool {
 }
 
 priv fn is_x_sweep_gallery(card: u64) -> bool {
-    card == 3u64 || card == 4u64 || card == 5u64 || card == 6u64 || card == 9u64 || card == 14u64 || card == 26u64
+    card == 3u64 || card == 4u64 || card == 5u64 || card == 6u64 || card == 9u64 || card == 10u64 || card == 14u64 || card == 26u64
 }
 
 priv fn pick_chart_hit(frame: hemocharts.Frame, px: f64, py: f64, x_sweep: bool) -> Option<hemocharts.Hit> {
