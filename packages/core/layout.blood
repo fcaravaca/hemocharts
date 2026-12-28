@@ -3,18 +3,26 @@ namespace hemocharts
 /// Horizontal text alignment.
 @derive(Copy, Eq)
 pub enum Anchor {
+    /// Align the left edge with x.
     Start
+    /// Center the text on x.
     Middle
+    /// Align the right edge with x.
     End
 }
 
 /// Texture pattern for filled rectangles (bars, areas).
 @derive(Copy, Eq)
 pub enum FillPattern {
+    /// Uniform fill with no texture.
     Solid
+    /// Vary dot size across the mark.
     Halftone
+    /// Overlay parallel scan lines.
     Scanlines
+    /// Apply a stippled dot texture.
     Stipple
+    /// Overlay diagonal hatch lines.
     Hatch
     /// Criss-crossing +45° and -45° engraving lines (double-diagonal lattice).
     Crosshatch
@@ -22,9 +30,13 @@ pub enum FillPattern {
 
 /// One renderer-independent drawing primitive.
 pub enum Prim {
+    /// Straight segment with stroke color and width.
     Line { x1: f64, y1: f64, x2: f64, y2: f64, stroke: str, width: f64 = 1.0 }
+    /// Filled rectangle with optional outline, rounded corners and texture.
     Rect { x: f64, y: f64, w: f64, h: f64, fill: str, stroke: str = "", width: f64 = 0.0, radius: f64 = 0.0, pattern: FillPattern = .Solid, pattern_ink: str = "", pattern_scale: f64 = 0.0, pattern_horizontal: bool = false }
+    /// Label positioned by its baseline and horizontal anchor.
     Text { x: f64, y: f64, text: str, size: f64 = 10.0, fill: str = "#333333", anchor: Anchor = .Start, bold: bool = false }
+    /// Filled disc centered at (cx, cy) with radius r.
     Circle { cx: f64, cy: f64, r: f64, fill: str }
     /// Annular sector: `inner` is 0 for a pie slice, `outer > inner`.
     /// Angles are radians from the positive x axis, growing clockwise on
@@ -37,25 +49,40 @@ pub enum Prim {
 /// Domain and pixel endpoints of one resolved axis.
 @derive(Copy)
 pub struct AxisMap {
+    /// Scale used for conversion between data and screen coordinates.
     pub kind: AxisType
+    /// Lower domain bound.
     pub lo: f64
+    /// Upper domain bound.
     pub hi: f64
+    /// Logical coordinate corresponding to the lower bound.
     pub start: f64
+    /// Logical coordinate corresponding to the upper bound, often smaller on vertical axes.
     pub end: f64
 }
 
 /// A laid-out drawing: canvas size and primitives.
 pub struct Frame {
+    /// Output width in logical units.
     pub width: u64
+    /// Output height in logical units.
     pub height: u64
+    /// Drawing commands in paint order.
     pub prims: Vec<Prim>
+    /// Selectable marks referencing primitive indices.
     pub hits: Vec<Hit> = []
     /// Rebuild with reindex after editing geometry or hit order in place.
     pub index: HitIndex = HitIndex {}
     /// Resolved domains and pixel ranges for interactive viewport math.
     pub x_map: Option<AxisMap> = .None
+    /// Primary vertical mapping, when available.
     pub y_map: Option<AxisMap> = .None
+    /// Right-axis mapping for secondary series, when available.
     pub y2_map: Option<AxisMap> = .None
+    /// Pointer behavior inherited from the chart.
+    pub interaction: Interaction = Interaction {}
+    /// Formatted values by series and point, empty unless tooltips are enabled.
+    pub tooltip_labels: Vec<Vec<str>> = []
     /// Clickable legend entries in frame coordinates.
     pub legend_items: Vec<LegendItem> = []
 }
@@ -350,7 +377,7 @@ priv fn draw_series(mut f: Frame, ink: Theme, j: u64, s: Series, b: Plot) {
                 smooth_segment(mut batch, px, py, x, y, s.color, width)
             } else {
                 if s.kind is .Area {
-                    area_segment(mut batch, px, py, x, y, base, s.color)
+                    area_segment(mut batch, px, py, x, y, base, s.color, ink.pattern is .Halftone)
                     if !(ink.pattern is .Solid) {
                         apply_rect_pattern(mut batch, ink.pattern, pat_ink.clone(), ink.pattern_scale)
                     }
@@ -400,6 +427,7 @@ priv fn minor_grid_color(grid: str) -> str {
     grid.clone()
 }
 
+/// Compute a drawable Frame with the default layout settings, preserving explicit chart colors.
 pub fn layout(c: Chart) -> Frame {
     layout_ink(c, Theme { palette: [], show_grid: false })
 }
@@ -563,6 +591,7 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
     let y2 = AxisMap { kind: c.y2.kind, lo: yr2.lo, hi: yr2.hi, start: bottom, end: top }
     let frame = Frame {
         width, height, prims: move prims, legend_items: move items,
+        interaction: c.interaction.clone(), tooltip_labels: build_tooltips(c),
         x_map: .Some(AxisMap { kind: x_kind, lo: x_lo, hi: x_hi, start: left, end: right }),
         y_map: .Some(y1), y2_map: if dual { .Some(y2) } else { .None }
     }
@@ -705,22 +734,40 @@ priv fn smooth_segment(mut out: Vec<Prim>, px: f64, py: f64, x: f64, y: f64, col
     push_polyline_width(mut out, points, false, color, width)
 }
 
-priv fn area_segment(mut out: Vec<Prim>, px: f64, py: f64, x: f64, y: f64, base: f64, color: str) {
+priv fn area_segment(mut out: Vec<Prim>, px: f64, py: f64, x: f64, y: f64, base: f64, color: str, halftone: bool = false) {
     if px == x { return }
     // Split at zero: a single midpoint sample would erase a narrow
     // segment crossing the baseline. Each half gets its own coverage.
     if (py < base && y > base) || (py > base && y < base) {
         let cross = px + (x-px) * ((base-py)/(y-py))
-        area_band(mut out, px, py, cross, base, base, color)
-        area_band(mut out, cross, base, x, y, base, color)
+        area_band(mut out, px, py, cross, base, base, color, halftone)
+        area_band(mut out, cross, base, x, y, base, color, halftone)
     } else {
-        area_band(mut out, px, py, x, y, base, color)
+        area_band(mut out, px, py, x, y, base, color, halftone)
     }
 }
 
-priv fn area_band(mut out: Vec<Prim>, px: f64, py: f64, x: f64, y: f64, base: f64, color: str) {
+priv fn area_band(mut out: Vec<Prim>, px: f64, py: f64, x: f64, y: f64, base: f64, color: str, halftone: bool) {
     let width = (x-px).abs()
     if width == 0.0 { return }
+    // Halftone density is measured from the curve to the baseline. Horizontal
+    // scanlines would restart the gradient on every row of shallow segments.
+    if halftone {
+        // Two strips per 3-unit dot cell keep the ridge smooth without
+        // emitting a separate background rectangle for every pixel.
+        let n = (width / 1.5).ceil().clamp(1.0, 2048.0).to_u64()
+        let dx = (x - px) / n.to_f64()
+        for i in 0u64..n {
+            let mid = py + (y - py) * ((i.to_f64() + 0.5) / n.to_f64())
+            if mid == base { continue }
+            let left = px + dx * i.to_f64()
+            out.push(.Rect {
+                x: std.num.min(left, left + dx), y: std.num.min(mid, base),
+                w: dx.abs(), h: (mid - base).abs(), fill: color.clone()
+            })
+        }
+        return
+    }
     if width <= 1.0 || py == y {
         let mid = (py+y)/2.0
         if mid != base {

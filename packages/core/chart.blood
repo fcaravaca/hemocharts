@@ -1,23 +1,28 @@
 namespace hemocharts
 
-/// Un punto de datos.
+/// A data sample with an optional bubble radius.
 @derive(Copy)
 pub struct Point {
+    /// Horizontal data coordinate.
     x: f64
+    /// Vertical data coordinate.
     y: f64
     /// Radius in output units for Bubble series.
     radius: f64 = 3.0
 }
 
-/// Ajustes de dibujo.
+/// Canvas dimensions and plot padding.
 @derive(Copy)
 pub struct Options {
+    /// Canvas width in logical units, default 320.
     width: u64 = 320
+    /// Canvas height in logical units, default 200.
     height: u64 = 200
+    /// Outer padding in logical units, default 20.
     pad: f64 = 20.0
 }
 
-/// Lleva `v` del rango [lo, hi] al rango [out_lo, out_hi].
+/// Map `v` from [lo, hi] to [out_lo, out_hi] using linear interpolation.
 pub fn scale(v: f64, lo: f64, hi: f64, out_lo: f64, out_hi: f64) -> f64 {
     if hi <= lo { return out_lo }
     out_lo + (v - lo) * (out_hi - out_lo) / (hi - lo)

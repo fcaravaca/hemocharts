@@ -3,48 +3,74 @@ namespace hemocharts
 /// How a series is drawn.
 @derive(Copy, Eq)
 pub enum SeriesKind {
+    /// Join adjacent samples with straight segments.
     Line
+    /// Draw a vertical bar per sample.
     Bar
+    /// Draw individual points without connecting them.
     Scatter
+    /// Join samples with orthogonal steps.
     Step
+    /// Fill the region between the line and baseline.
     Area
+    /// Join samples with cubic curves.
     Smooth
+    /// Draw independent stems from the baseline.
     Stem
+    /// Draw circles sized by Point.radius.
     Bubble
 }
 
 /// Pattern along a series stroke, measured in logical chart units.
 pub enum StrokeStyle {
+    /// Continuous stroke, the default.
     Solid
+    /// Alternate four units of ink with three units of space, scaled by stroke width.
     Dashed
+    /// Round dots spaced three stroke units apart.
     Dotted
+    /// Alternate a dash with a single dot.
     DashDot
+    /// Alternate a dash with a pair of dots.
     DashDotDot
+    /// Long dashes with a shorter gap.
     LongDash
+    /// Short dashes and gaps of equal length.
     ShortDash
     /// Alternating dash and gap lengths in logical units.
     Custom { segments: Vec<f64> }
 }
 
+/// Shape of a data marker, shared by the plot and its legend.
 @derive(Copy, Eq)
 pub enum MarkerStyle {
+    /// Filled circular marker, the default.
     Circle
+    /// Square with axis-aligned edges.
     Square
+    /// Diamond with vertical and horizontal diagonals.
     Diamond
+    /// Upward-pointing triangle.
     Triangle
+    /// Plus sign with equal arms.
     Cross
 }
 
 /// One named data series.
 pub struct Series {
+    /// Ordered samples in data coordinates.
     pub points: Vec<Point>
+    /// Label used in the legend.
     pub name: str = ""
+    /// Explicit series color, or leave empty for palette assignment when themed.
     pub color: str = "#b3001b"
+    /// Geometry used to draw the samples.
     pub kind: SeriesKind = .Line
     /// Applies to Line, Step, Smooth, Stem and the outline of Area.
     pub stroke_style: StrokeStyle = .Solid
     /// Positive values override Theme.line_width.
     pub stroke_width: f64 = 0.0
+    /// Shape of visible sample markers, circular by default.
     pub marker_style: MarkerStyle = .Circle
     /// Draw selectable samples on stroked series. Scatter and Bubble always show points.
     pub markers: bool = true
@@ -89,21 +115,31 @@ pub enum TickFormat {
 
 /// One axis and its display settings.
 pub struct Axis {
+    /// Scale used to position values, linear by default.
     pub kind: AxisType = .Linear
+    /// Explicit lower bound, or infer it from the data.
     pub min: Option<f64> = .None
+    /// Explicit upper bound, or infer it from the data.
     pub max: Option<f64> = .None
+    /// Fractional domain padding, default 0.05.
     pub pad: f64 = 0.05
+    /// Approximate number of ticks, default 5.
     pub tick_target: u64 = 5
     /// Use the exact data extents on linear axes without padding or tick rounding.
     pub tight: bool = false
+    /// Axis title, empty to omit.
     pub label: str = ""
+    /// Tick label formatting, automatic by default.
     pub format: TickFormat = .Auto
+    /// Category labels in index order.
     pub categories: Vec<str> = []
 }
 
 /// A labeled reference line, shaded band, or point callout across the plot.
 pub enum Annotation {
+    /// Horizontal reference at data coordinate y, with optional label and color.
     HLine { y: f64, label: str = "", color: str = "#7a7a7a" }
+    /// Vertical reference at data coordinate x, with optional label and color.
     VLine { x: f64, label: str = "", color: str = "#7a7a7a" }
     /// Shaded horizontal band between `y0` and `y1` (drawn behind data).
     YBand { y0: f64, y1: f64, label: str = "", fill: str = "#ff405722", color: str = "#ff4057" }
@@ -115,13 +151,21 @@ pub enum Annotation {
 
 /// A whole chart: data, axes, annotations and canvas settings.
 pub struct Chart {
+    /// Data series in drawing order.
     pub series: Vec<Series> = []
+    /// Horizontal axis shared by all series.
     pub x: Axis = Axis {}
+    /// Primary vertical axis.
     pub y: Axis = Axis {}
     /// Right scale appears when at least one series selects it.
     pub y2: Axis = Axis {}
+    /// Reference lines, bands and callouts in data coordinates.
     pub annotations: Vec<Annotation> = []
+    /// Output size and padding.
     pub options: Options = Options {}
+    /// Opt in to hover guides and tooltips in interactive views.
+    pub interaction: Interaction = Interaction {}
+    /// Show the series legend, enabled by default.
     pub legend: bool = true
     /// Disable for static output or one-off queries to avoid building the spatial index.
     pub index_hits: bool = true

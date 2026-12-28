@@ -1,0 +1,73 @@
+namespace hemocharts.ui
+
+priv struct GuideView {
+    frame: hemocharts.Frame
+    selected: Option<hemocharts.Hit> = .None
+}
+
+priv fn draw_view(s: GuideView, mut v: ui.View<Option<hemocharts.Hit>>) {
+    let w = s.frame.width.to_f32()
+    let h = s.frame.height.to_f32()
+    v.stack("chart", ui.Box.fixed(w, h), |mut v| {
+        if s.selected is .Some(hit) {
+            let overlay = s.frame.clone()
+            hemocharts.draw_hover(mut overlay, hit)
+            paint_colored(mut v, overlay, 1.0)
+        } else {
+            paint_colored(mut v, s.frame, 1.0)
+        }
+        v.rect("pointer", ui.Box.fixed(w, h))
+        v.on_input(|move ev| match ev.kind {
+            .Move => {
+                let x = ev.x.to_f64()
+                let y = ev.y.to_f64()
+                let next = hemocharts.hover_hit(s.frame, x, y)
+                .Send(next)
+            }
+            .Leave => .Send(.None)
+            .Cancel => .Send(.None)
+            _ => .Pass
+        })
+        v.describe_image("Interactive chart")
+    })
+}
+
+priv fn on_pick(mut s: GuideView, move hit: Option<hemocharts.Hit>, move cmds: ui.Cmds<Option<hemocharts.Hit>>) -> ui.Cmds<Option<hemocharts.Hit>> {
+    s.selected = hit
+    move cmds
+}
+
+/// Open a native window using the frame's interaction settings.
+/// Returns 0 on close or 2 if the window cannot open.
+pub fn show(move frame: hemocharts.Frame) -> u8 needs { ui.WindowHost } {
+    let w = frame.width.to_f32()
+    let h = frame.height.to_f32()
+    let state = GuideView { frame: move frame }
+    ui.run("hemocharts", w, h, move state, draw_view, on_pick)
+}
+
+/// Open a native window with a guide, overriding the frame's crosshair settings.
+pub fn show_with_crosshair(move frame: hemocharts.Frame, style: hemocharts.Crosshair = hemocharts.Crosshair {}) -> u8 needs { ui.WindowHost } {
+    frame.interaction.crosshair = true
+    frame.interaction.crosshair_style = style.clone()
+    show(move frame)
+}
+
+test "native chart handles pointer movement and exit without changing the source frame" {
+    let c = hemocharts.Chart {
+        series: [hemocharts.Series.area("Visits", [18.0, 29.0, 25.0, 48.0, 31.0, 39.0, 56.0])],
+        interaction: hemocharts.Interaction { crosshair: true, tooltip: true },
+        options: hemocharts.Options { width: 420, height: 240 }
+    }
+    let app = GuideView { frame: c.render(hemocharts.Theme.blood_vault()) }
+    let n = app.frame.prims.len()
+    let w = ui.Scene.open<Option<hemocharts.Hit>>(70, 420.0, 240.0)
+    let sh = ui.Window.headless(.Dark)
+    let _ = w.step_with(app, mut sh, ui.OutlineText {}, draw_view)
+    w.input_with(mut app, .Move { x: 210.0, y: 120.0 }, draw_view, on_pick)
+    assert app.selected is .Some(_)
+    let _ = w.step_with(app, mut sh, ui.OutlineText {}, draw_view)
+    w.input_with(mut app, .Move { x: 500.0, y: 120.0 }, draw_view, on_pick)
+    assert app.selected is .None
+    assert app.frame.prims.len() == n
+}

@@ -78,3 +78,11 @@ test "missing values break the line without shifting x or inserting zeros" {
     assert f.hits[3].point == 3
     assert layout(gapped_values([.None, .None])).hits.is_empty()
 }
+
+test "a single observation after a missing reading stays selectable" {
+    let c = gapped_values([.Some(1.0), .Some(5.0), .None, .Some(5.0)])
+    assert c.series[0].breaks.len() == 1
+    assert c.series[0].breaks[0] == 2
+    assert c.series[0].points[2].x == 3.0
+    assert layout(c).hits.len() == 3
+}

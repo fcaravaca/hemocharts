@@ -16,9 +16,13 @@ pub fn tooltip_axis(pointer: f64, size: f64, viewport: f64, vertical: bool) -> f
 /// Logical keyboard cursor inside a chart viewport, independent of device pixel ratio.
 @derive(Copy)
 pub struct Cursor {
+    /// Horizontal position in logical units.
     pub x: f64 = 0.0
+    /// Vertical position in logical units.
     pub y: f64 = 0.0
+    /// Horizontal movement limit.
     pub width: f64 = 420.0
+    /// Vertical movement limit.
     pub height: f64 = 240.0
 }
 
@@ -53,12 +57,19 @@ pub enum BrushOutcome {
 /// Single-pointer rectangular brush state machine with preview and cancel rollback.
 @derive(Copy)
 pub struct Brush {
+    /// Captured pointer identifier, or -1 when idle.
     pub pointer: i32 = -1
+    /// Left edge of the committed selection, negative when empty.
     pub saved_x: f64 = -1.0
+    /// Top edge of the committed selection.
     pub saved_y: f64 = 0.0
+    /// Committed width restored on cancellation.
     pub saved_w: f64 = 0.0
+    /// Committed height restored on cancellation.
     pub saved_h: f64 = 0.0
+    /// Horizontal coordinate where the drag began.
     pub anchor_x: f64 = 0.0
+    /// Vertical coordinate where the drag began.
     pub anchor_y: f64 = 0.0
 }
 
@@ -109,8 +120,11 @@ pub fn Brush.event(mut b: Brush, action: u32, pointer: i32, x: f64, y: f64, widt
 /// Hover never overwrites a pinned selection.
 @derive(Copy)
 pub struct Selection {
+    /// Number of selectable items.
     pub count: u64 = 0
+    /// Temporary hover index, or -1 when absent.
     pub hover: i32 = -1
+    /// Pinned index restored after hover ends, or -1 when absent.
     pub pin: i32 = -1
 }
 
@@ -208,4 +222,163 @@ test "core Selection preserves pin across hover and wraps keyboard navigation" {
     assert s.pin == 3
     s.step(7u32, -1, 0)
     assert s.pin == -1 && s.active() == -1
+}
+
+/// Pointer behavior for interactive hosts. Static renderers ignore these settings.
+pub struct Interaction {
+    /// Snap to a selectable mark and draw guides. Disabled by default.
+    pub crosshair: bool = false
+    /// Show series and value on hover. Without a guide, pick marks directly.
+    pub tooltip: bool = false
+    /// Horizontal-only guides snap by Y. Other configurations snap by X.
+    pub crosshair_style: Crosshair = Crosshair {}
+}
+
+/// Resolve a pointer in logical frame coordinates using the chart's interaction settings.
+pub fn hover_hit(f: Frame, x: f64, y: f64) -> Option<Hit> {
+    if f.interaction.crosshair {
+        let style = f.interaction.crosshair_style
+        if style.horizontal && !style.vertical { return nearest_y(f, x, y) }
+        return nearest_x(f, x, y)
+    }
+    if f.interaction.tooltip { return hit_test(f, x, y, 5.0) }
+    .None
+}
+
+/// Text for the selected mark, or an empty string when tooltips are disabled.
+pub fn hover_text(f: Frame, hit: Hit) -> str {
+    if !f.interaction.tooltip || hit.series >= f.tooltip_labels.len() { return "" }
+    if hit.point >= f.tooltip_labels[hit.series].len() { return "" }
+    f.tooltip_labels[hit.series][hit.point].clone()
+}
+
+// Format only opted-in charts. Keep original point indices through gaps and clipping.
+priv fn build_tooltips(c: Chart) -> Vec<Vec<str>> {
+    let labels: Vec<Vec<str>> = []
+    if !c.interaction.tooltip { return labels }
+    for s in c.series {
+        let row: Vec<str> = []
+        if !s.hidden {
+            for p in s.points {
+                if !std.f64.is_finite(p.y) { row.push(""); continue }
+                let value = if s.secondary { c.y2.tick_text(p.y, 0.000001) }
+                    else { c.y.tick_text(p.y, 0.000001) }
+                if s.name.is_empty() { row.push(value) }
+                else { row.push("${s.name} · ${value}") }
+            }
+        }
+        labels.push(move row)
+    }
+    labels
+}
+
+/// Append the configured overlay to a fresh frame. Set inline_tooltip to false
+/// when the host displays hover_text in a separate accessible element.
+pub fn draw_hover(mut f: Frame, hit: Hit, inline_tooltip: bool = true) {
+    if hit.prim >= f.prims.len() { return }
+    if f.interaction.crosshair {
+        let style = f.interaction.crosshair_style.clone()
+        crosshair_with(mut f, hit, style)
+    }
+    if !inline_tooltip || !f.interaction.tooltip { return }
+    let text = hover_text(f, hit)
+    if text.is_empty() { return }
+    let .Some((x, y)) = guide_anchor(f.prims[hit.prim]) else { return }
+    let w = text.len.to_f64() * 6.4 + 12.0
+    let tx = tooltip_axis(x, w, f.width.to_f64(), false)
+    let ty = tooltip_axis(y, 22.0, f.height.to_f64(), true)
+    // Polygons keep the tooltip in the vector layer, above the chart's strokes.
+    let border: Vec<Point> = [
+        Point { x: tx - 1.0, y: ty - 1.0 },
+        Point { x: tx + w + 1.0, y: ty - 1.0 },
+        Point { x: tx + w + 1.0, y: ty + 23.0 },
+        Point { x: tx - 1.0, y: ty + 23.0 }
+    ]
+    f.prims.push(.Polygon { points: move border, fill: "#706d68" })
+    let body: Vec<Point> = [
+        Point { x: tx, y: ty },
+        Point { x: tx + w, y: ty },
+        Point { x: tx + w, y: ty + 22.0 },
+        Point { x: tx, y: ty + 22.0 }
+    ]
+    f.prims.push(.Polygon { points: move body, fill: "#141312" })
+    f.prims.push(.Text { x: tx + 6.0, y: ty + 15.0, text, size: 10.0, fill: "#ffffff" })
+}
+
+test "declarative interaction opts into guides, formatted labels and inline tooltips" {
+    let plain = Chart {
+        series: [Series.line("Visits", [10.0, 20.0, 15.0])],
+        options: Options { width: 320, height: 200 }
+    }.render(Theme.blood())
+    assert plain.tooltip_labels.is_empty()
+    assert hover_hit(plain, 160.0, 100.0) is .None
+    let c = Chart {
+        series: [Series.line("Visits", [10.0, 20.0, 15.0])],
+        y: Axis { format: .Affix { suffix: " ms" } },
+        interaction: Interaction { crosshair: true, tooltip: true },
+        options: Options { width: 320, height: 200 }
+    }
+    let f = c.render(Theme.blood())
+    assert f.tooltip_labels.len() == 1u64
+    assert f.tooltip_labels[0][1] == "Visits · 20 ms"
+    let .Circle { cx, cy, .. } = f.prims[f.hits[1].prim] else { assert false; return }
+    let .Some(hit) = hover_hit(f, cx, cy + 18.0) else { assert false; return }
+    assert hit.point == 1u64
+    assert hover_text(f, hit) == "Visits · 20 ms"
+    let n = f.prims.len()
+    let overlay = f.clone()
+    draw_hover(mut overlay, hit, false)
+    assert overlay.prims.len() == n + 3u64
+    let inline = f.clone()
+    draw_hover(mut inline, hit)
+    assert inline.prims.len() == n + 6u64
+    assert inline.prims[n + 3u64] is .Polygon { .. }
+    assert inline.prims[n + 4u64] is .Polygon { .. }
+    assert inline.prims[n + 5u64] is .Text { text, .. } && text == "Visits · 20 ms"
+    let pts: Vec<Point> = [Point { x: 1.0, y: 4.0 }, Point { x: 5.0, y: 9.0 }]
+    let tc = Chart {
+        series: [Series.scatter("Samples", pts)],
+        interaction: Interaction { tooltip: true },
+        options: Options { width: 320, height: 200 }
+    }.render(Theme.blood())
+    let .Circle { cx: sx, cy: sy, .. } = tc.prims[tc.hits[0].prim] else { assert false; return }
+    assert hover_hit(tc, sx, sy) is .Some(h) && h.point == 0u64
+    assert hover_hit(tc, sx, 0.0) is .None
+    let hc = Chart {
+        series: [Series.line("Visits", [10.0, 20.0])],
+        interaction: Interaction {
+            crosshair: true,
+            crosshair_style: Crosshair { vertical: false, horizontal: true }
+        },
+        options: Options { width: 320, height: 200 }
+    }.render(Theme.blood())
+    let .Circle { cx: hx, cy: hy, .. } = hc.prims[hc.hits[0].prim] else { assert false; return }
+    let .Some(horizontal) = hover_hit(hc, hx + 30.0, hy) else { assert false; return }
+    assert horizontal.point == 0u64
+}
+
+test "hidden series and missing values keep tooltip labels aligned" {
+    let a = Series.line("A", [1.0, 2.0])
+    let b = Series.line("B", [3.0, 4.0])
+    b.hidden = true
+    let c = Chart {
+        series: [a, b],
+        interaction: Interaction { tooltip: true },
+        options: Options { width: 320, height: 200 }
+    }
+    let f = c.render(Theme.blood())
+    assert f.tooltip_labels.len() == 2u64
+    assert f.tooltip_labels[0][0] == "A · 1"
+    assert f.tooltip_labels[1].is_empty()
+    let missing = Chart {
+        series: [Series {
+            name: "Signal",
+            points: [Point { x: 0.0, y: 4.0 }, Point { x: 1.0, y: std.f64.NAN }, Point { x: 2.0, y: 8.0 }]
+        }],
+        interaction: Interaction { tooltip: true },
+        options: Options { width: 320, height: 200 }
+    }.render(Theme.blood())
+    assert missing.tooltip_labels[0].len() == 3u64
+    assert missing.tooltip_labels[0][1].is_empty()
+    assert missing.tooltip_labels[0][2] == "Signal · 8"
 }

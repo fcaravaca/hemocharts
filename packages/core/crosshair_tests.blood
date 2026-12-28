@@ -1,0 +1,81 @@
+namespace hemocharts
+
+priv fn sweep_fixture() -> Frame {
+    Frame {
+        width: 120, height: 100,
+        x_map: .Some(AxisMap { kind: .Linear, lo: 0.0, hi: 1.0, start: 10.0, end: 110.0 }),
+        y_map: .Some(AxisMap { kind: .Linear, lo: 0.0, hi: 1.0, start: 90.0, end: 10.0 }),
+        prims: [
+            .Circle { cx: 30.0, cy: 30.0, r: 3.0, fill: "red" },
+            .Circle { cx: 30.0, cy: 70.0, r: 3.0, fill: "blue" },
+            .Rect { x: 87.0, y: 27.0, w: 6.0, h: 6.0, fill: "red" }
+        ],
+        hits: [
+            Hit { series: 0, point: 0, prim: 0 },
+            Hit { series: 1, point: 0, prim: 1 },
+            Hit { series: 0, point: 1, prim: 2 }
+        ]
+    }
+}
+
+test "axis sweeps use perpendicular distance only for ties" {
+    let f = sweep_fixture()
+    assert nearest_x(f, 31.0, 62.0) is .Some(a) && a.series == 1
+    assert nearest_y(f, 85.0, 32.0) is .Some(b) && b.point == 1
+    assert nearest_x(f, 35.0, 70.0, 4.0) is .None
+    assert nearest_y(f, 100.0, 35.0, 5.0) is .Some(_)
+    assert nearest_y(f, 1.0, 30.0) is .None
+    assert nearest_x(f, 30.0, std.f64.NAN) is .None
+    f.x_map = .None
+    assert nearest_x(f, 30.0, 30.0) is .None
+}
+
+test "guides follow both plot axes and leave original marks selectable" {
+    let f = sweep_fixture()
+    let h = f.hits[0]
+    crosshair_with(mut f, h, Crosshair { horizontal: true, highlight: false })
+    assert f.prims.len() == 5
+    assert f.prims[3] is .Line { x1, x2, y1, y2, .. } && x1 == 30.0 && x2 == x1 && y1 == 10.0 && y2 == 90.0
+    assert f.prims[4] is .Line { x1, x2, y1, y2, .. } && x1 == 10.0 && x2 == 110.0 && y1 == 30.0 && y2 == y1
+    assert f.hits.len() == 3
+    assert hit_test(f, 30.0, 30.0, 0.0) is .Some(pick) && pick.prim == 0
+}
+
+test "horizontal bar sweep supports dashed rows without a highlight" {
+    let f = hbar(["A","B"], [1.0, 8.0], Options {}, Theme.blood())
+    let .Some(ym) = f.y_map else { assert false; return }
+    let y = ym.start + (ym.end - ym.start) * 0.25
+    let .Some(hit) = nearest_y(f, 200.0, y) else { assert false; return }
+    assert hit.point == 0
+    let n = f.prims.len()
+    crosshair_with(mut f, hit, Crosshair {
+        vertical: false, horizontal: true, stroke_style: .Dashed, width: 1.5, highlight: false
+    })
+    assert f.prims.len() > n + 1
+    for i in n..f.prims.len() {
+        assert f.prims[i] is .Line { y1, y2, width, .. } && (y1-y).abs() < 1e-6 && y2 == y1 && width == 1.5
+    }
+}
+
+test "highlight-only overlays ignore missing primitives" {
+    let f = sweep_fixture()
+    crosshair(mut f, Hit { series: 0, point: 0, prim: 99 })
+    assert f.prims.len() == 3
+    let h = f.hits[1]
+    crosshair_with(mut f, h, Crosshair { vertical: false })
+    assert f.prims.len() == 5
+    assert f.prims[3] is .Circle { cx, cy, .. } && cx == 30.0 && cy == 70.0
+}
+
+test "crosshair_at returns the drawn hit, snaps horizontal guides by Y and skips misses" {
+    let f = sweep_fixture()
+    assert crosshair_at(mut f, -1.0, 40.0) is .None
+    assert f.prims.len() == 3
+    assert crosshair_at(mut f, 85.0, 70.0) is .Some(a) && a.prim == 2
+    assert f.prims.len() == 6
+    let row = sweep_fixture()
+    let style = Crosshair { vertical: false, horizontal: true, highlight: false }
+    assert crosshair_at(mut row, 85.0, 70.0, style) is .Some(b) && b.prim == 1
+    assert row.prims.len() == 4
+    assert row.prims[3] is .Line { y1, y2, .. } && y1 == 70.0 && y2 == y1
+}

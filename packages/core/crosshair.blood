@@ -1,0 +1,123 @@
+namespace hemocharts
+
+/// Guide lines and point highlight drawn over a Cartesian frame.
+pub struct Crosshair {
+    /// Draw a vertical line through the selected mark.
+    pub vertical: bool = true
+    /// Draw a horizontal line through the selected mark.
+    pub horizontal: bool = false
+    /// Stroke and highlight color, including optional alpha.
+    pub color: str = "#ff4057"
+    /// Line pattern shared with series strokes.
+    pub stroke_style: StrokeStyle = .Solid
+    /// Guide thickness in logical units. Zero hides both lines.
+    pub width: f64 = 1.0
+    /// Draw a contrasting dot even when both guides are disabled.
+    pub highlight: bool = true
+}
+
+priv fn guide_anchor(p: Prim) -> Option<(f64, f64)> {
+    match p {
+        .Circle { cx, cy, .. } => .Some((cx, cy))
+        .Rect { x, y, w, h, .. } => .Some((x + w * 0.5, y + h * 0.5))
+        .Line { x2, y2, .. } => .Some((x2, y2))
+        .Polygon { points, .. } => {
+            if points.is_empty() { return .None }
+            let b = bounds(p)
+            .Some(((b.left + b.right) * 0.5, (b.top + b.bottom) * 0.5))
+        }
+        _ => .None
+    }
+}
+
+priv fn guide_plot(f: Frame) -> Option<Bounds> {
+    let .Some(x) = f.x_map else { return .None }
+    let .Some(y) = f.y_map else { return .None }
+    let w = (x.end - x.start).abs()
+    let h = (y.end - y.start).abs()
+    if !std.f64.is_finite(w) || !std.f64.is_finite(h) || w <= 0.0 || h <= 0.0
+        || w > MAX_DIMENSION.to_f64() || h > MAX_DIMENSION.to_f64() { return .None }
+    .Some(Bounds {
+        left: std.num.min(x.start, x.end), right: std.num.max(x.start, x.end),
+        top: std.num.min(y.start, y.end), bottom: std.num.max(y.start, y.end)
+    })
+}
+
+priv fn inside_guide(b: Bounds, x: f64, y: f64) -> bool {
+    x >= b.left && x <= b.right && y >= b.top && y <= b.bottom
+}
+
+priv fn nearest_axis(f: Frame, px: f64, py: f64, by_x: bool, limit: f64) -> Option<Hit> {
+    let .Some(b) = guide_plot(f) else { return .None }
+    if !inside_guide(b, px, py) || !(limit >= 0.0) { return .None }
+    let best: Option<Hit> = .None
+    let distance = limit
+    let tie = std.f64.INFINITY
+    for hit in f.hits {
+        if hit.prim >= f.prims.len() { continue }
+        let .Some((x, y)) = guide_anchor(f.prims[hit.prim]) else { continue }
+        if !inside_guide(b, x, y) { continue }
+        let dx = (x - px).abs()
+        let dy = (y - py).abs()
+        let d = if by_x { dx } else { dy }
+        let other = if by_x { dy } else { dx }
+        if d < distance || (d == distance && other < tie) {
+            best = .Some(hit)
+            distance = d
+            tie = other
+        }
+    }
+    best
+}
+
+/// Closest selectable mark by screen X, breaking ties by Y. Returns None outside
+/// the plot or without both axis maps. Optional maximum X distance in frame units.
+pub fn nearest_x(f: Frame, x: f64, y: f64, max_distance: f64 = 16384.0) -> Option<Hit> {
+    nearest_axis(f, x, y, true, max_distance)
+}
+
+/// Closest selectable mark by screen Y, breaking ties by X. Returns None outside
+/// the plot or without both axis maps. Optional maximum Y distance in frame units.
+pub fn nearest_y(f: Frame, x: f64, y: f64, max_distance: f64 = 16384.0) -> Option<Hit> {
+    nearest_axis(f, x, y, false, max_distance)
+}
+
+/// Append a vertical guide and a point highlight to a fresh copy of the frame.
+pub fn crosshair(mut f: Frame, hit: Hit) {
+    crosshair_with(mut f, hit, Crosshair {})
+}
+
+/// Append non-selectable guides. Uses mark centers or line endpoints. Restore
+/// the base frame before the next pointer move so overlays do not accumulate.
+pub fn crosshair_with(mut f: Frame, hit: Hit, style: Crosshair) {
+    if hit.prim >= f.prims.len() { return }
+    let .Some(b) = guide_plot(f) else { return }
+    let .Some((x, y)) = guide_anchor(f.prims[hit.prim]) else { return }
+    if !inside_guide(b, x, y) { return }
+    if style.width > 0.0 && std.f64.is_finite(style.width) {
+        let pattern = stroke_pattern(style.stroke_style, style.width)
+        if style.vertical {
+            stroke_marks(mut f.prims, pattern, 0.0, x, b.top, 0.0, 1.0, b.bottom - b.top, style.color, style.width)
+        }
+        if style.horizontal {
+            stroke_marks(mut f.prims, pattern, 0.0, b.left, y, 1.0, 0.0, b.right - b.left, style.color, style.width)
+        }
+    }
+    if style.highlight {
+        f.prims.push(.Circle { cx: x, cy: y, r: 5.0, fill: style.color.clone() })
+        f.prims.push(.Circle { cx: x, cy: y, r: 2.5, fill: "#ffffff" })
+    }
+}
+
+/// Snap a pointer in frame units, draw the guide and return the hit for a tooltip.
+/// Horizontal-only guides snap by Y, otherwise by X. Outside the plot the frame
+/// is unchanged. Start with a fresh frame on each move to avoid stacking guides.
+pub fn crosshair_at(mut frame: Frame, x: f64, y: f64, style: Crosshair = Crosshair {}) -> Option<Hit> {
+    let hit = if style.horizontal && !style.vertical {
+        nearest_y(frame, x, y)
+    } else {
+        nearest_x(frame, x, y)
+    }
+    if hit is .Some(h) { crosshair_with(mut frame, h, style) }
+    hit
+}
