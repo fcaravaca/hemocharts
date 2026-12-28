@@ -657,7 +657,7 @@ priv fn copy_script() -> str {
 }
 
 // ---------------------------------------------------------------------------
-// Cookbook snippets: real gallery.blood data, constructors and render calls
+// Cookbook snippets: real hemocharts.gallery data, constructors and render calls
 // ---------------------------------------------------------------------------
 
 priv fn gallery_snippet(card: u64) -> str {
@@ -1424,7 +1424,7 @@ pub fn site_html() -> str {
   <div class="pkg-branches">
     <div class="pkg-opt" data-b="1">
       <div class="pkg-head"><span class="pkg-name">hemocharts.svg</span><span class="pkg-path">packages/svg</span></div>
-      <p class="pkg-copy"><strong>Export static SVG.</strong> Standalone vector documents for reports, articles, or static sites.</p>
+      <p class="pkg-copy"><strong>Export static files.</strong> SVG, PNG and vector PDF documents for reports, articles, or static sites.</p>
       <div class="pkg-foot">Requires: core</div>
     </div>
     <div class="pkg-opt" data-b="2">
@@ -1460,7 +1460,7 @@ pub fn site_html() -> str {
     s.push("<li><span>FillPattern</span>: Solid, Halftone, Scanlines, Stipple, Hatch, Crosshatch</li>\n")
     s.push("<li><span>Reveal</span> &amp; <span>interpolate_eased</span> animations</li>\n")
     s.push("<li><span>hit_test</span>, <span>select_rect</span>, zoom &amp; pan</li>\n")
-    s.push("<li><span>Wasm32</span> Canvas 2D playground and SVG renderer</li>\n")
+    s.push("<li><span>Wasm32</span> Canvas 2D playground, SVG/PNG/PDF exporters</li>\n")
     s.push("<li><span>Verified core</span> — 400+ Blood tests + 14-check NumPy/SciPy/Decimal/UTC numerical oracle in CI</li>\n")
     s.push("</ul></div>\n")
     s.push("<div class=\"status-card\"><h3>Pre-alpha caveats</h3><ul>\n")

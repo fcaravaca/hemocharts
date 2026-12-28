@@ -1,0 +1,203 @@
+namespace hemocharts.svg
+
+priv fn png_u32be(data: [u8], at: u64) -> u64 {
+    data[at].to_u64() * 16777216u64 + data[at + 1u64].to_u64() * 65536u64
+        + data[at + 2u64].to_u64() * 256u64 + data[at + 3u64].to_u64()
+}
+
+priv fn png_decode_test_rgba(data: [u8], w: u64, h: u64) -> Vec<u8> {
+    let idat_at = 46u64
+    let n = png_u32be(data, idat_at)
+    let z = data[(idat_at + 8u64)..(idat_at + 8u64 + n)]
+    let raw = std.compress.deflate.inflate_zlib(z, std.compress.deflate.Options { max_out: h * (1u64 + w * 4u64) }) ?? []
+    let out: Vec<u8> = []
+    for y in 0..h {
+        for x in 0..(w * 4u64) { out.push(raw[y * (1u64 + w * 4u64) + 1u64 + x]) }
+    }
+    out
+}
+
+test "png encodes a valid RGBA image with alpha and solid pixels" {
+    let f = hemocharts.Frame {
+        width: 2u64,
+        height: 2u64,
+        prims: [
+            hemocharts.Prim.Rect { x: 0.0, y: 0.0, w: 1.0, h: 1.0, fill: "#ff4057" }
+        ]
+    }
+    let bytes = png(f)
+    assert bytes.len() > 60u64
+    assert bytes[0u64] == 137u8 && bytes[1u64] == 80u8 && bytes[2u64] == 78u8 && bytes[3u64] == 71u8
+    assert png_u32be(bytes, 16u64) == 2u64 && png_u32be(bytes, 20u64) == 2u64
+    assert bytes[25u64] == 6u8 && bytes[24u64] == 8u8
+    let px = png_decode_test_rgba(bytes, 2u64, 2u64)
+    assert px[0u64] == 255u8 && (px[1u64].to_i32() - 64).abs() <= 1 && (px[2u64].to_i32() - 87).abs() <= 1
+    assert px[3u64] == 255u8
+    assert px[4u64] == 0u8 && px[7u64] == 0u8
+}
+
+test "png renders shapes, patterns, and text" {
+    let f = hemocharts.Frame {
+        width: 120u64,
+        height: 60u64,
+        prims: [
+            hemocharts.Prim.Rect { x: 0.0, y: 0.0, w: 120.0, h: 60.0, fill: "#090909" },
+            hemocharts.Prim.Rect {
+                x: 4.0, y: 4.0, w: 40.0, h: 24.0, fill: "#ff4057", radius: 4.0,
+                pattern: .Halftone, pattern_ink: "#090909"
+            },
+            hemocharts.Prim.Line { x1: 4.0, y1: 34.0, x2: 116.0, y2: 34.0, stroke: "#e3e1dd", width: 1.5 },
+            hemocharts.Prim.Circle { cx: 70.0, cy: 18.0, r: 9.0, fill: "#ffe6a3" },
+            hemocharts.Prim.Sector {
+                cx: 98.0, cy: 18.0, inner: 0.0, outer: 11.0, start: 0.0, end: 2.4, fill: "#ff8fb1"
+            },
+            hemocharts.Prim.Polygon {
+                points: [
+                    hemocharts.Point { x: 60.0, y: 42.0 },
+                    hemocharts.Point { x: 80.0, y: 42.0 },
+                    hemocharts.Point { x: 70.0, y: 56.0 }
+                ],
+                fill: "#e3e1dd"
+            },
+            hemocharts.Prim.Text { x: 60.0, y: 31.0, text: "A·B", size: 12.0, fill: "#ffffff", anchor: .Middle }
+        ]
+    }
+    let bytes = png(f)
+    assert png_u32be(bytes, 16u64) == 120u64 && png_u32be(bytes, 20u64) == 60u64
+    let px = png_decode_test_rgba(bytes, 120u64, 60u64)
+    // Background and red patterned bar are both present.
+    let bg = px[(2u64 * 120u64 + 2u64) * 4u64]
+    assert bg <= 12u8
+    let red = px[(10u64 * 120u64 + 10u64) * 4u64]
+    assert red >= 180u8
+    assert px[3u64] == 255u8
+
+    let doubled = png_scaled(f, 2.0)
+    assert png_u32be(doubled, 16u64) == 240u64 && png_u32be(doubled, 20u64) == 120u64
+}
+
+test "render_png_themed encodes a themed chart" {
+    let c = hemocharts.Chart {
+        series: [hemocharts.Series.bar("A", [10.0, 20.0, 15.0])],
+        options: hemocharts.Options { width: 180u64, height: 110u64 }
+    }
+    let bytes = render_png_themed(c, hemocharts.Theme.blood())
+    assert bytes[0u64] == 137u8 && png_u32be(bytes, 16u64) == 180u64
+}
+
+test "pdf emits a valid document structure and vector operators" {
+    let f = hemocharts.Frame {
+        width: 200u64,
+        height: 100u64,
+        prims: [
+            hemocharts.Prim.Rect {
+                x: 0.0, y: 0.0, w: 200.0, h: 100.0, fill: "#090909",
+                pattern: .Hatch, pattern_ink: "#23211e"
+            },
+            hemocharts.Prim.Rect { x: 10.0, y: 10.0, w: 30.0, h: 20.0, fill: "#ff4057" },
+            hemocharts.Prim.Line { x1: 10.0, y1: 40.0, x2: 190.0, y2: 40.0, stroke: "#e3e1dd", width: 1.0 },
+            hemocharts.Prim.Circle { cx: 60.0, cy: 50.0, r: 8.0, fill: "#ffe6a3" },
+            hemocharts.Prim.Sector {
+                cx: 90.0, cy: 50.0, inner: 3.0, outer: 12.0, start: 0.0, end: 5.0, fill: "#ff8fb1"
+            },
+            hemocharts.Prim.Polygon {
+                points: [
+                    hemocharts.Point { x: 10.0, y: 70.0 },
+                    hemocharts.Point { x: 30.0, y: 70.0 },
+                    hemocharts.Point { x: 20.0, y: 90.0 }
+                ],
+                fill: "#e3e1dd"
+            },
+            hemocharts.Prim.Text { x: 100.0, y: 80.0, text: "A (B) \\ C", size: 12.0, fill: "#ffffff", anchor: .Middle, bold: true }
+        ]
+    }
+    let bytes = pdf_named(f, "My (Chart)")
+    let doc = std.text.from_utf8_lossy(bytes)
+    assert doc.starts_with("%PDF-1.4")
+    assert doc.ends_with("%%EOF\n")
+    assert doc.contains("/MediaBox [0 0 200 100]")
+    assert doc.contains("10 70 30 20 re\n")
+    assert doc.contains("/Type /Catalog")
+    assert doc.contains("/Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold")
+    assert doc.contains("/Title (My \\(Chart\\))")
+    assert doc.contains(" re\n")
+    assert doc.contains(" c\n")
+    assert doc.contains("BT\n/F2 12 Tf")
+    assert doc.contains("A \\(B\\) \\\\ C")
+    assert doc.contains("f*")
+    assert doc.contains("W n")
+    assert doc.contains("\nxref\n0 ")
+    assert doc.contains("startxref\n")
+    assert doc.contains("\n%%EOF\n")
+}
+
+test "render_pdf_themed encodes a themed chart" {
+    let c = hemocharts.Chart {
+        series: [hemocharts.Series.line("A", [3.0, 7.0, 5.0])],
+        options: hemocharts.Options { width: 180u64, height: 110u64 }
+    }
+    let doc = std.text.from_utf8_lossy(render_pdf_themed(c, hemocharts.Theme.blood()))
+    assert doc.contains("/MediaBox [0 0 180 110]")
+    assert doc.contains("BT\n")
+}
+
+
+test "pdf encodes WinAnsi Euro and closes sector arcs at the exact endpoint" {
+    let f = hemocharts.Frame {
+        width: 100u64,
+        height: 60u64,
+        prims: [
+            hemocharts.Prim.Text { x: 10.0, y: 20.0, text: "€1k", size: 10.0, fill: "#ffffff" },
+            hemocharts.Prim.Sector { cx: 0.0, cy: 0.0, inner: 0.0, outer: 10.0, start: 0.0, end: 1.5707963267948966, fill: "#ff4057" },
+            hemocharts.Prim.Sector { cx: 0.0, cy: 0.0, inner: 3.0, outer: 10.0, start: 0.0, end: 1.5707963267948966, fill: "#ff4057" }
+        ]
+    }
+    let doc = std.text.from_utf8_lossy(pdf(f))
+    assert doc.contains("(\\2001k) Tj")
+    // Outer arc ends at (0, 10) on screen -> PDF y = 50; inner arc starts there too.
+    assert doc.contains("0 50 l\n")
+    assert doc.contains("0 57 l\n")
+}
+
+test "png renders Euro and typographic glyphs instead of question marks" {
+    let f = hemocharts.Frame {
+        width: 30u64,
+        height: 24u64,
+        prims: [
+            hemocharts.Prim.Text { x: 2.0, y: 18.0, text: "€", size: 16.0, fill: "#ffffff" }
+        ]
+    }
+    assert png_extra_glyph(0x20ACu32) == 95i64
+    assert png_glyph_index(0x20ACu32) == 95u64
+    let bytes = png(f)
+    let px = png_decode_test_rgba(bytes, 30u64, 24u64)
+    let lit: u64 = 0
+    let i: u64 = 0
+    while i < 30u64 * 24u64 {
+        if px[i * 4u64 + 3u64] > 0u8 { lit += 1u64 }
+        i += 1u64
+    }
+    assert lit > 12u64
+}
+
+
+test "empty, none, and transparent fills parse as alpha zero in PNG and PDF" {
+    for color in ["", "none", "transparent"] {
+        let pc = png_parse_color(color)
+        assert pc.a == 0.0
+        let dc = pdf_parse_color(color)
+        assert dc.a == 0.0
+    }
+    let f = hemocharts.Frame {
+        width: 20u64,
+        height: 20u64,
+        prims: [
+            hemocharts.Prim.Rect { x: 2.0, y: 2.0, w: 16.0, h: 16.0, fill: "transparent", stroke: "#ff4057", width: 2.0 }
+        ]
+    }
+    let png_bytes = png(f.clone())
+    let px = png_decode_test_rgba(png_bytes, 20u64, 20u64)
+    assert px[(10u64 * 20u64 + 10u64) * 4u64 + 3u64] == 0u8
+    let doc = std.text.from_utf8_lossy(pdf(f))
+    assert !doc.contains("0.502 0.502 0.502 rg")
+}

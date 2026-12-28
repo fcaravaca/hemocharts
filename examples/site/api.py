@@ -47,7 +47,8 @@ if args.check:
 
 packages = {
     'core': 'Build a chart, compute its geometry and query the resulting Frame.',
-    'svg': 'Export a Frame as SVG for documents and static pages.',
+    'svg': 'Export a Frame as SVG, PNG or vector PDF for documents and static pages.',
+    'gallery': 'Deterministic 35-card gallery fixtures and metadata layered on the core.',
     'web': 'Encode a Frame for Canvas 2D and connect a Wasm surface.',
     'ui': 'Draw a Frame on a Blood UI canvas.',
     'fx': 'Apply animated WebGL2 materials to chart geometry.',
@@ -117,9 +118,9 @@ groups = {
         'Interaction & zoom': 'interaction viewport selection hit crosshair',
         'Animation': 'animation',
         'Frame & geometry': 'layout legend paths',
-        'Gallery examples': 'gallery',
     },
-    'svg': {'Chart rendering': 'render', 'Frame export': 'svg'},
+    'svg': {'Chart rendering': 'render', 'Frame export': 'svg', 'PNG export': 'png', 'PDF export': 'pdf'},
+    'gallery': {'Gallery fixtures': 'gallery'},
     'ui': {'Interactive windows': 'interactive', 'Canvas adapter': 'adapter', 'Drawing primitives': 'adapter_canvas'},
     'web': {'Surface lifecycle': 'bridge', 'Frame encoding': 'pack'},
     'fx': {'Materials': 'materials gpu', 'Animation': 'clock', 'Geometry & buffers': 'fx buffers',

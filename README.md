@@ -117,13 +117,28 @@ Start with [the package guide](https://fcaravaca.github.io/hemocharts/#packages)
 | Path | Package | Contents |
 | --- | --- | --- |
 | `packages/core` | `hemocharts` | Pure model (`Chart`, `Series`, `Axis`, `Annotation`, `Theme`, `FillPattern`), scales, ticks, layout to `Frame`/`Prim`, builders for all chart types, `hit_test`, `select_rect`, zoom/pan, patterns, and frame interpolation. Zero dependencies. |
-| `packages/svg` | `hemocharts.svg` | SVG renderer (`svg(Frame) -> str`, `svg_named`) with `<pattern>` fill overlays and helpers. |
+| `packages/svg` | `hemocharts.svg` | Static exporters: SVG (`svg`, `svg_named`), PNG (`png`, `png_scaled`, `render_png*`) and vector PDF (`pdf`, `pdf_named`, `render_pdf*`). Keeps the historical package name for now; rename planned as a documented breaking change. |
+| `packages/gallery` | `hemocharts.gallery` | Deterministic 35-card gallery fixtures, metadata, themes and tooltips layered on top of the core. Used by the examples, site, playground and demos, not by the chart engine itself. |
 | `packages/ui` | `hemocharts.ui` | `Frame` -> `ui.View` adapters (`adapter_canvas` for vector-triangle Canvas 2D / WebGPU rendering and `adapter` for custom styles). |
 | `packages/web` | `hemocharts.web` | Binary `Frame` encoder for Canvas 2D (`pack_frame`) and a bridge over `ui.web` (`open`/`close`/`step`/`edit`/`read_*` helpers for Wasm `@export` entry points). |
 | `packages/fx` | `hemocharts.fx` | Optional animated materials and GLSL ES 3.00 shader sources for WebGL2. |
 | `examples/playground` | `playground` | Wasm playground with Blood UI controls and a separate Canvas 2D chart, 35-card gallery, brush + linked histogram, 6-panel dashboard, and live 4-engine benchmark. |
 | `examples/studio` | `studio` | FX WebGL2 lab and Wasm interaction module (`interaction.wasm`). |
 | `examples/gallery`, `examples/preview` | `gallery`, `preview` | Standalone HTML/SVG galleries (no UI or Wasm required). |
+
+## PNG and PDF export
+
+`hemocharts.svg` also exports static PNG and vector PDF from a `Frame` or `Chart`:
+
+```blood
+let png_bytes = hemocharts.svg.render_png_themed(chart, hemocharts.Theme.blood())
+std.sys.Fs.write("chart.png", png_bytes)?
+
+let pdf_bytes = hemocharts.svg.render_pdf_themed(chart, hemocharts.Theme.blood())
+std.sys.Fs.write("chart.pdf", pdf_bytes)?
+```
+
+`png(frame)` and `pdf(frame)` take a laid-out `Frame`; `png_scaled(frame, scale)` renders at a higher pixel density. PNG keeps alpha, antialiased shapes, patterns and labels; PDF remains vector and uses standard Helvetica fonts. The package still lives at `packages/svg` under the `hemocharts.svg` name for compatibility; a future breaking release will rename it to reflect all export formats.
 
 ## Integrating the core
 

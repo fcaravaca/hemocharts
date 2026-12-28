@@ -1,0 +1,573 @@
+namespace hemocharts.svg
+
+// Pure-Blood rasterizer and PNG encoder for Frame. Shapes are antialiased by
+// 2x2 supersampling; text uses a compact embedded monospace bitmap font so the
+// exporter stays dependency-free and works in native builds and Wasm alike.
+
+@derive(Copy)
+priv struct PngColor {
+    r: f64
+    g: f64
+    b: f64
+    a: f64 = 1.0
+}
+
+priv struct PngRaster {
+    w: u64
+    h: u64
+    px: Vec<u8>
+}
+
+priv struct PngFont {
+    regular: Vec<u8>
+    bold: Vec<u8>
+}
+
+priv fn png_hex_value(c: u8) -> u64 {
+    if c >= 0x30u8 && c <= 0x39u8 { return (c - 0x30u8).to_u64() }
+    if c >= 0x41u8 && c <= 0x46u8 { return (c - 0x41u8 + 10u8).to_u64() }
+    if c >= 0x61u8 && c <= 0x66u8 { return (c - 0x61u8 + 10u8).to_u64() }
+    0u64
+}
+
+priv fn png_parse_color(s: str) -> PngColor {
+    if s.is_empty() || s == "none" || s == "transparent" { return PngColor { r: 0.0, g: 0.0, b: 0.0, a: 0.0 } }
+    if (s.len() == 7u64 || s.len() == 9u64) && std.text.byte(s, 0u64) == 0x23u8 {
+        let r = (png_hex_value(std.text.byte(s, 1u64)) * 16u64 + png_hex_value(std.text.byte(s, 2u64))).to_f64() / 255.0
+        let g = (png_hex_value(std.text.byte(s, 3u64)) * 16u64 + png_hex_value(std.text.byte(s, 4u64))).to_f64() / 255.0
+        let b = (png_hex_value(std.text.byte(s, 5u64)) * 16u64 + png_hex_value(std.text.byte(s, 6u64))).to_f64() / 255.0
+        let a = if s.len() == 9u64 {
+            (png_hex_value(std.text.byte(s, 7u64)) * 16u64 + png_hex_value(std.text.byte(s, 8u64))).to_f64() / 255.0
+        } else { 1.0 }
+        return PngColor { r, g, b, a }
+    }
+    PngColor { r: 0.5, g: 0.5, b: 0.5, a: 1.0 }
+}
+
+priv fn png_alpha_color(c: PngColor, a: f64) -> PngColor {
+    PngColor { r: c.r, g: c.g, b: c.b, a: c.a * std.num.clamp(a, 0.0, 1.0) }
+}
+
+priv fn png_raster_new(w: u64, h: u64) -> PngRaster {
+    PngRaster { w, h, px: Vec.filled<u8>(w * h * 4u64, 0u8) }
+}
+
+priv fn png_byte(v: f64) -> u8 {
+    let n = (std.num.clamp(v, 0.0, 1.0) * 255.0 + 0.5).floor().to_u64()
+    if n > 255u64 { 255u8 } else { n.to_u8() }
+}
+
+priv fn png_blend(mut r: PngRaster, x: i64, y: i64, c: PngColor, cov: f64) {
+    if x < 0 || y < 0 || x.to_u64() >= r.w || y.to_u64() >= r.h { return }
+    let sa = std.num.clamp(c.a * cov, 0.0, 1.0)
+    if sa <= 0.0 { return }
+    let idx = (y.to_u64() * r.w + x.to_u64()) * 4u64
+    let da = r.px[idx + 3u64].to_f64() / 255.0
+    let oa = sa + da * (1.0 - sa)
+    if oa <= 1e-9 { return }
+    let keep = da * (1.0 - sa)
+    r.px[idx] = png_byte((c.r * sa + r.px[idx].to_f64() / 255.0 * keep) / oa)
+    r.px[idx + 1u64] = png_byte((c.g * sa + r.px[idx + 1u64].to_f64() / 255.0 * keep) / oa)
+    r.px[idx + 2u64] = png_byte((c.b * sa + r.px[idx + 2u64].to_f64() / 255.0 * keep) / oa)
+    r.px[idx + 3u64] = png_byte(oa)
+}
+
+priv fn png_sd_rect(px: f64, py: f64, x: f64, y: f64, w: f64, h: f64, radius: f64) -> f64 {
+    let hw = w * 0.5
+    let hh = h * 0.5
+    let rr = std.num.clamp(radius, 0.0, std.num.min(hw, hh))
+    let qx = (px - (x + hw)).abs() - (hw - rr)
+    let qy = (py - (y + hh)).abs() - (hh - rr)
+    let ax = std.num.max(qx, 0.0)
+    let ay = std.num.max(qy, 0.0)
+    let outside = (ax * ax + ay * ay).sqrt()
+    outside + std.num.min(std.num.max(qx, qy), 0.0) - rr
+}
+
+priv fn png_bounds_i(minx: f64, miny: f64, maxx: f64, maxy: f64, w: u64, h: u64) -> (i64, i64, i64, i64) {
+    let ix0 = std.num.clamp((minx - 1.0).floor(), 0.0, w.to_f64()).to_i64()
+    let iy0 = std.num.clamp((miny - 1.0).floor(), 0.0, h.to_f64()).to_i64()
+    let ix1 = std.num.clamp((maxx + 1.0).ceil(), 0.0, w.to_f64()).to_i64()
+    let iy1 = std.num.clamp((maxy + 1.0).ceil(), 0.0, h.to_f64()).to_i64()
+    (ix0, iy0, ix1, iy1)
+}
+
+priv fn png_draw_rect(mut r: PngRaster, x: f64, y: f64, w: f64, h: f64, radius: f64, fill: str, stroke: str, width: f64, pattern: hemocharts.FillPattern, pattern_ink: str, pattern_scale: f64, pattern_horizontal: bool) {
+    if w <= 0.0 || h <= 0.0 { return }
+    let fill_c = png_parse_color(fill)
+    let stroke_c = png_parse_color(stroke)
+    let has_fill = fill_c.a > 0.0
+    let has_stroke = !stroke.is_empty() && width > 0.0 && stroke_c.a > 0.0
+    if has_fill || has_stroke {
+        let (x0, y0, x1, y1) = png_bounds_i(x - width * 0.5, y - width * 0.5, x + w + width * 0.5, y + h + width * 0.5, r.w, r.h)
+        let iy = y0
+        while iy < y1 {
+            let ix = x0
+            while ix < x1 {
+                let cf: f64 = 0.0
+                let cs: f64 = 0.0
+                for oy in 0..2u64 {
+                    for ox in 0..2u64 {
+                        let sx = ix.to_f64() + 0.25 + ox.to_f64() * 0.5
+                        let sy = iy.to_f64() + 0.25 + oy.to_f64() * 0.5
+                        let sd = png_sd_rect(sx, sy, x, y, w, h, radius)
+                        if has_fill && sd <= 0.0 { cf += 0.25 }
+                        if has_stroke && sd.abs() <= width * 0.5 { cs += 0.25 }
+                    }
+                }
+                if cf > 0.0 { png_blend(mut r, ix, iy, fill_c, cf) }
+                if cs > 0.0 { png_blend(mut r, ix, iy, stroke_c, cs) }
+                ix += 1
+            }
+            iy += 1
+        }
+    }
+    if !(pattern is .Solid) && pattern_ink.len() >= 7u64 {
+        png_draw_pattern(mut r, x, y, w, h, radius, pattern, png_parse_color(pattern_ink), pattern_scale, pattern_horizontal)
+    }
+}
+
+priv fn png_mod(v: f64, step: f64) -> f64 {
+    if step <= 0.0 { return 0.0 }
+    v - (v / step).floor() * step
+}
+
+priv fn png_pattern_alpha(p: hemocharts.FillPattern, sx: f64, sy: f64, rx: f64, rw: f64, scale: f64, horizontal: bool) -> f64 {
+    let sc = if scale > 0.0 && std.f64.is_finite(scale) { scale } else { 1.0 }
+    match p {
+        .Solid => 0.0
+        .Halftone => {
+            let step = 5.0 * sc
+            if horizontal {
+                let span = std.num.max(step, rw)
+                let cols = std.num.clamp((span / step).ceil(), 4.0, 48.0)
+                let dx = span / cols
+                let k = std.num.clamp(((sx - rx) / dx).floor(), 0.0, cols - 1.0)
+                let t = 1.0 - (k + 0.5) / cols
+                let rad = std.num.max(0.25 * sc, (1.55 - t * 1.1) * sc)
+                let cx = rx + (k + 0.5) * dx
+                let cy = ((sy / step).floor() + 0.5) * step
+                let d2 = (sx - cx) * (sx - cx) + (sy - cy) * (sy - cy)
+                if d2 <= rad * rad { 0.82 - t * 0.56 } else { 0.0 }
+            } else {
+                let u = png_mod(sx, step) - step * 0.5
+                let v = png_mod(sy, step) - step * 0.5
+                if u * u + v * v <= sc * sc { 0.55 } else { 0.0 }
+            }
+        }
+        .Scanlines => {
+            let step = 4.0 * sc
+            let v = png_mod(sy, step)
+            if (v - step * 0.5).abs() <= 0.5 * sc { 0.45 } else { 0.0 }
+        }
+        .Stipple => {
+            let step = 6.0 * sc
+            let q1 = step * 0.25
+            let q3 = step * 0.75
+            let rad = 0.8 * sc
+            let u = png_mod(sx, step)
+            let v = png_mod(sy, step)
+            let d1 = (u - q1) * (u - q1) + (v - q1) * (v - q1)
+            let d2 = (u - q3) * (u - q3) + (v - q3) * (v - q3)
+            if d1 <= rad * rad || d2 <= rad * rad { 0.5 } else { 0.0 }
+        }
+        .Hatch => {
+            let step = 6.0 * sc
+            let u = png_mod(sx + sy, step)
+            let hw = 0.5 * sc
+            if u <= hw || u >= step - hw { 0.45 } else { 0.0 }
+        }
+        .Crosshatch => {
+            let step = 8.0 * sc
+            let u = png_mod(sx + sy, step)
+            let v = png_mod(sx - sy, step)
+            let hw = 0.375 * sc
+            let a = u <= hw || u >= step - hw
+            let b = v <= hw || v >= step - hw
+            if a || b { 0.4 } else { 0.0 }
+        }
+    }
+}
+
+priv fn png_draw_pattern(mut r: PngRaster, x: f64, y: f64, w: f64, h: f64, radius: f64, p: hemocharts.FillPattern, ink: PngColor, scale: f64, horizontal: bool) {
+    let (x0, y0, x1, y1) = png_bounds_i(x, y, x + w, y + h, r.w, r.h)
+    let iy = y0
+    while iy < y1 {
+        let ix = x0
+        while ix < x1 {
+            let cov: f64 = 0.0
+            for oy in 0..2u64 {
+                for ox in 0..2u64 {
+                    let sx = ix.to_f64() + 0.25 + ox.to_f64() * 0.5
+                    let sy = iy.to_f64() + 0.25 + oy.to_f64() * 0.5
+                    if png_sd_rect(sx, sy, x, y, w, h, radius) <= 0.0 {
+                        cov += 0.25 * png_pattern_alpha(p, sx, sy, x, w, scale, horizontal)
+                    }
+                }
+            }
+            if cov > 0.0 { png_blend(mut r, ix, iy, ink, cov) }
+            ix += 1
+        }
+        iy += 1
+    }
+}
+
+priv fn png_draw_line(mut r: PngRaster, x1: f64, y1: f64, x2: f64, y2: f64, stroke: str, width: f64) {
+    let c = png_parse_color(stroke)
+    if c.a <= 0.0 || width <= 0.0 { return }
+    let hw = width * 0.5
+    let (x0, y0, x1i, y1i) = png_bounds_i(std.num.min(x1, x2) - hw, std.num.min(y1, y2) - hw, std.num.max(x1, x2) + hw, std.num.max(y1, y2) + hw, r.w, r.h)
+    let dx = x2 - x1
+    let dy = y2 - y1
+    let len2 = dx * dx + dy * dy
+    let iy = y0
+    while iy < y1i {
+        let ix = x0
+        while ix < x1i {
+            let cov: f64 = 0.0
+            for oy in 0..2u64 {
+                for ox in 0..2u64 {
+                    let sx = ix.to_f64() + 0.25 + ox.to_f64() * 0.5
+                    let sy = iy.to_f64() + 0.25 + oy.to_f64() * 0.5
+                    let t = if len2 > 1e-12 { std.num.clamp(((sx - x1) * dx + (sy - y1) * dy) / len2, 0.0, 1.0) } else { 0.0 }
+                    let qx = sx - (x1 + dx * t)
+                    let qy = sy - (y1 + dy * t)
+                    if qx * qx + qy * qy <= hw * hw { cov += 0.25 }
+                }
+            }
+            if cov > 0.0 { png_blend(mut r, ix, iy, c, cov) }
+            ix += 1
+        }
+        iy += 1
+    }
+}
+
+priv fn png_draw_circle(mut r: PngRaster, cx: f64, cy: f64, rad: f64, fill: str) {
+    let c = png_parse_color(fill)
+    if c.a <= 0.0 || rad <= 0.0 || !std.f64.is_finite(cx) || !std.f64.is_finite(cy) { return }
+    let (x0, y0, x1, y1) = png_bounds_i(cx - rad, cy - rad, cx + rad, cy + rad, r.w, r.h)
+    let r2 = rad * rad
+    let iy = y0
+    while iy < y1 {
+        let ix = x0
+        while ix < x1 {
+            let cov: f64 = 0.0
+            for oy in 0..2u64 {
+                for ox in 0..2u64 {
+                    let sx = ix.to_f64() + 0.25 + ox.to_f64() * 0.5
+                    let sy = iy.to_f64() + 0.25 + oy.to_f64() * 0.5
+                    if (sx - cx) * (sx - cx) + (sy - cy) * (sy - cy) <= r2 { cov += 0.25 }
+                }
+            }
+            if cov > 0.0 { png_blend(mut r, ix, iy, c, cov) }
+            ix += 1
+        }
+        iy += 1
+    }
+}
+
+priv fn png_angle_in(a: f64, start: f64, end: f64) -> bool {
+    let lo = std.num.min(start, end)
+    let hi = std.num.max(start, end)
+    let span = hi - lo
+    if span >= 6.283185307179586 - 1e-9 { return true }
+    let tau = 6.283185307179586
+    let rel = png_mod(a - lo, tau)
+    rel <= span
+}
+
+priv fn png_draw_sector(mut r: PngRaster, cx: f64, cy: f64, inner: f64, outer: f64, start: f64, end: f64, fill: str) {
+    let c = png_parse_color(fill)
+    if c.a <= 0.0 || outer <= 0.0 || !std.f64.is_finite(cx) || !std.f64.is_finite(cy) { return }
+    let ri = std.num.max(inner, 0.0)
+    let ro = std.num.max(outer, ri)
+    if ro <= ri || (end - start).abs() <= 1e-9 { return }
+    let (x0, y0, x1, y1) = png_bounds_i(cx - ro, cy - ro, cx + ro, cy + ro, r.w, r.h)
+    let iy = y0
+    while iy < y1 {
+        let ix = x0
+        while ix < x1 {
+            let cov: f64 = 0.0
+            for oy in 0..2u64 {
+                for ox in 0..2u64 {
+                    let sx = ix.to_f64() + 0.25 + ox.to_f64() * 0.5
+                    let sy = iy.to_f64() + 0.25 + oy.to_f64() * 0.5
+                    let dx = sx - cx
+                    let dy = sy - cy
+                    let rr = (dx * dx + dy * dy).sqrt()
+                    if rr >= ri && rr <= ro && png_angle_in(dy.atan2(dx), start, end) { cov += 0.25 }
+                }
+            }
+            if cov > 0.0 { png_blend(mut r, ix, iy, c, cov) }
+            ix += 1
+        }
+        iy += 1
+    }
+}
+
+priv fn png_in_polygon(points: Vec<hemocharts.Point>, px: f64, py: f64) -> bool {
+    let n = points.len()
+    if n < 3u64 { return false }
+    let inside = false
+    let j = n - 1u64
+    let i: u64 = 0
+    while i < n {
+        let a = points[j]
+        let b = points[i]
+        if ((a.y > py) != (b.y > py)) && px < (b.x - a.x) * (py - a.y) / (b.y - a.y) + a.x {
+            inside = !inside
+        }
+        j = i
+        i += 1u64
+    }
+    inside
+}
+
+priv fn png_draw_polygon(mut r: PngRaster, points: Vec<hemocharts.Point>, fill: str) {
+    let c = png_parse_color(fill)
+    let n = points.len()
+    if c.a <= 0.0 || n < 3u64 { return }
+    let minx = points[0u64].x
+    let maxx = minx
+    let miny = points[0u64].y
+    let maxy = miny
+    for i in 1..n {
+        let p = points[i]
+        if !std.f64.is_finite(p.x) || !std.f64.is_finite(p.y) { continue }
+        minx = std.num.min(minx, p.x)
+        maxx = std.num.max(maxx, p.x)
+        miny = std.num.min(miny, p.y)
+        maxy = std.num.max(maxy, p.y)
+    }
+    if !std.f64.is_finite(minx) || !std.f64.is_finite(miny) || maxx <= minx || maxy <= miny { return }
+    let (x0, y0, x1, y1) = png_bounds_i(minx, miny, maxx, maxy, r.w, r.h)
+    let iy = y0
+    while iy < y1 {
+        let ix = x0
+        while ix < x1 {
+            let cov: f64 = 0.0
+            for oy in 0..2u64 {
+                for ox in 0..2u64 {
+                    let sx = ix.to_f64() + 0.25 + ox.to_f64() * 0.5
+                    let sy = iy.to_f64() + 0.25 + oy.to_f64() * 0.5
+                    if png_in_polygon(points, sx, sy) { cov += 0.25 }
+                }
+            }
+            if cov > 0.0 { png_blend(mut r, ix, iy, c, cov) }
+            ix += 1
+        }
+        iy += 1
+    }
+}
+
+priv fn png_decode_hex(hex: str) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(hex.len() / 2u64)
+    let i: u64 = 0
+    while i + 1u64 < hex.len() {
+        let hi = png_hex_value(std.text.byte(hex, i)).to_u8()
+        let lo = png_hex_value(std.text.byte(hex, i + 1u64)).to_u8()
+        out.push((hi << 4u8) | lo)
+        i += 2u64
+    }
+    out
+}
+
+priv fn png_font_new() -> PngFont {
+    PngFont {
+        regular: png_decode_hex(png_font_regular_hex()),
+        bold: png_decode_hex(png_font_bold_hex())
+    }
+}
+
+priv fn png_glyph_index(ch: u32) -> u64 {
+    if ch >= 32u32 && ch <= 126u32 { return (ch - 32u32).to_u64() }
+    let extra = png_extra_glyph(ch)
+    if extra >= 0i64 { return extra.to_u64() }
+    (63u32 - 32u32).to_u64()
+}
+
+priv fn png_glyph_bit(bits: [u8], glyph: u64, gx: i64, gy: i64) -> f64 {
+    if gx < 0 || gy < 0 || gx >= 10 || gy >= 20 { return 0.0 }
+    let bit = glyph * 200u64 + gy.to_u64() * 10u64 + gx.to_u64()
+    let byte = bits[bit / 8u64]
+    if ((byte.to_u64() >> (7u64 - (bit % 8u64))) & 1u64) != 0u64 { 1.0 } else { 0.0 }
+}
+
+priv fn png_glyph_sample(bits: [u8], glyph: u64, gx: f64, gy: f64) -> f64 {
+    let fx = gx.floor()
+    let fy = gy.floor()
+    let tx = gx - fx
+    let ty = gy - fy
+    let x0 = fx.to_i64()
+    let y0 = fy.to_i64()
+    let a = png_glyph_bit(bits, glyph, x0, y0) * (1.0 - tx) + png_glyph_bit(bits, glyph, x0 + 1, y0) * tx
+    let b = png_glyph_bit(bits, glyph, x0, y0 + 1) * (1.0 - tx) + png_glyph_bit(bits, glyph, x0 + 1, y0 + 1) * tx
+    a * (1.0 - ty) + b * ty
+}
+
+priv fn png_draw_text(mut r: PngRaster, font: PngFont, x: f64, y: f64, text: str, size: f64, fill: str, anchor: hemocharts.Anchor, bold: bool) {
+    let c = png_parse_color(fill)
+    if c.a <= 0.0 || size <= 0.0 || text.is_empty() { return }
+    let size = std.num.clamp(size, 1.0, 512.0)
+    let scale = size / 16.0
+    let adv = 10.0 * scale
+    let count: u64 = 0u64
+    for ch in text.chars() { count += 1u64 }
+    let width = count.to_f64() * adv
+    let cursor = match anchor {
+        .Start => x
+        .Middle => x - width * 0.5
+        .End => x - width
+    }
+    let bits: [u8] = if bold { font.bold.view_of() } else { font.regular.view_of() }
+    let top = y - 14.0 * scale
+    let bottom = y + 6.0 * scale
+    let cx0 = cursor
+    for ch in text.chars() {
+        let glyph = png_glyph_index(ch)
+        let (ix0, iy0, ix1, iy1) = png_bounds_i(cx0, top, cx0 + adv, bottom, r.w, r.h)
+        let iy = iy0
+        while iy < iy1 {
+            let ix = ix0
+            while ix < ix1 {
+                let cov: f64 = 0.0
+                for oy in 0..2u64 {
+                    for ox in 0..2u64 {
+                        let sx = ix.to_f64() + 0.25 + ox.to_f64() * 0.5
+                        let sy = iy.to_f64() + 0.25 + oy.to_f64() * 0.5
+                        let gx = (sx - cx0) / scale
+                        let gy = (sy - top) / scale
+                        cov += 0.25 * png_glyph_sample(bits, glyph, gx, gy)
+                    }
+                }
+                if cov > 0.0 { png_blend(mut r, ix, iy, c, cov) }
+                ix += 1
+            }
+            iy += 1
+        }
+        cx0 += adv
+    }
+}
+
+priv fn png_raster_frame(f: hemocharts.Frame) -> PngRaster {
+    let r = png_raster_new(std.num.max<u64>(1u64, f.width), std.num.max<u64>(1u64, f.height))
+    let font = png_font_new()
+    for p in f.prims {
+        match p.clone() {
+            .Line { x1, y1, x2, y2, stroke, width } => {
+                png_draw_line(mut r, x1, y1, x2, y2, stroke, width)
+            }
+            .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale, pattern_horizontal } => {
+                png_draw_rect(mut r, x, y, w, h, radius, fill, stroke, width, pattern, pattern_ink, pattern_scale, pattern_horizontal)
+            }
+            .Text { x, y, text, size, fill, anchor, bold } => {
+                png_draw_text(mut r, font, x, y, text, size, fill, anchor, bold)
+            }
+            .Circle { cx, cy, r: rad, fill } => {
+                png_draw_circle(mut r, cx, cy, rad, fill)
+            }
+            .Sector { cx, cy, inner, outer, start, end, fill } => {
+                png_draw_sector(mut r, cx, cy, inner, outer, start, end, fill)
+            }
+            .Polygon { points, fill } => {
+                png_draw_polygon(mut r, points, fill)
+            }
+        }
+    }
+    r
+}
+
+priv fn png_scale_frame(f: hemocharts.Frame, s: f64) -> hemocharts.Frame {
+    let prims: Vec<hemocharts.Prim> = []
+    for p in f.prims {
+        match p.clone() {
+            .Line { x1, y1, x2, y2, stroke, width } => {
+                prims.push(.Line { x1: x1 * s, y1: y1 * s, x2: x2 * s, y2: y2 * s, stroke, width: width * s })
+            }
+            .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale, pattern_horizontal } => {
+                prims.push(.Rect {
+                    x: x * s, y: y * s, w: w * s, h: h * s, fill, stroke,
+                    width: width * s, radius: radius * s, pattern, pattern_ink,
+                    pattern_scale: pattern_scale * s, pattern_horizontal
+                })
+            }
+            .Text { x, y, text, size, fill, anchor, bold } => {
+                prims.push(.Text { x: x * s, y: y * s, text, size: size * s, fill, anchor, bold })
+            }
+            .Circle { cx, cy, r: rad, fill } => {
+                prims.push(.Circle { cx: cx * s, cy: cy * s, r: rad * s, fill })
+            }
+            .Sector { cx, cy, inner, outer, start, end, fill } => {
+                prims.push(.Sector { cx: cx * s, cy: cy * s, inner: inner * s, outer: outer * s, start, end, fill })
+            }
+            .Polygon { points, fill } => {
+                let scaled: Vec<hemocharts.Point> = []
+                for q in points { scaled.push(hemocharts.Point { x: q.x * s, y: q.y * s }) }
+                prims.push(.Polygon { points: move scaled, fill })
+            }
+        }
+    }
+    hemocharts.Frame {
+        width: std.num.max<u64>(1u64, (f.width.to_f64() * s).round().to_u64()),
+        height: std.num.max<u64>(1u64, (f.height.to_f64() * s).round().to_u64()),
+        prims: move prims
+    }
+}
+
+priv fn png_chunk(mut out: std.bytes.Bytes, tag: [u8; 4], body: [u8]) {
+    out.push_u32_be(body.len().to_u32())
+    out.push_bytes(tag)
+    out.push_bytes(body)
+    out.push_u32_be(std.hash.crc32_from(std.hash.crc32(tag), body))
+}
+
+priv fn png_encode(r: PngRaster) -> Vec<u8> {
+    let raw = Vec.with_capacity<u8>(r.h * (1u64 + r.w * 4u64))
+    for y in 0..r.h {
+        raw.push(0u8)
+        let base = y * r.w * 4u64
+        let x: u64 = 0
+        while x < r.w * 4u64 {
+            raw.push(r.px[base + x])
+            x += 1u64
+        }
+    }
+    let z = std.compress.deflate.deflate_zlib(raw.view_of())
+    let head = std.bytes.Bytes.new()
+    head.push_u32_be(r.w.to_u32())
+    head.push_u32_be(r.h.to_u32())
+    head.push_bytes([8u8, 6u8, 0u8, 0u8, 0u8])
+    let out = std.bytes.Bytes.new()
+    out.push_bytes([137u8, 80u8, 78u8, 71u8, 13u8, 10u8, 26u8, 10u8])
+    png_chunk(mut out, [73u8, 72u8, 68u8, 82u8], head.view_of())
+    png_chunk(mut out, [115u8, 82u8, 71u8, 66u8], [0u8])
+    png_chunk(mut out, [73u8, 68u8, 65u8, 84u8], z.view_of())
+    let empty: [u8; 0] = []
+    png_chunk(mut out, [73u8, 69u8, 78u8, 68u8], empty)
+    out.into_vec()
+}
+
+/// Encode a frame as an RGBA PNG at 1× logical units.
+pub fn png(f: hemocharts.Frame) -> Vec<u8> {
+    png_scaled(f, 1.0)
+}
+
+/// Encode a frame as an RGBA PNG at an arbitrary positive scale.
+/// Dimensions round to whole pixels and are clamped to the valid PNG range.
+pub fn png_scaled(f: hemocharts.Frame, scale: f64) -> Vec<u8> {
+    let s = if std.f64.is_finite(scale) && scale > 0.0 {
+        std.num.clamp(scale, 0.05, 16.0)
+    } else { 1.0 }
+    let scaled = if (s - 1.0).abs() < 1e-9 { f.clone() } else { png_scale_frame(f, s) }
+    png_encode(png_raster_frame(scaled))
+}
+
+/// Lay out and encode a chart as a PNG using the default theme.
+pub fn render_png(c: hemocharts.Chart) -> Vec<u8> {
+    png(hemocharts.layout(c))
+}
+
+/// Lay out and encode a chart as a PNG using an explicit theme.
+pub fn render_png_themed(c: hemocharts.Chart, theme: hemocharts.Theme) -> Vec<u8> {
+    png(c.render(theme))
+}

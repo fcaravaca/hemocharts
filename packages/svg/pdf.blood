@@ -1,0 +1,565 @@
+namespace hemocharts.svg
+
+// Pure-Blood vector PDF export. PDF stays vector: primitives become path
+// operators, patterns become clipped vector marks, and text uses the standard
+// Helvetica/Helvetica-Bold fonts so no file embedding or extra dependency is
+// required.
+
+@derive(Copy)
+priv struct PdfColor {
+    r: f64
+    g: f64
+    b: f64
+    a: f64 = 1.0
+}
+
+priv fn pdf_hex(c: u8) -> u64 {
+    if c >= 0x30u8 && c <= 0x39u8 { return (c - 0x30u8).to_u64() }
+    if c >= 0x41u8 && c <= 0x46u8 { return (c - 0x41u8 + 10u8).to_u64() }
+    if c >= 0x61u8 && c <= 0x66u8 { return (c - 0x61u8 + 10u8).to_u64() }
+    0u64
+}
+
+priv fn pdf_parse_color(s: str) -> PdfColor {
+    if s.is_empty() || s == "none" || s == "transparent" { return PdfColor { r: 0.0, g: 0.0, b: 0.0, a: 0.0 } }
+    if (s.len() == 7u64 || s.len() == 9u64) && std.text.byte(s, 0u64) == 0x23u8 {
+        let r = (pdf_hex(std.text.byte(s, 1u64)) * 16u64 + pdf_hex(std.text.byte(s, 2u64))).to_f64() / 255.0
+        let g = (pdf_hex(std.text.byte(s, 3u64)) * 16u64 + pdf_hex(std.text.byte(s, 4u64))).to_f64() / 255.0
+        let b = (pdf_hex(std.text.byte(s, 5u64)) * 16u64 + pdf_hex(std.text.byte(s, 6u64))).to_f64() / 255.0
+        let a = if s.len() == 9u64 {
+            (pdf_hex(std.text.byte(s, 7u64)) * 16u64 + pdf_hex(std.text.byte(s, 8u64))).to_f64() / 255.0
+        } else { 1.0 }
+        return PdfColor { r, g, b, a }
+    }
+    PdfColor { r: 0.5, g: 0.5, b: 0.5, a: 1.0 }
+}
+
+priv fn pdf_num(v: f64) -> str {
+    if !std.f64.is_finite(v) || v.abs() < 0.0005 { return "0" }
+    let s = ""
+    std.text.push_f64_trimmed(mut s, v, 3)
+    s
+}
+
+priv fn pdf_alpha_bucket(a: f64) -> u64 {
+    std.num.clamp((std.num.clamp(a, 0.0, 1.0) * 10.0).round(), 1.0, 10.0).to_u64()
+}
+
+priv fn pdf_color_fill(c: PdfColor) -> str {
+    "q\n${pdf_num(c.r)} ${pdf_num(c.g)} ${pdf_num(c.b)} rg\n/GS${pdf_alpha_bucket(c.a)} gs\n"
+}
+
+priv fn pdf_color_stroke(c: PdfColor) -> str {
+    "q\n${pdf_num(c.r)} ${pdf_num(c.g)} ${pdf_num(c.b)} RG\n/GS${pdf_alpha_bucket(c.a)} gs\n"
+}
+
+priv fn pdf_xy(x: f64, y: f64, h: f64) -> str {
+    "${pdf_num(x)} ${pdf_num(h - y)}"
+}
+
+priv fn pdf_rect_path(x: f64, y: f64, w: f64, h: f64, r: f64, page_h: f64) -> str {
+    let s = ""
+    let rr = std.num.clamp(r, 0.0, std.num.min(w, h) * 0.5)
+    if rr <= 0.0001 {
+        s.push("${pdf_num(x)} ${pdf_num(page_h - y - h)} ${pdf_num(w)} ${pdf_num(h)} re\n")
+        return s
+    }
+    let k = 0.5522847498307936 * rr
+    s.push("${pdf_xy(x + rr, y, page_h)} m\n")
+    s.push("${pdf_xy(x + w - rr, y, page_h)} l\n")
+    s.push("${pdf_xy(x + w - rr + k, y, page_h)} ${pdf_xy(x + w, y + rr - k, page_h)} ${pdf_xy(x + w, y + rr, page_h)} c\n")
+    s.push("${pdf_xy(x + w, y + h - rr, page_h)} l\n")
+    s.push("${pdf_xy(x + w, y + h - rr + k, page_h)} ${pdf_xy(x + w - rr + k, y + h, page_h)} ${pdf_xy(x + w - rr, y + h, page_h)} c\n")
+    s.push("${pdf_xy(x + rr, y + h, page_h)} l\n")
+    s.push("${pdf_xy(x + rr - k, y + h, page_h)} ${pdf_xy(x, y + h - rr + k, page_h)} ${pdf_xy(x, y + h - rr, page_h)} c\n")
+    s.push("${pdf_xy(x, y + rr, page_h)} l\n")
+    s.push("${pdf_xy(x, y + rr - k, page_h)} ${pdf_xy(x + rr - k, y, page_h)} ${pdf_xy(x + rr, y, page_h)} c\n")
+    s.push("h\n")
+    s
+}
+
+priv fn pdf_circle_path(cx: f64, cy: f64, rad: f64, page_h: f64) -> str {
+    let k = 0.5522847498307936 * rad
+    let y = page_h - cy
+    let s = ""
+    s.push("${pdf_num(cx + rad)} ${pdf_num(y)} m\n")
+    s.push("${pdf_num(cx + rad)} ${pdf_num(y + k)} ${pdf_num(cx + k)} ${pdf_num(y + rad)} ${pdf_num(cx)} ${pdf_num(y + rad)} c\n")
+    s.push("${pdf_num(cx - k)} ${pdf_num(y + rad)} ${pdf_num(cx - rad)} ${pdf_num(y + k)} ${pdf_num(cx - rad)} ${pdf_num(y)} c\n")
+    s.push("${pdf_num(cx - rad)} ${pdf_num(y - k)} ${pdf_num(cx - k)} ${pdf_num(y - rad)} ${pdf_num(cx)} ${pdf_num(y - rad)} c\n")
+    s.push("${pdf_num(cx + k)} ${pdf_num(y - rad)} ${pdf_num(cx + rad)} ${pdf_num(y - k)} ${pdf_num(cx + rad)} ${pdf_num(y)} c\n")
+    s.push("h\n")
+    s
+}
+
+priv fn pdf_circle(mut s: str, cx: f64, cy: f64, rad: f64, page_h: f64) {
+    if rad > 0.0 && std.f64.is_finite(cx) && std.f64.is_finite(cy) {
+        s.push(pdf_circle_path(cx, cy, rad, page_h))
+    }
+}
+
+priv fn pdf_sector_path(cx: f64, cy: f64, inner: f64, outer: f64, start: f64, end: f64, page_h: f64) -> str {
+    let s = ""
+    if outer <= 0.0 || !std.f64.is_finite(cx) || !std.f64.is_finite(cy) { return s }
+    let ri = std.num.max(inner, 0.0)
+    let lo = std.num.min(start, end)
+    let hi = std.num.max(start, end)
+    let span = hi - lo
+    if span <= 1e-9 || outer <= ri { return s }
+    if span >= 6.283185307179586 - 1e-9 {
+        s.push(pdf_circle_path(cx, cy, outer, page_h))
+        if ri > 0.0 { s.push(pdf_circle_path(cx, cy, ri, page_h)) }
+        return s
+    }
+    let segs = std.num.max(6.0, (span * (64.0 / 6.283185307179586)).ceil()).to_u64()
+    let i: u64 = 0
+    while i <= segs {
+        let a = lo + span * (i.to_f64() / segs.to_f64())
+        let px = cx + outer * a.cos()
+        let py = cy + outer * a.sin()
+        if i == 0u64 { s.push("${pdf_xy(px, py, page_h)} m\n") } else { s.push("${pdf_xy(px, py, page_h)} l\n") }
+        i += 1u64
+    }
+    if ri > 0.0 {
+        let a_hi = lo + span
+        s.push("${pdf_xy(cx + ri * a_hi.cos(), cy + ri * a_hi.sin(), page_h)} l\n")
+        let j = segs
+        while j > 0u64 {
+            j -= 1u64
+            let a = lo + span * (j.to_f64() / segs.to_f64())
+            let px = cx + ri * a.cos()
+            let py = cy + ri * a.sin()
+            s.push("${pdf_xy(px, py, page_h)} l\n")
+        }
+    } else {
+        s.push("${pdf_xy(cx, cy, page_h)} l\n")
+    }
+    s.push("h\n")
+    s
+}
+
+priv fn pdf_stroke_line(mut s: str, x1: f64, y1: f64, x2: f64, y2: f64, color: PdfColor, width: f64, page_h: f64) {
+    if color.a <= 0.0 || width <= 0.0 { return }
+    s.push(pdf_color_stroke(color))
+    s.push("${pdf_num(std.num.max(width, 0.25))} w\n")
+    s.push("${pdf_xy(x1, y1, page_h)} m\n${pdf_xy(x2, y2, page_h)} l\nS\nQ\n")
+}
+
+priv fn pdf_mod(v: f64, step: f64) -> f64 {
+    if step <= 0.0 { return 0.0 }
+    v - (v / step).floor() * step
+}
+
+priv fn pdf_pattern(mut s: str, x: f64, y: f64, w: f64, h: f64, radius: f64, p: hemocharts.FillPattern, ink: PdfColor, scale: f64, horizontal: bool, page_h: f64) {
+    let sc = if scale > 0.0 && std.f64.is_finite(scale) { scale } else { 1.0 }
+    let mark_a: f64 = match p {
+        .Solid => 0.0
+        .Halftone => 0.55
+        .Scanlines => 0.45
+        .Stipple => 0.5
+        .Hatch => 0.45
+        .Crosshatch => 0.4
+    }
+    if mark_a <= 0.0 || ink.a <= 0.0 { return }
+    s.push("q\n")
+    s.push(pdf_rect_path(x, y, w, h, radius, page_h))
+    s.push("W n\n")
+    match p {
+        .Solid => ()
+        .Halftone => {
+            let step = 5.0 * sc
+            if horizontal {
+                let span = std.num.max(step, w)
+                let cols = std.num.clamp((span / step).ceil(), 4.0, 48.0).to_u64()
+                let dx = span / cols.to_f64()
+                let r0 = (y / step).floor() * step + step * 0.5
+                let cy = r0
+                while cy <= y + h + step {
+                    let col: u64 = 0
+                    while col < cols {
+                        let t = 1.0 - (col.to_f64() + 0.5) / cols.to_f64()
+                        let rad = std.num.max(0.25 * sc, (1.55 - t * 1.1) * sc)
+                        let op = 0.82 - t * 0.56
+                        let c = PdfColor { r: ink.r, g: ink.g, b: ink.b, a: ink.a * op }
+                        let cx = x + (col.to_f64() + 0.5) * dx
+                        if cy + rad >= y && cy - rad <= y + h && cx + rad >= x && cx - rad <= x + w {
+                            s.push(pdf_color_fill(c))
+                            pdf_circle(mut s, cx, cy, rad, page_h)
+                            s.push("f Q\n")
+                        }
+                        col += 1u64
+                    }
+                    cy += step
+                }
+            } else {
+                let rad = 1.0 * sc
+                let gy0 = ((y - step * 0.5) / step).floor()
+                let gy1 = ((y + h) / step).ceil()
+                let gx0 = ((x - step * 0.5) / step).floor()
+                let gx1 = ((x + w) / step).ceil()
+                let c = PdfColor { r: ink.r, g: ink.g, b: ink.b, a: ink.a * 0.55 }
+                s.push(pdf_color_fill(c))
+                let iy = gy0.to_i64()
+                let iy1 = gy1.to_i64() + 1
+                let ix0 = gx0.to_i64()
+                let ix1 = gx1.to_i64() + 1
+                while iy < iy1 {
+                    let ix = ix0
+                    let cy = iy.to_f64() * step + step * 0.5
+                    while ix < ix1 {
+                        let cx = ix.to_f64() * step + step * 0.5
+                        pdf_circle(mut s, cx, cy, rad, page_h)
+                        ix += 1
+                    }
+                    iy += 1
+                }
+                s.push("f Q\n")
+            }
+        }
+        .Scanlines => {
+            let step = 4.0 * sc
+            let c = PdfColor { r: ink.r, g: ink.g, b: ink.b, a: ink.a * 0.45 }
+            let start = if y > 0.0 { (y / step).floor() * step + step * 0.5 } else { step * 0.5 }
+            let sy = start
+            while sy <= y + h {
+                if sy >= y {
+                    s.push(pdf_color_stroke(c))
+                    s.push("${pdf_num(std.num.max(1.0 * sc, 0.25))} w\n")
+                    s.push("${pdf_xy(x, sy, page_h)} m\n${pdf_xy(x + w, sy, page_h)} l\nS\nQ\n")
+                }
+                sy += step
+            }
+        }
+        .Stipple => {
+            let step = 6.0 * sc
+            let rad = 0.8 * sc
+            let c = PdfColor { r: ink.r, g: ink.g, b: ink.b, a: ink.a * 0.5 }
+            let gy0 = ((y - step) / step).floor().to_i64()
+            let gy1 = ((y + h + step) / step).ceil().to_i64()
+            let gx0 = ((x - step) / step).floor().to_i64()
+            let gx1 = ((x + w + step) / step).ceil().to_i64()
+            let iy = gy0
+            while iy <= gy1 {
+                let ix = gx0
+                let by = iy.to_f64() * step
+                while ix <= gx1 {
+                    let bx = ix.to_f64() * step
+                    for q in 0..2u64 {
+                        let off = if q == 0u64 { step * 0.25 } else { step * 0.75 }
+                        let cx = bx + off
+                        let cy = by + off
+                        if cx + rad >= x && cx - rad <= x + w && cy + rad >= y && cy - rad <= y + h {
+                            s.push(pdf_color_fill(c))
+                            pdf_circle(mut s, cx, cy, rad, page_h)
+                            s.push("f Q\n")
+                        }
+                    }
+                    ix += 1
+                }
+                iy += 1
+            }
+        }
+        .Hatch => {
+            let step = 6.0 * sc
+            let c = PdfColor { r: ink.r, g: ink.g, b: ink.b, a: ink.a * 0.45 }
+            let c_lo = x + y
+            let c_hi = x + w + y + h
+            let dc = step * 1.4142135623730951
+            let cc = (c_lo / dc).floor() * dc
+            let width = std.num.max(1.0 * sc, 0.25)
+            while cc <= c_hi + dc {
+                let xa = x - 1.0
+                let ya = cc - xa
+                let xb = x + w + 1.0
+                let yb = cc - xb
+                s.push(pdf_color_stroke(c))
+                s.push("${pdf_num(width)} w\n")
+                s.push("${pdf_xy(xa, ya, page_h)} m\n${pdf_xy(xb, yb, page_h)} l\nS\nQ\n")
+                cc += dc
+            }
+        }
+        .Crosshatch => {
+            let step = 8.0 * sc
+            let c = PdfColor { r: ink.r, g: ink.g, b: ink.b, a: ink.a * 0.4 }
+            let dc = step * 1.4142135623730951
+            let width = std.num.max(0.75 * sc, 0.25)
+            let c_lo = x + y
+            let c_hi = x + w + y + h
+            let cc = (c_lo / dc).floor() * dc
+            while cc <= c_hi + dc {
+                let xa = x - 1.0
+                let xb = x + w + 1.0
+                s.push(pdf_color_stroke(c))
+                s.push("${pdf_num(width)} w\n")
+                s.push("${pdf_xy(xa, cc - xa, page_h)} m\n${pdf_xy(xb, cc - xb, page_h)} l\nS\nQ\n")
+                cc += dc
+            }
+            let s_lo = x - (y + h)
+            let s_hi = x + w - y
+            let ss = (s_lo / dc).floor() * dc
+            while ss <= s_hi + dc {
+                let xa = x - 1.0
+                let xb = x + w + 1.0
+                s.push(pdf_color_stroke(c))
+                s.push("${pdf_num(width)} w\n")
+                s.push("${pdf_xy(xa, xa - ss, page_h)} m\n${pdf_xy(xb, xb - ss, page_h)} l\nS\nQ\n")
+                ss += dc
+            }
+        }
+    }
+    s.push("Q\n")
+}
+
+priv fn pdf_char_width(ch: u32) -> f64 {
+    if ch == 32u32 { return 0.278 }
+    if ch == 105u32 || ch == 108u32 || ch == 73u32 || ch == 46u32 || ch == 44u32
+        || ch == 58u32 || ch == 59u32 || ch == 33u32 || ch == 39u32 || ch == 124u32 { return 0.278 }
+    if ch == 109u32 || ch == 119u32 || ch == 77u32 || ch == 87u32 { return 0.833 }
+    if ch >= 65u32 && ch <= 90u32 { return 0.667 }
+    if ch >= 48u32 && ch <= 57u32 { return 0.556 }
+    if ch >= 97u32 && ch <= 122u32 { return 0.556 }
+    if ch == 0x20ACu32 { return 0.556 }
+    0.556
+}
+
+// Unicode scalar -> WinAnsiEncoding byte (the PDF fonts use WinAnsiEncoding);
+// -1 means the character has no WinAnsi slot and needs an ASCII fallback.
+priv fn pdf_winansi(ch: u32) -> i64 {
+    if ch >= 0xA0u32 && ch <= 0xFFu32 { return ch.to_i64() }
+    if ch == 0x20ACu32 { return 0x80i64 }
+    if ch == 0x201Au32 { return 0x82i64 }
+    if ch == 0x0192u32 { return 0x83i64 }
+    if ch == 0x201Eu32 { return 0x84i64 }
+    if ch == 0x2026u32 { return 0x85i64 }
+    if ch == 0x2020u32 { return 0x86i64 }
+    if ch == 0x2021u32 { return 0x87i64 }
+    if ch == 0x02C6u32 { return 0x88i64 }
+    if ch == 0x2030u32 { return 0x89i64 }
+    if ch == 0x0160u32 { return 0x8Ai64 }
+    if ch == 0x2039u32 { return 0x8Bi64 }
+    if ch == 0x0152u32 { return 0x8Ci64 }
+    if ch == 0x017Du32 { return 0x8Ei64 }
+    if ch == 0x2018u32 { return 0x91i64 }
+    if ch == 0x2019u32 { return 0x92i64 }
+    if ch == 0x201Cu32 { return 0x93i64 }
+    if ch == 0x201Du32 { return 0x94i64 }
+    if ch == 0x2022u32 { return 0x95i64 }
+    if ch == 0x2013u32 { return 0x96i64 }
+    if ch == 0x2014u32 { return 0x97i64 }
+    if ch == 0x02DCu32 { return 0x98i64 }
+    if ch == 0x2122u32 { return 0x99i64 }
+    if ch == 0x0161u32 { return 0x9Ai64 }
+    if ch == 0x203Au32 { return 0x9Bi64 }
+    if ch == 0x0153u32 { return 0x9Ci64 }
+    if ch == 0x017Eu32 { return 0x9Ei64 }
+    if ch == 0x0178u32 { return 0x9Fi64 }
+    -1i64
+}
+
+priv fn pdf_octal_escape(byte: u64) -> str {
+    let b = std.num.clamp(byte, 0u64, 255u64)
+    "\\${b / 64u64}${(b / 8u64) % 8u64}${b % 8u64}"
+}
+
+priv fn pdf_text_width(text: str, size: f64, bold: bool) -> f64 {
+    let units: f64 = 0.0
+    for ch in text.chars() { units += pdf_char_width(ch) }
+    units * size * (if bold { 1.03 } else { 1.0 })
+}
+
+priv fn pdf_escape(text: str) -> str {
+    let out = ""
+    for ch in text.chars() {
+        if ch == 0x5Cu32 || ch == 0x28u32 || ch == 0x29u32 {
+            out.push("\\")
+            std.text.push_char(mut out, ch)
+        } else if ch >= 32u32 && ch <= 126u32 {
+            std.text.push_char(mut out, ch)
+        } else {
+            let code = pdf_winansi(ch)
+            if code >= 0i64 {
+                out.push(pdf_octal_escape(code.to_u64()))
+            } else if ch == 0x2192u32 {
+                out.push("->")
+            } else if ch == 0x2190u32 {
+                out.push("<-")
+            } else if ch == 0x2264u32 {
+                out.push("<=")
+            } else if ch == 0x2265u32 {
+                out.push(">=")
+            } else if ch == 0x2212u32 {
+                out.push("-")
+            } else {
+                out.push("?")
+            }
+        }
+    }
+    out
+}
+
+priv fn pdf_text(mut s: str, x: f64, y: f64, text: str, size: f64, fill: str, anchor: hemocharts.Anchor, bold: bool, page_h: f64) {
+    let c = pdf_parse_color(fill)
+    if c.a <= 0.0 || text.is_empty() || size <= 0.0 { return }
+    let width = pdf_text_width(text, size, bold)
+    let tx = match anchor {
+        .Start => x
+        .Middle => x - width * 0.5
+        .End => x - width
+    }
+    let font = if bold { "/F2" } else { "/F1" }
+    s.push(pdf_color_fill(c))
+    s.push("BT\n${font} ${pdf_num(size)} Tf\n1 0 0 1 ${pdf_num(tx)} ${pdf_num(page_h - y)} Tm\n(${pdf_escape(text)}) Tj\nET\nQ\n")
+}
+
+priv fn pdf_prim(mut s: str, p: hemocharts.Prim, page_h: f64) {
+    match p {
+        .Line { x1, y1, x2, y2, stroke, width } => {
+            pdf_stroke_line(mut s, x1, y1, x2, y2, pdf_parse_color(stroke), width, page_h)
+        }
+        .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale, pattern_horizontal } => {
+            if w <= 0.0 || h <= 0.0 { return }
+            let fc = pdf_parse_color(fill)
+            let path = pdf_rect_path(x, y, w, h, radius, page_h)
+            if fc.a > 0.0 {
+                s.push(pdf_color_fill(fc))
+                s.push(path.clone())
+                s.push("f\nQ\n")
+            }
+            if !(pattern is .Solid) {
+                let ink = if pattern_ink.is_empty() { "#090909" } else { pattern_ink.clone() }
+                pdf_pattern(mut s, x, y, w, h, radius, pattern, pdf_parse_color(ink), pattern_scale, pattern_horizontal, page_h)
+            }
+            if !stroke.is_empty() && width > 0.0 {
+                let sc = pdf_parse_color(stroke)
+                if sc.a > 0.0 {
+                    s.push(pdf_color_stroke(sc))
+                    s.push("${pdf_num(std.num.max(width, 0.25))} w\n")
+                    s.push(path)
+                    s.push("S\nQ\n")
+                }
+            }
+        }
+        .Text { x, y, text, size, fill, anchor, bold } => {
+            pdf_text(mut s, x, y, text, size, fill, anchor, bold, page_h)
+        }
+        .Circle { cx, cy, r, fill } => {
+            let fc = pdf_parse_color(fill)
+            if fc.a > 0.0 && r > 0.0 {
+                s.push(pdf_color_fill(fc))
+                pdf_circle(mut s, cx, cy, r, page_h)
+                s.push("f\nQ\n")
+            }
+        }
+        .Sector { cx, cy, inner, outer, start, end, fill } => {
+            let fc = pdf_parse_color(fill)
+            if fc.a > 0.0 {
+                let path = pdf_sector_path(cx, cy, inner, outer, start, end, page_h)
+                if path.len() > 0u64 {
+                    s.push(pdf_color_fill(fc))
+                    s.push(path)
+                    s.push("f*\nQ\n")
+                }
+            }
+        }
+        .Polygon { points, fill } => {
+            let fc = pdf_parse_color(fill)
+            let n = points.len()
+            if fc.a > 0.0 && n >= 3u64 {
+                let path = ""
+                for i in 0..n {
+                    let q = points[i]
+                    if !std.f64.is_finite(q.x) || !std.f64.is_finite(q.y) { return }
+                    if i == 0u64 { path.push("${pdf_xy(q.x, q.y, page_h)} m\n") }
+                    else { path.push("${pdf_xy(q.x, q.y, page_h)} l\n") }
+                }
+                path.push("h\n")
+                s.push(pdf_color_fill(fc))
+                s.push(path)
+                s.push("f\nQ\n")
+            }
+        }
+    }
+}
+
+priv fn pdf_content(f: hemocharts.Frame) -> str {
+    let s = ""
+    let ph = f.height.to_f64()
+    for p in f.prims {
+        pdf_prim(mut s, p, ph)
+    }
+    s
+}
+
+priv fn pdf_pad10(n: u64) -> str {
+    let s = ""
+    let div = 1000000000u64
+    let v = n
+    while div > 0u64 {
+        s.push("${(v / div) % 10u64}")
+        div = div / 10u64
+    }
+    s
+}
+
+priv fn pdf_build(f: hemocharts.Frame, title: str) -> Vec<u8> {
+    let content = pdf_content(f)
+    let w = f.width.to_f64()
+    let h = f.height.to_f64()
+    let gs = ""
+    let a: u64 = 1u64
+    while a <= 10u64 {
+        gs.push("/GS${a} ${7u64 + a} 0 R ")
+        a += 1u64
+    }
+    let title_txt = pdf_escape(if title.is_empty() { "Chart" } else { title })
+    let objects: Vec<str> = []
+    objects.push("<< /Type /Catalog /Pages 2 0 R >>")
+    objects.push("<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+    objects.push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pdf_num(w)} ${pdf_num(h)}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> /ExtGState << ${gs}>> >> /Contents 6 0 R >>")
+    objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+    objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
+    objects.push("<< /Length ${content.len()} >>\nstream\n${content}endstream")
+    objects.push("<< /Producer (Hemocharts) /Title (${title_txt}) >>")
+    let alpha: u64 = 1u64
+    while alpha <= 10u64 {
+        objects.push("<< /Type /ExtGState /ca ${pdf_num(alpha.to_f64() / 10.0)} /CA ${pdf_num(alpha.to_f64() / 10.0)} >>")
+        alpha += 1u64
+    }
+    let out = std.bytes.Bytes.new()
+    out.push_str("%PDF-1.4\n")
+    out.push_bytes([37u8, 226u8, 227u8, 207u8, 211u8, 10u8])
+    let offsets: Vec<u64> = []
+    for i in 0..objects.len() {
+        offsets.push(out.len())
+        out.push_str("${i + 1u64} 0 obj\n")
+        out.push_str(objects[i])
+        out.push_str("\nendobj\n")
+    }
+    let xref_at = out.len()
+    out.push_str("xref\n0 ${objects.len() + 1u64}\n")
+    out.push_str("0000000000 65535 f \n")
+    for i in 0..offsets.len() {
+        out.push_str("${pdf_pad10(offsets[i])} 00000 n \n")
+    }
+    out.push_str("trailer\n<< /Size ${objects.len() + 1u64} /Root 1 0 R /Info 7 0 R >>\nstartxref\n${xref_at}\n%%EOF\n")
+    out.into_vec()
+}
+
+/// Encode a frame as a vector PDF with a default document title.
+pub fn pdf(f: hemocharts.Frame) -> Vec<u8> {
+    pdf_named(f, "Chart")
+}
+
+/// Encode a frame as a vector PDF with an explicit document title.
+pub fn pdf_named(f: hemocharts.Frame, title: str) -> Vec<u8> {
+    pdf_build(f, title)
+}
+
+/// Lay out and encode a chart as a vector PDF using the default theme.
+pub fn render_pdf(c: hemocharts.Chart) -> Vec<u8> {
+    pdf(hemocharts.layout(c))
+}
+
+/// Lay out and encode a chart as a vector PDF using an explicit theme.
+pub fn render_pdf_themed(c: hemocharts.Chart, theme: hemocharts.Theme) -> Vec<u8> {
+    pdf(c.render(theme))
+}
