@@ -538,8 +538,13 @@ test "ridgeline KDE is symmetric with its peak at the sample mean" {
     assert points.len() == 67u64
 
     let baseline = points[65u64].y
-    assert (points[0u64].y - baseline).abs() < 1e-9
-    assert (points[64u64].y - baseline).abs() < 1e-9
+    // Natural KDE heights are preserved at the domain edges instead of being
+    // forced to zero, which avoids an artificial step next to edge-hugging
+    // distributions. Symmetric samples still produce matching edge heights.
+    let edge_left = baseline - points[0u64].y
+    let edge_right = baseline - points[64u64].y
+    assert edge_left > 0.0 && edge_right > 0.0
+    assert (edge_left - edge_right).abs() < 1e-6
     // Heights along the top contour mirror about the center for symmetric data.
     for b in 1..32u64 {
         let h_left = baseline - points[b].y

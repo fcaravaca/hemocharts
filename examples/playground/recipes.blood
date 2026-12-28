@@ -83,8 +83,8 @@ priv fn forecast() -> hemocharts.Chart {
 priv fn highlight() -> hemocharts.Chart {
     let line = hemocharts.Series.line("Load", [22.0, 46.0, 35.0, 72.0, 57.0, 51.0])
     line.markers = false
-    let peak = hemocharts.Series.scatter("Peak", [hemocharts.Point { x: 3.0, y: 72.0 }])
     // @focus
+    let peak = hemocharts.Series.scatter("Peak", [hemocharts.Point { x: 3.0, y: 72.0 }])
     peak.color = "#ffca62"
     peak.marker_style = .Square
     // @end

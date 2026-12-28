@@ -286,7 +286,10 @@ pub fn ridgeline(groups: Vec<ViolinGroup>, opts: Options, theme: Theme) -> Frame
         let top_edge: Vec<Point> = []
         for b in 0..=bins {
             let norm = if max_d > 0.0 { dens[b] / max_d } else { 0.0 }
-            let h = if b == 0u64 || b == bins { 0.0 } else { norm * amp }
+            // Keep the natural KDE height at the common-domain edges: forcing
+            // zero here creates an artificial spike/step beside edge-hugging
+            // distributions such as the leftmost gallery ridge.
+            let h = norm * amp
             let px = scale(xs[b], xr.lo, xr.hi, left, right)
             let py = baseline - h
             pts.push(Point { x: px, y: py })
