@@ -163,6 +163,9 @@ pub fn hbar(categories: Vec<str>, values: Vec<f64>, opts: Options, theme: Theme)
     }
 
     f.x_map = .Some(AxisMap { kind: .Linear, lo: xr.lo, hi: xr.hi, start: left, end: right })
+    f.y_map = .Some(AxisMap {
+        kind: .Category, lo: -0.5, hi: n.to_f64() - 0.5, start: top, end: bottom
+    })
     reindex(mut f)
     f
 }
@@ -221,13 +224,21 @@ pub fn histogram(values: Vec<f64>, bins: u64, opts: Options) -> Chart {
 
 /// Summary statistics for a single boxplot group.
 pub struct BoxGroup {
+    /// Group name below the box.
     pub label: str
+    /// Lower whisker endpoint.
     pub min: f64
+    /// First quartile, the lower box edge.
     pub q1: f64
+    /// Median line inside the box.
     pub median: f64
+    /// Third quartile, the upper box edge.
     pub q3: f64
+    /// Upper whisker endpoint.
     pub max: f64
+    /// Fill color for this group.
     pub color: str = ""
+    /// Individual values drawn beyond the whiskers.
     pub outliers: Vec<f64> = []
 }
 
@@ -354,10 +365,15 @@ pub fn boxplot(groups: Vec<BoxGroup>, opts: Options, theme: Theme) -> Frame {
 
 /// One OHLC candlestick bar.
 pub struct Candle {
+    /// Trading period label.
     pub label: str
+    /// Opening price.
     pub open: f64
+    /// Highest price during the period.
     pub high: f64
+    /// Lowest price during the period.
     pub low: f64
+    /// Closing price.
     pub close: f64
 }
 
@@ -437,8 +453,11 @@ pub fn candlestick(candles: Vec<Candle>, opts: Options, theme: Theme) -> Frame {
 
 /// One step in a waterfall chart.
 pub struct WaterfallStep {
+    /// Step label.
     pub label: str
+    /// Signed change added to the running total.
     pub delta: f64
+    /// Show the accumulated total from zero instead of applying a change.
     pub total: bool = false
 }
 
@@ -543,9 +562,13 @@ pub fn waterfall(steps: Vec<WaterfallStep>, opts: Options, theme: Theme) -> Fram
 
 /// One data point with lower and upper confidence bounds.
 pub struct BandPoint {
+    /// Horizontal sample coordinate.
     pub x: f64
+    /// Central estimate at this sample.
     pub y: f64
+    /// Lower envelope at x.
     pub lo: f64
+    /// Upper envelope at x.
     pub hi: f64
 }
 

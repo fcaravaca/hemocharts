@@ -126,6 +126,56 @@ let selected = hemocharts.hit_test(frame, 120.0, 100.0, 2.0)
   and background do not participate. Keep `frame.prims` order intact so indices
   remain valid.
 
+## Pointer guides
+
+Pass pointer coordinates in logical frame units. On each move, start with a
+fresh copy of the plotted frame. Restore the original on pointer leave.
+
+```blood
+let overlay = frame.clone()
+let hit = hemocharts.crosshair_at(mut overlay, mouse_x, mouse_y)
+```
+
+The returned `Option<Hit>` can drive a tooltip. Pass a fourth argument
+`Crosshair { vertical: false, horizontal: true }` to snap by Y instead.
+For selection without drawing, use `nearest_x` or `nearest_y`. Both queries scan selectable marks,
+break ties on the other axis and return `.None` outside the plot or without
+both axis maps. Pass a fourth argument to limit the snap distance in logical
+units. The anchor is the center of the mark's bounds or the end of a line.
+Sectors and text are ignored. For direct shape picking use `hit_test`.
+
+```blood
+if hemocharts.nearest_y(frame, mouse_x, mouse_y, 24.0) is .Some(hit) {
+    hemocharts.crosshair_with(mut overlay, hit, hemocharts.Crosshair {
+        vertical: false, horizontal: true, stroke_style: .Dashed,
+        width: 1.5, color: "#ff4057", highlight: false
+    })
+}
+```
+
+## Declarative interaction
+
+Enable guides and tooltips on the chart. Static renderers ignore these settings,
+so SVG export stays unchanged.
+
+```blood
+let chart = hemocharts.Chart {
+    series: [visits],
+    interaction: hemocharts.Interaction {
+        crosshair: true,
+        tooltip: true,
+        crosshair_style: hemocharts.Crosshair { horizontal: true }
+    }
+}
+```
+
+`Frame.interaction` carries the settings out of `Chart.render`. Interactive hosts
+call `hemocharts.hover_hit(frame, x, y)` to resolve the pointer,
+`hemocharts.hover_text(frame, hit)` for the formatted label, and
+`hemocharts.draw_hover(mut overlay, hit, false)` to draw the guide without an
+inline tooltip. `hemocharts.ui.show(frame)` runs that loop in a native window.
+Browser hosts can use the same core functions from their Wasm module.
+
 ## Themes and fill patterns
 
 `Theme` configures `palette`, `background`, `axis`, `text`, `muted_text`,

@@ -3,8 +3,11 @@ namespace hemocharts
 /// Slice indices are preserved even when zero or negative weights are skipped.
 /// An empty `color` selects the next color from `theme.palette` in themed calls.
 pub struct Slice {
+    /// Weight used to compute the angular span.
     pub value: f64
+    /// Slice display name.
     pub label: str = ""
+    /// Slice fill color.
     pub color: str = ""
 }
 

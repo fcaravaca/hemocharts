@@ -4,8 +4,11 @@ namespace hemocharts.fx
 /// Clamps individual frame deltas to 60 ms and suspends cleanly across tab switches or pauses.
 @derive(Copy)
 pub struct Clock {
+    /// Elapsed animation time in seconds.
     pub time: f64 = 0.0
+    /// Previous timestamp in milliseconds, negative before the first tick or after suspension.
     pub last: f64 = -1.0
+    /// Freeze elapsed time while true.
     pub paused: bool = false
 }
 

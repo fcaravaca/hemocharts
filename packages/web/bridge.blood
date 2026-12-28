@@ -2,7 +2,9 @@ namespace hemocharts.web
 
 /// Everything the browser owns across wasm calls, kept alive in a `std.hot` box.
 pub struct WebState<Msg, A> {
+    /// Web surface that owns the current rendering and accessibility data.
     pub surface: ui.web.Surface<Msg>
+    /// Application state paired with this surface.
     pub app: A
 }
 
@@ -37,6 +39,7 @@ pub fn edit<Msg: std.Clone + std.Storable, A: ui.App<Msg> + std.Storable>(
     if ok { 1u32 } else { 0u32 }
 }
 
+/// Copy quadrilateral instances from the current surface into out and return the element count.
 pub fn read_quads<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui.engine.QuadInst]) -> u32 {
     let st = std.hot.box_take<WebState<Msg, A>>(handle)
     let n = st.surface.copy_quads(mut out)
@@ -44,6 +47,7 @@ pub fn read_quads<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui.
     n
 }
 
+/// Copy triangle instances from the current surface into out and return the element count.
 pub fn read_tris<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui.engine.TriInst]) -> u32 {
     let st = std.hot.box_take<WebState<Msg, A>>(handle)
     let n = st.surface.copy_tris(mut out)
@@ -51,6 +55,7 @@ pub fn read_tris<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui.e
     n
 }
 
+/// Copy icon runs from the current surface into out and return the element count.
 pub fn read_icons<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui.engine.IconRun]) -> u32 {
     let st = std.hot.box_take<WebState<Msg, A>>(handle)
     let n = st.surface.copy_icons(mut out)
@@ -58,6 +63,7 @@ pub fn read_icons<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui.
     n
 }
 
+/// Copy text runs from the current surface into out and return the element count.
 pub fn read_runs<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui.engine.TextRun]) -> u32 {
     let st = std.hot.box_take<WebState<Msg, A>>(handle)
     let n = st.surface.copy_runs(mut out)
@@ -65,6 +71,7 @@ pub fn read_runs<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui.e
     n
 }
 
+/// Copy glyph instances from the current surface into out and return the element count.
 pub fn read_glyphs<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui.engine.GlyphInst]) -> u32 {
     let st = std.hot.box_take<WebState<Msg, A>>(handle)
     let n = st.surface.copy_glyphs(mut out)
@@ -72,6 +79,7 @@ pub fn read_glyphs<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui
     n
 }
 
+/// Copy stroke instances from the current surface into out and return the element count.
 pub fn read_strokes<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui.engine.StrokeInst]) -> u32 {
     let st = std.hot.box_take<WebState<Msg, A>>(handle)
     let n = st.surface.copy_strokes(mut out)
@@ -79,6 +87,7 @@ pub fn read_strokes<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [u
     n
 }
 
+/// Copy image instances from the current surface into out and return the element count.
 pub fn read_images<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui.engine.ImageInst]) -> u32 {
     let st = std.hot.box_take<WebState<Msg, A>>(handle)
     let n = st.surface.copy_images(mut out)
@@ -86,6 +95,7 @@ pub fn read_images<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui
     n
 }
 
+/// Copy clip rectangles from the current surface into out and return the element count.
 pub fn read_clips<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui.engine.ClipRect]) -> u32 {
     let st = std.hot.box_take<WebState<Msg, A>>(handle)
     let n = st.surface.copy_clips(mut out)
@@ -93,6 +103,7 @@ pub fn read_clips<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui.
     n
 }
 
+/// Copy text bytes from the current surface into out and return the byte count.
 pub fn read_text<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [u8]) -> u32 {
     let st = std.hot.box_take<WebState<Msg, A>>(handle)
     let n = st.surface.copy_text(mut out)
@@ -100,6 +111,7 @@ pub fn read_text<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [u8])
     n
 }
 
+/// Copy accessibility nodes from the current surface into out and return the element count.
 pub fn read_controls<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui.engine.A11yNode]) -> u32 {
     let st = std.hot.box_take<WebState<Msg, A>>(handle)
     let n = st.surface.copy_controls(mut out)
@@ -107,6 +119,7 @@ pub fn read_controls<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [
     n
 }
 
+/// Copy accessibility name bytes from the current surface into out and return the byte count.
 pub fn read_names<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [u8]) -> u32 {
     let st = std.hot.box_take<WebState<Msg, A>>(handle)
     let n = st.surface.copy_names(mut out)
@@ -114,6 +127,7 @@ pub fn read_names<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [u8]
     n
 }
 
+/// Copy surface descriptors from the current surface into out and return the element count.
 pub fn read_surfaces<Msg: std.Storable, A: std.Storable>(handle: u64, mut out: [ui.web.SurfaceWire]) -> u32 {
     let st = std.hot.box_take<WebState<Msg, A>>(handle)
     let n = st.surface.copy_surfaces(mut out)

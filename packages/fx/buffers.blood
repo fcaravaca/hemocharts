@@ -3,8 +3,11 @@ namespace hemocharts.fx
 /// GPU geometry, per-mark samples, and hit-test records serialized in logical
 /// chart units once per `Frame` so a browser host can upload them directly.
 pub struct Buffers {
+    /// Serialized x, y, width and height tuples for GPU instances.
     pub boxes: str = ""
+    /// Shape-specific sample data consumed by the shader.
     pub samples: str = ""
+    /// Serialized shape tags, indices and geometry for picking.
     pub hits: str = ""
 }
 
@@ -55,12 +58,17 @@ pub fn buffers_json(b: Buffers, shape: u64) -> str {
 
 /// UI accent, sequential scale ink, and 6-slot categorical palette for a `Material`.
 pub struct Swatch {
+    /// Material display name.
     pub name: str
+    /// Highlight color including the leading #.
     pub accent: str
+    /// Scale color including the leading #.
     pub scale: str
+    /// Series colors as RGB hex strings without a leading #.
     pub inks: Vec<str>
 }
 
+/// Return the display name and coordinated colors for a material.
 pub fn swatch(m: Material) -> Swatch {
     match m {
         .Neon => Swatch { name: "Neon", accent: "#ba8bff", scale: "#ef88ff", inks: ["37ebff", "6539ed", "ff78c4", "3455ff", "cb57ff", "28a8d7"] }

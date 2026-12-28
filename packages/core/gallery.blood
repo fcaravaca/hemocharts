@@ -3,9 +3,11 @@ namespace hemocharts.gallery
 // Single source of truth for the 35 gallery charts rendered by the shared Wasm
 // surface. Deterministic data, zero external assets.
 
+/// Number of gallery examples, indexed from zero.
 pub const COUNT: u64 = 35u64
 
 // 0 = blood ink, 1 = blood vault, 2 = blood paper, 3 = light.
+/// Select Ink (0), Vault (1), Paper (2) or Light (3), falling back to Ink.
 pub fn theme(t: u64) -> hemocharts.Theme {
     if t == 1u64 { return hemocharts.Theme.blood_vault() }
     if t == 2u64 { return hemocharts.Theme.blood_paper() }
@@ -14,6 +16,7 @@ pub fn theme(t: u64) -> hemocharts.Theme {
 }
 
 // Card metadata (kept in sync with the chart constructors below).
+/// Display title for a zero-based card index.
 pub fn title(card: u64) -> str {
     match card {
         0 => "Bars"
@@ -54,6 +57,7 @@ pub fn title(card: u64) -> str {
     }
 }
 
+/// Chart family displayed in the gallery heading.
 pub fn family(card: u64) -> str {
     if card == 28u64 || card == 31u64 || card == 32u64 { "Statistical" }
     else if card == 29u64 { "Temporal" }
@@ -66,6 +70,7 @@ pub fn family(card: u64) -> str {
     else { "Temporal" }
 }
 
+/// Short API usage hint for a gallery card.
 pub fn api(card: u64) -> str {
     match card {
         0 => "categories_with + bar_labels"
@@ -107,6 +112,7 @@ pub fn api(card: u64) -> str {
 }
 
 // The editorial alternating ink/vault rhythm of the original SVG gallery.
+/// Initial theme index for a card before the viewer selects an override.
 pub fn default_theme(card: u64) -> u64 {
     let vault: Vec<u64> = [2u64, 5u64, 6u64, 10u64, 12u64, 13u64, 15u64, 17u64, 20u64, 21u64, 22u64, 29u64, 31u64, 32u64]
     for v in vault {
@@ -359,6 +365,7 @@ priv fn violin_groups() -> Vec<hemocharts.ViolinGroup> {
     ]
 }
 
+/// Generate the requested number of deterministic stem samples.
 pub fn stem_points(count: u64) -> Vec<hemocharts.Point> {
     let out: Vec<hemocharts.Point> = []
     for i in 0..count {
@@ -370,6 +377,7 @@ pub fn stem_points(count: u64) -> Vec<hemocharts.Point> {
     out
 }
 
+/// Ordered nodes used by the gallery flow diagram.
 pub fn sankey_nodes() -> Vec<hemocharts.SankeyNode> {
     [
         hemocharts.SankeyNode { label: "Web", layer: 0u64 },
@@ -383,6 +391,7 @@ pub fn sankey_nodes() -> Vec<hemocharts.SankeyNode> {
     ]
 }
 
+/// Example flows referencing the indices returned by sankey_nodes.
 pub fn sankey_links() -> Vec<hemocharts.SankeyLink> {
     [
         hemocharts.SankeyLink { from: 0u64, to: 3u64, value: 42.0 },
@@ -495,6 +504,7 @@ priv fn geo_region(name: str, value: f64, shapes: Vec<Vec<(f64, f64)>>) -> hemoc
     hemocharts.MapRegion { name: name.clone(), rings: move rings, value }
 }
 
+/// Built-in map regions used when external boundaries are unavailable.
 pub fn europe_regions() -> Vec<hemocharts.MapRegion> {
     [
         geo_region("Portugal", 18.0, [[(-9.5,41.9),(-6.9,41.9),(-7.2,39.0),(-8.9,37.0),(-9.5,38.7),(-9.5,41.9)]]),
@@ -524,6 +534,7 @@ pub fn europe_regions() -> Vec<hemocharts.MapRegion> {
 // Chart / Frame construction
 // ---------------------------------------------------------------------------
 
+/// Construct the gallery chart for a card and theme, with hidden series specified by a bit mask.
 pub fn chart(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64) -> hemocharts.Chart {
     let opts = hemocharts.Options { width, height }
     let c = match card {
@@ -682,6 +693,7 @@ pub fn frame_with_regions(regions: [hemocharts.MapRegion], card: u64, theme_id: 
     frame(card, theme_id, hidden, width, height)
 }
 
+/// Lay out a gallery card at the requested size with the specified series visibility mask.
 pub fn frame(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64) -> hemocharts.Frame {
     let opts = hemocharts.Options { width, height }
     let th = theme(theme_id)
@@ -779,6 +791,7 @@ priv fn prim_anchor(f: hemocharts.Frame, prim: u64) -> (f64, f64) {
 
 // Returns the exact label for the hit reported by hemocharts.hit_test using
 // external map regions for card 34 (empty falls back to `europe_regions()`).
+/// Format a gallery hit using the supplied map boundaries for region names.
 pub fn tooltip_with_regions(regions: [hemocharts.MapRegion], card: u64, theme_id: u64, hidden: u64, width: u64, height: u64, hit: hemocharts.Hit) -> str {
     let f = frame_with_regions(regions, card, theme_id, hidden, width, height)
     if hit.prim >= f.prims.len() { return "" }
@@ -943,6 +956,7 @@ pub fn tooltip_with_regions(regions: [hemocharts.MapRegion], card: u64, theme_id
 }
 
 // Returns the exact label for the hit reported by hemocharts.hit_test.
+/// Format a hit using the same card, theme, visibility mask and dimensions as its frame.
 pub fn tooltip(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64, hit: hemocharts.Hit) -> str {
     tooltip_with_regions([], card, theme_id, hidden, width, height, hit)
 }

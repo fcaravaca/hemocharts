@@ -12,10 +12,15 @@ namespace hemocharts.web
 //   v2: one block per Halftone rect in primitive order, after the strings.
 //       [u32 count][count * (x, y, w, h)] in fixed point, ridge first.
 
+/// First 32-bit word identifying the hemocharts binary frame format.
 pub const PACK_MAGIC: u32 = 0x4843424eu32
+/// Wire format revision used to select a compatible decoder.
 pub const PACK_VERSION: u32 = 2u32
+/// Size of the packed header in bytes before the first primitive record.
 pub const PACK_HEADER_BYTES: u64 = 72u64
+/// Number of 32-bit words in one primitive record.
 pub const PACK_RECORD_SLOTS: u64 = 12u64
+/// Fixed-point scale factor used to encode coordinates; divide signed values by 1024 to decode.
 pub const PACK_FP: f64 = 1024.0
 
 priv fn pack_fp(v: f64) -> u32 {

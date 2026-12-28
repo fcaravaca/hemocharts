@@ -543,9 +543,13 @@ pub fn streamgraph(labels: Vec<str>, series: Vec<Series>, opts: Options, theme: 
 
 /// One labeled row connecting a value on the left column to one on the right.
 pub struct SlopeItem {
+    /// Name shared by the two measurements.
     pub label: str
+    /// Value on the left axis.
     pub left: f64
+    /// Value on the right axis.
     pub right: f64
+    /// Color of the connecting segment.
     pub color: str = ""
 }
 

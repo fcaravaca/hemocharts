@@ -6,8 +6,11 @@ priv const TAU: f64 = 6.283185307179586
 /// One interactive primitive: the series point a drawn primitive came from.
 @derive(Copy, Eq)
 pub struct Hit {
+    /// Zero-based series index.
     pub series: u64
+    /// Index of the selected datum in the series.
     pub point: u64
+    /// Index into Frame.prims for the selectable shape.
     pub prim: u64
 }
 
@@ -141,11 +144,17 @@ priv fn linear_hit(f: Frame, x: f64, y: f64, tolerance: f64) -> Option<Hit> {
 /// Pyramid of grids. A shape occupies at most four cells on a single level.
 /// Bucket entries are hit ordinals in paint order, not primitive indices.
 pub struct HitIndex {
+    /// Hit indices grouped by spatial cell.
     buckets: Vec<Vec<u64>> = []
+    /// Number of cells along each side of the grid.
     side: u64 = 0
+    /// Number of hits at indexing time.
     count: u64 = 0
+    /// Number of primitives at indexing time.
     prims: u64 = 0
+    /// Frame width used to map x to a column.
     width: u64 = 0
+    /// Frame height used to map y to a row.
     height: u64 = 0
 }
 

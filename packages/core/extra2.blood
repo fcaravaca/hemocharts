@@ -157,7 +157,9 @@ priv fn e2_inks(theme: Theme) -> (str, str) {
 
 /// One labeled row of indexed values in a horizon chart.
 pub struct HorizonRow {
+    /// Name of the series shown in this row.
     pub label: str
+    /// Ordered samples along the horizontal axis.
     pub values: Vec<f64>
 }
 
@@ -346,8 +348,11 @@ pub fn horizon(rows: Vec<HorizonRow>, bands: u64, opts: Options, theme: Theme) -
 
 /// One labeled before/after comparison row in a dumbbell chart.
 pub struct DumbbellItem {
+    /// Category shared by both endpoints.
     pub label: str
+    /// First measured value.
     pub start: f64
+    /// Second measured value.
     pub end: f64
 }
 
@@ -464,8 +469,11 @@ pub fn dumbbell(items: Vec<DumbbellItem>, opts: Options, theme: Theme) -> Frame 
 /// the set, including any overlap with other sets. An empty `color` resolves
 /// from the active theme palette.
 pub struct VennSet {
+    /// Set display name.
     pub label: str
+    /// Total size of the set.
     pub size: f64
+    /// Set fill color.
     pub color: str = ""
 }
 
@@ -474,8 +482,11 @@ pub struct VennSet {
 /// count; without one, the three-way count defaults to half the smallest
 /// pairwise overlap.
 pub struct VennOverlap {
+    /// Index of the first set.
     pub a: u64
+    /// Index of the second set.
     pub b: u64
+    /// Size of the intersection.
     pub size: f64
 }
 

@@ -3,7 +3,9 @@ namespace hemocharts
 /// A visible data range on one axis.
 @derive(Copy, Eq)
 pub struct Window {
+    /// Lower bound of the visible data interval.
     pub lo: f64
+    /// Upper bound of the visible data interval.
     pub hi: f64
 }
 

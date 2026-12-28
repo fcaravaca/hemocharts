@@ -3,13 +3,19 @@ namespace hemocharts.fx
 /// First-series rectangle geometry for instanced GPU bars, in hit order.
 @derive(Copy)
 pub struct Bar {
+    /// Original point index from the hit record.
     pub point: u64
+    /// Left edge in logical units.
     pub x: f64
+    /// Top edge in logical units.
     pub y: f64
+    /// Bar width in logical units.
     pub w: f64
+    /// Bar height in logical units.
     pub h: f64
 }
 
+/// Extract rectangular hits from the first series in hit order, retaining the original point indices.
 pub fn bars(frame: hemocharts.Frame) -> Vec<Bar> {
     let out: Vec<Bar> = []
     for hit in frame.hits {

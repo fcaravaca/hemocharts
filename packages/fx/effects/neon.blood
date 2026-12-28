@@ -1,5 +1,6 @@
 namespace hemocharts.fx
 
+/// Return the GLSL fragment shader source for the Neon material.
 pub fn neon_fragment() -> str {
     r##"#version 300 es
 precision highp float;

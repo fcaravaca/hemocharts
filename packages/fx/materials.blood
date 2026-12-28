@@ -1,7 +1,16 @@
 namespace hemocharts.fx
 
 /// WebGL2 material presets for an existing chart frame.
-pub enum Material { Neon, Aurora, Ember, Sanguine }
+pub enum Material {
+    /// Bright contours with a colored glow.
+    Neon
+    /// Animated bands of shifting light.
+    Aurora
+    /// Warm, fire-like illumination.
+    Ember
+    /// Dark red fluid with absorption and highlights.
+    Sanguine
+}
 
 /// Default smooth curve tension for FX Area and Line charts (0 = linear, 1 = full monotone cubic).
 pub const DEFAULT_SMOOTH: f64 = 0.75

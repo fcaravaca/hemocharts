@@ -11,20 +11,33 @@ pub const DEFAULT_BACKGROUND: str = "#ffffff"
 pub struct Theme {
     /// Series colors assigned in order to series without a custom color.
     pub palette: Vec<str> = ["#b3001b", "#1f77b4", "#2ca02c", "#d62728", "#9467bd", "#ff7f0e"]
+    /// Canvas fill color.
     pub background: str = "#ffffff"
+    /// Axis stroke color.
     pub axis: str = "#333333"
+    /// Primary label color.
     pub text: str = "#333333"
+    /// Secondary label and tick color.
     pub muted_text: str = "#777777"
+    /// Grid line color.
     pub grid: str = "#e5e5e5"
+    /// Highlight color.
     pub accent: str = "#ff4057"
+    /// Base label size in logical units.
     pub font_size: f64 = 10.0
     /// Draw grid lines behind the plot.
     pub show_grid: bool = true
+    /// Grid stroke width in logical units.
     pub grid_width: f64 = 1.0
+    /// Axis stroke width in logical units.
     pub axis_width: f64 = 1.0
+    /// Bar corner radius in logical units.
     pub bar_radius: f64 = 3.0
+    /// Default series stroke width in logical units.
     pub line_width: f64 = 2.0
+    /// Default sample radius in logical units.
     pub point_radius: f64 = 3.0
+    /// Texture applied to supported fills.
     pub pattern: FillPattern = .Solid
     /// Empty resolves from the theme background when rendering patterns.
     pub pattern_ink: str = ""

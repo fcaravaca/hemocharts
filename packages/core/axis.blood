@@ -2,9 +2,13 @@ namespace hemocharts
 
 /// A resolved axis: visible domain, tick step and tick values.
 pub struct AxisRange {
+    /// Lower domain bound.
     pub lo: f64
+    /// Upper domain bound.
     pub hi: f64
+    /// Tick interval for the scale.
     pub step: f64
+    /// Tick positions in data units.
     pub ticks: Vec<f64>
 }
 

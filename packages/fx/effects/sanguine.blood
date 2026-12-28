@@ -7,7 +7,9 @@ pub struct SanguineMaterial {
     /// Beer-Lambert extinction coefficients (R, G, B). Red transmits cleanly
     /// through thin edges while green and blue extinguish into deep oxblood.
     pub absorption_r: f64 = 1.55
+    /// Green-channel absorption coefficient.
     pub absorption_g: f64 = 11.40
+    /// Blue-channel absorption coefficient.
     pub absorption_b: f64 = 14.20
     /// Refractive index of whole blood (~1.37-1.39).
     pub ior: f64 = 1.38
@@ -37,19 +39,29 @@ pub fn SanguineMaterial.sanguine() -> SanguineMaterial {
 /// Coordinates remain strictly in the original Frame's space.
 @derive(Copy)
 pub struct SanguineBar {
+    /// Source point index used for picking.
     pub point: u64
+    /// Left edge in logical units.
     pub x: f64
+    /// Top edge in logical units.
     pub y: f64
+    /// Instance width in logical units.
     pub w: f64
+    /// Instance height in logical units.
     pub h: f64
+    /// Per-bar variation for the fluid animation.
     pub seed: f64
+    /// Height relative to the tallest bar, clamped to 0–1.
     pub norm_height: f64
 }
 
 /// Complete WebGL 2 shader program and padding contract for Sanguine.
 pub struct SanguineProgram {
+    /// Vertex shader source for instanced bars.
     pub vertex: str
+    /// Fragment shader source for the fluid effect.
     pub fragment: str
+    /// Extra drawing margin around each instance in logical units.
     pub pad: f64
 }
 

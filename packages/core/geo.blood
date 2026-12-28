@@ -20,8 +20,11 @@ pub enum Projection {
 /// polygons), each a closed loop of `Point { x: lon, y: lat }` in degrees for
 /// geographic projections or planar coordinates for `Projection.Planar`.
 pub struct MapRegion {
+    /// Region identifier used for labels.
     pub name: str
+    /// Boundary rings in the input projection's coordinates.
     pub rings: Vec<Vec<Point>>
+    /// Numeric value used to color this region.
     pub value: f64
 }
 

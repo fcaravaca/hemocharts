@@ -3,9 +3,13 @@ namespace hemocharts
 /// Curve shaping the animation progress.
 @derive(Copy, Eq)
 pub enum Easing {
+    /// Advance at a constant rate.
     Linear
+    /// Accelerate from rest.
     EaseIn
+    /// Decelerate toward the end.
     EaseOut
+    /// Accelerate in the first half and decelerate in the second.
     EaseInOut
 }
 
@@ -367,7 +371,7 @@ priv fn reveal_is_bar_label(f: Frame, hit_prims: Set<u64>, x: f64, y: f64, size:
     }
     if x < x_lo || x > x_hi { return false }
     if f.y_map is .Some(ym) {
-        if y < ym.end - 2.0 || y > ym.start + 2.0 { return false }
+        if y < std.num.min(ym.start, ym.end) - 2.0 || y > std.num.max(ym.start, ym.end) + 2.0 { return false }
     }
     let margin_x = std.num.max(12.0, size * 2.0)
     let margin_y = std.num.max(12.0, size * 1.5)
@@ -488,7 +492,7 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
                         pattern_horizontal,
                     }
                 } else if is_hit {
-                    match (cols.lookup(reveal_col_key(x, w)), f.y_map is .Some(_) || w <= h * 1.5) {
+                    match (cols.lookup(reveal_col_key(x, w)), !pattern_horizontal && (f.y_map is .Some(_) || w <= h * 1.5)) {
                         (.Some((count, base_y)), true) => {
                             let progress = if count > 1u64 { e } else { e_elem }
                             // A negative pattern_scale marks a downward bar:

@@ -281,8 +281,11 @@ pub fn calendar_matrix(values: Vec<f64>, start_weekday: u64, opts: Options, them
 
 /// One item in a proportional treemap.
 pub struct TreeItem {
+    /// Rectangle label.
     pub label: str
+    /// Relative weight used to allocate area.
     pub value: f64
+    /// Rectangle fill color.
     pub color: str = ""
 }
 
@@ -419,14 +422,19 @@ pub fn treemap(items: Vec<TreeItem>, opts: Options, theme: Theme) -> Frame {
 
 /// A node in a directed graph.
 pub struct GraphNode {
+    /// Node display name.
     pub label: str
+    /// Group identifier used to assign a color.
     pub group: u64 = 0
 }
 
 /// A directed weighted edge between two node indices.
 pub struct GraphEdge {
+    /// Index of the source node.
     pub from: u64
+    /// Index of the destination node.
     pub to: u64
+    /// Relative strength of the connection.
     pub weight: f64 = 1.0
 }
 
@@ -445,6 +453,7 @@ pub enum GraphLayout {
 
 /// Display and layout options for `graph_with`.
 pub struct GraphOptions {
+    /// Algorithm used to position nodes.
     pub layout: GraphLayout = .Circular
     /// Draw directional arrowheads at target node boundaries.
     pub directed: bool = true
@@ -919,8 +928,11 @@ pub fn graph(nodes: Vec<GraphNode>, edges: Vec<GraphEdge>, opts: Options, theme:
 
 /// One word entry in a wordcloud.
 pub struct WordItem {
+    /// Word to display.
     pub text: str
+    /// Relative importance used to size the text.
     pub weight: f64
+    /// Text fill color.
     pub color: str = ""
 }
 
@@ -1117,8 +1129,11 @@ pub fn wordcloud(words: Vec<WordItem>, opts: Options, theme: Theme) -> Frame {
 
 /// One sample group in a violin plot.
 pub struct ViolinGroup {
+    /// Distribution label.
     pub label: str
+    /// Observations used to estimate the density.
     pub samples: Vec<f64>
+    /// Violin fill color.
     pub color: str = ""
 }
 
@@ -1341,15 +1356,21 @@ pub fn violin(groups: Vec<ViolinGroup>, opts: Options, theme: Theme) -> Frame {
 
 /// A node in a layered Sankey flow diagram.
 pub struct SankeyNode {
+    /// Node display name.
     pub label: str
+    /// Column in the flow diagram.
     pub layer: u64
+    /// Node fill color.
     pub color: str = ""
 }
 
 /// A directed flow link between two Sankey node indices.
 pub struct SankeyLink {
+    /// Index of the source node.
     pub from: u64
+    /// Index of the receiving node.
     pub to: u64
+    /// Amount of flow represented by the ribbon.
     pub value: f64
 }
 
