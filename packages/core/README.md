@@ -4,8 +4,7 @@ The `hemocharts` package converts data into an environment-independent `Frame`.
 Coordinates are expressed in canvas units with the origin at the top-left; the
 screen Y axis grows downward. The package has no DOM, GPU, SVG or Blood UI
 dependency and provides builders for 35 chart types, themes and `FillPattern`
-textures, hit testing, viewport math and frame animation. The 2k/20k
-stress-test clouds in the playground and gallery are `Bubble` series, not
+textures, hit testing, viewport math and frame animation. The 2k/20k stress-test clouds in the live playground are `Bubble` series, not
 distinct chart types.
 
 ## Quick construction and validation
@@ -173,8 +172,9 @@ let chart = hemocharts.Chart {
 call `hemocharts.hover_hit(frame, x, y)` to resolve the pointer,
 `hemocharts.hover_text(frame, hit)` for the formatted label, and
 `hemocharts.draw_hover(mut overlay, hit, false)` to draw the guide without an
-inline tooltip. `hemocharts.ui.show(frame)` runs that loop in a native window.
-Browser hosts can use the same core functions from their Wasm module.
+inline tooltip. `hemocharts.ui.show(move frame)` runs that loop in a native window from a
+`provide { ui.WindowHost }` block. Browser hosts can use the same core functions
+from their Wasm module.
 
 ## Themes and fill patterns
 
@@ -219,19 +219,18 @@ let frame = chart.render(theme)
 
 ## Chart types
 
-### Cartesian (13)
+### Cartesian (12)
 
 | API | Data and behavior |
 | --- | --- |
 | `.Line`, `.Step`, `.Smooth` | Connect points in received order with straight lines, steps, or cubic curves with horizontal tangents. |
 | `.Area`, `.Stem` | Fill to baseline or individual stems with a marker. |
 | `.Scatter`, `.Bubble` | Fixed-radius markers or radius given by `Point.radius` in screen units. |
-| `.Bar` | Simple, grouped, stacked, or grouped-by-stack category bars. |
-| `hbar(categories, values, opts, theme)` | Horizontal bars with category labels, vertical grid, value labels, and 1 hit per bar. Returns `Frame`. |
+| `.Bar` / `hbar(categories, values, opts, theme)` | Vertical, horizontal, grouped, stacked, or grouped-by-stack category bars. `hbar` adds category labels, vertical grid, value labels, and 1 hit per bar. |
+| `Axis { kind: .Log }` | Logarithmic value axis with base-ten ticks. |
 | `Series.secondary = true` + `Chart.y2` | Dual Y axis with an independent domain, ticks and stack keys. |
-| `dumbbell(items, opts, theme)` | Connects two values per category to show the gap between them. |
 
-### Statistical (6)
+### Statistical (7)
 
 | API | Data and behavior |
 | --- | --- |
@@ -241,6 +240,7 @@ let frame = chart.render(theme)
 | `violin(groups, opts, theme)` | Gaussian KDE density silhouettes with inner IQR whiskers, high-contrast median dot and 1 hit per `ViolinGroup`. |
 | `ridgeline(groups, opts, theme)` | Compares distributions using overlapping density curves. |
 | `hexbin(points, cols, opts, theme)` | Groups points into hexagonal cells and colors them by density. |
+| `dumbbell(items, opts, theme)` | Connects two values per category to show the gap between them. |
 
 ### Financial (2)
 

@@ -31,12 +31,16 @@ args = parser.parse_args()
 files = sorted(f for pkg in Path('packages').iterdir() for f in pkg.rglob('*.blood')
                if 'perf' not in f.parts and not f.name.endswith('_tests.blood'))
 api = [x for x in blood('map', *files) if x['sig'].startswith('pub ')]
-
-types = [x['name'] for x in api if x['kind'] in ('struct', 'enum')]
-members = {x['name']: x['member_docs'] for x in
-           blood('show', '--sig', '--docs', *types)['items']}
-if not api or set(types) != set(members):
+if not api:
     raise SystemExit('Incomplete public API metadata from Blood')
+shown = blood('show', '--sig', '--docs', *[x['name'] for x in api])['items']
+details = {x['name']: x for x in shown}
+if set(details) != {x['name'] for x in api}:
+    raise SystemExit('Incomplete public API metadata from Blood')
+for item in api:
+    item['doc'] = details[item['name']].get('doc') or ''
+types = [x['name'] for x in api if x['kind'] in ('struct', 'enum')]
+members = {name: details[name].get('member_docs') or [] for name in types}
 check_docs(api, members)
 if args.check:
     raise SystemExit(0)
@@ -51,6 +55,7 @@ packages = {
 
 
 def doc_html(text):
+    text = re.sub(r'\s*\n\s*', ' ', text.strip())
     return re.sub(r'`([^`\n]+)`', r'<code>\1</code>', escape(text))
 
 

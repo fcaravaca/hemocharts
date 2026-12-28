@@ -53,14 +53,14 @@ out a `hemocharts.Frame` in one call.
 
 | Family | Chart types | Core entry points |
 | --- | --- | --- |
-| Cartesian (13) | Bars, grouped bars, stacked bars, horizontal bars, line, smooth, step, area, stem, scatter, bubble, dual Y, dumbbell | `categories_with`, `hbar`, `Series.bar`, `Series.line`, `Series.smooth`, `Series.step`, `Series.area`, `Series.scatter`, `.Stem`, `.Bubble`, `Series.secondary` + `Chart.y2`, `dumbbell` |
-| Statistical (6) | Histogram, boxplot, error band, violin, ridgeline, hexbin | `histogram`, `boxplot`, `error_band`, `violin`, `ridgeline`, `hexbin` |
+| Cartesian (12) | Bars (vertical & horizontal), grouped bars, stacked bars, line, smooth, step, area, stem, scatter, bubble, logarithmic axis, dual Y | `categories_with`, `hbar`, `Series.bar`, `Series.line`, `Series.smooth`, `Series.step`, `Series.area`, `Series.scatter`, `.Stem`, `.Bubble`, `Axis.kind = .Log`, `Series.secondary` + `Chart.y2` |
+| Statistical (7) | Histogram, boxplot, error band, violin, ridgeline, hexbin, dumbbell | `histogram`, `boxplot`, `error_band`, `violin`, `ridgeline`, `hexbin`, `dumbbell` |
 | Financial (2) | Candlestick, waterfall | `candlestick`, `waterfall` |
 | Radial (3) | Pie, doughnut, radar | `pie`, `doughnut`, `radar`, `radar_labeled` |
 | Hierarchical, relational, matrix & geo (8) | Heatmap, treemap, node-link graph, wordcloud, Sankey, slopegraph, Venn, choropleth | `heatmap`, `treemap`, `graph`, `wordcloud`, `sankey`, `slopegraph`, `venn`, `choropleth` |
 | Temporal (3) | UTC time series, contribution calendar, streamgraph | `Axis.kind = .Time`, `calendar_matrix`, `streamgraph` |
 
-The playground and gallery also include two `Bubble` stress-test clouds
+The live playground also includes two `Bubble` stress-test clouds
 (`Bench 2k` with spatial `HitIndex` zoom/pan and `Bench 20k` with batched Canvas
 2D circles).
 
@@ -70,8 +70,8 @@ Built-in themes are `Theme.light()`, `Theme.dark()`, `Theme.blood()` (`#090909`
 canvas with `#ff4057` accents), `Theme.blood_vault()` (dark editorial variant
 with halftone bars), and `Theme.blood_paper()` (light print variant).
 
-`FillPattern` supports `.Solid`, `.Halftone`, `.Scanlines`, `.Stipple`, and
-`.Hatch`, configurable via `theme.pattern`, `theme.pattern_ink`, and
+`FillPattern` supports `.Solid`, `.Halftone`, `.Scanlines`, `.Stipple`,
+`.Hatch`, and `.Crosshatch`, configurable via `theme.pattern`, `theme.pattern_ink`, and
 `theme.pattern_scale`:
 
 ```blood

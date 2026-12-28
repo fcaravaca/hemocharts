@@ -1439,7 +1439,7 @@ pub fn site_html() -> str {
     </div>
     <div class="pkg-opt" data-b="4">
       <div class="pkg-head"><span class="pkg-name">hemocharts.fx</span><span class="pkg-path">packages/fx</span></div>
-      <p class="pkg-copy"><strong>Animated WebGL2 materials.</strong> GLSL shaders and palettes over an existing <code>Frame</code> (<a href="./fx.html">FX Lab</a>).</p>
+      <p class="pkg-copy"><strong>Animated WebGL2 materials.</strong> GLSL shaders and palettes over an existing <code>Frame</code> (<a href="./fx.html">FX playground</a>).</p>
       <div class="pkg-foot">Requires: core</div>
     </div>
   </div>
@@ -1461,12 +1461,12 @@ pub fn site_html() -> str {
     s.push("<li><span>Reveal</span> &amp; <span>interpolate_eased</span> animations</li>\n")
     s.push("<li><span>hit_test</span>, <span>select_rect</span>, zoom &amp; pan</li>\n")
     s.push("<li><span>Wasm32</span> Canvas 2D playground and SVG renderer</li>\n")
-    s.push("<li><span>Verified core</span> — 438 Blood tests + 14-check NumPy/SciPy/Decimal/UTC numerical oracle in CI</li>\n")
+    s.push("<li><span>Verified core</span> — 400+ Blood tests + 14-check NumPy/SciPy/Decimal/UTC numerical oracle in CI</li>\n")
     s.push("</ul></div>\n")
     s.push("<div class=\"status-card\"><h3>Pre-alpha caveats</h3><ul>\n")
     s.push("<li>Experimental <span>Blood 0.0.25</span> project; APIs may change without notice before 1.0</li>\n")
     s.push("<li>Visual pixel-diff regression across browsers is not frozen yet</li>\n")
-    s.push("<li>No accessibility or print audit yet</li>\n")
+    s.push("<li>Accessibility is documented, but no formal audit or print stylesheet yet</li>\n")
     s.push("<li>The 2k/20k stress clouds are only available in the live Wasm playground above</li>\n")
     s.push("</ul></div>\n")
     s.push("</div>\n")
@@ -1815,7 +1815,7 @@ pub fn demos_html() -> str {
 
     s.push("<section class=\"section\" id=\"demos\">\n")
     s.push("<div class=\"sec-head\"><div class=\"sec-num\">01</div><div>\n")
-    s.push("<h2>Interactive demos</h2>\n")
+    s.push("<h2>Choose a demo</h2>\n")
     s.push("<p class=\"sec-desc\">Pick a demo to explore the shared Wasm surface in fullscreen, benchmark it against established engines, brush a live linked view, or explore GPU materials.</p>\n")
     s.push("</div></div>\n")
     s.push("<div class=\"demo-grid\">\n")
