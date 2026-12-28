@@ -1,0 +1,33 @@
+name: Feature request
+description: Suggest a new chart option, exporter capability, or API improvement.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / use case
+      description: What are you trying to build or visualize that is currently awkward or missing?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package
+      options:
+        - hemocharts (packages/core)
+        - hemocharts.export (packages/export)
+        - hemocharts.gallery (packages/gallery)
+        - hemocharts.ui (packages/ui)
+        - hemocharts.web (packages/web)
+        - hemocharts.fx (packages/fx)
+        - Docs / Playground
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed API or behavior (optional)
+      description: Sketch how you would like to call it in Blood, if you have an idea.
+      render: text

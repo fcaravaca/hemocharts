@@ -1,0 +1,51 @@
+name: Bug report
+description: Report incorrect chart output, layout/tick bugs, exporter issues, or crashes.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: A concise description of the bug and what you expected instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: Smallest Blood snippet (and optional output) that reproduces the issue.
+      render: text
+    validations:
+      required: true
+
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package
+      options:
+        - hemocharts (packages/core)
+        - hemocharts.export (packages/export)
+        - hemocharts.gallery (packages/gallery)
+        - hemocharts.ui (packages/ui)
+        - hemocharts.web (packages/web)
+        - hemocharts.fx (packages/fx)
+        - Docs / Playground
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Hemocharts tag or commit
+      placeholder: e.g. v0.6.0-blood0.0.25 or commit SHA
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: e.g. blood 0.0.25, Linux x86_64 / Windows 11 / macOS arm64
+    validations:
+      required: true
