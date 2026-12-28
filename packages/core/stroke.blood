@@ -1,0 +1,98 @@
+namespace hemocharts
+
+priv struct StrokePattern {
+    parts: Vec<f64> = []
+    period: f64 = 0.0
+}
+
+priv fn series_width(s: Series, ink: Theme) -> f64 {
+    if std.f64.is_finite(s.stroke_width) && s.stroke_width > 0.0 { s.stroke_width }
+    else { ink.line_width }
+}
+
+// Resolve once per series. A zero-length painted part denotes a round dot.
+priv fn stroke_pattern(style: StrokeStyle, width: f64) -> StrokePattern {
+    let u = std.num.max(1.0, width)
+    let parts: Vec<f64> = match style {
+        .Solid => return StrokePattern {}
+        .Dashed => [4.0*u, 3.0*u]
+        .Dotted => [0.0, 3.0*u]
+        .DashDot => [4.0*u, 2.0*u, 0.0, 2.0*u]
+        .DashDotDot => [4.0*u, 2.0*u, 0.0, 2.0*u, 0.0, 2.0*u]
+        .LongDash => [8.0*u, 3.0*u]
+        .ShortDash => [2.0*u, 2.0*u]
+        .Custom { segments } => {
+            if segments.is_empty() || segments.len() % 2u64 != 0u64 { return StrokePattern {} }
+            for n in segments {
+                if !std.f64.is_finite(n) || n < 0.25 { return StrokePattern {} }
+            }
+            segments.clone()
+        }
+    }
+    let period: f64 = 0.0
+    for part in parts { period += part }
+    if !std.f64.is_finite(period) { return StrokePattern {} }
+    StrokePattern { parts: move parts, period }
+}
+
+// The same pattern is used for the legend sample and the plot.
+priv fn stroke_marks(mut out: Vec<Prim>, pattern: StrokePattern, offset: f64,
+    ax: f64, ay: f64, ux: f64, uy: f64, visible: f64, stroke: str, width: f64) {
+    if visible <= 0.0 { return }
+    if pattern.period <= 0.0 {
+        out.push(.Line { x1: ax, y1: ay, x2: ax + visible * ux, y2: ay + visible * uy,
+            stroke: stroke.clone(), width })
+        return
+    }
+    let cycle = -offset
+    while cycle < visible {
+        let pos = cycle
+        let i: u64 = 0
+        while i < pattern.parts.len() && pos < visible {
+            let paint = pattern.parts[i]
+            if paint == 0.0 {
+                if pos >= 0.0 {
+                    out.push(.Circle { cx: ax + pos * ux, cy: ay + pos * uy,
+                        r: width * 0.5, fill: stroke.clone() })
+                }
+            } else {
+                let start = std.num.max(0.0, pos)
+                let end = std.num.min(visible, pos + paint)
+                if end > start {
+                    out.push(.Line { x1: ax + start * ux, y1: ay + start * uy,
+                        x2: ax + end * ux, y2: ay + end * uy, stroke: stroke.clone(), width })
+                }
+            }
+            pos += paint + pattern.parts[i + 1]
+            i += 2
+        }
+        cycle += pattern.period
+    }
+}
+
+// Carry distance across vertices, including flattened curves and step corners.
+// Advance over the full segment but only emit marks in the visible window.
+priv fn patterned_segment(mut f: Frame, b: Plot, pattern: StrokePattern, phase: f64,
+    x1: f64, y1: f64, x2: f64, y2: f64, stroke: str, width: f64) -> f64 {
+    let dx = x2 - x1
+    let dy = y2 - y1
+    let length = (dx * dx + dy * dy).sqrt()
+    if !std.f64.is_finite(length) || length <= 0.0 || width <= 0.0 { return phase }
+    let period = pattern.period
+    let next = stroke_phase(phase + length, period)
+    let .Some((ax, ay, bx, by)) = clip_segment(x1, y1, x2, y2, b) else { return next }
+    let ux = dx / length
+    let uy = dy / length
+    let skipped = (ax - x1) * ux + (ay - y1) * uy
+    let visible = (bx - ax) * ux + (by - ay) * uy
+    stroke_marks(mut f.prims, pattern, stroke_phase(phase + skipped, period),
+        ax, ay, ux, uy, visible, stroke, width)
+    next
+}
+
+priv fn stroke_phase(distance: f64, period: f64) -> f64 {
+    if period <= 0.0 { return 0.0 }
+    let phase = distance - (distance / period).floor() * period
+    // Roundoff at very large off-screen distances can exceed a full period.
+    if phase >= 0.0 && phase < period { phase } else { 0.0 }
+}

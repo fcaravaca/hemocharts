@@ -709,8 +709,13 @@ let frame = chart.render(theme)"##
 let theme = hemocharts.Theme.blood()
 
 let trend = [6.0, 11.0, 8.0, 17.0, 14.0, 22.0, 19.0]
+let line = hemocharts.Series.line("trend", trend)
+// Each series defaults to a solid line and circular markers.
+line.stroke_style = .Dashed
+line.marker_style = .Diamond
+
 let chart = hemocharts.Chart {
-    series: [hemocharts.Series.line("trend", trend)],
+    series: [line],
     x: hemocharts.Axis { tight: true, label: "Day" },
     y: hemocharts.Axis { label: "Index" },
     annotations: [

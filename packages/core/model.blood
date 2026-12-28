@@ -13,12 +13,41 @@ pub enum SeriesKind {
     Bubble
 }
 
+/// Pattern along a series stroke, measured in logical chart units.
+pub enum StrokeStyle {
+    Solid
+    Dashed
+    Dotted
+    DashDot
+    DashDotDot
+    LongDash
+    ShortDash
+    /// Alternating dash and gap lengths in logical units.
+    Custom { segments: Vec<f64> }
+}
+
+@derive(Copy, Eq)
+pub enum MarkerStyle {
+    Circle
+    Square
+    Diamond
+    Triangle
+    Cross
+}
+
 /// One named data series.
 pub struct Series {
     pub points: Vec<Point>
     pub name: str = ""
     pub color: str = "#b3001b"
     pub kind: SeriesKind = .Line
+    /// Applies to Line, Step, Smooth, Stem and the outline of Area.
+    pub stroke_style: StrokeStyle = .Solid
+    /// Positive values override Theme.line_width.
+    pub stroke_width: f64 = 0.0
+    pub marker_style: MarkerStyle = .Circle
+    /// Draw selectable samples on stroked series. Scatter and Bubble always show points.
+    pub markers: bool = true
     /// Emit centered numeric labels at the tips of bars.
     pub bar_labels: bool = false
     /// Nonempty keys stack bars in the same slot.

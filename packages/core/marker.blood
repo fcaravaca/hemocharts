@@ -1,0 +1,25 @@
+namespace hemocharts
+
+// A marker uses existing IR shapes, so all renderers share the same geometry.
+priv fn marker_prim(style: MarkerStyle, x: f64, y: f64, r: f64, move fill: str) -> Prim {
+    let a = r * 0.36
+    match style {
+        .Circle => .Circle { cx: x, cy: y, r, fill: move fill }
+        .Square => .Rect { x: x-r, y: y-r, w: 2.0*r, h: 2.0*r, fill: move fill }
+        .Diamond => .Polygon { fill: move fill, points: [
+            Point { x, y: y-r }, Point { x: x+r, y },
+            Point { x, y: y+r }, Point { x: x-r, y }
+        ] }
+        .Triangle => .Polygon { fill: move fill, points: [
+            Point { x, y: y-r }, Point { x: x+r, y: y+r }, Point { x: x-r, y: y+r }
+        ] }
+        .Cross => .Polygon { fill: move fill, points: [
+            Point { x: x-a, y: y-r }, Point { x: x+a, y: y-r },
+            Point { x: x+a, y: y-a }, Point { x: x+r, y: y-a },
+            Point { x: x+r, y: y+a }, Point { x: x+a, y: y+a },
+            Point { x: x+a, y: y+r }, Point { x: x-a, y: y+r },
+            Point { x: x-a, y: y+a }, Point { x: x-r, y: y+a },
+            Point { x: x-r, y: y-a }, Point { x: x-a, y: y-a }
+        ] }
+    }
+}

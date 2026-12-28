@@ -1,0 +1,118 @@
+namespace hemocharts
+
+test "dash phase continues across vertices and off-screen segments" {
+    let f = Frame { width: 100, height: 100, prims: [] }
+    let b = Plot { x: .Linear, y: .Linear, xl: 0.0, xh: 100.0, yl: 0.0, yh: 100.0,
+        left: 0.0, right: 100.0, top: 0.0, bottom: 100.0 }
+    let pattern = stroke_pattern(.Dashed, 2.0)
+    let phase = patterned_segment(mut f, b, pattern, 0.0, -10.0, 5.0, -2.0, 5.0, "#abc", 2.0)
+    assert f.prims.is_empty()
+    let next = patterned_segment(mut f, b, pattern, phase, -2.0, 5.0, 8.0, 5.0, "#abc", 2.0)
+    assert f.prims.len() == 1
+    assert f.prims[0] is .Line { x1, x2, .. } && x1 == 4.0 && x2 == 8.0
+    let _ = patterned_segment(mut f, b, pattern, next, 8.0, 5.0, 8.0, 14.0, "#abc", 2.0)
+    assert f.prims[1] is .Line { y1, y2, .. } && y1 == 5.0 && y2 == 9.0
+}
+
+test "dashed trend keeps only scatter hits and both legend items" {
+    let pts: Vec<Point> = [Point { x: 1.0, y: 3.0 }, Point { x: 9.0, y: 19.0 }]
+    let chart = Chart { series: [
+        Series.scatter("Data", pts),
+        Series { name: "Fit", points: pts, stroke_style: .Dashed, markers: false, color: "#123456" }
+    ] }
+    let f = chart.render(Theme.blood())
+    assert f.hits.len() == 2 && f.legend_items.len() == 2
+    for hit in f.hits { assert hit.series == 0 && f.prims[hit.prim] is .Circle { .. } }
+    assert layout_stroke_count(f, "#123456") > 3
+}
+
+test "decorative dots never add hits and gaps start a new pattern" {
+    let s = Series.line("", [2.0, 2.0, 2.0, 2.0])
+    s.stroke_style = .Dotted
+    s.breaks = [2u64]
+    s.color = "#123456"
+    let f = layout(Chart { series: [s] })
+    assert f.hits.len() == 4
+    let .Circle { cx: left, .. } = f.prims[f.hits[1].prim] else { assert false; return }
+    let .Circle { cx: right, .. } = f.prims[f.hits[2].prim] else { assert false; return }
+    let dots: u64 = 0
+    for p in f.prims {
+        if p is .Circle { cx, fill, .. } && fill == "#123456" {
+            assert cx <= left || cx >= right
+            dots += 1
+        }
+    }
+    assert dots > 4
+}
+
+test "stroke styles apply to smooth, step, stem and area outlines" {
+    for kind in [SeriesKind.Smooth, SeriesKind.Step, SeriesKind.Stem, SeriesKind.Area] {
+        let s = Series.line("", [1.0, 4.0, 2.0])
+        s.kind = kind
+        s.stroke_style = .Dotted
+        s.markers = false
+        s.color = "#123456"
+        let f = layout(Chart { series: [s] })
+        let dots: u64 = 0
+        for p in f.prims {
+            if p is .Circle { fill, .. } && fill == "#123456" { dots += 1 }
+        }
+        assert dots > 3 && f.hits.is_empty()
+        if kind is .Area { assert layout_rect_count(f, "#123456") > 0 }
+    }
+}
+
+test "dash-dot presets and custom lengths produce the expected spans" {
+    let out: Vec<Prim> = []
+    let mixed = stroke_pattern(.DashDotDot, 2.0)
+    stroke_marks(mut out, mixed, 0.0, 0.0, 0.0, 1.0, 0.0, 20.0, "#abc", 2.0)
+    assert out.len() == 3
+    assert out[0] is .Line { x2, .. } && x2 == 8.0
+    assert out[1] is .Circle { cx, .. } && cx == 12.0
+    assert out[2] is .Circle { cx, .. } && cx == 16.0
+    assert stroke_pattern(.DashDot, 2.0).period == 16.0
+    assert stroke_pattern(.ShortDash, 2.0).period == 8.0
+    assert stroke_pattern(.LongDash, 2.0).period == 22.0
+    let custom = stroke_pattern(.Custom { segments: [8.0, 4.0, 2.0, 4.0] }, 3.0)
+    assert custom.period == 18.0
+    stroke_marks(mut out, custom, 0.0, 0.0, 0.0, 1.0, 0.0, 18.0, "#abc", 3.0)
+    assert out.len() == 5
+    assert out[4] is .Line { x1, x2, width, .. } && x1 == 12.0 && x2 == 14.0 && width == 3.0
+    assert stroke_pattern(.Custom { segments: [] }, 1.0).period == 0.0
+    assert stroke_pattern(.Custom { segments: [2.0] }, 1.0).period == 0.0
+    assert stroke_pattern(.Custom { segments: [0.0, 2.0] }, 1.0).period == 0.0
+    assert stroke_pattern(.Custom { segments: [2.0, std.f64.INFINITY] }, 1.0).period == 0.0
+}
+
+test "all marker centers remain selectable with exactly one hit per sample" {
+    for style in [MarkerStyle.Circle, MarkerStyle.Square, MarkerStyle.Diamond,
+        MarkerStyle.Triangle, MarkerStyle.Cross] {
+        let s = Series.scatter("Data", [Point { x: 5.0, y: 5.0 }])
+        s.marker_style = style
+        let axis = Axis { min: .Some(0.0), max: .Some(10.0), tight: true }
+        let f = layout(Chart { series: [s], x: axis.clone(), y: axis })
+        assert f.hits.len() == 1
+        let .Some(xm) = f.x_map else { assert false; return }
+        let .Some(ym) = f.y_map else { assert false; return }
+        let hit = hit_test(f, (xm.start + xm.end)*0.5, (ym.start + ym.end)*0.5, 0.0)
+        assert hit is .Some(h) && h.series == 0 && h.point == 0
+    }
+}
+
+test "series width overrides theme width without changing nearby series" {
+    let a = Series.line("", [1.0, 2.0])
+    a.color = "#123456"
+    a.stroke_width = 3.5
+    a.stroke_style = .LongDash
+    let b = Series.line("", [2.0, 1.0])
+    b.color = "#654321"
+    let f = layout(Chart { series: [a,b] })
+    assert layout_stroke_count(f, "#123456") > 1
+    assert layout_stroke_count(f, "#654321") == 1
+    for p in f.prims {
+        if p is .Line { stroke, width, .. } {
+            if stroke == "#123456" { assert width == 3.5 }
+            if stroke == "#654321" { assert width == 2.0 }
+        }
+    }
+}

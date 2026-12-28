@@ -209,7 +209,7 @@ priv fn clip_polygon(points: Vec<Point>, b: Plot) -> Vec<Point> {
 // Add one series primitive only where it lies inside the plot area, keeping
 // the hit index aligned with the emitted primitive. `selectable` marks data
 // primitives; decorative strokes pass false and get no hit.
-priv fn push_visible(mut f: Frame, move prim: Prim, j: u64, i: u64, b: Plot, selectable: bool) {
+priv fn push_visible(mut f: Frame, move prim: Prim, j: u64, i: u64, b: Plot, selectable: bool, marker: MarkerStyle = .Circle) {
     match prim {
         .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale, pattern_horizontal } => {
             let .Some((cx, cy, cw, ch)) = clip_box(x, y, w, h, b) else { return }
@@ -231,7 +231,7 @@ priv fn push_visible(mut f: Frame, move prim: Prim, j: u64, i: u64, b: Plot, sel
             )
             let rr = std.num.max(std.num.min(r, avail), std.num.min(r, 1.5))
             let at = f.prims.len()
-            f.prims.push(.Circle { cx, cy, r: rr, fill: move fill })
+            f.prims.push(marker_prim(marker, cx, cy, rr, move fill))
             if selectable { f.hits.push(Hit { series: j, point: i, prim: at }) }
         }
         .Line { x1, y1, x2, y2, stroke, width } => {
@@ -320,6 +320,9 @@ priv fn apply_rect_pattern(mut batch: Vec<Prim>, pattern: FillPattern, pattern_i
 
 priv fn draw_series(mut f: Frame, ink: Theme, j: u64, s: Series, b: Plot) {
     let prev: Option<(f64, f64)> = .None
+    let width = series_width(s, ink)
+    let pattern = stroke_pattern(s.stroke_style, width)
+    let phase: f64 = 0.0
     let next_break: u64 = 0
     let base = b.py(0.0).clamp(b.top, b.bottom)
     let pat_ink = if ink.pattern_ink.is_empty() { ink.background.clone() } else { ink.pattern_ink.clone() }
@@ -335,15 +338,16 @@ priv fn draw_series(mut f: Frame, ink: Theme, j: u64, s: Series, b: Plot) {
         }
         let x = b.px(p.x)
         let y = b.py(p.y)
+        if prev is .None || s.kind is .Stem { phase = 0.0 }
         let batch: Vec<Prim> = []
         if s.kind is .Stem {
-            batch.push(.Line { x1: x, y1: base, x2: x, y2: y, stroke: s.color.clone(), width: ink.line_width })
+            batch.push(.Line { x1: x, y1: base, x2: x, y2: y, stroke: s.color.clone(), width })
         } else if prev is .Some((px, py)) && !(s.kind is .Scatter) && !(s.kind is .Bubble) {
             if s.kind is .Step {
-                batch.push(.Line { x1: px, y1: py, x2: x, y2: py, stroke: s.color.clone(), width: ink.line_width })
-                batch.push(.Line { x1: x, y1: py, x2: x, y2: y, stroke: s.color.clone(), width: ink.line_width })
+                batch.push(.Line { x1: px, y1: py, x2: x, y2: py, stroke: s.color.clone(), width })
+                batch.push(.Line { x1: x, y1: py, x2: x, y2: y, stroke: s.color.clone(), width })
             } else if s.kind is .Smooth {
-                smooth_segment(mut batch, px, py, x, y, s.color, ink.line_width)
+                smooth_segment(mut batch, px, py, x, y, s.color, width)
             } else {
                 if s.kind is .Area {
                     area_segment(mut batch, px, py, x, y, base, s.color)
@@ -351,16 +355,22 @@ priv fn draw_series(mut f: Frame, ink: Theme, j: u64, s: Series, b: Plot) {
                         apply_rect_pattern(mut batch, ink.pattern, pat_ink.clone(), ink.pattern_scale)
                     }
                 }
-                batch.push(.Line { x1: px, y1: py, x2: x, y2: y, stroke: s.color.clone(), width: ink.line_width })
+                batch.push(.Line { x1: px, y1: py, x2: x, y2: y, stroke: s.color.clone(), width })
             }
         }
         // Strokes and area bands are decoration: they carry no hit.
-        for prim in move batch { push_visible(mut f, move prim, j, i, b, false) }
+        for prim in move batch {
+            if pattern.period > 0.0 && prim is .Line { x1, y1, x2, y2, stroke, width } {
+                phase = patterned_segment(mut f, b, pattern, phase, x1, y1, x2, y2, stroke, width)
+            } else {
+                push_visible(mut f, move prim, j, i, b, false)
+            }
+        }
         // One selectable marker per valid sample, so hover and selection
         // follow the data point instead of the whole segment.
         let r = if s.kind is .Bubble { p.radius } else { ink.point_radius }
-        if r > 0.0 {
-            push_visible(mut f, .Circle { cx: x, cy: y, r, fill: s.color.clone() }, j, i, b, true)
+        if r > 0.0 && (s.markers || s.kind is .Scatter || s.kind is .Bubble) {
+            push_visible(mut f, .Circle { cx: x, cy: y, r, fill: s.color.clone() }, j, i, b, true, s.marker_style)
         }
         prev = .Some((x, y))
     }

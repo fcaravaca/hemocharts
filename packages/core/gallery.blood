@@ -563,8 +563,11 @@ pub fn chart(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64) -> 
             }
         }
         3 => {
+            let line = hemocharts.Series.line("trend", trend())
+            line.stroke_style = .Dashed
+            line.marker_style = .Diamond
             let c = hemocharts.Chart {
-                series: [hemocharts.Series.line("trend", trend())],
+                series: [line],
                 x: hemocharts.Axis { tight: true, label: "Day" },
                 y: hemocharts.Axis { label: "Index" },
                 annotations: [

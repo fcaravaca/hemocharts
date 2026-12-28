@@ -63,6 +63,40 @@ Every constructor returns an ordinary `Series` struct, so `name`, `color`,
 rendering. `layout(chart)` keeps the classic look; `themed(chart, theme)` is the
 function behind `Chart.render`.
 
+## Series strokes and markers
+
+Use `stroke_style` on line, smooth, step and stem series, or on an area outline.
+Choose `.Solid` (default), `.Dashed`, `.Dotted`, `.ShortDash`, `.LongDash`,
+`.DashDot`, `.DashDotDot` or `.Custom`. A positive `stroke_width` overrides
+the theme width for this series. Set `markers: false` on a
+trend line to omit its sample markers and hits while keeping its legend entry.
+
+```blood
+let trend = hemocharts.Series {
+    name: "Trend", kind: .Line, stroke_style: .Dashed, markers: false,
+    points: [
+        hemocharts.Point { x: 0.0, y: 1.0 },
+        hemocharts.Point { x: 10.0, y: 21.0 }
+    ]
+}
+```
+
+Choose `.Circle` (default), `.Square`, `.Diamond`, `.Triangle` or `.Cross` for `marker_style`. Scatter and bubble series also support these shapes.
+
+```blood
+let model = hemocharts.Series.line("Model", [3.0, 7.0, 5.0])
+model.marker_style = .Diamond
+model.stroke_width = 2.5
+model.stroke_style = .Custom { segments: [8.0, 4.0, 2.0, 4.0] }
+```
+
+Custom lengths alternate between paint and gap in logical chart units.
+Supply one or more pairs of finite values of at least 0.25 units each.
+Invalid lists fall back to a solid stroke. Presets scale with line width.
+The core emits ordinary primitives in chart coordinates. A pattern
+continues across connected segments and restarts at gaps and each new stem.
+Stroke patterns do not apply to bars, scatter or bubble series.
+
 ## Bars and selection
 
 ```blood
