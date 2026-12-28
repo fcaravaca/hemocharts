@@ -1,0 +1,159 @@
+namespace hemocharts
+
+/// Layout options for composing multiple frames into a single grid frame.
+pub struct GridOptions {
+    /// Number of columns in the grid (clamped to at least 1).
+    pub cols: u64 = 2u64
+    /// Spacing between adjacent panels in logical units.
+    pub gap: f64 = 12.0
+    /// Outer margin around the grid in logical units.
+    pub pad: f64 = 12.0
+    /// Optional shared title drawn at the top of the composed grid.
+    pub title: str = ""
+    /// Optional shared subtitle drawn below the title.
+    pub subtitle: str = ""
+    /// Background fill color; empty leaves the outer canvas transparent.
+    pub background: str = ""
+    /// Title text color.
+    pub text: str = "#111111"
+    /// Subtitle text color.
+    pub muted_text: str = "#666666"
+}
+
+priv fn translate_prim(p: Prim, dx: f64, dy: f64) -> Prim {
+    match p.clone() {
+        .Line { x1, y1, x2, y2, stroke, width } => {
+            .Line { x1: x1 + dx, y1: y1 + dy, x2: x2 + dx, y2: y2 + dy, stroke, width }
+        }
+        .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale, pattern_horizontal } => {
+            .Rect {
+                x: x + dx, y: y + dy, w, h, fill, stroke, width, radius,
+                pattern, pattern_ink, pattern_scale, pattern_horizontal
+            }
+        }
+        .Text { x, y, text, size, fill, anchor, bold } => {
+            .Text { x: x + dx, y: y + dy, text, size, fill, anchor, bold }
+        }
+        .Circle { cx, cy, r, fill } => {
+            .Circle { cx: cx + dx, cy: cy + dy, r, fill }
+        }
+        .Sector { cx, cy, inner, outer, start, end, fill } => {
+            .Sector { cx: cx + dx, cy: cy + dy, inner, outer, start, end, fill }
+        }
+        .Polygon { points, fill } => {
+            let shifted: Vec<Point> = []
+            for q in points {
+                shifted.push(Point { x: q.x + dx, y: q.y + dy })
+            }
+            .Polygon { points: move shifted, fill }
+        }
+    }
+}
+
+/// Compose a list of frames into a single static multi-panel grid Frame.
+/// Translates all drawing primitives for static display or export (SVG, PNG, PDF,
+/// Canvas 2D, Web); interactive hit indices, legends, and viewport maps are not merged.
+pub fn grid(frames: Vec<Frame>, opts: GridOptions) -> Frame {
+    let pad = if std.f64.is_finite(opts.pad) && opts.pad > 0.0 { opts.pad } else { 0.0 }
+    let gap = if std.f64.is_finite(opts.gap) && opts.gap > 0.0 { opts.gap } else { 0.0 }
+    let has_title = !opts.title.is_empty()
+    let has_subtitle = !opts.subtitle.is_empty()
+    let title_size: f64 = 16.0
+    let sub_size: f64 = 11.0
+    let header_h: f64 = 0.0
+    let header_w: f64 = 0.0
+    if has_title {
+        header_h += title_size + 4.0
+        header_w = std.num.max(header_w, estimated_text_width(opts.title, title_size))
+    }
+    if has_subtitle {
+        header_h += sub_size + 4.0
+        header_w = std.num.max(header_w, estimated_text_width(opts.subtitle, sub_size))
+    }
+    if has_title || has_subtitle { header_h += 8.0 }
+
+    if frames.is_empty() {
+        let w = std.num.max<u64>(1u64, (pad * 2.0 + header_w).ceil().to_u64())
+        let h = std.num.max<u64>(1u64, (pad * 2.0 + header_h).ceil().to_u64())
+        let prims: Vec<Prim> = []
+        if !opts.background.is_empty() {
+            prims.push(Prim.Rect { x: 0.0, y: 0.0, w: w.to_f64(), h: h.to_f64(), fill: opts.background.clone() })
+        }
+        let ty = pad
+        if has_title {
+            prims.push(Prim.Text {
+                x: pad, y: ty + title_size * 0.85, text: opts.title.clone(),
+                size: title_size, fill: opts.text.clone(), anchor: .Start, bold: true
+            })
+            ty += title_size + 4.0
+        }
+        if has_subtitle {
+            prims.push(Prim.Text {
+                x: pad, y: ty + sub_size * 0.85, text: opts.subtitle.clone(),
+                size: sub_size, fill: opts.muted_text.clone(), anchor: .Start
+            })
+        }
+        return Frame { width: w, height: h, prims: move prims }
+    }
+
+    let cols = std.num.max<u64>(1u64, std.num.min<u64>(opts.cols, frames.len()))
+    let rows = (frames.len() + cols - 1u64) / cols
+    let col_w = Vec.filled<f64>(cols, 0.0)
+    let row_h = Vec.filled<f64>(rows, 0.0)
+    for i in 0..frames.len() {
+        let c = i % cols
+        let r = i / cols
+        let fw = frames[i].width.to_f64()
+        let fh = frames[i].height.to_f64()
+        if fw > col_w[c] { col_w[c] = fw }
+        if fh > row_h[r] { row_h[r] = fh }
+    }
+
+    let col_x = Vec.with_capacity<f64>(cols)
+    let cx = pad
+    for c in 0..cols {
+        col_x.push(cx)
+        cx += col_w[c] + (if c + 1u64 < cols { gap } else { 0.0 })
+    }
+    let total_w = std.num.max<u64>(1u64, std.num.max(cx + pad, pad * 2.0 + header_w).ceil().to_u64())
+
+    let row_y = Vec.with_capacity<f64>(rows)
+    let cy = pad + header_h
+    for r in 0..rows {
+        row_y.push(cy)
+        cy += row_h[r] + (if r + 1u64 < rows { gap } else { 0.0 })
+    }
+    let total_h = std.num.max<u64>(1u64, (cy + pad).ceil().to_u64())
+
+    let prims: Vec<Prim> = []
+    if !opts.background.is_empty() {
+        prims.push(Prim.Rect {
+            x: 0.0, y: 0.0, w: total_w.to_f64(), h: total_h.to_f64(),
+            fill: opts.background.clone()
+        })
+    }
+    let ty = pad
+    if has_title {
+        prims.push(Prim.Text {
+            x: pad, y: ty + title_size * 0.85, text: opts.title.clone(),
+            size: title_size, fill: opts.text.clone(), anchor: .Start, bold: true
+        })
+        ty += title_size + 4.0
+    }
+    if has_subtitle {
+        prims.push(Prim.Text {
+            x: pad, y: ty + sub_size * 0.85, text: opts.subtitle.clone(),
+            size: sub_size, fill: opts.muted_text.clone(), anchor: .Start
+        })
+    }
+
+    for i in 0..frames.len() {
+        let dx = col_x[i % cols]
+        let dy = row_y[i / cols]
+        for p in frames[i].prims {
+            prims.push(translate_prim(p, dx, dy))
+        }
+    }
+
+    Frame { width: total_w, height: total_h, prims: move prims }
+}

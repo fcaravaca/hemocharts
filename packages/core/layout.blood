@@ -446,8 +446,16 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
     let height = c.options.height
     let pad = c.options.pad
     let dual = for s in c.series { if s.secondary { break true } } else { false }
-    let items = legend_rows(c, pad, ink.font_size, (height.to_f64() - pad * 2.0) * 0.4)
-    let top = pad
+    let has_title = !c.title.is_empty()
+    let has_subtitle = !c.subtitle.is_empty()
+    let title_size = std.num.max(ink.font_size + 4.0, 14.0)
+    let sub_size = std.num.max(ink.font_size, 10.0)
+    let header_y = pad
+    if has_title { header_y += title_size + 4.0 }
+    if has_subtitle { header_y += sub_size + 4.0 }
+    if has_title || has_subtitle { header_y += 4.0 }
+    let items = legend_rows(c, pad, header_y, ink.font_size, std.num.max(0.0, (height.to_f64() - header_y - pad) * 0.4))
+    let top = header_y
     if !items.is_empty() { top = items[items.len()-1].y + ink.font_size + 8.0 }
     let bar_series: u64 = 0
     let other_series: u64 = 0
@@ -515,6 +523,20 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
     let prims: Vec<Prim> = []
     if !c.background.is_empty() {
         prims.push(Prim.Rect { x: 0.0, y: 0.0, w: width.to_f64(), h: height.to_f64(), fill: c.background.clone() })
+    }
+    let ty_hdr = pad
+    if has_title {
+        prims.push(Prim.Text {
+            x: pad, y: ty_hdr + title_size * 0.85, text: c.title.clone(),
+            size: title_size, fill: ink.text.clone(), anchor: .Start, bold: true
+        })
+        ty_hdr += title_size + 4.0
+    }
+    if has_subtitle {
+        prims.push(Prim.Text {
+            x: pad, y: ty_hdr + sub_size * 0.85, text: c.subtitle.clone(),
+            size: sub_size, fill: ink.muted_text.clone(), anchor: .Start
+        })
     }
     if ink.show_grid {
         let minor_g = minor_grid_color(ink.grid.clone())

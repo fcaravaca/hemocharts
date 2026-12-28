@@ -275,51 +275,129 @@ priv fn box_group_finite(g: BoxGroup) -> bool {
     std.f64.is_finite(g.max)
 }
 
+/// Display options for box-and-whisker plots.
+pub struct BoxOptions {
+    /// Optional vertical axis title (e.g. "Latency (ms)").
+    pub value_label: str = ""
+    /// Use a base-10 logarithmic value axis (groups with non-positive box statistics are omitted from the domain and leave their category slot empty; non-positive outliers are ignored).
+    pub log: bool = false
+    /// Optional override color for outlier markers; empty uses each group's color.
+    pub outlier_color: str = ""
+}
+
+priv fn box_group_ok(g: BoxGroup, log: bool) -> bool {
+    if !box_group_finite(g) { return false }
+    if log && (g.min <= 0.0 || g.q1 <= 0.0 || g.median <= 0.0 || g.q3 <= 0.0 || g.max <= 0.0) { return false }
+    true
+}
+
 /// Box-and-whisker plot with whiskers, horizontal caps, IQR box (with pattern support),
 /// high-contrast median line, optional outlier markers, Y axis/grid, category labels,
 /// and 1 hit per group on the IQR box.
 pub fn boxplot(groups: Vec<BoxGroup>, opts: Options, theme: Theme) -> Frame {
+    boxplot_with(groups, opts, theme, BoxOptions {})
+}
+
+/// Box-and-whisker plot with configurable value axis label, optional logarithmic scale,
+/// and group-colored (or explicitly overridden) outlier markers.
+pub fn boxplot_with(groups: Vec<BoxGroup>, opts: Options, theme: Theme, box_opts: BoxOptions) -> Frame {
+    let f = Frame { width: opts.width, height: opts.height, prims: [] }
+    if !theme.background.is_empty() {
+        f.prims.push(Prim.Rect {
+            x: 0.0, y: 0.0, w: opts.width.to_f64(), h: opts.height.to_f64(),
+            fill: theme.background.clone()
+        })
+    }
+
     let ys: Vec<f64> = []
     for g in groups {
-        if !box_group_finite(g) { continue }
+        if !box_group_ok(g, box_opts.log) { continue }
         ys.push(g.min)
         ys.push(g.q1)
         ys.push(g.median)
         ys.push(g.q3)
         ys.push(g.max)
         for o in g.outliers {
-            if std.f64.is_finite(o) { ys.push(o) }
+            if std.f64.is_finite(o) && (!box_opts.log || o > 0.0) { ys.push(o) }
         }
     }
 
-    let (f, canvas, ok) = init_y_canvas(ys, opts, theme)
-    if !ok || groups.is_empty() {
+    let ext = extent(ys)
+    if ext is .None || groups.is_empty() {
         reindex(mut f)
         return f
     }
 
+    let y_kind = if box_opts.log { AxisType.Log } else { AxisType.Linear }
+    let y_axis = Axis { kind: y_kind, tick_target: 5, label: box_opts.value_label.clone() }
+    let yr = y_axis.range(ext)
+
+    let pad = std.num.max(0.0, opts.pad)
+    let y_tick_w: f64 = 0.0
+    for t in yr.ticks {
+        let w = estimated_text_width(y_axis.tick_text(t, yr.step), theme.font_size)
+        if w > y_tick_w { y_tick_w = w }
+    }
+    let has_y_label = !box_opts.value_label.is_empty()
+    let y_label_w = estimated_text_width(box_opts.value_label, theme.font_size)
+    let left = std.num.max(pad + 44.0,
+        pad + 8.0 + y_tick_w + (if has_y_label { y_label_w + 16.0 } else { 4.0 }))
+    let right = opts.width.to_f64() - pad - 12.0
+    let top = pad
+    let bottom = opts.height.to_f64() - pad - 22.0
+    if right <= left + 1.0 || bottom <= top + 1.0 {
+        reindex(mut f)
+        return f
+    }
+
+    if theme.show_grid {
+        for t in yr.ticks {
+            let ty = project(y_kind, t, yr.lo, yr.hi, bottom, top)
+            f.prims.push(Prim.Line { x1: left, y1: ty, x2: right, y2: ty, stroke: theme.grid.clone() })
+        }
+    }
+    f.prims.push(Prim.Line { x1: left, y1: top, x2: left, y2: bottom, stroke: theme.axis.clone() })
+    f.prims.push(Prim.Line { x1: left, y1: bottom, x2: right, y2: bottom, stroke: theme.axis.clone() })
+    for t in yr.ticks {
+        let ty = project(y_kind, t, yr.lo, yr.hi, bottom, top)
+        f.prims.push(Prim.Line { x1: left - 4.0, y1: ty, x2: left, y2: ty, stroke: theme.axis.clone() })
+        f.prims.push(Prim.Text {
+            x: left - 8.0, y: ty + 3.0, text: y_axis.tick_text(t, yr.step),
+            size: theme.font_size, fill: theme.text.clone(), anchor: .End
+        })
+    }
+    if has_y_label {
+        let y_label_x = (pad + (left - 8.0 - y_tick_w)) / 2.0
+        let y_label_y = (top + bottom) / 2.0 + theme.font_size * 0.3
+        f.prims.push(Prim.Text {
+            x: y_label_x, y: y_label_y, text: box_opts.value_label.clone(),
+            size: theme.font_size, fill: theme.text.clone(), anchor: .Middle
+        })
+    }
+    f.y_map = .Some(AxisMap { kind: y_kind, lo: yr.lo, hi: yr.hi, start: bottom, end: top })
+
     let n = groups.len()
-    let slot_w = (canvas.right - canvas.left) / n.to_f64()
+    let slot_w = (right - left) / n.to_f64()
     let box_w = std.num.max(4.0, std.num.min(slot_w * 0.5, slot_w - 4.0))
     let cap_w = box_w * 0.5
     let pat_ink = if theme.pattern_ink.is_empty() { theme.background.clone() } else { theme.pattern_ink.clone() }
 
     for i in 0..n {
         let g = groups[i]
-        let cx = canvas.left + (i.to_f64() + 0.5) * slot_w
+        let cx = left + (i.to_f64() + 0.5) * slot_w
         f.prims.push(Prim.Text {
-            x: cx, y: canvas.bottom + 15.0, text: g.label.clone(),
+            x: cx, y: bottom + 15.0, text: g.label.clone(),
             size: theme.font_size, fill: theme.text.clone(), anchor: .Middle
         })
-        if !box_group_finite(g) { continue }
+        if !box_group_ok(g, box_opts.log) { continue }
 
         let q_lo = std.num.min(g.q1, g.q3)
         let q_hi = std.num.max(g.q1, g.q3)
-        let y_min = canvas.py(g.min)
-        let y_q1 = canvas.py(q_lo)
-        let y_med = canvas.py(g.median)
-        let y_q3 = canvas.py(q_hi)
-        let y_max = canvas.py(g.max)
+        let y_min = project(y_kind, g.min, yr.lo, yr.hi, bottom, top)
+        let y_q1 = project(y_kind, q_lo, yr.lo, yr.hi, bottom, top)
+        let y_med = project(y_kind, g.median, yr.lo, yr.hi, bottom, top)
+        let y_q3 = project(y_kind, q_hi, yr.lo, yr.hi, bottom, top)
+        let y_max = project(y_kind, g.max, yr.lo, yr.hi, bottom, top)
 
         let color = if !g.color.is_empty() {
             g.color.clone()
@@ -352,10 +430,11 @@ pub fn boxplot(groups: Vec<BoxGroup>, opts: Options, theme: Theme) -> Frame {
             stroke: med_ink, width: 2.5
         })
 
-        // Finite outlier markers.
+        // Finite outlier markers colored by group (or explicit override).
+        let out_fill = if !box_opts.outlier_color.is_empty() { box_opts.outlier_color.clone() } else { color.clone() }
         for o in g.outliers {
-            if !std.f64.is_finite(o) { continue }
-            f.prims.push(Prim.Circle { cx, cy: canvas.py(o), r: 3.0, fill: theme.accent.clone() })
+            if !std.f64.is_finite(o) || (box_opts.log && o <= 0.0) { continue }
+            f.prims.push(Prim.Circle { cx, cy: project(y_kind, o, yr.lo, yr.hi, bottom, top), r: 3.0, fill: out_fill.clone() })
         }
     }
 

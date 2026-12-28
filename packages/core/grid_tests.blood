@@ -1,0 +1,127 @@
+namespace hemocharts
+
+test "Chart title and subtitle render above the legend and plot" {
+    let c = Chart {
+        series: [Series.bar("Alpha", [10.0, 20.0, 15.0])],
+        title: "Quarterly Revenue",
+        subtitle: "FY 2026 · USD",
+        options: Options { width: 420u64, height: 260u64 }
+    }
+    let f = c.render(Theme.blood())
+    let title_y: f64 = -1.0
+    let sub_y: f64 = -1.0
+    for p in f.prims {
+        match p {
+            .Text { y, text, bold, .. } => {
+                if text == "Quarterly Revenue" && bold { title_y = y }
+                if text == "FY 2026 · USD" { sub_y = y }
+            }
+            _ => {}
+        }
+    }
+    assert title_y > 0.0
+    assert sub_y > title_y
+    assert !f.legend_items.is_empty()
+    assert f.legend_items[0u64].y > sub_y
+}
+
+test "grid composes multiple frames with shared header and offsets" {
+    let f1 = Chart {
+        series: [Series.bar("A", [1.0, 2.0])],
+        options: Options { width: 200u64, height: 120u64 }
+    }.render(Theme.blood())
+    let f2 = Chart {
+        series: [Series.line("B", [3.0, 1.0])],
+        options: Options { width: 240u64, height: 140u64 }
+    }.render(Theme.blood())
+    let f3 = Chart {
+        series: [Series.bar("C", [4.0, 5.0])],
+        options: Options { width: 180u64, height: 100u64 }
+    }.render(Theme.blood())
+
+    let g = grid([f1, f2, f3], GridOptions {
+        cols: 2u64,
+        gap: 10.0,
+        pad: 12.0,
+        title: "Summary Grid",
+        subtitle: "Three panels",
+        background: "#090909",
+        text: "#e3e1dd",
+        muted_text: "#a2a2a2"
+    })
+    // Width = 12 + max(200, 180) + 10 + 240 + 12 = 474
+    assert g.width == 474u64
+    // Height > 12 + 140 + 10 + 100 + 12 = 274 (plus header)
+    assert g.height > 290u64
+    let saw_title = false
+    let saw_sub = false
+    for p in g.prims {
+        match p {
+            .Text { text, .. } => {
+                if text == "Summary Grid" { saw_title = true }
+                if text == "Three panels" { saw_sub = true }
+            }
+            _ => {}
+        }
+    }
+    assert saw_title && saw_sub
+}
+
+test "boxplot_with supports group-colored outliers, value label, and log scale" {
+    let groups: Vec<BoxGroup> = [
+        BoxGroup { label: "C", min: 0.8, q1: 1.0, median: 1.2, q3: 1.5, max: 2.0, outliers: [5.0], color: "#2f6f9f" },
+        BoxGroup { label: "Blood", min: 1.5, q1: 2.0, median: 2.5, q3: 3.5, max: 5.0, outliers: [40.0], color: "#ff4057" },
+        BoxGroup { label: "Python", min: 50.0, q1: 80.0, median: 110.0, q3: 150.0, max: 200.0, outliers: [600.0], color: "#d99b26" }
+    ]
+    let f = boxplot_with(groups, Options { width: 420u64, height: 240u64 }, Theme.blood_paper(), BoxOptions {
+        value_label: "Runtime (ms)",
+        log: true
+    })
+    let .Some(ym) = f.y_map else { assert false; return }
+    assert ym.kind is .Log
+    let saw_label = false
+    let circle_colors: Vec<str> = []
+    for p in f.prims {
+        match p {
+            .Text { text, .. } => { if text == "Runtime (ms)" { saw_label = true } }
+            .Circle { fill, .. } => { circle_colors.push(fill.clone()) }
+            _ => {}
+        }
+    }
+    assert saw_label
+    assert circle_colors.len() == 3u64
+    assert circle_colors[0u64] == "#2f6f9f"
+    assert circle_colors[1u64] == "#ff4057"
+    assert circle_colors[2u64] == "#d99b26"
+}
+
+test "grid renders title and subtitle even when frames is empty" {
+    let g = grid([], GridOptions {
+        title: "Empty Grid",
+        subtitle: "No panels",
+        background: "#ffffff"
+    })
+    assert g.width > 100u64
+    let saw_title = false
+    let saw_sub = false
+    for p in g.prims {
+        match p {
+            .Text { text, .. } => {
+                if text == "Empty Grid" { saw_title = true }
+                if text == "No panels" { saw_sub = true }
+            }
+            _ => {}
+        }
+    }
+    assert saw_title && saw_sub
+}
+
+test "boxplot_with log ignores skipped non-positive groups from domain calculation" {
+    let groups: Vec<BoxGroup> = [
+        BoxGroup { label: "Valid", min: 1.0, q1: 2.0, median: 3.0, q3: 4.0, max: 5.0 },
+        BoxGroup { label: "Bad", min: 0.0, q1: 1.0, median: 2.0, q3: 3.0, max: 4.0, outliers: [1e9] }
+    ]
+    let f = boxplot_with(groups, Options { width: 320u64, height: 200u64 }, Theme.blood_paper(), BoxOptions { log: true })
+    let .Some(ym) = f.y_map else { assert false; return }
+    assert ym.hi < 100.0
+}

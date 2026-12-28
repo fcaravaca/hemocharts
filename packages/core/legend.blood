@@ -40,19 +40,19 @@ priv fn styled_key(s: Series) -> bool {
     !(s.kind is .Scatter || s.kind is .Bubble) && (!(s.stroke_style is .Solid) || s.stroke_width > 0.0)
 }
 
-priv fn legend_rows(c: Chart, pad: f64, size: f64, available: f64) -> Vec<LegendItem> {
+priv fn legend_rows(c: Chart, pad: f64, start_y: f64, size: f64, available: f64) -> Vec<LegendItem> {
     let out: Vec<LegendItem> = []
     let width = c.options.width.to_f64() - pad * 2.0
     if !c.legend || width < size * 3.0 { return out }
     let h = size + 8.0
     let x = pad
-    let y = pad
+    let y = start_y
     for i in 0..c.series.len() {
         if c.series[i].name.is_empty() { continue }
         let room: f64 = if styled_key(c.series[i]) { 46.0 } else { 28.0 }
         let w = std.num.min(width, room + estimated_width(c.series[i].name, size))
         if x > pad && x + w > pad + width { x = pad; y += h }
-        if y + h > pad + available { break }
+        if y + h > start_y + available { break }
         out.push(LegendItem { series: i, x, y, width: w, height: h })
         x += w
     }

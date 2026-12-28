@@ -161,6 +161,10 @@ pub struct Chart {
     pub y2: Axis = Axis {}
     /// Reference lines, bands and callouts in data coordinates.
     pub annotations: Vec<Annotation> = []
+    /// Optional chart title drawn above the legend and plot area.
+    pub title: str = ""
+    /// Optional chart subtitle drawn below the title.
+    pub subtitle: str = ""
     /// Output size and padding.
     pub options: Options = Options {}
     /// Opt in to hover guides and tooltips in interactive views.

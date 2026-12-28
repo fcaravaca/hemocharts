@@ -277,8 +277,8 @@ test "boxplot applies pattern, high-contrast median ink, and outliers" {
         assert false
         return
     }
-    assert r0 == 3.0 && of0 == vault.accent
-    assert r1 == 3.0 && of1 == vault.accent
+    assert r0 == 3.0 && of0 == fill0
+    assert r1 == 3.0 && of1 == fill0
 
     // Second group uses palette[1] (#ff4057, red/dark) -> median stroke stays #ffffff.
     let p1 = f.hits[1].prim
