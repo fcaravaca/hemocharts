@@ -18,8 +18,8 @@ WebAssembly.
 
 ```sh
 blood new demo && cd demo
-blood pkg add github:fcaravaca/hemocharts@v0.5.0-blood0.0.25 --path=packages/core --name=hemocharts
-blood pkg add github:fcaravaca/hemocharts@v0.5.0-blood0.0.25 --path=packages/svg --name=hemocharts.svg
+blood pkg add github:fcaravaca/hemocharts@v0.6.0-blood0.0.25 --path=packages/core --name=hemocharts
+blood pkg add github:fcaravaca/hemocharts@v0.6.0-blood0.0.25 --path=packages/export --name=hemocharts.export
 blood pkg lock
 ```
 
@@ -37,7 +37,7 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
         x: hemocharts.Axis { kind: .Category },
         options: hemocharts.Options { width: 420, height: 240 }
     }
-    let doc = hemocharts.svg.render_themed(chart, hemocharts.Theme.blood())
+    let doc = hemocharts.export.render_themed(chart, hemocharts.Theme.blood())
     std.sys.Stdio.write_out("${doc}\n")?
 }
 ```
@@ -46,15 +46,17 @@ Run with `blood run > chart.svg`.
 
 `Series.line`, `Series.bar`, `Series.area`, `Series.smooth`, `Series.step` and
 `Series.scatter` return ordinary `Series` structs (`name`, `color`, `stack`,
-`secondary`, `hidden`, `bar_labels`, `breaks`), and `chart.render(theme)` lays
-out a `hemocharts.Frame` in one call.
+`secondary`, `hidden`, `bar_labels`, `breaks`), `Chart` accepts optional
+`title` and `subtitle` headers, `chart.render(theme)` lays out a
+`hemocharts.Frame` in one call, and `hemocharts.grid(frames, GridOptions { ... })`
+composes multiple frames into a single multi-panel figure.
 
 ## 35 chart types
 
 | Family | Chart types | Core entry points |
 | --- | --- | --- |
 | Cartesian (12) | Bars (vertical & horizontal), grouped bars, stacked bars, line, smooth, step, area, stem, scatter, bubble, logarithmic axis, dual Y | `categories_with`, `hbar`, `Series.bar`, `Series.line`, `Series.smooth`, `Series.step`, `Series.area`, `Series.scatter`, `.Stem`, `.Bubble`, `Axis.kind = .Log`, `Series.secondary` + `Chart.y2` |
-| Statistical (7) | Histogram, boxplot, error band, violin, ridgeline, hexbin, dumbbell | `histogram`, `boxplot`, `error_band`, `violin`, `ridgeline`, `hexbin`, `dumbbell` |
+| Statistical (7) | Histogram, boxplot, error band, violin, ridgeline, hexbin, dumbbell | `histogram`, `boxplot`, `boxplot_with`, `error_band`, `violin`, `ridgeline`, `hexbin`, `dumbbell` |
 | Financial (2) | Candlestick, waterfall | `candlestick`, `waterfall` |
 | Radial (3) | Pie, doughnut, radar | `pie`, `doughnut`, `radar`, `radar_labeled` |
 | Hierarchical, relational, matrix & geo (8) | Heatmap, treemap, node-link graph, wordcloud, Sankey, slopegraph, Venn, choropleth | `heatmap`, `treemap`, `graph`, `wordcloud`, `sankey`, `slopegraph`, `venn`, `choropleth` |
@@ -107,7 +109,7 @@ browser host uploads geometry/masks and compiles the GLSL shaders. Switch
 materials without changing the layout or the selected mark.
 
 Add `packages/fx` with
-`blood pkg add github:fcaravaca/hemocharts@v0.5.0-blood0.0.25 --path=packages/fx --name=hemocharts.fx`
+`blood pkg add github:fcaravaca/hemocharts@v0.6.0-blood0.0.25 --path=packages/fx --name=hemocharts.fx`
 (or use a workspace checkout).
 
 ## Structure
@@ -116,8 +118,8 @@ Start with [the package guide](https://fcaravaca.github.io/hemocharts/#packages)
 
 | Path | Package | Contents |
 | --- | --- | --- |
-| `packages/core` | `hemocharts` | Pure model (`Chart`, `Series`, `Axis`, `Annotation`, `Theme`, `FillPattern`), scales, ticks, layout to `Frame`/`Prim`, builders for all chart types, `hit_test`, `select_rect`, zoom/pan, patterns, and frame interpolation. Zero dependencies. |
-| `packages/svg` | `hemocharts.svg` | Static exporters: SVG (`svg`, `svg_named`), PNG (`png`, `png_scaled`, `render_png*`) and vector PDF (`pdf`, `pdf_named`, `render_pdf*`). Keeps the historical package name for now; rename planned as a documented breaking change. |
+| `packages/core` | `hemocharts` | Pure model (`Chart`, `Series`, `Axis`, `Annotation`, `Theme`, `FillPattern`), titles/subtitles, scales, ticks, layout to `Frame`/`Prim`, multi-panel `grid`, builders for all chart types, `hit_test`, `select_rect`, zoom/pan, patterns, and frame interpolation. Zero dependencies. |
+| `packages/export` | `hemocharts.export` | Static exporters: SVG (`svg`, `svg_named`), PNG (`png`, `png_dpi`, `png_scaled`, `png_with`, `render_png*`) and vector PDF (`pdf`, `pdf_named`, `render_pdf*`). Zero external dependencies. |
 | `packages/gallery` | `hemocharts.gallery` | Deterministic 35-card gallery fixtures, metadata, themes and tooltips layered on top of the core. Used by the examples, site, playground and demos, not by the chart engine itself. |
 | `packages/ui` | `hemocharts.ui` | `Frame` -> `ui.View` adapters (`adapter_canvas` for vector-triangle Canvas 2D / WebGPU rendering and `adapter` for custom styles). |
 | `packages/web` | `hemocharts.web` | Binary `Frame` encoder for Canvas 2D (`pack_frame`) and a bridge over `ui.web` (`open`/`close`/`step`/`edit`/`read_*` helpers for Wasm `@export` entry points). |
@@ -128,17 +130,18 @@ Start with [the package guide](https://fcaravaca.github.io/hemocharts/#packages)
 
 ## PNG and PDF export
 
-`hemocharts.svg` also exports static PNG and vector PDF from a `Frame` or `Chart`:
+`hemocharts.export` also exports static PNG and vector PDF from a `Frame` or `Chart`:
 
 ```blood
-let png_bytes = hemocharts.svg.render_png_themed(chart, hemocharts.Theme.blood())
+let frame = chart.render(hemocharts.Theme.blood())
+let png_bytes = hemocharts.export.png_dpi(frame.clone(), 192u32) // 2× Retina PNG with pHYs DPI
 std.sys.Fs.write("chart.png", png_bytes)?
 
-let pdf_bytes = hemocharts.svg.render_pdf_themed(chart, hemocharts.Theme.blood())
+let pdf_bytes = hemocharts.export.pdf(frame)
 std.sys.Fs.write("chart.pdf", pdf_bytes)?
 ```
 
-`png(frame)` and `pdf(frame)` take a laid-out `Frame`; `png_scaled(frame, scale)` renders at a higher pixel density. PNG keeps alpha, antialiased shapes, patterns and labels; PDF remains vector and uses standard Helvetica fonts. The package still lives at `packages/svg` under the `hemocharts.svg` name for compatibility; a future breaking release will rename it to reflect all export formats.
+`png(frame)` and `pdf(frame)` take a laid-out `Frame`; `png_dpi(frame, 192u32)`, `png_scaled(frame, 2.0)` and `png_with(frame, PngOptions { scale: 2.0, dpi: 192u32 })` render at higher pixel density with `pHYs` DPI metadata. PNG uses analytical SDF antialiasing and an embedded SDF font; PDF remains vector and uses standard Helvetica fonts.
 
 ## Integrating the core
 
@@ -153,7 +156,7 @@ for the full core API.
 
 ## Accessibility
 
-Use `hemocharts.svg.svg_named(frame, title, description)` for a localized SVG
+Use `hemocharts.export.svg_named(frame, title, description)` for a localized SVG
 title and description, and provide equivalent `alt` text when embedding via
 `<img>`. In the showcase and cookbook, Tab focuses each chart, arrow keys move
 the cursor (Shift for fine steps), Enter/Space toggles legend items, and Escape

@@ -59,8 +59,11 @@ let frame = chart.render(ink)
 
 Every constructor returns an ordinary `Series` struct, so `name`, `color`,
 `stack`, `secondary`, `hidden`, `bar_labels` and `breaks` can be adjusted before
-rendering. `layout(chart)` keeps the classic look; `themed(chart, theme)` is the
-function behind `Chart.render`.
+rendering. `Chart.title` and `Chart.subtitle` add optional headers above the
+legend and plot area, and `grid(frames, GridOptions { cols, gap, pad, title, subtitle, background, .. })`
+composes multiple frames into one static multi-panel `Frame`. `layout(chart)`
+keeps the classic look; `themed(chart, theme)` is the function behind
+`Chart.render`.
 
 ## Series strokes and markers
 
@@ -235,7 +238,7 @@ let frame = chart.render(theme)
 | API | Data and behavior |
 | --- | --- |
 | `histogram(values, bins, opts)` | Equal-width bin counts (clamped to 1..200) as a `.Bar` `Chart` with range labels. |
-| `boxplot(groups, opts, theme)` | Whiskers, caps, patterned IQR box, high-contrast median line and outlier markers from `BoxGroup` values (`min`, `q1`, `median`, `q3`, `max`, `outliers`). |
+| `boxplot(groups, opts, theme)` / `boxplot_with(groups, opts, theme, BoxOptions)` | Whiskers, caps, patterned IQR box, high-contrast median line and group-colored outlier markers from `BoxGroup` values (`min`, `q1`, `median`, `q3`, `max`, `outliers`). `boxplot_with` adds `value_label`, `log: true` and `outlier_color`. |
 | `error_band(points, labels, opts, theme)` | Patterned vertical `lo..hi` confidence strips, caps, center line and markers from `BandPoint` values. |
 | `violin(groups, opts, theme)` | Gaussian KDE density silhouettes with inner IQR whiskers, high-contrast median dot and 1 hit per `ViolinGroup`. |
 | `ridgeline(groups, opts, theme)` | Compares distributions using overlapping density curves. |
@@ -366,7 +369,7 @@ in-place edit keeping the same length requires rebuilding the index.
 
 ## Rendering downstream
 
-`Frame` is renderer-independent: `hemocharts.svg.svg(frame)` emits SVG with
+`Frame` is renderer-independent: `hemocharts.export.svg(frame)` emits SVG with
 `<defs>` / `<pattern>` tiles for non-solid `FillPattern`s, while
 `hemocharts.ui.adapter_canvas.paint_colored` emits vector triangles through
 `ui.engine.tri_solid`. The browser playground uses

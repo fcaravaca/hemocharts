@@ -8,7 +8,7 @@ pub const PROJECT_NAME: str = "hemocharts"
 // ---------------------------------------------------------------------------
 
 pub fn esc(s: str) -> str {
-    hemocharts.svg.escape_xml(s)
+    hemocharts.export.escape_xml(s)
 }
 
 // Shared brand lockup used across all site pages.
@@ -324,8 +324,8 @@ priv fn docs() -> str {
     let s = "<div class=\"api-grid\">\n"
 
     let install = r#"blood new demo && cd demo
-blood pkg add github:fcaravaca/hemocharts@v0.5.0-blood0.0.25 --path=packages/core --name=hemocharts
-blood pkg add github:fcaravaca/hemocharts@v0.5.0-blood0.0.25 --path=packages/svg --name=hemocharts.svg
+blood pkg add github:fcaravaca/hemocharts@v0.6.0-blood0.0.25 --path=packages/core --name=hemocharts
+blood pkg add github:fcaravaca/hemocharts@v0.6.0-blood0.0.25 --path=packages/export --name=hemocharts.export
 blood pkg lock"#
     s.push(doc_card("Install with blood pkg", "00 / INSTALL", highlight_shell(install),
         "Requires Blood 0.0.25; use blood pkg add with github:owner/repo@tag."))
@@ -341,7 +341,7 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
         x: hemocharts.Axis { kind: .Category },
         options: hemocharts.Options { width: 420, height: 240 }
     }
-    let doc = hemocharts.svg.render_themed(chart, hemocharts.Theme.blood())
+    let doc = hemocharts.export.render_themed(chart, hemocharts.Theme.blood())
     std.sys.Stdio.write_out("${doc}\n")?
 }"#
     s.push(doc_card("Quick Cartesian", "01 / QUICK CARTESIAN", highlight(quick),
@@ -361,13 +361,13 @@ ink_theme.pattern_ink = "#090909"
 ink_theme.pattern_scale = 2.0
 let textured = chart.render(ink_theme)"##
     s.push(doc_card("Themes & FillPattern", "02 / INK SYSTEM", highlight(themes),
-        "hemocharts.svg collects non-solid patterns into &lt;defs&gt;&lt;pattern&gt; overlays; Canvas 2D paints halftone dots with a fillRect fast path."))
+        "hemocharts.export collects non-solid patterns into &lt;defs&gt;&lt;pattern&gt; overlays; Canvas 2D paints halftone dots with a fillRect fast path."))
 
     let specialized = r#"let opts = hemocharts.Options { width: 420, height: 240 }
 let ink  = hemocharts.Theme.blood()
 let vault = hemocharts.Theme.blood_vault()
 
-hemocharts.boxplot(box_groups(), opts, vault)
+hemocharts.boxplot_with(box_groups(), opts, vault, hemocharts.BoxOptions { value_label: "ms", log: true })
 hemocharts.candlestick(candles, opts, ink)
 hemocharts.waterfall(steps, opts, vault)
 hemocharts.radar_labeled(series, labels, 10.0, opts, ink)
@@ -398,11 +398,12 @@ let chosen = hemocharts.select_rect(frame, x0, y0, x1, y1)"#
         "Easing curves: .Linear, .EaseIn, .EaseOut, .EaseInOut. Incompatible topologies switch discretely at the midpoint."))
 
     let arch = r#"data -> hemocharts (core)
-        -> Chart / Series / Axis / Theme
+        -> Chart { title, subtitle, series, x, y } / Theme
         -> layout(Chart) -> Frame { prims, hits, legend_items }
-        -> hemocharts.svg.svg(frame)       // standalone SVG
-        -> hemocharts.ui.adapter_canvas    // Canvas 2D / WebGPU triangles
-        -> hemocharts.web.pack_frame       // Wasm display list for Canvas 2D"#
+        -> hemocharts.grid([f1, f2], GridOptions { cols: 2 })
+        -> hemocharts.export.svg / png_dpi / pdf   // static files
+        -> hemocharts.ui.adapter_canvas            // Canvas 2D / WebGPU
+        -> hemocharts.web.pack_frame               // Wasm display list"#
     s.push(doc_card("Architecture", "05 / PIPELINE", highlight(arch),
         "Six primitives: Line, Rect, Text, Circle, Sector, Polygon. The core has no DOM, GPU or UI dependency."))
 
@@ -1423,7 +1424,7 @@ pub fn site_html() -> str {
   </div>
   <div class="pkg-branches">
     <div class="pkg-opt" data-b="1">
-      <div class="pkg-head"><span class="pkg-name">hemocharts.svg</span><span class="pkg-path">packages/svg</span></div>
+      <div class="pkg-head"><span class="pkg-name">hemocharts.export</span><span class="pkg-path">packages/export</span></div>
       <p class="pkg-copy"><strong>Export static files.</strong> SVG, PNG and vector PDF documents for reports, articles, or static sites.</p>
       <div class="pkg-foot">Requires: core</div>
     </div>
@@ -1510,7 +1511,7 @@ test "site_html renders the editorial page" {
     assert page.contains("id=\"api\"")
     assert page.contains("id=\"packages\"")
     assert page.contains("Required · Core")
-    for pkg in ["core","svg","ui","web","fx"] {
+    for pkg in ["core","export","ui","web","fx"] {
         assert page.contains("packages/${pkg}")
     }
     assert page.contains("id=\"status\"")
@@ -1538,9 +1539,9 @@ test "site_html renders the editorial page" {
     assert page.contains("01 / QUICK CARTESIAN")
     assert page.contains("new demo &amp;&amp; cd demo")
     assert page.contains("blood pkg add")
-    assert page.contains("github:fcaravaca/hemocharts@v0.5.0-blood0.0.25 <span class=\"tok-enum\">--path=packages/core</span>")
-    assert page.contains("github:fcaravaca/hemocharts@v0.5.0-blood0.0.25 <span class=\"tok-enum\">--path=packages/svg</span>")
-    assert page.contains("<span class=\"tok-enum\">--name=hemocharts.svg</span>")
+    assert page.contains("github:fcaravaca/hemocharts@v0.6.0-blood0.0.25 <span class=\"tok-enum\">--path=packages/core</span>")
+    assert page.contains("github:fcaravaca/hemocharts@v0.6.0-blood0.0.25 <span class=\"tok-enum\">--path=packages/export</span>")
+    assert page.contains("<span class=\"tok-enum\">--name=hemocharts.export</span>")
     assert !page.contains("--branch=main")
     assert page.contains("<span class=\"tok-kw\">blood</span>")
     assert page.contains("<span class=\"tok-fn\">pkg</span>")

@@ -7,19 +7,33 @@ toolchain (`vX.Y.Z-bloodA.B.C`).
 
 ## [Unreleased]
 
+## [v0.6.0-blood0.0.25] - 2026-12-28
+
+### Breaking Changes
+
+- **Renamed `packages/svg` (`hemocharts.svg`) to `packages/export` (`hemocharts.export`)** to reflect static SVG, PNG, and vector PDF export in one zero-dependency package.
+  - **Migration:** update your dependency from `--path=packages/svg --name=hemocharts.svg` to `--path=packages/export --name=hemocharts.export`, and replace `hemocharts.svg.*` calls with `hemocharts.export.*`.
+- **`boxplot` outlier markers** now default to each group's color instead of `theme.accent` so multi-group box plots remain distinguishable. Pass `BoxOptions { outlier_color: theme.accent }` to `boxplot_with` to keep a uniform accent color.
+
 ### Added
 
+- **Pure-Blood PNG and vector PDF exporters** in `hemocharts.export` (`png`, `png_scaled`, `png_dpi`, `png_with`, `render_png*`, `PngOptions`, `pdf`, `pdf_named`, `render_pdf*`) with analytical SDF antialiasing, embedded 12×24 SDF monospace font, PNG `Sub` scanline filtering, and `pHYs` DPI metadata.
+- **Chart titles and subtitles:** optional `Chart.title` and `Chart.subtitle` fields with automatic top-margin reservation above the legend and plot area.
+- **Multi-panel subplot grid:** `hemocharts.grid(frames, GridOptions)` composes multiple `Frame`s into a single static composite `Frame` (compatible with SVG, PNG, PDF, Canvas 2D, and Web).
+- **Enhanced box plots:** `BoxOptions` and `boxplot_with` add Y-axis labels (`value_label`), logarithmic value scales (`log: true`), and configurable outlier colors (`outlier_color`).
 - Extracted gallery fixtures into a standalone `packages/gallery` package.
-- Added pure-Blood PNG and vector PDF exporters in `packages/svg`.
-- `api.py` now fetches full function documentation for the API reference.
+- `api.py` now fetches full function documentation for the generated API reference.
 
 ### Changed
 
+- Enabled vertical X-sweep hover crosshair on the Logarithmic axis gallery card.
 - Improved wordcloud glyph width estimation and spiral packing.
+- GitHub Pages now deploys on stable `v*` release tags (and manual `workflow_dispatch`) after verifying `main` ancestry and `CHANGELOG.md`, so live docs stay aligned with the latest published tag.
 - Updated the `blood-scanner` GitHub Action to v0.12.2.
 
 ### Fixed
 
+- **Log and extreme-magnitude tick labels:** switched `tick_label` to scientific notation for extreme magnitudes (`|v| < 1e-4` or `|v| >= 1e6`) with step-driven mantissa precision and subnormal protection, and removed the 15-decimal cap in `snap_tick` so wide log axes (e.g. 32 decades) and tiny linear axes never collapse to duplicate `"0"` labels (reported in `AmiraliFirouzi/BLOOD-ML-LAB`).
 - Fixed ridgeline edge KDE height and highlight recipe focus.
 
 ## [v0.5.0-blood0.0.25] - 2026-12-28
