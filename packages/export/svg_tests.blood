@@ -1,4 +1,4 @@
-namespace hemocharts.svg
+namespace hemocharts.export
 
 test "svg wraps prims" {
     let prims: Vec<hemocharts.Prim> = [

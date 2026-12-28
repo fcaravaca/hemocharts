@@ -50,7 +50,7 @@ priv fn recipes_html(source: str) -> str {
         } else {
             full.push("pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {\n")
             full.push("    let chart = ${slug}()\n")
-            full.push("    let svg = hemocharts.svg.render_themed(chart, hemocharts.Theme.${theme_fn}())\n")
+            full.push("    let svg = hemocharts.export.render_themed(chart, hemocharts.Theme.${theme_fn}())\n")
             full.push("    std.sys.Stdio.write_out(svg)?\n}")
         }
         content.push("<article id=\"${slug}\" class=\"card recipe\" data-card=\"${card}\" data-theme=\"${theme_id}\">")
@@ -65,7 +65,7 @@ priv fn recipes_html(source: str) -> str {
         if guide {
             content.push(r##"<p>Use a native Blood project named <code>demo</code> with <code>hemocharts</code> and <a href="./api-ui.html#hemocharts.ui.show">hemocharts.ui</a>. Add Blood UI with <code>blood pkg add ui --allow-ffi --allow-callback blood_ui_live_relayout_cb</code>. Replace <code>main.blood</code> and run <code>blood run</code> in a desktop session.</p>"##)
         } else {
-            content.push("<p>In a <code>demo</code> project with <a href=\"./api.html\">hemocharts</a> and <a href=\"./api-svg.html\">hemocharts.svg</a>, replace <code>main.blood</code> with the code below. Run <code>blood run &gt; chart.svg</code> and open the file in your browser.</p>")
+            content.push("<p>In a <code>demo</code> project with <a href=\"./api.html\">hemocharts</a> and <a href=\"./api-export.html\">hemocharts.export</a>, replace <code>main.blood</code> with the code below. Run <code>blood run &gt; chart.svg</code> and open the file in your browser.</p>")
         }
         content.push(recipe_code(full, "main.blood"))
         content.push("</details>")

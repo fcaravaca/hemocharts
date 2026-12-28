@@ -1,4 +1,4 @@
-namespace hemocharts.svg
+namespace hemocharts.export
 
 // Pure-Blood vector PDF export. PDF stays vector: primitives become path
 // operators, patterns become clipped vector marks, and text uses the standard

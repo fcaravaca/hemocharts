@@ -1,18 +1,41 @@
-namespace hemocharts.svg
+namespace hemocharts.export
 
 priv fn png_u32be(data: [u8], at: u64) -> u64 {
     data[at].to_u64() * 16777216u64 + data[at + 1u64].to_u64() * 65536u64
         + data[at + 2u64].to_u64() * 256u64 + data[at + 3u64].to_u64()
 }
 
+priv fn png_find_chunk(data: [u8], tag0: u8, tag1: u8, tag2: u8, tag3: u8) -> Option<(u64, u64)> {
+    let pos = 8u64
+    while pos + 12u64 <= data.len() {
+        let len = png_u32be(data, pos)
+        if data[pos + 4u64] == tag0 && data[pos + 5u64] == tag1 && data[pos + 6u64] == tag2 && data[pos + 7u64] == tag3 {
+            return .Some((pos + 8u64, len))
+        }
+        pos += 12u64 + len
+    }
+    .None
+}
+
 priv fn png_decode_test_rgba(data: [u8], w: u64, h: u64) -> Vec<u8> {
-    let idat_at = 46u64
-    let n = png_u32be(data, idat_at)
-    let z = data[(idat_at + 8u64)..(idat_at + 8u64 + n)]
-    let raw = std.compress.deflate.inflate_zlib(z, std.compress.deflate.Options { max_out: h * (1u64 + w * 4u64) }) ?? []
-    let out: Vec<u8> = []
+    let .Some((body, n)) = png_find_chunk(data, 73u8, 68u8, 65u8, 84u8) else { return [] }
+    let z = data[body..(body + n)]
+    let row_bytes = w * 4u64
+    let raw = std.compress.deflate.inflate_zlib(z, std.compress.deflate.Options { max_out: h * (1u64 + row_bytes) }) ?? []
+    let out = Vec.with_capacity<u8>(h * row_bytes)
     for y in 0..h {
-        for x in 0..(w * 4u64) { out.push(raw[y * (1u64 + w * 4u64) + 1u64 + x]) }
+        let row_start = y * (1u64 + row_bytes)
+        let filter = raw[row_start]
+        let out_base = y * row_bytes
+        for x in 0..row_bytes {
+            let v = raw[row_start + 1u64 + x].to_u64()
+            if filter == 1u8 && x >= 4u64 {
+                let left = out[out_base + x - 4u64].to_u64()
+                out.push(((v + left) & 255u64).to_u8())
+            } else {
+                out.push(v.to_u8())
+            }
+        }
     }
     out
 }
@@ -200,4 +223,30 @@ test "empty, none, and transparent fills parse as alpha zero in PNG and PDF" {
     assert px[(10u64 * 20u64 + 10u64) * 4u64 + 3u64] == 0u8
     let doc = std.text.from_utf8_lossy(pdf(f))
     assert !doc.contains("0.502 0.502 0.502 rg")
+}
+
+test "png_dpi and png_with write pHYs metadata and scale dimensions" {
+    let c = hemocharts.Chart {
+        series: [hemocharts.Series.line("A", [1.0, 4.0, 2.0])],
+        options: hemocharts.Options { width: 100u64, height: 60u64 }
+    }
+    let f = c.render(hemocharts.Theme.blood())
+    let hi = png_dpi(f.clone(), 192u32)
+    assert png_u32be(hi, 16u64) == 200u64 && png_u32be(hi, 20u64) == 120u64
+    let .Some((phys_at, phys_len)) = png_find_chunk(hi, 112u8, 72u8, 89u8, 115u8) else { assert false; return }
+    assert phys_len == 9u64
+    // 192 DPI = round(192 / 0.0254) = 7559 pixels per meter, unit = 1 (meter).
+    assert png_u32be(hi, phys_at) == 7559u64
+    assert png_u32be(hi, phys_at + 4u64) == 7559u64
+    assert hi[phys_at + 8u64] == 1u8
+
+    let no_phys = render_png_with(c, hemocharts.Theme.blood(), PngOptions { scale: 2.0, dpi: 0u32 })
+    assert png_u32be(no_phys, 16u64) == 200u64
+    assert png_find_chunk(no_phys, 112u8, 72u8, 89u8, 115u8) is .None
+
+    // Excessive DPI clamps both scale (16x) and pHYs DPI (1536 DPI = 60472 px/m) consistently.
+    let clamped = png_dpi(f, 999999u32)
+    assert png_u32be(clamped, 16u64) == 1600u64
+    let .Some((cphys, _)) = png_find_chunk(clamped, 112u8, 72u8, 89u8, 115u8) else { assert false; return }
+    assert png_u32be(clamped, cphys) == 60472u64
 }

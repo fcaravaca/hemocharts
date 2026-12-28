@@ -4,6 +4,6 @@ Package {
     entry: "gallery.main"
     deps: [
         Dep { name: "hemocharts", source: .Path { path: "../../packages/core" } }
-        Dep { name: "hemocharts.svg", source: .Path { path: "../../packages/svg" } }
+        Dep { name: "hemocharts.export", source: .Path { path: "../../packages/export" } }
     ]
 }

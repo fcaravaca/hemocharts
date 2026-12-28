@@ -1,8 +1,0 @@
-// Compatibility note: this package keeps the `hemocharts.svg` name for this
-// release even though it also exports PNG and PDF; a future release is expected
-// to rename it when the breaking change is announced.
-Package {
-    name: "hemocharts.svg"
-    version: "0.1.0"
-    deps: [Dep { name: "hemocharts", source: .Workspace }]
-}

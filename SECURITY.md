@@ -14,7 +14,7 @@ Please include:
 
 ## Architecture & Trust Boundaries
 
-- **`packages/core` (`hemocharts`)**, **`packages/svg` (`hemocharts.svg`)**, and
+- **`packages/core` (`hemocharts`)**, **`packages/export` (`hemocharts.export`)**, and
   **`packages/fx` (`hemocharts.fx`)** are pure Blood packages with **zero external
   dependencies**, no FFI, no network access, and no filesystem I/O.
 - **`packages/ui` (`hemocharts.ui`)**, **`packages/web` (`hemocharts.web`)**, and

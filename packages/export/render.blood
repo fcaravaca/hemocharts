@@ -1,4 +1,4 @@
-namespace hemocharts.svg
+namespace hemocharts.export
 
 /// Lay out and render a chart as SVG using the default theme.
 pub fn render(c: hemocharts.Chart) -> str {

@@ -1,4 +1,4 @@
-namespace hemocharts.svg
+namespace hemocharts.export
 
 /// Escape XML text content and attribute values.
 pub fn escape_xml(s: str) -> str {
