@@ -1,0 +1,6 @@
+/// Demo gallery fixtures and metadata layered on the core library.
+Package {
+    name: "hemocharts.gallery"
+    version: "0.1.0"
+    deps: [Dep { name: "hemocharts", source: .Workspace }]
+}

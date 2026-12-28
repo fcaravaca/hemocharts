@@ -5,6 +5,7 @@ Package {
     entry: "studio.main"
     deps: [
         Dep { name: "hemocharts", source: .Workspace },
+        Dep { name: "hemocharts.gallery", source: .Workspace }
         Dep { name: "hemocharts.fx", source: .Workspace }
     ]
 }
