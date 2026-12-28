@@ -210,3 +210,65 @@ test "tick_text applies Compact, Percent, Affix and CompactAffix formats" {
     assert eur.tick_text(3500.0, 500.0) == "€3.5k"
     assert eur.tick_text(500.0, 500.0) == "€500"
 }
+
+test "log axes spanning many decades keep distinct scientific labels" {
+    let a = Axis { kind: .Log, pad: 0.0 }
+    let r = a.range(.Some((1e-25, 1.0)))
+    assert r.ticks.len() >= 5
+    let labels: Vec<str> = []
+    for t in r.ticks {
+        let lbl = a.tick_text(t, r.step)
+        assert !lbl.is_empty() && lbl != "0"
+        labels.push(lbl)
+    }
+    assert labels[0] == "1e-25"
+    assert labels[labels.len() - 1] == "1"
+    for i in 0..labels.len() {
+        for j in i + 1u64..labels.len() {
+            assert labels[i] != labels[j]
+        }
+    }
+
+    // Wide MSE-style decay spanning 32 decades.
+    let wide_axis = Axis { kind: .Log }
+    let wide = wide_axis.range(.Some((7.857954410471296e-32, 3.5832733335999905)))
+    let wlabels: Vec<str> = []
+    for t in wide.ticks {
+        let lbl = wide_axis.tick_text(t, wide.step)
+        assert !lbl.is_empty() && lbl != "0"
+        wlabels.push(lbl)
+    }
+    assert wlabels[0].contains("e-")
+    for i in 0..wlabels.len() {
+        for j in i + 1u64..wlabels.len() {
+            assert wlabels[i] != wlabels[j]
+        }
+    }
+}
+
+test "linear axes with tiny or huge magnitudes keep distinct labels" {
+    let a = Axis { kind: .Linear, pad: 0.0 }
+    let tiny = a.range(.Some((0.0, 1e-16)))
+    assert tiny.ticks.len() >= 3
+    let tlabels: Vec<str> = []
+    for t in tiny.ticks { tlabels.push(a.tick_text(t, tiny.step)) }
+    assert tlabels[0] == "0"
+    assert tlabels[tlabels.len() - 1] == "1e-16"
+    for i in 0..tlabels.len() {
+        for j in i + 1u64..tlabels.len() {
+            assert tlabels[i] != tlabels[j]
+        }
+    }
+
+    let huge = a.range(.Some((0.0, 1e20)))
+    assert huge.ticks.len() >= 3
+    let hlabels: Vec<str> = []
+    for t in huge.ticks { hlabels.push(a.tick_text(t, huge.step)) }
+    assert hlabels[0] == "0"
+    assert hlabels[hlabels.len() - 1] == "1e20"
+    for i in 0..hlabels.len() {
+        for j in i + 1u64..hlabels.len() {
+            assert hlabels[i] != hlabels[j]
+        }
+    }
+}

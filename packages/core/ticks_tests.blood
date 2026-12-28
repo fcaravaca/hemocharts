@@ -65,4 +65,23 @@ test "snap_tick rounds values to the precision of the step" {
     assert snap_tick(1.234567, 0.05) == 1.23
     assert snap_tick(12.345, 1.0) == 12.345
     assert snap_tick(0.0000000000000001, 0.0001) == 0.0
+    assert snap_tick(2e-17, 2e-17) > 0.0
+}
+
+test "tick_label uses scientific notation for extreme magnitudes" {
+    assert tick_label(1e-25, 1e-33) == "1e-25"
+    assert tick_label(1e-9, 1e-33) == "1e-9"
+    assert tick_label(-2.5e-16, 5e-17) == "-2.5e-16"
+    assert tick_label(1e6, 1e5) == "1e6"
+    assert tick_label(2e19, 2e19) == "2e19"
+    assert tick_label(0.0001, 0.0001) == "0.0001"
+    // Dense steps near 1e6 and < 1e-4 stay distinct instead of collapsing.
+    assert tick_label(1_000_001.0, 1.0) == "1.000001e6"
+    assert tick_label(1_000_002.0, 1.0) == "1.000002e6"
+    assert tick_label(1e13, 1.0) == "1e13"
+    assert tick_label(1e13 + 1.0, 1.0) == "1.0000000000001e13"
+    assert tick_label(1.000001e-5, 1e-11) != tick_label(1.000002e-5, 1e-11)
+    // Subnormal values stay finite (never "infe...").
+    let sub = tick_label(5e-324, 1e-323)
+    assert !sub.contains("inf") && !sub.contains("NaN") && sub.contains("e-")
 }

@@ -33,12 +33,15 @@ pub fn nice_step(rough: f64) -> f64 {
 
 /// Rounds a tick value to the precision of `step` so 3 * 0.1 is 0.3.
 pub fn snap_tick(v: f64, step: f64) -> f64 {
-    let d = step_decimals(step)
-    if d == 0 { return v }
+    if step <= 0.0 || !std.f64.is_finite(step) || !std.f64.is_finite(v) { return v }
+    let exp = step.log10().floor()
+    if exp >= 0.0 { return v }
+    let d = -exp
+    if d > 300.0 { return v }
     let ten: f64 = 10.0
-    let p = ten.pow(d.to_f64())
+    let p = ten.pow(d)
     let scaled = v * p
-    if scaled.abs() > 1e15 { return v }
+    if !std.f64.is_finite(scaled) || scaled.abs() > 1e15 { return v }
     scaled.round() / p
 }
 
@@ -76,9 +79,51 @@ pub fn nice_domain(lo: f64, hi: f64, target: u64) -> (f64, f64, f64) {
     (snap_tick(nlo, step), snap_tick(nhi, step), step)
 }
 
+priv fn sci_label(v: f64, step: f64) -> str {
+    let neg = v < 0.0
+    let mag = v.abs()
+    let exp = mag.log10().floor().to_i64()
+    let ten: f64 = 10.0
+    // Shift subnormal magnitudes before dividing so 10^exp never underflows to 0.
+    let mant = if exp < -300 {
+        (mag * 1e100) / ten.pow((exp + 100).to_f64())
+    } else {
+        mag / ten.pow(exp.to_f64())
+    }
+    let dec: u8 = if step > 0.0 && std.f64.is_finite(step) {
+        let rel = if exp < -300 {
+            (step * 1e100) / ten.pow((exp + 100).to_f64())
+        } else {
+            step / ten.pow(exp.to_f64())
+        }
+        if !std.f64.is_finite(rel) || rel <= 0.0 {
+            4u8
+        } else if rel >= 1.0 {
+            2u8
+        } else {
+            let d = step_decimals(rel)
+            if d > 14u64 { 14u8 } else { d.to_u8() }
+        }
+    } else {
+        4u8
+    }
+    let round_pow = ten.pow(dec.to_f64())
+    if (mant * round_pow).round() / round_pow >= 10.0 {
+        mant = 1.0
+        exp += 1
+    }
+    let s = if neg { "-" } else { "" }
+    std.text.push_f64_trimmed(mut s, mant, dec)
+    s.push("e${exp}")
+    s
+}
+
 /// A clean label for a tick value.
 pub fn tick_label(v: f64, step: f64) -> str {
     if v == 0.0 { return "0" }
+    if !std.f64.is_finite(v) { return "${v}" }
+    let mag = v.abs()
+    if mag < 1e-4 || mag >= 1e6 { return sci_label(v, step) }
     let s = ""
     std.text.push_f64_trimmed(mut s, v, step_decimals(step).to_u8())
     s
