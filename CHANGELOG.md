@@ -7,6 +7,12 @@ toolchain (`vX.Y.Z-bloodA.B.C`).
 
 ## [Unreleased]
 
+## [v0.6.1-blood0.0.26] - 2026-12-28
+
+### Changed
+
+- Updated the Blood toolchain and official dependencies to 0.0.26 across the workspace, CI, and documentation.
+
 ## [v0.6.0-blood0.0.25] - 2026-12-28
 
 ### Breaking Changes

@@ -5,7 +5,7 @@ tests, documentation improvements, and focused pull requests are all welcome.
 
 ## Development setup
 
-- **Blood toolchain:** `0.0.25` (pinned in `workspace.blood`).
+- **Blood toolchain:** `0.0.26` (pinned in `workspace.blood`).
 - **Native builds:** `clang` 16+ / `lld` / `gcc`.
 - **Wasm builds (optional, for playground/docs):** `clang` 19+ and `wasm-ld` 19 (`BLOOD_WASM_LD`).
 - **Python 3.9+:** for public API doc checks (`examples/site/api.py --check`) and the numerical oracle (`examples/qa/verify_oracle.py`).
