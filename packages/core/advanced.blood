@@ -955,6 +955,26 @@ priv fn adv_boxes_overlap(a: WordBox, b: WordBox) -> bool {
     !(a.x1 <= b.x0 || a.x0 >= b.x1 || a.y1 <= b.y0 || a.y0 >= b.y1)
 }
 
+// Conservative bold sans-serif advance estimate: wider than the old flat
+// 0.58 em/char so rendered glyphs stay inside their reserved boxes.
+priv fn adv_word_width(text: str, size: f64) -> f64 {
+    let units: f64 = 0.0
+    for ch in text.chars() {
+        let f: f64 = if ch == 32u32 { 0.32 }
+            else if ch == 105u32 || ch == 108u32 || ch == 73u32 || ch == 106u32
+                || ch == 46u32 || ch == 44u32 || ch == 58u32 || ch == 59u32
+                || ch == 33u32 || ch == 39u32 { 0.30 }
+            else if ch == 109u32 || ch == 119u32 || ch == 77u32 || ch == 87u32 { 0.88 }
+            else if ch >= 65u32 && ch <= 90u32 { 0.70 }
+            else if ch >= 48u32 && ch <= 57u32 { 0.60 }
+            else if ch >= 97u32 && ch <= 122u32 { 0.59 }
+            else if ch >= 0x2e80u32 { 1.0 }
+            else { 0.46 }
+        units += f
+    }
+    units * size * 1.03 + 2.0
+}
+
 /// Editorial wordcloud: tight sans-serif glyph boxes, a fine aspect-matched
 /// Archimedean spiral, clear type hierarchy, and exact collision avoidance.
 pub fn wordcloud(words: Vec<WordItem>, opts: Options, theme: Theme) -> Frame {
@@ -1005,7 +1025,11 @@ pub fn wordcloud(words: Vec<WordItem>, opts: Options, theme: Theme) -> Frame {
     let plot_h = bottom - top
     let aspect = (plot_w / plot_h).clamp(0.30, 4.0)
     // Scale the type range with the canvas: 10.5..30 px at 380x200 plot units.
-    let font_scale = std.num.min(plot_w / 380.0, plot_h / 200.0).clamp(0.75, 1.35)
+    // Dense clouds shrink slightly so every word still fits with real glyph boxes.
+    let density_scale = if entries.len() > 30u64 {
+        (32.0 / entries.len().to_f64()).sqrt()
+    } else { 1.0 }
+    let font_scale = std.num.min(plot_w / 380.0, plot_h / 200.0).clamp(0.75, 1.35) * density_scale
     let size_min = 10.5 * font_scale
     let size_max = 30.0 * font_scale
     let hit_bg = if !theme.background.is_empty() { theme.background.clone() } else { "#ffffff" }
@@ -1014,7 +1038,7 @@ pub fn wordcloud(words: Vec<WordItem>, opts: Options, theme: Theme) -> Frame {
     let muted_mix = if bg_luma >= 128.0 || bg_luma < 0.0 { 0.26 } else { 0.42 }
     let mid_end = ((entries.len().to_f64() * 0.62).ceil()).to_u64()
     let placed: Vec<WordBox> = []
-    let gap = 5.0
+    let gap = 4.5
     // Occupied envelope for hierarchical quick rejection before exact tests.
     let env_x0 = right
     let env_y0 = bottom
@@ -1030,9 +1054,10 @@ pub fn wordcloud(words: Vec<WordItem>, opts: Options, theme: Theme) -> Frame {
         } else {
             (size_min + size_max) * 0.5
         }
-        // Tight sans-serif glyph box: ~0.58 em per character, 1.10 em tall.
-        let word_w = e.text.len().to_f64() * size * 0.58 + 4.0
-        let word_h = size * 1.10
+        // Bold sans-serif glyph box with per-character advance estimates and
+        // a little vertical air so neighbouring words never touch.
+        let word_w = adv_word_width(e.text, size)
+        let word_h = size * 1.16
         let hw = word_w * 0.5
         let hh = word_h * 0.5
         let box_hw = (word_w + gap) * 0.5
@@ -1052,14 +1077,13 @@ pub fn wordcloud(words: Vec<WordItem>, opts: Options, theme: Theme) -> Frame {
             placed.push(cand)
             found = true
         } else {
-            // Aspect-matched Archimedean spiral: dt = 0.12 rad, 0.85 px/rad,
-            // stretched along x by plot_w / plot_h. Alternating direction and
-            // starting at r = 0 nest words into the tightest central gaps.
+            // Aspect-matched Archimedean spiral: fine 0.04 rad steps at
+            // 0.85 px/rad, stretched along x by plot_w / plot_h, so small
+            // words can find narrow pockets around heavier neighbours.
             let dir: f64 = if idx % 2u64 == 0u64 { 1.0 } else { -1.0 }
-            for step in 0..3600u64 {
-                let t = step.to_f64() * 0.12
-                let theta = t * dir
-                let r = 0.85 * t
+            for step in 0..9000u64 {
+                let theta = step.to_f64() * 0.04 * dir
+                let r = 0.85 * theta.abs()
                 let px = cx + r * theta.cos() * aspect
                 let py = cy + r * theta.sin()
                 let cand = WordBox { x0: px - box_hw, y0: py - box_hh, x1: px + box_hw, y1: py + box_hh }
