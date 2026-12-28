@@ -19,7 +19,22 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          fetch-depth: 0
           persist-credentials: false
+
+      - name: Verify stable tags are on main
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [[ "$TAG" =~ -(alpha|beta|rc)([.-]|$) ]]; then
+            echo "Pre-release tag $TAG: branch check skipped."
+            exit 0
+          fi
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+            echo "::error::Stable tag $TAG must point to a commit on main (use -alpha, -beta, or -rc for pre-releases)."
+            exit 1
+          fi
 
       - name: Verify CHANGELOG.md entry for tag
         env:
@@ -101,7 +116,12 @@ jobs:
             echo "Release $TAG already exists; skipping."
             exit 0
           fi
+          extra_args=()
+          if [[ "$TAG" =~ -(alpha|beta|rc)([.-]|$) ]]; then
+            extra_args+=(--prerelease)
+          fi
           gh release create "$TAG" \
             --title "$TAG" \
             --notes-file "$RUNNER_TEMP/release-notes.md" \
-            --verify-tag
+            --verify-tag \
+            "${extra_args[@]}"
