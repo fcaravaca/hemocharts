@@ -283,6 +283,7 @@ async function start() {
         b.classList.toggle('on', b === btn)
       })
       for (const state of states) {
+        if (state.article.classList.contains('recipe')) continue
         const next = activeTheme === 'alternate'
           ? state.initialTheme
           : Number(activeTheme)

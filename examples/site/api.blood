@@ -1,0 +1,63 @@
+namespace site
+
+pub fn api_shell() -> str {
+    let s = r##"<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><!--package--> · API reference</title>
+<link rel="icon" href="./favicon.svg"><style>"##
+    s.push(styles())
+    s.push(r##"
+.reference{max-width:1240px;padding:28px 4% 80px;margin:auto}
+.reference a{color:#ff6778;text-decoration:none}
+.reference a:hover{text-decoration:underline}
+.reference h2,.reference h3{font-family:monospace;overflow-wrap:anywhere}
+.reference h2{font-size:24px;margin:16px 0 12px}
+.reference h3{display:inline;font-size:19px}
+.reference p{line-height:1.55;margin:12px 0;color:#ccc7c1}
+.reference article{padding:24px 0;border-top:1px solid #373330}
+.reference [id]{scroll-margin-top:160px}
+.reference article:target{border-color:#ff4057}
+.reference p code,.field span code{color:#ffe6a3;background:#201e1c;padding:1px 4px;overflow-wrap:anywhere}
+.reference pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;background:#141313;margin:16px 0}
+.reference .source{float:right;font:12px monospace;color:#bbb}
+.packages,.symbols{display:flex;flex-wrap:wrap;gap:8px 18px;font:14px monospace}
+.packages{border-bottom:1px solid #373330;margin-bottom:26px}
+.packages a{padding:10px 4px;color:#bbb}
+.packages [aria-current]{color:#ff6778;border-bottom:2px solid}
+.symbols{margin:18px 0 24px}
+.symbols a{color:#dfdbd6;overflow-wrap:anywhere}
+.grid-api{display:grid;grid-template-columns:255px minmax(0,1fr);gap:5%}
+.grid-api aside{position:sticky;top:82px;align-self:start;max-height:calc(100vh - 100px);overflow:auto;font:14px/1.45 monospace}
+.grid-api aside a{display:block;color:#ccc;padding:5px 0;overflow-wrap:anywhere}
+.grid-api aside a:hover,.grid-api aside a:focus{color:#ff6778}
+.grid-api aside a[hidden]{display:none}
+.grid-api input{width:100%;padding:12px;background:#141313;border:1px solid #554747;color:white;font:inherit}
+.grid-api input:focus{outline:1px solid #ff6778}
+.grid-api small{display:block;color:#ff8794;letter-spacing:.1em;margin:20px 0 8px;text-transform:uppercase}
+.grid-api h1{font:normal clamp(28px,4vw,48px) monospace;overflow-wrap:anywhere}
+.grid-api section{margin:40px 0 70px}
+.grid-api section h2{color:#ff8794}
+.reference article:target h3 a{color:white}
+@media(max-width:820px){.grid-api{display:block}.grid-api aside{position:static;max-height:38vh;margin-bottom:28px}.grid-api #topics a{display:inline-block;margin-right:14px}}
+.field{display:flex;flex-wrap:wrap;gap:6px 20px;border-top:1px solid #262423;padding:10px 0;line-height:1.5}
+.field code{flex:1 1 270px;overflow-wrap:anywhere}
+.field span{flex:2 1 330px;color:#bbb}
+@media(max-width:1050px){.packages{position:static}.reference .source{float:none;margin-left:12px}}
+</style></head><body id="top"><header class="topbar">"##)
+    s.push(brand())
+    s.push(nav("api"))
+    s.push(r##"</header><main class="reference">
+<div class="packages" aria-label="Packages"><!--tabs--></div>
+<div class="grid-api"><aside>
+<input hidden id="lookup" type="search" placeholder="Search all packages" aria-label="Search symbols and fields across packages">
+<div id="topics"><small>On this page</small><!--index--></div>
+<div hidden id="results"><small role="status"></small><!--search--></div>
+</aside><div>
+<h1><!--package--></h1><p><!--intro--></p>
+<!--symbols-->
+</div></div>"##)
+    s.push(reference_footer())
+    s.push(r##"</main><script src="./api.js"></script></body></html>"##)
+    s
+}

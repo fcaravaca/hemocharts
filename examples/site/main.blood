@@ -16,13 +16,13 @@ pub fn brand() -> str {
     "<span class=\"brand-lockup\"><a class=\"brand\" href=\"./index.html\"><img src=\"./favicon.svg\" alt=\"\" width=\"22\" height=\"22\">${PROJECT_NAME}</a><span class=\"slash\"> / </span><a class=\"brand-tool\" href=\"https://github.com/anomalyco/blood\" target=\"_blank\" rel=\"noopener noreferrer\">BLOOD 0.0.25</a></span>"
 }
 
-// Shared five-link top navigation across all editorial site pages.
+// Shared top navigation across all editorial site pages.
 // Benchmark and Brush live under Demos, so those pages highlight "demos".
 pub fn nav(active: str) -> str {
     let s = "<nav aria-label=\"Pages\">\n"
     let links: Vec<(str, str, str)> = [
-        ("showcase", "Showcase", "./index.html"),
         ("cookbook", "Cookbook", "./examples.html"),
+        ("api", "API", "./api.html"),
         ("fx", "FX", "./fx.html"),
         ("demos", "Demos", "./demos.html"),
         ("github", "GitHub ↗", "https://github.com/fcaravaca/hemocharts")
@@ -497,11 +497,11 @@ priv fn highlight_line(line: str) -> str {
             while j < n && is_word_byte(std.text.byte(line, j)) { j += 1u64 }
             let word = line[i + 1u64..j].clone()
             out.push(esc(raw))
+            raw = ""
             if is_type_name(word) {
                 out.push(".")
                 out.push(tok_span("type", word))
             } else {
-                raw = ""
                 out.push(tok_span("enum", line[i..j].clone()))
             }
             i = j
@@ -1182,10 +1182,10 @@ priv fn cook_styles() -> str {
     s.push(".cook-body{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);min-width:0}\n")
     s.push(".code-cell{min-width:0;display:flex;flex-direction:column;border-right:1px solid #23211e;background:#0c0c0c}\n")
     s.push(".code-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-bottom:1px solid #23211e;font-size:9px;letter-spacing:.18em;text-transform:uppercase;color:#8f8c86}\n")
-    s.push(".code-cell pre{flex:1;max-height:360px;overflow:auto;padding:12px 14px;font:13.5px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#e3e1dd;tab-size:4}\n")
+    s.push(".code-cell pre,.code-cell pre code{white-space:pre-wrap;overflow-wrap:anywhere}.code-cell pre{flex:1;overflow:visible;padding:12px 14px;font:13.5px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#e3e1dd;tab-size:4}\n")
     s.push(".cook-cell .card-plot{min-width:0;display:flex;align-items:center;padding:10px;background:#090909}\n")
     s.push(".cook-cell .card-plot canvas{display:block;width:100%;aspect-ratio:420/240;height:auto;cursor:crosshair}\n")
-    s.push("@media(max-width:900px){.cook-body{grid-template-columns:1fr}.code-cell{border-right:0;border-bottom:1px solid #23211e}.code-cell pre{max-height:260px}}\n")
+    s.push("@media(max-width:900px){.cook-body{grid-template-columns:1fr}.code-cell{border-right:0;border-bottom:1px solid #23211e}}\n")
     s.push("@media(max-width:640px){.cook-cell .card-api{flex-basis:100%;border-left:0;padding-left:0}.fam-note{display:none}pre,pre code,.code-cell pre{font-size:12.5px;line-height:1.65}}\n")
     s
 }
@@ -1219,7 +1219,15 @@ priv fn cook_family_at(num: str, name: str, count: str, note: str, indices: Vec<
     s
 }
 
-pub fn examples_html() -> str {
+priv fn reference_footer() -> str {
+    let s = "<footer class=\"footer\">\n"
+    s.push("<span>${PROJECT_NAME} · MIT License · Blood 0.0.25 experimental pre-alpha</span>\n")
+    s.push("<span><a href=\"https://github.com/fcaravaca/hemocharts\">GitHub ↗</a> · <a href=\"./index.html\">Showcase ↗</a> · <a href=\"#top\">Back to top ↑</a></span>\n")
+    s.push("</footer>\n")
+    s
+}
+
+pub fn examples_html(source: str = "") -> str {
     let title = "${PROJECT_NAME} · Cookbook"
     let themes: Vec<(str, str)> = [
         ("alternate", "Alternate"), ("0", "Ink"), ("1", "Vault"),
@@ -1232,13 +1240,23 @@ pub fn examples_html() -> str {
 
     let s = "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
     s.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
-    s.push("<meta name=\"description\" content=\"${PROJECT_NAME} cookbook: 35 copyable Blood code cells paired with live interactive Wasm charts.\">\n")
+    s.push("<meta name=\"description\" content=\"${PROJECT_NAME} cookbook: Learn to style series, fit a regression, format axes and annotate interactive Blood charts.\">\n")
     s.push("<link rel=\"icon\" type=\"image/svg+xml\" href=\"./favicon.svg\">\n")
-    s.push("<title>${title}</title>\n<style>\n${styles()}${cook_styles()}</style>\n</head>\n<body>\n")
+    s.push("<title>${title}</title>\n<style>\n${styles()}${cook_styles()}${recipe_styles()}</style>\n</head>\n<body>\n")
 
     s.push("<header class=\"topbar\">\n")
     s.push("${brand()}\n")
     s.push(nav("cookbook"))
+    s.push(r##"</header>
+<main id="top" class="wrap">
+<section class="cook-intro">
+<div class="kicker"><span class="name">hemocharts</span><span class="slash">/</span><span>COOKBOOK</span><span class="rule"></span></div>
+<h1 class="display">Chart <em>recipes</em></h1>
+<p class="cook-lede">Choose a task, try the live chart and copy the lines you need. Expand a recipe to copy a complete Blood program.</p>
+<p class="cook-hint"><a href="#charts">Browse by chart type ↓</a> · <a href="./index.html">Showcase</a> · <a href="./playground/index.html">Playground</a></p>
+</section>"##)
+    s.push(recipes_html(source))
+    s.push("<section id=\"charts\"><h2>Browse by chart type</h2>")
     s.push("<div class=\"cook-topbar-extras\">\n")
     s.push("<div class=\"gallery-bar cook-bar\"><span class=\"gallery-label\">THEME</span>")
     for (val, label) in themes {
@@ -1250,16 +1268,7 @@ pub fn examples_html() -> str {
     for (num, label) in families {
         s.push("<a href=\"#fam-${num}\">${label}</a>")
     }
-    s.push("</div>\n</div>\n</header>\n")
-
-    s.push("<main id=\"top\" class=\"wrap\">\n")
-    s.push("<section class=\"cook-intro\">\n")
-    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>COOKBOOK</span><span class=\"badge\">35 CELLS</span><span class=\"rule\"></span><span>Blood 0.0.25</span></div>\n")
-    s.push("<h1 class=\"display\">The <em>cookbook</em>: 35 charts, each one a recipe.</h1>\n")
-    s.push("<p class=\"cook-lede\">Every cell pairs the exact Blood code from <code>packages/core/gallery.blood</code> with its live interactive Canvas 2D output, rendered by a single shared <code>surface.wasm</code> instance. Hover for exact <code>hemocharts.hit_test</code> tooltips; click a legend entry to toggle a series; press <code>Copy</code> to take the snippet into your own project.</p>\n")
-    s.push("<p class=\"cook-hint\"><strong>Showcase vs. Cookbook.</strong> For the visual gallery, charts and quickstart recipes, see the <a href=\"./index.html\">Showcase</a>. For optional materials, see the <a href=\"./fx.html#start\">FX guide</a>. For fullscreen editing, open the <a href=\"./playground/index.html\">Playground</a>.</p>\n")
-    s.push("</section>\n")
-
+    s.push("</div></div></section>\n")
     s.push(cook_family("A", "Cartesian", "12 charts", "bars, lines, areas, scatter, bubbles, stems, log & dual axis", 0u64, 12u64))
     s.push(cook_family_at("B", "Statistical", "7 charts", "distributions, quartiles, confidence intervals, density ridges, hexbins & dumbbells", [12u64, 13u64, 14u64, 15u64, 28u64, 31u64, 32u64]))
     s.push(cook_family("C", "Financial", "2 charts", "OHLC sessions and cumulative deltas", 16u64, 18u64))
@@ -1267,22 +1276,42 @@ pub fn examples_html() -> str {
     s.push(cook_family_at("E", "Relational / hierarchical", "8 charts", "matrices, nested areas, networks, terms, flows, slopes, sets & choropleth", [21u64, 22u64, 23u64, 24u64, 25u64, 30u64, 33u64, 34u64]))
     s.push(cook_family_at("F", "Temporal", "3 charts", "UTC axes, contribution grids & centered streams", [26u64, 27u64, 29u64]))
 
-    s.push("<footer class=\"footer\">\n")
-    s.push("<span>${PROJECT_NAME} · MIT License · Blood 0.0.25 experimental pre-alpha</span>\n")
-    s.push("<span><a href=\"https://github.com/fcaravaca/hemocharts\">GitHub ↗</a> · <a href=\"./index.html\">Showcase ↗</a> · <a href=\"#top\">Back to top ↑</a></span>\n")
-    s.push("</footer>\n</main>\n")
+    s.push(reference_footer())
+    s.push("</main>\n")
     s.push("<script>window.__HC_GEOJSON_URL = './playground/europe-110m.geojson';</script>\n")
     s.push("<script type=\"module\" src=\"./playground/js/gallery.js\"></script>\n")
     s.push("<script>\n")
     s.push(copy_script())
-    s.push("document.querySelectorAll('[data-gallery-theme]').forEach(btn => {\n")
-    s.push("  btn.addEventListener('click', () => {\n")
-    s.push("    const v = btn.dataset.galleryTheme;\n")
-    s.push("    document.querySelectorAll('.chart-card.card[data-alt-theme]').forEach(card => {\n")
-    s.push("      card.dataset.theme = v === 'alternate' ? card.dataset.altTheme : v;\n")
-    s.push("    });\n")
-    s.push("  });\n")
-    s.push("});\n")
+    s.push(r##"
+const search = document.getElementById('recipe-search');
+const topics = document.getElementById('book-links');
+const matches = document.getElementById('matches');
+const entries = [...document.querySelectorAll('.recipe, .cook-cell')].map(card => {
+  const title = card.querySelector('h2, .card-title').textContent;
+  return {title, id: card.id, text: card.textContent.toLowerCase()};
+});
+search.hidden = false;
+function lookup() {
+  const query = search.value.trim().toLowerCase();
+  topics.hidden = !!query;
+  matches.hidden = !query;
+  matches.replaceChildren();
+  if (!query) return;
+  for (const entry of entries) {
+    if (!entry.text.includes(query)) continue;
+    const link = document.createElement('a');
+    link.href = '#' + entry.id;
+    link.textContent = entry.title;
+    matches.append(link);
+  }
+  if (!matches.childElementCount) matches.textContent = 'No matching recipes';
+}
+search.addEventListener('input', lookup);
+search.addEventListener('keydown', e => {
+  if (e.key === 'Enter') matches.querySelector('a')?.click();
+});
+lookup();
+"##)
     s.push("</script>\n</body>\n</html>\n")
     s
 }
@@ -1304,7 +1333,7 @@ pub fn site_html() -> str {
     s.push("<header class=\"topbar\">\n")
     s.push("${brand()}\n")
     s.push("<span class=\"top-meta\">Experimental pre-alpha</span>\n")
-    s.push(nav("showcase"))
+    s.push(nav(""))
     s.push("</header>\n")
 
     s.push("<main id=\"top\" class=\"wrap\">\n")
@@ -1317,7 +1346,7 @@ pub fn site_html() -> str {
     s.push("<p class=\"hero-warn\"><strong>Experimental pre-alpha.</strong> Built in Blood 0.0.25 to explore zero-dependency data visualization in a new language. Core scales, projections and statistical builders are verified in CI against an independent NumPy/SciPy/Decimal/UTC numerical oracle and invariant tests, though APIs may still evolve before 1.0.</p>\n")
     s.push("<div class=\"cta-row\">\n")
     s.push("<a class=\"btn\" href=\"#playground\">Try Live Playground</a>\n")
-    s.push("<a class=\"btn alt\" href=\"./examples.html\">Open Cookbook (35 snippets) →</a>\n")
+    s.push("<a class=\"btn alt\" href=\"./examples.html\">Open Cookbook →</a>\n")
     s.push("<a class=\"btn alt\" href=\"#gallery\">Explore 35 charts</a>\n")
     s.push(r##"<a class="textlink" href="#packages">Choose a package ↓</a>"##)
     s.push("<a class=\"textlink\" href=\"./playground/index.html\">Open Fullscreen ↗</a>\n")
@@ -1492,7 +1521,7 @@ test "site_html renders the editorial page" {
     assert page.contains("<link rel=\"icon\" type=\"image/svg+xml\" href=\"./favicon.svg\">")
     assert page.contains("<img src=\"./favicon.svg\" alt=\"\" width=\"22\" height=\"22\">")
     assert page.contains("href=\"./examples.html\">Cookbook")
-    assert page.contains("href=\"./examples.html\">Open Cookbook (35 snippets) →")
+    assert page.contains("href=\"./examples.html\">Open Cookbook →")
     assert page.contains("href=\"./examples.html\">Want the Blood code for each chart? Open the Cookbook →")
     assert page.contains("navigator.clipboard.writeText")
     assert page.contains("data-copy=\"1\">Copy</button>")
@@ -1821,9 +1850,9 @@ pub fn demos_html() -> str {
 }
 
 test "all docs pages share the five-link editorial navigation" {
-    for page in [site_html(), examples_html(), demos_html(), benchmark_html(), brush_html(), dashboard_html(), fx_html()] {
+    for page in [site_html(), examples_html(), demos_html(), benchmark_html(), brush_html(), dashboard_html(), fx_html(), api_shell()] {
         assert page.contains("href=\"./index.html\"")
-        assert page.contains(">Showcase</a>")
+        assert page.contains("class=\"brand\" href=\"./index.html\"")
         assert page.contains("href=\"./examples.html\"")
         assert page.contains(">Cookbook</a>")
         assert page.contains("href=\"./demos.html\"")
@@ -1833,11 +1862,13 @@ test "all docs pages share the five-link editorial navigation" {
         assert page.contains(">GitHub ↗</a>")
         assert page.contains("<img src=\"./favicon.svg\" alt=\"\" width=\"22\" height=\"22\">")
         let nav_part = page.split("<nav aria-label=\"Pages\">")[1u64].split("</nav>")[0u64]
+        assert !nav_part.contains(">Showcase</a>")
+        assert nav_part.contains(">API</a>")
         assert !nav_part.contains("./benchmark.html")
         assert !nav_part.contains("./brush.html")
         assert !nav_part.contains("./playground/index.html")
     }
-    assert site_html().contains("<a class=\"active\" href=\"./index.html\" aria-current=\"page\">Showcase</a>")
+    assert api_shell().contains("href=\"./api.html\" aria-current=\"page\">API</a>")
     assert examples_html().contains("<a class=\"active\" href=\"./examples.html\" aria-current=\"page\">Cookbook</a>")
     for page in [demos_html(), benchmark_html(), brush_html(), dashboard_html()] {
         assert page.contains("<a class=\"active\" href=\"./demos.html\" aria-current=\"page\">Demos</a>")
@@ -1971,12 +2002,19 @@ test "cookbook snippets stay in sync with gallery.blood charts" {
     }
 }
 
-pub fn main() needs { std.sys.Fs } fails { std.sys.IoError } {
+pub fn main() needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    std.sys.write_text("examples/site/api-shell.html", api_shell())?
     std.sys.write_text("docs/index.html", site_html())?
-    std.sys.write_text("docs/examples.html", examples_html())?
+    std.sys.write_text("docs/examples.html", examples_html(std.sys.Fs.read_text("examples/playground/recipes.blood")?))?
     std.sys.write_text("docs/demos.html", demos_html())?
     std.sys.write_text("docs/fx.html", fx_html())?
     std.sys.write_text("docs/benchmark.html", benchmark_html())?
     std.sys.write_text("docs/brush.html", brush_html())?
     std.sys.write_text("docs/dashboard.html", dashboard_html())?
+}
+
+
+test "qualified types preserve the original expression in copied code" {
+    let code = highlight("let dx = std.f64.INFINITY")
+    assert code.split("dx = std").len() == 2
 }

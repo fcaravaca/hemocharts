@@ -1,0 +1,123 @@
+namespace site
+
+priv fn recipe_code(code: str, label: str) -> str {
+    let s = "<div class=\"code-cell\"><div class=\"code-head\"><span>${label}</span>"
+    s.push("<button type=\"button\" class=\"copy-btn\" data-copy=\"1\">Copy</button></div>")
+    s.push("<pre><code>${highlight(code)}</code></pre></div>")
+    s
+}
+
+priv fn recipes_html(source: str) -> str {
+    let parts = source.split("// @recipe ")
+    let links = ""
+    let content = ""
+    let last = ""
+    for i in 1u64..parts.len() {
+        let block = parts[i].split("\n")
+        let meta = block[0].split("|")
+        let topic = esc(meta[0])
+        let title = esc(meta[1])
+        let slug = block[1].split("fn ")[1].split("(")[0].clone()
+        let vault = meta.len() > 4u64 && meta[4] == "vault"
+        let theme_id = if vault { 1u64 } else { 0u64 }
+        let theme_fn = if vault { "blood_vault" } else { "blood" }
+        let card = hemocharts.gallery.COUNT + i - 1u64
+        let num = fig_num(i - 1u64)
+        if topic != last {
+            links.push("<strong>${topic}</strong>")
+            last = topic.clone()
+        }
+        links.push("<a href=\"#${slug}\">${title}</a>")
+        let focus = ""
+        let full = "namespace demo\n\n"
+        let active = false
+        for j in 1u64..block.len() {
+            let line = block[j]
+            if line == "    // @focus" { active = true; continue }
+            if line == "    // @end" { active = false; continue }
+            if active {
+                if !focus.is_empty() { focus.push("\n") }
+                focus.push(line)
+            }
+            full.push(line)
+            full.push("\n")
+        }
+        let guide = slug == "vertical_guide"
+        if guide {
+            full.push("pub fn main() -> u8 {\n    let frame = ${slug}().render(hemocharts.Theme.${theme_fn}())\n    ")
+            full.push("provide { ui.WindowHost } { hemocharts.ui.show(move frame) }")
+            full.push("\n}")
+        } else {
+            full.push("pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {\n")
+            full.push("    let chart = ${slug}()\n")
+            full.push("    let svg = hemocharts.svg.render_themed(chart, hemocharts.Theme.${theme_fn}())\n")
+            full.push("    std.sys.Stdio.write_out(svg)?\n}")
+        }
+        content.push("<article id=\"${slug}\" class=\"card recipe\" data-card=\"${card}\" data-theme=\"${theme_id}\">")
+        content.push("<div class=\"kicker\"><span class=\"name\">${num} / ${topic}</span><span class=\"rule\"></span></div>")
+        content.push("<h2><a href=\"#${slug}\">${title}</a></h2>")
+        content.push("<div class=\"recipe-body\"><div><p>${esc(meta[2])}</p>")
+        if guide {
+            content.push("<p>Set <code>interaction</code> on the chart. The web preview and the native example use the same settings. Both track the pointer and clear the guide on leave.</p>")
+        }
+        content.push(recipe_code(focus, "Key lines"))
+        content.push("</div><details><summary>Full example · main.blood</summary>")
+        if guide {
+            content.push(r##"<p>Use a native Blood project named <code>demo</code> with <code>hemocharts</code> and <a href="./api-ui.html#hemocharts.ui.show">hemocharts.ui</a>. Add Blood UI with <code>blood pkg add ui --allow-ffi --allow-callback blood_ui_live_relayout_cb</code>. Replace <code>main.blood</code> and run <code>blood run</code> in a desktop session.</p>"##)
+        } else {
+            content.push("<p>In a <code>demo</code> project with <a href=\"./api.html\">hemocharts</a> and <a href=\"./api-svg.html\">hemocharts.svg</a>, replace <code>main.blood</code> with the code below. Run <code>blood run &gt; chart.svg</code> and open the file in your browser.</p>")
+        }
+        content.push(recipe_code(full, "main.blood"))
+        content.push("</details>")
+        content.push("<div class=\"card-plot\" role=\"img\" aria-label=\"${title}\"></div></div>")
+        content.push("<div class=\"related\">API")
+        if guide { content.push(r##"<a href="./api-ui.html#hemocharts.ui.show">show ↗</a>"##) }
+        for symbol in meta[3].split(" ") {
+            content.push("<a href=\"./api.html#hemocharts.${symbol}\">${symbol} ↗</a>")
+        }
+        content.push("</div></article>")
+    }
+    let s = r##"<div class="book"><aside class="book-index">
+<input type="search" hidden id="recipe-search" placeholder="Search recipes & charts" aria-label="Search recipes and charts">
+<div id="book-links">"##
+    s.push(links)
+    s.push(r##"<strong>Chart recipes</strong><a href="#charts">Browse all charts ↓</a></div>
+<div hidden id="matches" aria-live="polite"></div></aside><div class="lessons">"##)
+    s.push(content)
+    s.push("</div></div>")
+    s
+}
+
+priv fn recipe_styles() -> str {
+    r##"
+.book{display:grid;grid-template-columns:230px minmax(0,1fr);gap:4%;padding:36px 0}
+.book-index{position:sticky;top:82px;align-self:start;max-height:calc(100vh - 100px);overflow:auto;font-size:12px}
+.book-index strong{display:block;color:#ff6577;font-size:10px;letter-spacing:.13em;text-transform:uppercase;margin:19px 0 4px}
+.book-index a{display:block;padding:4px 0;text-decoration:none;color:#c7c4be}
+.book-index a:hover,.book-index a:focus-visible,.recipe a:hover{color:#ff6778}
+.book-index input{width:100%;border:1px solid #494644;padding:11px 9px;background:#111;color:#fff;font:inherit}
+.book-index input:focus{outline:1px solid #ff6778}
+.recipe{padding:0 0 42px;min-width:0}
+.recipe h2{margin:12px 0 18px;font-size:clamp(23px,2.4vw,36px)}
+.recipe h2 a{text-decoration:none}
+.recipe-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:20px;align-items:end}
+.recipe-body>*{min-width:0}
+.recipe p{color:#c7c4be;line-height:1.75;margin:0 0 16px}
+.recipe .card-plot,.recipe .code-cell{border:1px solid #302e2c}
+.recipe .code-cell pre{padding:14px}
+.recipe summary{cursor:pointer;padding:12px 0;color:#ddd;font-size:12px}
+.recipe summary:hover,.recipe details[open] summary{color:#ff8794}
+.recipe .related{border-top:1px solid #302e2c;padding-top:12px}
+.recipe details{grid-column:1/-1}
+@media(min-width:1051px){
+.recipe-body .card-plot{grid-column:2;grid-row:1;align-self:center}
+.recipe summary{width:fit-content}
+}
+.recipe .related{display:flex;flex-wrap:wrap;gap:6px 12px;color:#999;margin:14px 0;font-size:11px}
+.recipe .related a{color:#ff8794;text-decoration:none}
+#charts .cook-topbar-extras{padding:18px 0}
+#charts h2{font-size:32px}
+@media(max-width:1050px){.recipe-body{grid-template-columns:1fr}.recipe .card-plot{max-width:560px;width:100%;margin:auto}}
+@media(max-width:760px){.book{display:block}.book-index{position:static;max-height:34vh;margin-bottom:32px}.book-index a{display:inline-block;margin-right:16px}}
+"##
+}

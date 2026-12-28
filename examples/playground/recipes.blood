@@ -1,0 +1,256 @@
+namespace playground
+
+// Metadata: topic | title | explanation | related core symbols | optional theme.
+// The site reads the marked lines directly from these compiled functions.
+priv const GUIDE_RECIPE: u64 = 12u64
+priv const RECIPE_COUNT: u64 = 13u64
+
+priv fn recipe_chart(index: u64, hidden: u64) -> hemocharts.Chart {
+    let c = match index {
+        0 => first_chart()
+        1 => compare()
+        2 => forecast()
+        3 => highlight()
+        4 => regression()
+        5 => gaps()
+        6 => stacked()
+        7 => currency()
+        8 => percent()
+        9 => log_scale()
+        10 => threshold()
+        11 => target_band()
+        _ => vertical_guide()
+    }
+    for i in 0u64..c.series.len() {
+        c.series[i].hidden = (hidden & (1u64 << i)) != 0u64
+    }
+    c
+}
+
+test "cookbook recipes render interactive marks" {
+    for index in 0u64..RECIPE_COUNT {
+        let c = recipe_chart(index, 0u64)
+        let f = c.render(hemocharts.Theme.blood())
+        assert f.hits.len() > 0u64
+    }
+}
+
+// @recipe Getting started|Build a weekly bar chart|Start with one value per day. Category labels follow the same order as the values.|Series.bar Axis Chart
+priv fn first_chart() -> hemocharts.Chart {
+    // @focus
+    let orders = hemocharts.Series.bar("Orders", [18.0, 29.0, 24.0, 38.0, 32.0])
+    // @end
+    hemocharts.Chart {
+        series: [orders],
+        x: hemocharts.Axis { kind: .Category, categories: ["Mon", "Tue", "Wed", "Thu", "Fri"] },
+        options: hemocharts.Options { width: 420, height: 240 }
+    }
+}
+
+// @recipe Getting started|Compare two series|Use the same sample positions for both lines. Click a legend entry to isolate one week.|Series.line Chart
+priv fn compare() -> hemocharts.Chart {
+    // @focus
+    let current = hemocharts.Series.line("This week", [14.0, 21.0, 19.0, 32.0, 38.0])
+    let previous = hemocharts.Series.line("Last week", [11.0, 13.0, 22.0, 18.0, 26.0])
+    // @end
+    hemocharts.Chart {
+        series: [current, previous],
+        options: hemocharts.Options { width: 420, height: 240 }
+    }
+}
+
+// @recipe Styling|Separate forecasts from observations|Repeat the final observation at the start of the forecast. The dashed segment then picks up exactly where the solid line ends.|StrokeStyle MarkerStyle Point
+priv fn forecast() -> hemocharts.Chart {
+    let actual = hemocharts.Series.line("Observed", [12.0, 21.0, 17.0, 27.0])
+    let forecast = hemocharts.Series {
+        name: "Forecast", points: [
+            hemocharts.Point { x: 3.0, y: 27.0 },
+            hemocharts.Point { x: 4.0, y: 31.0 },
+            hemocharts.Point { x: 5.0, y: 39.0 }
+        ]
+    }
+    // @focus
+    forecast.stroke_style = .Dashed
+    forecast.marker_style = .Diamond
+    // @end
+    hemocharts.Chart {
+        series: [actual, forecast],
+        options: hemocharts.Options { width: 420, height: 240 }
+    }
+}
+
+// @recipe Styling|Highlight one observation|Layer a single scatter point over a line. Hide the line markers so the highlighted sample owns the hover target.|Series.scatter MarkerStyle
+priv fn highlight() -> hemocharts.Chart {
+    let line = hemocharts.Series.line("Load", [22.0, 46.0, 35.0, 72.0, 57.0, 51.0])
+    line.markers = false
+    let peak = hemocharts.Series.scatter("Peak", [hemocharts.Point { x: 3.0, y: 72.0 }])
+    // @focus
+    peak.color = "#ffca62"
+    peak.marker_style = .Square
+    // @end
+    hemocharts.Chart {
+        series: [line, peak],
+        options: hemocharts.Options { width: 420, height: 240 }
+    }
+}
+
+// @recipe Working with data|Fit a linear regression|Compute the least-squares slope from the samples. Draw just two endpoints at x = 0 and 10 to extend the fit beyond the observed range of 1–9. The samples need at least two distinct x values.|Series.scatter Point StrokeStyle
+priv fn regression() -> hemocharts.Chart {
+    let points: Vec<hemocharts.Point> = [
+        hemocharts.Point { x: 1.0, y: 4.0 },
+        hemocharts.Point { x: 2.0, y: 9.0 },
+        hemocharts.Point { x: 4.0, y: 8.0 },
+        hemocharts.Point { x: 5.0, y: 14.0 },
+        hemocharts.Point { x: 7.0, y: 13.0 },
+        hemocharts.Point { x: 8.0, y: 19.0 },
+        hemocharts.Point { x: 9.0, y: 18.0 }
+    ]
+    let mx = 0.0
+    let my = 0.0
+    for p in points {
+        mx += p.x
+        my += p.y
+    }
+    mx = mx / points.len().to_f64()
+    my = my / points.len().to_f64()
+    let xx = 0.0
+    let xy = 0.0
+    for p in points {
+        xx += (p.x - mx) * (p.x - mx)
+        xy += (p.x - mx) * (p.y - my)
+    }
+    // @focus
+    let slope = xy / xx
+    let intercept = my - slope * mx
+    // @end
+    let fit = hemocharts.Series {
+        name: "Fit", kind: .Line,
+        stroke_style: .Dashed, markers: false,
+        points: [
+            hemocharts.Point { x: 0.0, y: intercept },
+            hemocharts.Point { x: 10.0, y: intercept + 10.0 * slope }
+        ]
+    }
+    let samples = hemocharts.Series.scatter("Samples", points)
+    hemocharts.Chart {
+        series: [fit, samples],
+        x: hemocharts.Axis { tight: true },
+        options: hemocharts.Options { width: 420, height: 240 }
+    }
+}
+
+// @recipe Working with data|Leave a gap in a line|Use .None for each missing reading. Hours 3 and 4 stay empty and the line resumes at hour 5.|gapped_values Series
+priv fn gaps() -> hemocharts.Chart {
+    // @focus
+    let chart = hemocharts.gapped_values([
+        .Some(4.0), .Some(8.0), .Some(6.0),
+        .None, .None,
+        .Some(12.0), .Some(9.0), .Some(14.0)
+    ])
+    // @end
+    chart.series[0].name = "Signal"
+    chart.x.label = "Hour"
+    chart.options = hemocharts.Options { width: 420, height: 240 }
+    chart
+}
+
+// @recipe Working with data|Stack parts of a total|Give both bar series the same nonempty stack key. Each column now shows the combined total split by channel.|Series.bar Series
+priv fn stacked() -> hemocharts.Chart {
+    let web = hemocharts.Series.bar("Web", [18.0, 24.0, 22.0, 30.0])
+    let store = hemocharts.Series.bar("Store", [7.0, 12.0, 8.0, 14.0])
+    // @focus
+    web.stack = "sales"
+    store.stack = "sales"
+    // @end
+    hemocharts.Chart {
+        series: [web, store],
+        x: hemocharts.Axis { kind: .Category, categories: ["Q1", "Q2", "Q3", "Q4"] },
+        options: hemocharts.Options { width: 420, height: 240 }
+    }
+}
+
+// @recipe Axes & labels|Format a currency axis|Keep revenue numeric. CompactAffix adds a currency prefix and abbreviates large tick values.|TickFormat Axis Theme.blood_vault|vault
+priv fn currency() -> hemocharts.Chart {
+    let revenue = hemocharts.Series.area("Revenue", [1200.0, 3100.0, 2400.0, 5800.0, 6900.0])
+    hemocharts.Chart {
+        series: [revenue],
+    // @focus
+        y: hemocharts.Axis { format: .CompactAffix { prefix: "€" } },
+    // @end
+        options: hemocharts.Options { width: 420, height: 240 }
+    }
+}
+
+// @recipe Axes & labels|Plot percentages|Pass fractions between zero and one. The percent formatter multiplies the labels by 100, leaving the data unchanged.|TickFormat Axis
+priv fn percent() -> hemocharts.Chart {
+    let rate = hemocharts.Series.line("Retention", [0.98, 0.82, 0.67, 0.61, 0.55, 0.53])
+    hemocharts.Chart {
+        series: [rate],
+    // @focus
+        y: hemocharts.Axis {
+            min: .Some(0.0), max: .Some(1.0),
+            format: .Percent
+        },
+    // @end
+        options: hemocharts.Options { width: 420, height: 240 }
+    }
+}
+
+// @recipe Axes & labels|Compare orders of magnitude|Use positive values on a log axis. Equal vertical steps represent equal ratios, so a tenfold increase always covers the same distance.|AxisType Axis
+priv fn log_scale() -> hemocharts.Chart {
+    let size = hemocharts.Series.line("Samples", [1.0, 10.0, 100.0, 1000.0, 10000.0])
+    hemocharts.Chart {
+        series: [size],
+    // @focus
+        y: hemocharts.Axis { kind: .Log },
+    // @end
+        options: hemocharts.Options { width: 420, height: 240 }
+    }
+}
+
+// @recipe Annotations|Mark a threshold|Place a horizontal rule at a fixed data value. The line stays at 80 ms as the axis range changes.|Annotation TickFormat
+priv fn threshold() -> hemocharts.Chart {
+    let latency = hemocharts.Series.line("Latency", [36.0, 62.0, 45.0, 106.0, 54.0, 65.0])
+    hemocharts.Chart {
+        series: [latency],
+    // @focus
+        y: hemocharts.Axis { format: .Affix { suffix: " ms" } },
+        annotations: [
+            .HLine { y: 80.0, label: "Limit", color: "#ffca62" }
+        ],
+    // @end
+        options: hemocharts.Options { width: 420, height: 240 }
+    }
+}
+
+// @recipe Annotations|Shade a target range|Use a translucent band to show the acceptable interval. Anchor a callout to the sample outside it.|Annotation Chart
+priv fn target_band() -> hemocharts.Chart {
+    let temp = hemocharts.Series.line("Temperature", [19.0, 20.0, 21.0, 25.0, 20.0, 19.0])
+    hemocharts.Chart {
+        series: [temp],
+    // @focus
+        y: hemocharts.Axis { min: .Some(16.0), max: .Some(28.0) },
+        annotations: [
+            .YBand { y0: 18.0, y1: 22.0, label: "Target", fill: "#44dfaa30" },
+            .Callout { x: 3.0, y: 25.0, label: "25 °C", color: "#ffe6a3" }
+        ],
+    // @end
+        options: hemocharts.Options { width: 420, height: 240 }
+    }
+}
+
+// @recipe Interaction|Snap a vertical guide to the nearest point|Move across the area at any height. The guide snaps to the closest sample by X. Move off the plot to clear it.|Interaction Crosshair Chart|vault
+priv fn vertical_guide() -> hemocharts.Chart {
+    let series = hemocharts.Series.area("Visits", [18.0, 29.0, 25.0, 48.0, 31.0, 39.0, 56.0])
+    hemocharts.Chart {
+        series: [series],
+        x: hemocharts.Axis { tight: true, label: "Day" },
+    // @focus
+        interaction: hemocharts.Interaction {
+            crosshair: true,
+            tooltip: true
+        },
+    // @end
+        options: hemocharts.Options { width: 420, height: 240 }
+    }
+}

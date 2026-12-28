@@ -2080,28 +2080,7 @@ priv fn is_x_sweep_gallery(card: u64) -> bool {
 priv fn pick_chart_hit(frame: hemocharts.Frame, px: f64, py: f64, x_sweep: bool) -> Option<hemocharts.Hit> {
     if hemocharts.hit_test(frame, px, py, 5.0) is .Some(h) { return .Some(h) }
     if !x_sweep { return .None }
-    let .Some(xm) = frame.x_map else { return .None }
-    let .Some(ym) = frame.y_map else { return .None }
-    let xlo = std.num.min(xm.start, xm.end)
-    let xhi = std.num.max(xm.start, xm.end)
-    let ylo = std.num.min(ym.start, ym.end)
-    let yhi = std.num.max(ym.start, ym.end)
-    if px < xlo - 6.0 || px > xhi + 6.0 || py < ylo - 6.0 || py > yhi + 6.0 { return .None }
-    let best: Option<hemocharts.Hit> = .None
-    let best_dx = 36.0
-    let best_dy = std.f64.INFINITY
-    for h in frame.hits {
-        if h.prim >= frame.prims.len() { continue }
-        let (ax, ay) = hover_anchor(frame.prims[h.prim])
-        let dx = (ax - px).abs()
-        let dy = (ay - py).abs()
-        if dx < best_dx - 1.5 || ((dx - best_dx).abs() <= 1.5 && dy < best_dy) {
-            best_dx = dx
-            best_dy = dy
-            best = .Some(h)
-        }
-    }
-    best
+    hemocharts.nearest_x(frame, px, py, 36.0)
 }
 
 priv fn append_tooltip(mut f: hemocharts.Frame, ax: f64, ay: f64, label: str, text_width: f64, dark: bool) {
@@ -2793,7 +2772,7 @@ impl ui.App<Msg> for Model {
                         let (ax, ay) = hover_anchor(frame.prims[hit.prim])
                         let dark = p.ink.r > 0.35
                         let theme = core_theme(s.theme)
-                        append_chart_hover(mut frame, is_x_sweep_playground(s.kind), hit.prim, dark, theme.accent.clone())
+                        append_chart_hover(mut frame, is_x_sweep_playground(s.kind), hit, dark, theme.accent.clone())
                         let text_width = v.measure_text(hover_text, ui.Font.sized(10.0, ui.FACE_MONO))
                         append_tooltip(mut frame, ax, ay, hover_text, text_width.to_f64(), dark)
                     }
@@ -3716,7 +3695,21 @@ pub struct GalleryState {
     packed: Vec<u8> = []
 }
 
-priv fn gallery_base_frame(st: GalleryState) -> hemocharts.Frame {
+priv fn gallery_base_frame(st: GalleryState) -> (hemocharts.Frame, bool) {
+    if st.card >= hemocharts.gallery.COUNT {
+        let c = recipe_chart(st.card - hemocharts.gallery.COUNT, st.hidden)
+        let frame = c.render(hemocharts.gallery.theme(st.theme))
+        // Use the recipe's actual series, independent of its position in the cookbook.
+        let sweep = false
+        for series in c.series {
+            match series.kind {
+                .Line | .Smooth | .Area | .Step | .Stem => { sweep = true }
+                _ => ()
+            }
+        }
+        if st.reveal < 0.999 { return (hemocharts.reveal(frame, st.reveal, .EaseOut), sweep) }
+        return (frame, sweep)
+    }
     let f0 = hemocharts.gallery.frame_with_regions(
         st.geo.view_of(), st.card, st.theme, st.hidden, 420u64, 240u64
     )
@@ -3739,21 +3732,19 @@ priv fn gallery_base_frame(st: GalleryState) -> hemocharts.Frame {
         }
         f.prims[i] = move line
     }
-    f
+    (move f, is_x_sweep_gallery(st.card))
 }
 
-priv fn append_chart_hover(mut f: hemocharts.Frame, x_sweep: bool, prim_idx: u64, dark: bool, accent: str) {
+priv fn append_chart_hover(mut f: hemocharts.Frame, x_sweep: bool, hit: hemocharts.Hit, dark: bool, accent: str) {
+    let prim_idx = hit.prim
     if prim_idx >= f.prims.len() { return }
     let prim = f.prims[prim_idx].clone()
     let hi_str = if dark { "#ffffff" } else { "#090909" }
     if x_sweep {
-        if f.y_map is .Some(ym) {
-            let (ax, _) = hover_anchor(prim)
-            let y0 = std.num.min(ym.start, ym.end)
-            let y1 = std.num.max(ym.start, ym.end)
-            let guide = if dark { "#ffffff30" } else { "#09090930" }
-            f.prims.push(.Rect { x: ax - 0.5, y: y0, w: 1.0, h: y1 - y0, fill: guide })
-        }
+        hemocharts.crosshair_with(mut f, hit, hemocharts.Crosshair {
+            color: if dark { "#ffffff30" } else { "#09090930" },
+            highlight: false
+        })
     }
     if prim_idx + 1u64 < f.prims.len() {
         let next_prim = f.prims[prim_idx + 1u64].clone()
@@ -3825,7 +3816,7 @@ pub fn gallery_close(handle: u64) {
 // Returns 1 while the entrance animation needs frames, 2 when complete.
 @export("gallery_present")
 pub fn gallery_present(handle: u64, slot: u32, card: u64, theme: u64, now: f64) -> u32 {
-    if handle == 0 || card >= hemocharts.gallery.COUNT || slot > 1024 { return 0 }
+    if handle == 0 || card >= hemocharts.gallery.COUNT + RECIPE_COUNT || slot > 1024 { return 0 }
     let st = std.hot.box_take<GalleryState>(handle)
     let i = slot.to_u64()
     while st.cards.len() <= i { st.cards.push(GalleryCard {}) }
@@ -3849,12 +3840,15 @@ pub fn gallery_present(handle: u64, slot: u32, card: u64, theme: u64, now: f64) 
 pub fn gallery_step(handle: u64, kind: u32, x: f64, y: f64) -> u32 {
     if handle == 0u64 { return 0u32 }
     let st = std.hot.box_take<GalleryState>(handle)
-    let f = gallery_base_frame(st)
+    let (f, sweep) = gallery_base_frame(st)
+    let configured = f.interaction.crosshair || f.interaction.tooltip
     if kind == 1u32 {
         if x < 0.0 || y < 0.0 {
             st.hover_on = false
+            if configured { st.announcement = "" }
         } else {
-            match pick_chart_hit(f, x, y, is_x_sweep_gallery(st.card)) {
+            let picked = if configured { hemocharts.hover_hit(f, x, y) } else { pick_chart_hit(f, x, y, sweep) }
+            match picked {
                 .Some(h) => {
                     st.hover_on = true
                     st.hover_series = h.series
@@ -3863,13 +3857,16 @@ pub fn gallery_step(handle: u64, kind: u32, x: f64, y: f64) -> u32 {
                 }
                 .None => {
                     st.hover_on = false
+                    if configured { st.announcement = "" }
                 }
             }
         }
     } else if kind == 2u32 {
         if hemocharts.legend_hit(f, x, y) is .Some(idx) {
             if idx < 12u64 {
-                let c = hemocharts.gallery.chart(st.card, st.theme, st.hidden, 420u64, 240u64)
+                let c = if st.card >= hemocharts.gallery.COUNT {
+                    recipe_chart(st.card - hemocharts.gallery.COUNT, st.hidden)
+                } else { hemocharts.gallery.chart(st.card, st.theme, st.hidden, 420u64, 240u64) }
                 let visible: u64 = 0
                 let i: u64 = 0
                 while i < c.series.len() {
@@ -3882,7 +3879,8 @@ pub fn gallery_step(handle: u64, kind: u32, x: f64, y: f64) -> u32 {
                     if st.slot < st.cards.len() { st.cards[st.slot].hidden = st.hidden }
                     st.announcement = if (st.hidden & bit) != 0u64 { "Series hidden" } else { "Series shown" }
                     st.hover_on = false
-                    f = gallery_base_frame(st)
+                    let (updated, _) = gallery_base_frame(st)
+                    f = move updated
                 }
             }
         }
@@ -3890,7 +3888,13 @@ pub fn gallery_step(handle: u64, kind: u32, x: f64, y: f64) -> u32 {
     if st.hover_on && st.hover_prim < f.prims.len() {
         let th = hemocharts.gallery.theme(st.theme)
         let dark = palette(st.theme).ink.r > 0.35
-        append_chart_hover(mut f, is_x_sweep_gallery(st.card), st.hover_prim, dark, th.accent.clone())
+        let hit = hemocharts.Hit { series: st.hover_series, point: st.hover_point, prim: st.hover_prim }
+        if configured {
+            hemocharts.draw_hover(mut f, hit, false)
+            st.announcement = hemocharts.hover_text(f, hit)
+        } else {
+            append_chart_hover(mut f, sweep, hit, dark, th.accent.clone())
+        }
     }
     let packed = hemocharts.web.pack_frame(f)
     let len = packed.len().to_u32()
@@ -3911,7 +3915,18 @@ pub fn gallery_read(handle: u64, mut out: [u8]) -> u32 {
 @export("gallery_tooltip")
 pub fn gallery_tooltip(handle: u64, mut out: [u8]) -> u32 {
     let st = std.hot.box_take<GalleryState>(handle)
-    let label = if !st.announcement.is_empty() { st.announcement.clone() } else if st.hover_on {
+    let label = if !st.announcement.is_empty() { st.announcement.clone() } else if st.hover_on && st.card >= hemocharts.gallery.COUNT {
+        let c = recipe_chart(st.card - hemocharts.gallery.COUNT, st.hidden)
+        if c.interaction.crosshair && !c.interaction.tooltip { "" } else {
+        let series = c.series[st.hover_series]
+        let pt = series.points[st.hover_point]
+        let value = if c.y.format is .Percent { "${fmt_value(pt.y * 100.0)}%" }
+            else if c.y.format is .CompactAffix { prefix, suffix } { "${prefix}${fmt_value(pt.y)}${suffix}" }
+            else if c.y.format is .Affix { prefix, suffix } { "${prefix}${fmt_value(pt.y)}${suffix}" }
+            else { fmt_value(pt.y) }
+        "${series.name} · ${value}"
+        }
+    } else if st.hover_on {
         hemocharts.gallery.tooltip_with_regions(
             st.geo.view_of(), st.card, st.theme, st.hidden, 420u64, 240u64,
             hemocharts.Hit {
@@ -4417,5 +4432,46 @@ test "gallery hover emits vertical crosshair and highlight prims on Stem card" {
     assert gallery_read(h, mut buf) == n1
     let hover_prims = std.bytes.load_u32_le(buf.view_of(), 12u64)
     assert hover_prims >= base_prims + 3u32
+    gallery_close(h)
+}
+
+test "cookbook currency area picks by x away from the point, bars stay direct" {
+    let (_, bars) = gallery_base_frame(GalleryState { card: hemocharts.gallery.COUNT })
+    assert !bars
+    let (f, sweep) = gallery_base_frame(GalleryState {
+        card: hemocharts.gallery.COUNT + 7u64, theme: 1u64
+    })
+    assert sweep
+    let (x, y) = hover_anchor(f.prims[f.hits[1].prim])
+    assert pick_chart_hit(f, x, y - 25.0, false) is .None
+    let .Some(hit) = pick_chart_hit(f, x, y - 25.0, sweep) else { assert false; return }
+    assert hit.point == 1u64
+    let before = f.prims.len()
+    append_chart_hover(mut f, sweep, hit, true, "#ff4057")
+    assert f.prims[before] is .Line { x1, x2, y1, y2, .. } && x1 == x2 && y2 - y1 > 25.0
+}
+
+test "vertical guide recipe snaps across the plot and clears outside it" {
+    let c = recipe_chart(GUIDE_RECIPE, 0u64)
+    let f = c.render(hemocharts.Theme.blood_vault())
+    let .Some(a) = hemocharts.nearest_x(f, 218.0, 140.0) else { assert false; return }
+    let .Some(b) = hemocharts.nearest_x(f, 218.0, 70.0) else { assert false; return }
+    assert a.point == b.point
+    assert hemocharts.nearest_x(f, 218.0, -1.0) is .None
+    let (x, _) = hover_anchor(f.prims[a.prim])
+    let n = f.prims.len()
+    hemocharts.draw_hover(mut f, a, false)
+    assert f.prims[n] is .Line { x1, x2, .. } && x1 == x && x2 == x
+}
+
+test "configured guide clears its tooltip when the pointer leaves" {
+    let h = gallery_open(1u32)
+    let buf = Vec.zeroed_u8(200000u64)
+    let card = hemocharts.gallery.COUNT + GUIDE_RECIPE
+    assert gallery_present(h, 0u32, card, 1u64, 1000.0) == 2u32
+    let _ = gallery_step(h, 1u32, 218.0, 140.0)
+    assert gallery_tooltip(h, mut buf) > 0u32
+    let _ = gallery_step(h, 1u32, -1.0, -1.0)
+    assert gallery_tooltip(h, mut buf) == 0u32
     gallery_close(h)
 }
