@@ -1,0 +1,245 @@
+namespace hemocharts
+
+fn sa_test_in_bounds(f: Frame) -> bool {
+    let w = f.width.to_f64()
+    let h = f.height.to_f64()
+    let tol = 0.01
+    for p in f.prims {
+        match p {
+            .Rect { x, y, w: rw, h: rh, .. } => {
+                if x < -tol || y < -tol || x + rw > w + tol || y + rh > h + tol { return false }
+            }
+            .Line { x1, y1, x2, y2, width, .. } => {
+                let r = width.abs() * 0.5 + tol
+                if x1 < -r || x2 < -r || y1 < -r || y2 < -r { return false }
+                if x1 > w + r || x2 > w + r || y1 > h + r || y2 > h + r { return false }
+            }
+            .Circle { cx, cy, r, .. } => {
+                if cx - r < -tol || cy - r < -tol || cx + r > w + tol || cy + r > h + tol { return false }
+            }
+            .Text { x, y, .. } => {
+                if x < -tol || y < -tol || x > w + tol || y > h + tol { return false }
+            }
+            .Polygon { points, .. } => {
+                for pt in points {
+                    if pt.x < -tol || pt.y < -tol || pt.x > w + tol || pt.y > h + tol { return false }
+                }
+            }
+            .Sector { cx, cy, outer, .. } => {
+                if cx - outer < -tol || cy - outer < -tol || cx + outer > w + tol || cy + outer > h + tol { return false }
+            }
+        }
+    }
+    true
+}
+
+fn sa_test_polygons(f: Frame) -> Vec<Prim> {
+    let out: Vec<Prim> = []
+    for p in f.prims {
+        if p is .Polygon { .. } { out.push(p.clone()) }
+    }
+    out
+}
+
+test "stacked_area stacks cumulative bands from zero and matches sums" {
+    let labels: Vec<str> = ["Q1", "Q2", "Q3", "Q4"]
+    let series: Vec<Series> = [
+        Series.area("Alpha", [2.0, 4.0, 3.0, 5.0]),
+        Series.area("Beta", [3.0, 1.0, 4.0, 2.0]),
+        Series.area("Gamma", [1.0, 2.0, 2.0, 1.0]),
+    ]
+    let opts = Options { width: 480u64, height: 300u64, pad: 20.0 }
+    let theme = Theme.light()
+    let f = stacked_area(labels, series, opts, theme.clone())
+
+    assert f.x_map.is_some() && f.y_map.is_some()
+    assert f.legend_items.len() == 3u64
+    assert f.hits.len() == 12u64
+    assert sa_test_in_bounds(f)
+
+    let .Some(ym) = f.y_map else { assert false; return }
+    let polys = sa_test_polygons(f)
+    assert polys.len() == 3u64
+
+    let .Polygon { points: p0, fill: f0 } = polys[0] else { assert false; return }
+    let .Polygon { points: p1, fill: f1 } = polys[1] else { assert false; return }
+    let .Polygon { points: p2, fill: f2 } = polys[2] else { assert false; return }
+    assert p0.len() == 8u64 && p1.len() == 8u64 && p2.len() == 8u64
+    assert f0 == "${theme.palette[0]}b8"
+    assert f1 == "${theme.palette[1]}b8"
+    assert f2 == "${theme.palette[2]}b8"
+
+    // Band 0 bottom sits at baseline y = 0; band 1 bottom matches band 0 top;
+    // band 2 bottom matches band 1 top; band 2 top equals the cumulative sum.
+    let base_y = scale(0.0, ym.lo, ym.hi, ym.start, ym.end)
+    let sums: Vec<f64> = [6.0, 7.0, 9.0, 8.0]
+    let mid_tops: Vec<f64> = [5.0, 5.0, 7.0, 7.0]
+    let b0_tops: Vec<f64> = [2.0, 4.0, 3.0, 5.0]
+    for i in 0..4u64 {
+        let rev = 7u64 - i
+        assert (p0[rev].y - base_y).abs() < 1e-6
+        assert (p1[rev].y - p0[i].y).abs() < 1e-6
+        assert (p2[rev].y - p1[i].y).abs() < 1e-6
+        assert p0[i].y > p1[i].y && p1[i].y > p2[i].y
+        assert (p0[i].y - scale(b0_tops[i], ym.lo, ym.hi, ym.start, ym.end)).abs() < 1e-6
+        assert (p1[i].y - scale(mid_tops[i], ym.lo, ym.hi, ym.start, ym.end)).abs() < 1e-6
+        assert (p2[i].y - scale(sums[i], ym.lo, ym.hi, ym.start, ym.end)).abs() < 1e-6
+    }
+
+    // Legend hit resolves original series indices.
+    let item = f.legend_items[2]
+    let .Some(sidx) = legend_hit(f, item.x + 2.0, item.y + 2.0) else { assert false; return }
+    assert sidx == 2u64
+}
+
+test "stacked_area preserves original Hit indices when earlier series is hidden" {
+    let s0 = Series.area("Hidden", [10.0, 20.0, 30.0])
+    s0.hidden = true
+    let s1 = Series.area("VisibleA", [2.0, 4.0, 6.0])
+    let s2 = Series.area("VisibleB", [3.0, 1.0, 2.0])
+    let f = stacked_area(["A", "B", "C"], [s0, s1, s2], Options { width: 420u64, height: 260u64 }, Theme.blood())
+
+    // Legend still exposes all 3 series so the hidden one can be toggled back.
+    assert f.legend_items.len() == 3u64
+    assert f.hits.len() == 6u64
+    assert f.hits[0].series == 1u64 && f.hits[0].point == 0u64
+    assert f.hits[1].series == 1u64 && f.hits[1].point == 1u64
+    assert f.hits[2].series == 1u64 && f.hits[2].point == 2u64
+    assert f.hits[3].series == 2u64 && f.hits[3].point == 0u64
+    assert f.hits[4].series == 2u64 && f.hits[4].point == 1u64
+    assert f.hits[5].series == 2u64 && f.hits[5].point == 2u64
+
+    // hit_test resolves directly to the marker for series 2, point 1.
+    let .Circle { cx, cy, .. } = f.prims[f.hits[4].prim] else { assert false; return }
+    let .Some(hit) = hit_test(f, cx, cy, 1.0) else { assert false; return }
+    assert hit.series == 2u64 && hit.point == 1u64
+
+    // nearest_x and crosshair work on the produced axis maps.
+    let .Some(near) = nearest_x(f, cx + 1.0, cy) else { assert false; return }
+    assert near.point == 1u64
+    let before = f.prims.len()
+    crosshair(mut f, near)
+    assert f.prims.len() > before
+}
+
+test "stacked_area clamps negative and non-finite values to zero" {
+    let series: Vec<Series> = [
+        Series.area("Messy", [-5.0, std.f64.NAN, std.f64.INFINITY, 4.0]),
+        Series.area("Clean", [3.0, 2.0, -1.0, 2.0]),
+    ]
+    let f = stacked_area(["A", "B", "C", "D"], series, Options { width: 420u64, height: 240u64 }, Theme.dark())
+    let .Some(ym) = f.y_map else { assert false; return }
+    assert sa_test_in_bounds(f)
+    let polys = sa_test_polygons(f)
+    assert polys.len() == 2u64
+    let .Polygon { points: p0, .. } = polys[0] else { assert false; return }
+    let .Polygon { points: p1, .. } = polys[1] else { assert false; return }
+    let base_y = scale(0.0, ym.lo, ym.hi, ym.start, ym.end)
+    // Negative, NaN, and Inf all clamp to baseline 0.0 for series 0.
+    for i in 0..3u64 {
+        assert (p0[i].y - base_y).abs() < 1e-6
+    }
+    // Band 1 never drops below band 0.
+    for i in 0..4u64 {
+        assert p1[i].y <= p0[i].y + 1e-6
+        assert std.f64.is_finite(p1[i].y)
+    }
+}
+
+test "stacked_area handles empty, all-hidden, all-zero, single-point, tiny and extreme inputs" {
+    let theme = Theme.light()
+
+    // Empty series.
+    let empty = stacked_area(["A", "B"], [], Options {}, theme.clone())
+    assert empty.hits.is_empty() && empty.legend_items.is_empty()
+    assert sa_test_in_bounds(empty)
+
+    // All series hidden keeps legend items for toggling back on.
+    let h0 = Series.area("One", [1.0, 2.0])
+    h0.hidden = true
+    let all_hidden = stacked_area(["A", "B"], [h0], Options {}, theme.clone())
+    assert all_hidden.hits.is_empty() && all_hidden.legend_items.len() == 1u64
+    assert sa_test_in_bounds(all_hidden)
+
+    // All-zero values still render valid bands and axis maps.
+    let zero = stacked_area(["A", "B"], [Series.area("Zero", [0.0, 0.0])], Options {}, theme.clone())
+    assert zero.hits.len() == 2u64 && zero.x_map.is_some() && zero.y_map.is_some()
+    assert sa_test_in_bounds(zero)
+
+    // Single point emits a valid 4-vertex band, marker hit, and axis maps.
+    let single = stacked_area(["Only"], [
+        Series.area("A", [4.0]),
+        Series.area("B", [6.0]),
+    ], Options { width: 320u64, height: 220u64 }, theme.clone())
+    assert single.hits.len() == 2u64
+    assert single.x_map.is_some() && single.y_map.is_some()
+    assert sa_test_polygons(single).len() == 2u64
+    assert sa_test_in_bounds(single)
+
+    // Tiny and zero dimensions return cleanly without crashing.
+    let tiny = stacked_area(["A", "B"], [Series.area("S", [1.0, 2.0])], Options { width: 20u64, height: 20u64, pad: 4.0 }, theme.clone())
+    assert tiny.hits.is_empty()
+    let zero_dim = stacked_area(["A", "B"], [Series.area("S", [1.0, 2.0])], Options { width: 0u64, height: 0u64 }, theme.clone())
+    assert zero_dim.hits.is_empty()
+
+    // Extreme 1e308 values across two series stay strictly finite and stacked.
+    let extreme = stacked_area(["A", "B"], [
+        Series.area("Hi1", [1e308, 0.5e308]),
+        Series.area("Hi2", [1e308, 1e308]),
+    ], Options { width: 400u64, height: 240u64 }, theme.clone())
+    assert extreme.hits.len() == 4u64
+    assert extreme.x_map.is_some() && extreme.y_map.is_some()
+    for hit in extreme.hits {
+        let .Circle { cx, cy, .. } = extreme.prims[hit.prim] else { assert false; return }
+        assert std.f64.is_finite(cx) && std.f64.is_finite(cy)
+    }
+    assert sa_test_in_bounds(extreme)
+}
+
+fn sa_test_find_hit(f: Frame, series: u64, point: u64) -> Option<Hit> {
+    for h in f.hits {
+        if h.series == series && h.point == point { return .Some(h) }
+    }
+    .None
+}
+
+test "stacked_area_100 normalizes columns to 100%, re-normalizes on hide and handles zero/extreme columns" {
+    let theme = Theme.blood()
+    let opts = Options { width: 420u64, height: 240u64 }
+    let s0 = Series.area("A", [10.0, 0.0, 0.5e308])
+    let s1 = Series.area("B", [30.0, 0.0, 1.5e308])
+    let f = stacked_area_100(["M1", "M2", "M3"], [s0.clone(), s1.clone()], opts, theme.clone())
+    assert sa_test_in_bounds(f)
+    let .Some(ym) = f.y_map else { assert false; return }
+    assert ym.lo == 0.0 && ym.hi == 100.0
+    // Column 0: 25% / 100%; Column 1 (zero sum): 0% / 0%; Column 2 (extreme 1e308/3e308): 25% / 100%.
+    let .Some(h00) = sa_test_find_hit(f, 0u64, 0u64) else { assert false; return }
+    let .Some(h10) = sa_test_find_hit(f, 1u64, 0u64) else { assert false; return }
+    let .Some(h01) = sa_test_find_hit(f, 0u64, 1u64) else { assert false; return }
+    let .Some(h12) = sa_test_find_hit(f, 1u64, 2u64) else { assert false; return }
+    let .Circle { cy: y00, .. } = f.prims[h00.prim] else { assert false; return }
+    let .Circle { cy: y10, .. } = f.prims[h10.prim] else { assert false; return }
+    let .Circle { cy: y01, .. } = f.prims[h01.prim] else { assert false; return }
+    let .Circle { cy: y12, .. } = f.prims[h12.prim] else { assert false; return }
+    let y25 = sa_scale(25.0, 0.0, 100.0, ym.start, ym.end)
+    assert (y00 - y25).abs() < 1e-6
+    assert (y10 - ym.end).abs() < 1e-6
+    assert (y01 - ym.start).abs() < 1e-6
+    assert (y12 - ym.end).abs() < 1e-6
+
+    // Percentage ticks are emitted.
+    let saw_100 = false
+    for p in f.prims {
+        if p is .Text { text, .. } && text == "100%" { saw_100 = true }
+    }
+    assert saw_100
+
+    // Hiding series 0 re-normalizes series 1 to 100% while preserving series index 1.
+    s0.hidden = true
+    let fh = stacked_area_100(["M1", "M2", "M3"], [s0, s1], opts, theme)
+    assert sa_test_find_hit(fh, 0u64, 0u64) is .None
+    let .Some(hh) = sa_test_find_hit(fh, 1u64, 0u64) else { assert false; return }
+    let .Some(ymh) = fh.y_map else { assert false; return }
+    let .Circle { cy: yh, .. } = fh.prims[hh.prim] else { assert false; return }
+    assert (yh - ymh.end).abs() < 1e-6
+}

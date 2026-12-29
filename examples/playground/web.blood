@@ -984,11 +984,23 @@ priv fn advanced_values(s: Model) -> Vec<f64> {
         }
         return out
     }
+    if s.kind == 40 || s.kind == 42 {
+        for ser in hemocharts.gallery.stacked_area_series(e, s.hidden) {
+            if !ser.hidden { for p in ser.points { out.push(p.y) } }
+        }
+        return out
+    }
+    if s.kind == 41 {
+        for ser in hemocharts.gallery.stacked_bar_100_series(e, s.hidden) {
+            if !ser.hidden { for p in ser.points { out.push(p.y) } }
+        }
+        return out
+    }
     for l in sankey_links(e) { out.push(l.value) }
     out
 }
 
-priv fn kind_count() -> u64 { 40 }
+priv fn kind_count() -> u64 { 43 }
 
 /// Slice values and labels: empty colors let the active theme pick palette inks.
 /// The same data drives the frame, the strip and JSON.
@@ -1023,6 +1035,18 @@ priv fn heat_rows(extra: u64) -> Vec<Vec<f64>> {
         }
     }
     rows
+}
+
+priv fn heat_row_labels() -> Vec<str> {
+    ["Edge", "API", "Core", "Wasm", "SVG", "DB"]
+}
+
+priv fn heat_col_labels(extra: u64) -> Vec<str> {
+    let out: Vec<str> = ["00", "03", "06", "09", "12", "15", "18", "21"]
+    for i in 0..extra_cap(extra) {
+        out.push("${(i + 8u64) * 3u64}")
+    }
+    out
 }
 
 priv fn picker_label(k: u64) -> str {
@@ -1065,6 +1089,9 @@ priv fn picker_label(k: u64) -> str {
         37 => "Sunburst"
         38 => "Chord"
         39 => "Parallel"
+        40 => "Stk area"
+        41 => "100% bar"
+        42 => "100% area"
         36 => "Map"
         _ => "Venn"
     }
@@ -1110,6 +1137,9 @@ priv fn kind_name(k: u64) -> str {
         37 => "Sunburst"
         38 => "Chord diagram"
         39 => "Parallel coordinates"
+        40 => "Stacked area"
+        41 => "100% stacked bar"
+        42 => "100% stacked area"
         36 => "Choropleth"
         _ => "Venn"
     }
@@ -1135,7 +1165,7 @@ priv fn kind_api(k: u64) -> str {
         15 => "pie_themed(6 slices, opts, theme)"
         16 => "doughnut_themed(6 slices, opts, 0.55, theme)"
         17 => "radar_labeled(2x6, 4 rings)"
-        18 => "heatmap_themed(8x6 matrix, opts, theme)"
+        18 => "heatmap_themed(8x6 matrix, opts, theme, labels)"
         19 => "waterfall(8 vault steps, opts)"
         20 => "error_band(12pt CI, opts, theme)"
         21 => "2,000 bubbles · spatial HitIndex + zoom/pan"
@@ -1155,6 +1185,9 @@ priv fn kind_api(k: u64) -> str {
         37 => "sunburst(nodes, opts, theme)"
         38 => "chord(labels, links, opts, theme)"
         39 => "parallel_coordinates(labels, rows, opts, theme)"
+        40 => "stacked_area(labels, series, opts, theme)"
+        41 => "stacked_bar_100(categories, series, opts, theme)"
+        42 => "stacked_area_100(labels, series, opts, theme)"
         36 => "choropleth(map_regions(extra), .Equirectangular, opts, theme)"
         _ => "venn(3 sets, 4 overlaps, opts, theme)"
     }
@@ -1380,7 +1413,12 @@ priv fn frame_for_sized(s: Model, width: u64, height: u64) -> hemocharts.Frame {
         return hemocharts.radar_labeled(radar_series(s.theme, e), radar_labels(e), 100.0, opts, theme)
     }
     if s.kind == 18u64 {
-        return hemocharts.heatmap_themed(heat_rows(e), opts, theme)
+        let labels = hemocharts.HeatmapLabels {
+            rows: heat_row_labels(),
+            columns: heat_col_labels(s.extra_points),
+            values: true
+        }
+        return hemocharts.heatmap_themed(heat_rows(e), opts, theme, labels)
     }
     if s.kind == 19u64 {
         return hemocharts.waterfall(waterfall_steps(e), opts, theme)
@@ -1448,6 +1486,15 @@ priv fn frame_for_sized(s: Model, width: u64, height: u64) -> hemocharts.Frame {
     if s.kind == 37 { return hemocharts.sunburst(hemocharts.gallery.sun_nodes(e), opts, theme) }
     if s.kind == 38 {
         return hemocharts.chord(hemocharts.gallery.chord_labels(), hemocharts.gallery.chord_links(e), opts, theme)
+    }
+    if s.kind == 40 {
+        return hemocharts.stacked_area(hemocharts.gallery.stacked_area_labels(e), hemocharts.gallery.stacked_area_series(e, s.hidden), opts, theme)
+    }
+    if s.kind == 41 {
+        return hemocharts.stacked_bar_100(hemocharts.gallery.stacked_bar_100_labels(e), hemocharts.gallery.stacked_bar_100_series(e, s.hidden), opts, theme)
+    }
+    if s.kind == 42 {
+        return hemocharts.stacked_area_100(hemocharts.gallery.stacked_area_labels(e), hemocharts.gallery.stacked_area_series(e, s.hidden), opts, theme)
     }
     let chart = base_chart(s, width, height)
     if s.zoom_level == 0 && s.pan_step == 0 {
@@ -1671,6 +1718,8 @@ priv fn strip_label(s: Model) -> str {
     if s.kind == 37 { return "leaves" }
     if s.kind == 38 { return "routes" }
     if s.kind == 39 { return "measurements" }
+    if s.kind == 40 { return "totals" }
+    if s.kind == 41 || s.kind == 42 { return "shares" }
     if s.kind == 36u64 { return "regions" }
     "week"
 }
@@ -2037,8 +2086,8 @@ priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
         }
         return "Set #${hit.point + 1u64}"
     }
-    if s.kind >= 37 && s.kind <= 39 {
-        return hemocharts.gallery.relation_tip(s.kind - 2, e, hit)
+    if s.kind >= 37 && s.kind <= 42 {
+        return hemocharts.gallery.relation_tip(s.kind - 2, e, hit, s.hidden)
     }
     if s.kind == 36u64 {
         let regions = map_regions(s.geo.view_of(), s.extra_points)
@@ -2254,7 +2303,12 @@ priv fn code_lines(s: Model) -> Vec<str> {
             out.push("    [5.0, 4.0, 7.0, 3.0, 8.0, 2.0, 9.0, 6.0],")
             out.push("    [8.0, 5.0, 3.0, 9.0, 4.0, 6.0, 2.0, 1.0]")
             out.push("]")
-            out.push("let frame = hemocharts.heatmap_themed(rows, opts, theme)")
+            out.push("let labels = hemocharts.HeatmapLabels {")
+            out.push("    rows: [\"Edge\", \"API\", \"Core\", \"Wasm\", \"SVG\", \"DB\"],")
+            out.push("    columns: [\"00\", \"03\", \"06\", \"09\", \"12\", \"15\", \"18\", \"21\"],")
+            out.push("    values: true")
+            out.push("}")
+            out.push("let frame = hemocharts.heatmap_themed(rows, opts, theme, labels)")
         }
         19 => {
             out.push("let steps = [")
@@ -2437,6 +2491,21 @@ priv fn code_lines(s: Model) -> Vec<str> {
             out.push("let labels = hemocharts.gallery.chord_labels()")
             out.push("let links = hemocharts.gallery.chord_links(${extra_cap(s.extra_points)})")
             out.push("let frame = hemocharts.chord(labels, links, opts, theme)")
+        }
+        40 => {
+            out.push("let labels = hemocharts.gallery.stacked_area_labels(${extra_cap(s.extra_points)})")
+            out.push("let series = hemocharts.gallery.stacked_area_series(${extra_cap(s.extra_points)}, 0)")
+            out.push("let frame = hemocharts.stacked_area(labels, series, opts, theme)")
+        }
+        41 => {
+            out.push("let cats = hemocharts.gallery.stacked_bar_100_labels(${extra_cap(s.extra_points)})")
+            out.push("let series = hemocharts.gallery.stacked_bar_100_series(${extra_cap(s.extra_points)}, 0)")
+            out.push("let frame = hemocharts.stacked_bar_100(cats, series, opts, theme)")
+        }
+        42 => {
+            out.push("let labels = hemocharts.gallery.stacked_area_labels(${extra_cap(s.extra_points)})")
+            out.push("let series = hemocharts.gallery.stacked_area_series(${extra_cap(s.extra_points)}, 0)")
+            out.push("let frame = hemocharts.stacked_area_100(labels, series, opts, theme)")
         }
         36 => {
             out.push("let regions = hemocharts.gallery.europe_regions()")
@@ -2662,7 +2731,7 @@ impl ui.App<Msg> for Model {
                 v.text("version", "Blood 0.0.26", brand_style)
             })
             v.text("title", "playground", title_style)
-            v.text("subtitle", "38 chart types + 2 stress benches. ink, vault, paper and blood red.", sub_style)
+            v.text("subtitle", "41 chart types + 2 stress benches. ink, vault, paper and blood red.", sub_style)
             v.col("tabs_block", ui.Box { gap: 0.0 }, |mut v| {
                 v.row("tabs", ui.Box { gap: 1.0, align: .End }, |mut v| {
                     v.col("tab_ink", ui.Box { align: ui.Align.Center, ..ui.Box.fixed(36.0, 22.0) }, |mut v| {
@@ -2694,11 +2763,11 @@ impl ui.App<Msg> for Model {
             })
             v.col("chart_picker", ui.Box { gap: if compact { 0.0 } else { 2.0 } }, |mut v| {
                 let rows: Vec<(u64, u64)> = if wide {
-                    [(0u64, 10u64), (10u64, 20u64), (20u64, 30u64), (30u64, 40u64)]
+                    [(0u64, 11u64), (11u64, 22u64), (22u64, 33u64), (33u64, 43u64)]
                 } else if !compact {
-                    [(0u64, 8u64), (8u64, 16u64), (16u64, 24u64), (24u64, 32u64), (32u64, 40u64)]
+                    [(0u64, 9u64), (9u64, 18u64), (18u64, 27u64), (27u64, 35u64), (35u64, 43u64)]
                 } else {
-                    [(0u64, 6u64), (6u64, 12u64), (12u64, 18u64), (18u64, 24u64), (24u64, 30u64), (30u64, 34u64), (34u64, 40u64)]
+                    [(0u64, 6u64), (6u64, 12u64), (12u64, 18u64), (18u64, 24u64), (24u64, 30u64), (30u64, 37u64), (37u64, 43u64)]
                 }
                 let r: u64 = 0
                 for (lo, hi) in rows {
@@ -3074,8 +3143,8 @@ test "strip mirrors the current chart data" {
     assert values_max(strip_values(Model {})) == 95
 }
 
-test "workbench has 40 chart kinds and 4 curated patterns" {
-    assert kind_count() == 40u64
+test "workbench has 43 chart kinds and 4 curated patterns" {
+    assert kind_count() == 43u64
     assert pattern_enum(0u64) is .Halftone
     assert pattern_enum(1u64) is .Hatch
     assert pattern_enum(2u64) is .Crosshatch
@@ -3827,8 +3896,9 @@ pub fn gallery_step(handle: u64, kind: u32, x: f64, y: f64) -> u32 {
                 let c = if st.card >= hemocharts.gallery.COUNT {
                     recipe_chart(st.card - hemocharts.gallery.COUNT, st.hidden)
                 } else { hemocharts.gallery.chart(st.card, st.theme, st.hidden, 420u64, 240u64) }
+                let series_count = if c.series.is_empty() { f.legend_items.len() } else { c.series.len() }
                 let mask = st.hidden
-                if hemocharts.toggle_hidden(mut mask, c.series.len(), idx) {
+                if hemocharts.toggle_hidden(mut mask, series_count, idx) {
                     st.hidden = mask
                     if st.slot < st.cards.len() { st.cards[st.slot].hidden = st.hidden }
                     let bit = 1u64 << idx

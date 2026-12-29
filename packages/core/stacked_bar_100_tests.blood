@@ -1,0 +1,236 @@
+namespace hemocharts
+
+fn sb100_test_in_bounds(f: Frame) -> bool {
+    let w = f.width.to_f64()
+    let h = f.height.to_f64()
+    let tol = 0.01
+    for p in f.prims {
+        match p {
+            .Rect { x, y, w: rw, h: rh, .. } => {
+                if !std.f64.is_finite(x) || !std.f64.is_finite(y) || !std.f64.is_finite(rw) || !std.f64.is_finite(rh) { return false }
+                if x < -tol || y < -tol || x + rw > w + tol || y + rh > h + tol { return false }
+            }
+            .Line { x1, y1, x2, y2, width, .. } => {
+                if !std.f64.is_finite(x1) || !std.f64.is_finite(y1) || !std.f64.is_finite(x2) || !std.f64.is_finite(y2) { return false }
+                let r = width.abs() * 0.5 + tol
+                if x1 < -r || x2 < -r || y1 < -r || y2 < -r { return false }
+                if x1 > w + r || x2 > w + r || y1 > h + r || y2 > h + r { return false }
+            }
+            .Text { x, y, .. } => {
+                if !std.f64.is_finite(x) || !std.f64.is_finite(y) { return false }
+                if x < -tol || y < -tol || x > w + tol || y > h + tol { return false }
+            }
+            _ => ()
+        }
+    }
+    true
+}
+
+fn sb100_find_hit(f: Frame, series_idx: u64, point_idx: u64) -> Option<Hit> {
+    for h in f.hits {
+        if h.series == series_idx && h.point == point_idx {
+            return .Some(h)
+        }
+    }
+    .None
+}
+
+test "stacked_bar_100 normalizes each column to full plot height with exact proportions" {
+    let cats: Vec<str> = ["Q1", "Q2", "Q3"]
+    let series: Vec<Series> = [
+        Series.bar("Alpha", [10.0, 25.0, 0.0]),
+        Series.bar("Beta", [30.0, 25.0, 40.0]),
+        Series.bar("Gamma", [60.0, 50.0, 60.0]),
+    ]
+    let opts = Options { width: 480u64, height: 300u64, pad: 16.0 }
+    let theme = Theme.light()
+    let f = stacked_bar_100(cats, series, opts, theme.clone())
+
+    assert sb100_test_in_bounds(f)
+    assert f.legend_items.len() == 3u64
+    let .Some(xm) = f.x_map else { assert false; return }
+    let .Some(ym) = f.y_map else { assert false; return }
+    assert xm.kind is .Category
+    assert xm.lo == -0.5 && xm.hi == 2.5
+    assert ym.kind is .Linear
+    assert ym.lo == 0.0 && ym.hi == 100.0
+    let plot_h = ym.start - ym.end
+    assert plot_h > 50.0
+
+    // Q1 has 3 segments (10%, 30%, 60%), Q2 has 3 (25%, 25%, 50%), Q3 has 2 (40%, 60%).
+    assert f.hits.len() == 8u64
+
+    // Check Q1 proportions and that heights sum to full plot height.
+    let .Some(h0) = sb100_find_hit(f, 0u64, 0u64) else { assert false; return }
+    let .Some(h1) = sb100_find_hit(f, 1u64, 0u64) else { assert false; return }
+    let .Some(h2) = sb100_find_hit(f, 2u64, 0u64) else { assert false; return }
+    let .Rect { x: x0, y: y0, w: w0, h: sh0, radius: r0, .. } = f.prims[h0.prim] else { assert false; return }
+    let .Rect { y: y1, h: sh1, radius: r1, .. } = f.prims[h1.prim] else { assert false; return }
+    let .Rect { y: y2, h: sh2, radius: r2, .. } = f.prims[h2.prim] else { assert false; return }
+    assert (sh0 / plot_h - 0.10).abs() < 1e-9
+    assert (sh1 / plot_h - 0.30).abs() < 1e-9
+    assert (sh2 / plot_h - 0.60).abs() < 1e-9
+    assert (sh0 + sh1 + sh2 - plot_h).abs() < 1e-9
+    // Contiguous stack from bottom to top, rounding only on the topmost segment.
+    assert (y0 + sh0 - ym.start).abs() < 1e-9
+    assert (y1 + sh1 - y0).abs() < 1e-9
+    assert (y2 + sh2 - y1).abs() < 1e-9
+    assert (y2 - ym.end).abs() < 1e-9
+    assert r0 == 0.0 && r1 == 0.0 && r2 == theme.bar_radius
+
+    // hit_test selects the topmost segment near the top of Q1.
+    let .Some(picked) = hit_test(f, x0 + w0 * 0.5, y2 + sh2 * 0.5, 0.5) else { assert false; return }
+    assert picked.series == 2u64 && picked.point == 0u64
+
+    // Percentage axis ticks are emitted.
+    let saw_0 = false
+    let saw_25 = false
+    let saw_50 = false
+    let saw_75 = false
+    let saw_100 = false
+    for p in f.prims {
+        if p is .Text { text, .. } {
+            if text == "0%" { saw_0 = true }
+            if text == "25%" { saw_25 = true }
+            if text == "50%" { saw_50 = true }
+            if text == "75%" { saw_75 = true }
+            if text == "100%" { saw_100 = true }
+        }
+    }
+    assert saw_0 && saw_25 && saw_50 && saw_75 && saw_100
+}
+
+test "stacked_bar_100 re-normalizes when a series is hidden and preserves hit indices" {
+    let s0 = Series.bar("Hidden", [50.0, 80.0])
+    s0.hidden = true
+    let s1 = Series.bar("Mid", [10.0, 30.0])
+    let s2 = Series.bar("Top", [30.0, 10.0])
+    let f = stacked_bar_100(["A", "B"], [s0, s1, s2], Options { width: 420u64, height: 280u64, pad: 16.0 }, Theme.blood())
+
+    assert sb100_test_in_bounds(f)
+    assert f.legend_items.len() == 3u64
+    // Only series 1 and 2 emit hits, retaining original indices 1 and 2.
+    assert f.hits.len() == 4u64
+    assert sb100_find_hit(f, 0u64, 0u64) is .None
+    assert sb100_find_hit(f, 0u64, 1u64) is .None
+    let .Some(h1a) = sb100_find_hit(f, 1u64, 0u64) else { assert false; return }
+    let .Some(h2a) = sb100_find_hit(f, 2u64, 0u64) else { assert false; return }
+    let .Some(ym) = f.y_map else { assert false; return }
+    let plot_h = ym.start - ym.end
+    let .Rect { h: sh1, .. } = f.prims[h1a.prim] else { assert false; return }
+    let .Rect { h: sh2, .. } = f.prims[h2a.prim] else { assert false; return }
+    assert (sh1 / plot_h - 0.25).abs() < 1e-9
+    assert (sh2 / plot_h - 0.75).abs() < 1e-9
+    assert (sh1 + sh2 - plot_h).abs() < 1e-9
+
+    // Clicking the hidden legend item still returns index 0.
+    let li = f.legend_items[0]
+    let .Some(lhit) = legend_hit(f, li.x + 2.0, li.y + 2.0) else { assert false; return }
+    assert lhit == 0u64
+}
+
+test "stacked_bar_100 supports bar_labels with contrast ink and FillPattern" {
+    let s0 = Series.bar("Dark", [2.0])
+    s0.color = "#090909"
+    s0.bar_labels = true
+    let s1 = Series.bar("Light", [3.0])
+    s1.color = "#f0f0f0"
+    s1.bar_labels = true
+    let theme = Theme {
+        background: "#eae8e2",
+        bar_radius: 4.0,
+        pattern: .Hatch,
+        pattern_ink: "#222222",
+        pattern_scale: 1.5
+    }
+    let f = stacked_bar_100(["Only"], [s0.clone(), s1.clone()], Options { width: 320u64, height: 260u64, pad: 16.0 }, theme)
+
+    assert sb100_test_in_bounds(f)
+    assert f.hits.len() == 2u64
+    let .Rect { pattern: p0, pattern_ink: pi0, pattern_scale: ps0, radius: r0, .. } = f.prims[f.hits[0].prim] else { assert false; return }
+    let .Rect { pattern: p1, pattern_ink: pi1, pattern_scale: ps1, radius: r1, .. } = f.prims[f.hits[1].prim] else { assert false; return }
+    assert p0 is .Hatch && pi0 == "#222222" && ps0 == 1.5 && r0 == 0.0
+    assert p1 is .Hatch && pi1 == "#222222" && ps1 == 1.5 && r1 == 4.0
+
+    let saw_40 = false
+    let saw_60 = false
+    for p in f.prims {
+        if p is .Text { text, fill, .. } {
+            if text == "40%" {
+                assert fill == contrast_ink("#222222")
+                saw_40 = true
+            }
+            if text == "60%" {
+                assert fill == contrast_ink("#222222")
+                saw_60 = true
+            }
+        }
+    }
+    assert saw_40 && saw_60
+
+    let solid = stacked_bar_100(["Only"], [s0, s1], Options { width: 320u64, height: 260u64, pad: 16.0 }, Theme.light())
+    let solid_40 = false
+    let solid_60 = false
+    for p in solid.prims {
+        if p is .Text { text, fill, .. } {
+            if text == "40%" {
+                assert fill == contrast_ink("#090909")
+                solid_40 = true
+            }
+            if text == "60%" {
+                assert fill == contrast_ink("#f0f0f0")
+                solid_60 = true
+            }
+        }
+    }
+    assert solid_40 && solid_60
+}
+
+test "stacked_bar_100 handles zero-sum, invalid, extreme, empty and tiny inputs" {
+    let theme = Theme.light()
+
+    // Empty categories and empty series.
+    let e1 = stacked_bar_100([], [Series.bar("A", [1.0])], Options {}, theme.clone())
+    assert e1.hits.is_empty() && sb100_test_in_bounds(e1)
+    let e2 = stacked_bar_100(["A"], [], Options {}, theme.clone())
+    assert e2.hits.is_empty() && sb100_test_in_bounds(e2)
+
+    // All series hidden still renders clickable legend without bar hits.
+    let h = Series.bar("Only", [5.0])
+    h.hidden = true
+    let all_hidden = stacked_bar_100(["A"], [h], Options {}, theme.clone())
+    assert all_hidden.hits.is_empty()
+    assert all_hidden.legend_items.len() == 1u64
+    assert sb100_test_in_bounds(all_hidden)
+
+    // Zero-sum column, negatives, NaN, Inf and extreme 1e308 magnitudes.
+    let messy: Vec<Series> = [
+        Series.bar("A", [0.0, -5.0, 1e308]),
+        Series.bar("B", [std.f64.NAN, 20.0, 1e308]),
+        Series.bar("C", [std.f64.INFINITY, std.f64.NEG_INFINITY, 0.0]),
+    ]
+    let f = stacked_bar_100(["Zero", "Mixed", "Huge"], messy, Options { width: 480u64, height: 300u64, pad: 16.0 }, theme.clone())
+    assert sb100_test_in_bounds(f)
+    // Zero column emits 0 hits; Mixed emits 1 hit (series 1 = 100%); Huge emits 2 hits (50%/50%).
+    assert f.hits.len() == 3u64
+    assert sb100_find_hit(f, 0u64, 0u64) is .None
+    assert sb100_find_hit(f, 1u64, 0u64) is .None
+    assert sb100_find_hit(f, 2u64, 0u64) is .None
+    let .Some(hm) = sb100_find_hit(f, 1u64, 1u64) else { assert false; return }
+    let .Some(hh0) = sb100_find_hit(f, 0u64, 2u64) else { assert false; return }
+    let .Some(hh1) = sb100_find_hit(f, 1u64, 2u64) else { assert false; return }
+    let .Some(ym) = f.y_map else { assert false; return }
+    let plot_h = ym.start - ym.end
+    let .Rect { h: sm, .. } = f.prims[hm.prim] else { assert false; return }
+    let .Rect { h: sh0, .. } = f.prims[hh0.prim] else { assert false; return }
+    let .Rect { h: sh1, .. } = f.prims[hh1.prim] else { assert false; return }
+    assert (sm - plot_h).abs() < 1e-9
+    assert (sh0 / plot_h - 0.5).abs() < 1e-9
+    assert (sh1 / plot_h - 0.5).abs() < 1e-9
+
+    // Tiny and zero canvas dimensions.
+    let tiny = stacked_bar_100(["A"], [Series.bar("X", [1.0])], Options { width: 20u64, height: 15u64, pad: 8.0 }, theme.clone())
+    assert tiny.hits.is_empty() && sb100_test_in_bounds(tiny)
+    let zero_dim = stacked_bar_100(["A"], [Series.bar("X", [1.0])], Options { width: 0u64, height: 0u64, pad: 0.0 }, theme)
+    assert zero_dim.hits.is_empty() && sb100_test_in_bounds(zero_dim)
+}

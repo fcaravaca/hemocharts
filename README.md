@@ -51,11 +51,11 @@ Run with `blood run > chart.svg`.
 `hemocharts.Frame` in one call, and `hemocharts.grid(frames, GridOptions { ... })`
 composes multiple frames into a single multi-panel figure.
 
-## 38 chart types
+## 41 chart types
 
 | Family | Chart types | Core entry points |
 | --- | --- | --- |
-| Cartesian (12) | Bars (vertical & horizontal), grouped bars, stacked bars, line, smooth, step, area, stem, scatter, bubble, logarithmic axis, dual Y | `categories_with`, `hbar`, `Series.bar`, `Series.line`, `Series.smooth`, `Series.step`, `Series.area`, `Series.scatter`, `.Stem`, `.Bubble`, `Axis.kind = .Log`, `Series.secondary` + `Chart.y2` |
+| Cartesian (15) | Bars (vertical & horizontal), grouped bars, stacked bars, 100% stacked bars, line, smooth, step, area, stacked area, 100% stacked area, stem, scatter, bubble, logarithmic axis, dual Y | `categories_with`, `hbar`, `Series.bar`, `stacked_bar_100`, `Series.line`, `Series.smooth`, `Series.step`, `Series.area`, `stacked_area`, `stacked_area_100`, `Series.scatter`, `.Stem`, `.Bubble`, `Axis.kind = .Log`, `Series.secondary` + `Chart.y2` |
 | Statistical (7) | Histogram, boxplot, error band, violin, ridgeline, hexbin, dumbbell | `histogram`, `boxplot`, `boxplot_with`, `error_band`, `violin`, `ridgeline`, `hexbin`, `dumbbell` |
 | Financial (2) | Candlestick, waterfall | `candlestick`, `waterfall` |
 | Radial (3) | Pie, doughnut, radar | `pie`, `doughnut`, `radar`, `radar_labeled` |
@@ -116,17 +116,26 @@ Add `packages/fx` with
 
 Start with [the package guide](https://fcaravaca.github.io/hemocharts/#packages).
 
+### Library packages
+
 | Path | Package | Contents |
 | --- | --- | --- |
-| `packages/core` | `hemocharts` | Pure model (`Chart`, `Series`, `Axis`, `Annotation`, `Theme`, `FillPattern`), titles/subtitles, scales, ticks, layout to `Frame`/`Prim`, multi-panel `grid`, builders for all chart types, `hit_test`, `select_rect`, zoom/pan, patterns, and frame interpolation. Zero dependencies. |
+| `packages/core` | `hemocharts` | Pure model (`Chart`, `Series`, `Axis`, `Annotation`, `Theme`, `FillPattern`), titles/subtitles, scales, ticks, layout to `Frame`/`Prim`, multi-panel `grid`, builders for all chart types, `hit_test`, `select_rect`, highlights/tooltips, zoom/pan, patterns, and frame interpolation. Zero dependencies. |
 | `packages/export` | `hemocharts.export` | Static exporters: SVG (`svg`, `svg_named`), PNG (`png`, `png_dpi`, `png_scaled`, `png_with`, `render_png*`) and vector PDF (`pdf`, `pdf_named`, `render_pdf*`). Zero external dependencies. |
 | `packages/ui` | `hemocharts.ui` | `Frame` -> `ui.View` adapters (`adapter_canvas` for vector-triangle Canvas 2D / WebGPU rendering and `adapter` for custom styles). |
 | `packages/web` | `hemocharts.web` | Binary `Frame` encoder for Canvas 2D (`pack_frame`) and a bridge over `ui.web` (`open`/`close`/`step`/`edit`/`read_*` helpers for Wasm `@export` entry points). |
 | `packages/fx` | `hemocharts.fx` | Optional animated materials and GLSL ES 3.00 shader sources for WebGL2. |
-| `examples/gallery` | `hemocharts.gallery` | Deterministic 38-card gallery fixtures, metadata, themes and tooltips layered on top of the core. Shared by the site, playground and studio, not part of the public library packages. |
-| `examples/playground` | `playground` | Wasm playground with Blood UI controls and a separate Canvas 2D chart, 38-card gallery, brush + linked histogram, 6-panel dashboard, and live 4-engine benchmark. |
-| `examples/studio` | `studio` | FX WebGL2 lab and Wasm interaction module (`interaction.wasm`). |
-| `examples/preview` | `preview` | Standalone HTML/SVG gallery (no UI or Wasm required). |
+
+### Workspace examples
+
+Internal demos and site generators under `examples/` (not meant to be consumed as library dependencies):
+
+- `examples/playground` — interactive Wasm playground, 41-card gallery, brush + linked histogram, 6-panel dashboard, and 4-engine benchmark.
+- `examples/studio` — WebGL2 FX lab and Wasm interaction module (`interaction.wasm`).
+- `examples/site` — static documentation and showcase site generator (`docs/`).
+- `examples/gallery` — shared deterministic fixtures for the 41 gallery cards used by `site`, `playground`, and `studio`.
+- `examples/preview` — standalone HTML/SVG gallery (no UI or Wasm required).
+- `examples/qa` — numerical verification dump for the NumPy/SciPy oracle.
 
 ## PNG and PDF export
 

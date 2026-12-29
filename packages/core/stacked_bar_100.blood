@@ -1,0 +1,231 @@
+namespace hemocharts
+
+// 100% stacked vertical bar chart builder. Every category column normalizes
+// its visible positive finite series values to sum to 100% (`0.0..100.0`).
+
+/// Build a 100% stacked vertical bar chart frame from category labels and series.
+///
+/// Each category column is normalized independently across visible series
+/// (`!s.hidden`) so positive finite values sum to `100.0` (mapped onto
+/// `f.y_map` with domain `lo: 0.0, hi: 100.0` and ticks `0%`, `25%`, `50%`,
+/// `75%`, `100%`). Normalization scales each column by its maximum positive
+/// finite value first so extreme magnitudes (such as `1e308`) never overflow
+/// or underflow. Non-positive and non-finite values are skipped; columns whose
+/// positive sum is zero draw no bars without producing `NaN`.
+///
+/// Hiding a series excludes it before normalization so remaining visible
+/// series re-normalize to 100%, while emitted `Hit`s preserve the original
+/// `(series, point)` indices. Draws a clickable legend via `legend_rows` and
+/// `paint_legend` (recorded in `f.legend_items`), applies `theme.pattern`,
+/// `theme.pattern_ink`, and `theme.pattern_scale` to every segment, rounds
+/// the topmost visible segment of each column with `theme.bar_radius`, and
+/// draws centered percentage labels with `contrast_ink` when `s.bar_labels`
+/// is enabled and a segment is large enough.
+pub fn stacked_bar_100(categories: Vec<str>, series: Vec<Series>, opts: Options, theme: Theme) -> Frame {
+    let f = ex_init_frame(opts, theme.clone())
+    let n = categories.len()
+    let n_series = series.len()
+    if n == 0u64 || n_series == 0u64 {
+        reindex(mut f)
+        return f
+    }
+
+    let pad = ex_pad(opts)
+    let font = ex_font(theme)
+    let leg_theme = theme.clone()
+    leg_theme.font_size = font
+
+    // Resolve palette colors across all series (including hidden ones) so
+    // toggling visibility keeps every remaining series' color stable.
+    let resolved_colors: Vec<str> = []
+    let resolved_series: Vec<Series> = []
+    let pal_idx: u64 = 0u64
+    for j in 0..n_series {
+        let s = series[j].clone()
+        s.kind = .Bar
+        if s.color == DEFAULT_SERIES_COLOR || s.color.is_empty() {
+            s.color = ex_palette_color(theme.clone(), pal_idx)
+            pal_idx += 1u64
+        }
+        resolved_colors.push(s.color.clone())
+        resolved_series.push(move s)
+    }
+
+    let legend_chart = Chart {
+        series: move resolved_series,
+        options: opts,
+        legend: true
+    }
+    let avail_leg_h = std.num.max(0.0, (opts.height.to_f64() - pad * 2.0) * 0.4)
+    let items = legend_rows(legend_chart.clone(), pad, pad, font, avail_leg_h)
+    let has_legend = !items.is_empty()
+    let top = if has_legend {
+        items[items.len() - 1u64].y + font + 12.0
+    } else {
+        pad + font * 0.5
+    }
+    let y_tick_w = ex_estimated_width("100%", font)
+    let left = std.num.max(pad + 44.0, pad + 12.0 + y_tick_w)
+    let right = opts.width.to_f64() - pad - 12.0
+    let bottom = opts.height.to_f64() - pad - std.num.max(22.0, font + 12.0)
+
+    f.legend_items = move items
+    paint_legend(mut f, legend_chart, leg_theme)
+
+    if right <= left + 1.0 || bottom <= top + 1.0 {
+        reindex(mut f)
+        return f
+    }
+
+    let ticks: Vec<f64> = [0.0f64, 25.0, 50.0, 75.0, 100.0]
+    if theme.show_grid {
+        for t in ticks {
+            let ty = scale(t, 0.0, 100.0, bottom, top)
+            f.prims.push(.Line {
+                x1: left, y1: ty, x2: right, y2: ty,
+                stroke: theme.grid.clone(), width: theme.grid_width
+            })
+        }
+    }
+    f.prims.push(.Line {
+        x1: left, y1: top, x2: left, y2: bottom,
+        stroke: theme.axis.clone(), width: theme.axis_width
+    })
+    f.prims.push(.Line {
+        x1: left, y1: bottom, x2: right, y2: bottom,
+        stroke: theme.axis.clone(), width: theme.axis_width
+    })
+    for t in ticks {
+        let ty = scale(t, 0.0, 100.0, bottom, top)
+        let pct_tick = t.round().to_u64()
+        f.prims.push(.Line {
+            x1: left - 4.0, y1: ty, x2: left, y2: ty,
+            stroke: theme.axis.clone(), width: theme.axis_width
+        })
+        f.prims.push(.Text {
+            x: left - 8.0, y: ty + font * 0.35, text: "${pct_tick}%",
+            size: font, fill: theme.text.clone(), anchor: .End
+        })
+    }
+
+    f.x_map = .Some(AxisMap {
+        kind: .Category, lo: -0.5, hi: n.to_f64() - 0.5, start: left, end: right
+    })
+    f.y_map = .Some(AxisMap {
+        kind: .Linear, lo: 0.0, hi: 100.0, start: bottom, end: top
+    })
+
+    let slot_w = (right - left) / n.to_f64()
+    let bar_w = std.num.min(slot_w, std.num.max(1.0, slot_w * 0.72))
+    let pat_ink = if theme.pattern_ink.is_empty() {
+        ex_background(theme.clone())
+    } else {
+        theme.pattern_ink.clone()
+    }
+    let label_stride = std.num.max(1u64, ((font * 2.5) / std.num.max(1.0, slot_w)).ceil().to_u64())
+
+    for i in 0..n {
+        let cx = left + (i.to_f64() + 0.5) * slot_w
+        if i % label_stride == 0u64 {
+            f.prims.push(.Line {
+                x1: cx, y1: bottom, x2: cx, y2: bottom + 4.0,
+                stroke: theme.axis.clone(), width: theme.axis_width
+            })
+            let cat_text = ex_fit_text(categories[i].clone(), font, std.num.max(font * 1.1, slot_w * label_stride.to_f64() - 2.0))
+            if !cat_text.is_empty() {
+                f.prims.push(.Text {
+                    x: cx, y: bottom + 4.0 + font, text: move cat_text,
+                    size: font, fill: theme.text.clone(), anchor: .Middle
+                })
+            }
+        }
+
+        // Two-pass column scaling by the max positive finite value avoids
+        // overflow for extreme inputs (e.g. 1e308) and underflow for tiny ones.
+        let col_max: f64 = 0.0
+        for j in 0..n_series {
+            if series[j].hidden || i >= series[j].points.len() { continue }
+            let v = series[j].points[i].y
+            if std.f64.is_finite(v) && v > col_max {
+                col_max = v
+            }
+        }
+        if !(col_max > 0.0) || !std.f64.is_finite(col_max) { continue }
+
+        let scaled: Vec<f64> = []
+        let scaled_sum: f64 = 0.0
+        let top_j: u64 = 0u64
+        let has_top = false
+        for j in 0..n_series {
+            let sv: f64 = 0.0
+            if !series[j].hidden && i < series[j].points.len() {
+                let v = series[j].points[i].y
+                if std.f64.is_finite(v) && v > 0.0 {
+                    let q = v / col_max
+                    if std.f64.is_finite(q) && q > 0.0 {
+                        sv = q
+                        scaled_sum += q
+                        top_j = j
+                        has_top = true
+                    }
+                }
+            }
+            scaled.push(sv)
+        }
+        if !has_top || !(scaled_sum > 0.0) || !std.f64.is_finite(scaled_sum) { continue }
+
+        let bx = cx - bar_w * 0.5
+        let cum: f64 = 0.0
+        for j in 0..n_series {
+            let sv = scaled[j]
+            if sv <= 0.0 { continue }
+            let pct_start = (cum / scaled_sum) * 100.0
+            cum += sv
+            let pct_end = if j == top_j { 100.0 } else { (cum / scaled_sum) * 100.0 }
+            let pct = pct_end - pct_start
+            let seg_bot = scale(pct_start, 0.0, 100.0, bottom, top)
+            let seg_top = scale(pct_end, 0.0, 100.0, bottom, top)
+            let seg_h = seg_bot - seg_top
+            if !(seg_h > 0.0) || !std.f64.is_finite(seg_h) { continue }
+
+            let fill = resolved_colors[j].clone()
+            let radius = if j == top_j && seg_h > 6.0 { theme.bar_radius } else { 0.0 }
+            f.hits.push(Hit { series: j, point: i, prim: f.prims.len() })
+            f.prims.push(.Rect {
+                x: bx, y: seg_top, w: bar_w, h: seg_h,
+                fill: fill.clone(), radius,
+                pattern: theme.pattern, pattern_ink: pat_ink.clone(), pattern_scale: theme.pattern_scale
+            })
+
+            if series[j].bar_labels {
+                let pct_int = pct.clamp(0.0, 100.0).round().to_u64()
+                let label = "${pct_int}%"
+                let lw = ex_estimated_width(label.clone(), font)
+                if seg_h >= font + 4.0 && bar_w >= lw + 2.0 {
+                    let cy = (seg_top + seg_bot) * 0.5
+                    let label_ink = if theme.pattern is .Solid {
+                        contrast_ink(fill)
+                    } else {
+                        let pw = std.num.min(bar_w - 2.0, lw + 6.0)
+                        let ph = font + 4.0
+                        f.prims.push(.Rect {
+                            x: cx - pw * 0.5, y: cy - ph * 0.5,
+                            w: pw, h: ph,
+                            fill: with_alpha(pat_ink.clone(), 0xd8u64),
+                            radius: 2.0
+                        })
+                        contrast_ink(pat_ink.clone())
+                    }
+                    f.prims.push(.Text {
+                        x: cx, y: cy + font * 0.35,
+                        text: move label, size: font,
+                        fill: label_ink, anchor: .Middle, bold: true
+                    })
+                }
+            }
+        }
+    }
+
+    reindex(mut f)
+    f
+}

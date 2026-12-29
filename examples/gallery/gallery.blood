@@ -1,10 +1,10 @@
 namespace hemocharts.gallery
 
-// Single source of truth for the 38 gallery charts rendered by the shared Wasm
+// Single source of truth for the 41 gallery charts rendered by the shared Wasm
 // surface. Deterministic data, zero external assets.
 
 /// Number of gallery examples, indexed from zero.
-pub const COUNT: u64 = 38u64
+pub const COUNT: u64 = 41u64
 
 // 0 = blood ink, 1 = blood vault, 2 = blood paper, 3 = light.
 /// Select Ink (0), Vault (1), Paper (2) or Light (3), falling back to Ink.
@@ -56,13 +56,17 @@ pub fn title(card: u64) -> str {
         35 => "Sunburst"
         36 => "Chord diagram"
         37 => "Parallel coordinates"
+        38 => "Stacked area"
+        39 => "100% stacked bar"
+        40 => "100% stacked area"
         _ => "Choropleth"
     }
 }
 
 /// Chart family displayed in the gallery heading.
 pub fn family(card: u64) -> str {
-    if card == 28u64 || card == 31u64 || card == 32u64 { "Statistical" }
+    if card == 38u64 || card == 39u64 || card == 40u64 { "Cartesian" }
+    else if card == 28u64 || card == 31u64 || card == 32u64 { "Statistical" }
     else if card == 29u64 { "Temporal" }
     else if card == 30u64 || card == 33u64 || card >= 34u64 { "Relational" }
     else if card < 12u64 { "Cartesian" }
@@ -97,7 +101,7 @@ pub fn api(card: u64) -> str {
         18 => "pie_themed(slices, opts, Theme.blood())"
         19 => "doughnut_themed(slices, 0.55, opts, Theme.blood())"
         20 => "radar_labeled(series, labels, 10.0, opts, Theme.blood_vault())"
-        21 => "heatmap_themed(rows, opts, Theme.blood_vault())"
+        21 => "heatmap_themed(rows, opts, Theme.blood_vault(), labels)"
         22 => "treemap(weighted items, opts, Theme.blood_vault())"
         23 => "graph_with(nodes, edges, GraphOptions { layout: .Force, curved_edges: true, size_by_degree: true }, opts, Theme.blood())"
         24 => "wordcloud(weighted terms, opts, Theme.blood())"
@@ -113,6 +117,9 @@ pub fn api(card: u64) -> str {
         35 => "sunburst(nodes, opts, theme)"
         36 => "chord(labels, links, opts, theme)"
         37 => "parallel_coordinates(labels, rows, opts, theme)"
+        38 => "stacked_area(labels, series, opts, theme)"
+        39 => "stacked_bar_100(categories, series, opts, theme)"
+        40 => "stacked_area_100(labels, series, opts, theme)"
         _ => "choropleth(europe_regions(), .Equirectangular, opts, Theme.blood())"
     }
 }
@@ -120,7 +127,7 @@ pub fn api(card: u64) -> str {
 // The editorial alternating ink/vault rhythm of the original SVG gallery.
 /// Initial theme index for a card before the viewer selects an override.
 pub fn default_theme(card: u64) -> u64 {
-    let vault: Vec<u64> = [2u64, 5u64, 6u64, 10u64, 12u64, 13u64, 15u64, 17u64, 20u64, 21u64, 22u64, 29u64, 31u64, 32u64]
+    let vault: Vec<u64> = [2u64, 5u64, 6u64, 10u64, 12u64, 13u64, 15u64, 17u64, 20u64, 21u64, 22u64, 29u64, 31u64, 32u64, 39u64]
     for v in vault {
         if card == v { return 1u64 }
     }
@@ -719,7 +726,12 @@ pub fn frame(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64) -> 
             [7.0, 2.0, 9.0, 4.0, 6.0],
             [2.0, 8.0, 4.0, 6.0, 1.0]
         ]
-        return hemocharts.heatmap_themed(rows, opts, th)
+        let labels = hemocharts.HeatmapLabels {
+            rows: ["Mon", "Tue", "Wed", "Thu"],
+            columns: ["08", "10", "12", "14", "16"],
+            values: true
+        }
+        return hemocharts.heatmap_themed(rows, opts, th, labels)
     }
     if card == 22 { return hemocharts.treemap(treemap_items(), opts, th) }
     if card == 23 {
@@ -741,6 +753,9 @@ pub fn frame(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64) -> 
     if card == 35 { return hemocharts.sunburst(sun_nodes(0), opts, th) }
     if card == 37 { return hemocharts.parallel_coordinates(parallel_labels(), parallel_rows(0), opts, th) }
     if card == 36 { return hemocharts.chord(chord_labels(), chord_links(0), opts, th) }
+    if card == 38 { return hemocharts.stacked_area(stacked_area_labels(0), stacked_area_series(0, hidden), opts, th) }
+    if card == 39 { return hemocharts.stacked_bar_100(stacked_bar_100_labels(0), stacked_bar_100_series(0, hidden), opts, th) }
+    if card == 40 { return hemocharts.stacked_area_100(stacked_area_labels(0), stacked_area_series(0, hidden), opts, th) }
     if card == 34 { return hemocharts.choropleth(europe_regions(), .Equirectangular, opts, th) }
     chart(card, theme_id, hidden, width, height).render(th)
 }
@@ -775,7 +790,7 @@ priv fn quantile(sorted: Vec<f64>, q: f64) -> f64 {
 // external map regions for card 34 (empty falls back to `europe_regions()`).
 /// Format a gallery hit using the supplied map boundaries for region names.
 pub fn tooltip_with_regions(regions: [hemocharts.MapRegion], card: u64, theme_id: u64, hidden: u64, width: u64, height: u64, hit: hemocharts.Hit) -> str {
-    if card >= 35 && card <= 37 { return relation_tip(card, 0, hit) }
+    if card >= 35 && card <= 40 { return relation_tip(card, 0, hit, hidden) }
     let f = frame_with_regions(regions, card, theme_id, hidden, width, height)
     if hit.prim >= f.prims.len() { return "" }
     let (px, py) = hemocharts.hit_anchor(f, hit) ?? (0.0, 0.0)
@@ -948,7 +963,7 @@ pub fn tooltip(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64, h
 // Tests
 // ---------------------------------------------------------------------------
 
-test "gallery builds all 38 interactive frames" {
+test "gallery builds all 41 interactive frames" {
     let total_hits: u64 = 0
     let legend_cards: u64 = 0
     for i in 0..COUNT {

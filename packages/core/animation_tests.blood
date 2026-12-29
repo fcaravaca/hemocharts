@@ -1266,3 +1266,33 @@ test "reveal animates bar error bars in lockstep with their bars" {
     let .Line { y1: y1a, y2: y1b, .. } = r1.prims[bar_idx + 1u64] else { assert false; return }
     assert anim_near(y1a, stem_lo) && anim_near(y1b, stem_hi)
 }
+
+test "reveal clips stacked_area polygons cleanly and hides patterned bar_100 badges until labels appear" {
+    let sa = stacked_area(["A", "B"], [Series.area("S", [20.0, 20.0])], Options { width: 320u64, height: 200u64 }, Theme.blood())
+    let mid = reveal(sa, 0.5, .Linear)
+    let poly_pts: u64 = 0
+    for p in mid.prims {
+        if p is .Polygon { points, .. } { poly_pts = points.len() }
+    }
+    // Clipped rectangle must keep 4 vertices (both top and bottom return crossings), not collapse into a 3-vertex triangle.
+    assert poly_pts == 4u64
+
+    let s0 = Series.bar("A", [40.0])
+    let s1 = Series.bar("B", [60.0])
+    s0.bar_labels = true
+    s1.bar_labels = true
+    let sb = stacked_bar_100(["Q1"], [s0, s1], Options { width: 320u64, height: 220u64 }, Theme.blood_vault())
+    let early = reveal(sb, 0.3, .Linear)
+    let late = reveal(sb, 0.9, .Linear)
+    let early_badges: u64 = 0
+    let late_badges: u64 = 0
+    for i in 0..early.prims.len() {
+        if early.prims[i] is .Rect { w, h, radius, .. } && radius == 2.0 && w > 0.0 && h > 0.0 {
+            early_badges += 1u64
+        }
+        if late.prims[i] is .Rect { w, h, radius, .. } && radius == 2.0 && w > 0.0 && h > 0.0 {
+            late_badges += 1u64
+        }
+    }
+    assert early_badges == 0u64 && late_badges == 2u64
+}

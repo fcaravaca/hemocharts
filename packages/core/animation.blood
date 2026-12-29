@@ -260,11 +260,11 @@ priv fn reveal_clip_polygon(points: Vec<Point>, cut_x: f64) -> Vec<Point> {
             out.push(a)
         } else if a_in && !b_in {
             out.push(a)
-            if b.x > a.x {
+            if (b.x - a.x).abs() > 1e-9 {
                 let frac = ((cut_x - a.x) / (b.x - a.x)).clamp(0.0, 1.0)
                 out.push(Point { x: cut_x, y: mix(a.y, b.y, frac) })
             }
-        } else if !a_in && b_in && b.x > a.x {
+        } else if !a_in && b_in && (b.x - a.x).abs() > 1e-9 {
             let frac = ((cut_x - a.x) / (b.x - a.x)).clamp(0.0, 1.0)
             out.push(Point { x: cut_x, y: mix(a.y, b.y, frac) })
         }
@@ -577,6 +577,15 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
                         pattern_ink: pattern_ink.clone(),
                         pattern_scale,
                         pattern_horizontal,
+                    }
+                } else if !sankey && !wordcloud && tc < 0.82 && i + 1u64 < f.prims.len() &&
+                    f.prims[i + 1u64] is .Text { x: tx, y: ty, size, .. } &&
+                    tx >= x - 0.5 && tx <= x + w + 0.5 && ty >= y - 0.5 && ty <= y + h + size &&
+                    reveal_is_bar_label(f, hit_prims, tx, ty, size) {
+                    .Rect {
+                        x, y, w: 0.0, h: 0.0,
+                        fill: fill.clone(), stroke: stroke.clone(), width: 0.0, radius: 0.0,
+                        pattern, pattern_ink: pattern_ink.clone(), pattern_scale, pattern_horizontal
                     }
                 } else {
                     f.prims[i].clone()

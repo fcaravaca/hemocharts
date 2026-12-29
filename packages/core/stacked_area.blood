@@ -1,0 +1,426 @@
+namespace hemocharts
+
+// Stacked area chart builder. Emits a self-contained Frame with cumulative
+// non-negative area bands, crisp top strokes, selectable markers preserving
+// original (series, point) indices, clickable legend entries, and axis maps
+// compatible with crosshair, nearest_x, reveal, and zoom_pan_chart.
+
+priv fn sa_series_color(theme: Theme, s: Series, orig_idx: u64) -> str {
+    if s.color == DEFAULT_SERIES_COLOR || s.color.is_empty() {
+        ex_palette_color(theme, orig_idx)
+    } else {
+        s.color.clone()
+    }
+}
+
+priv fn sa_clean_value(v: f64) -> f64 {
+    if std.f64.is_finite(v) && v > 0.0 { v } else { 0.0 }
+}
+
+priv fn sa_slot_label(labels: Vec<str>, k: u64) -> str {
+    if k < labels.len() {
+        labels[k].clone()
+    } else {
+        let s = ""
+        std.text.push_u64(mut s, k)
+        s
+    }
+}
+
+// Overflow-safe linear projection: divide before multiplying by the pixel span
+// so extreme domains near f64::MAX (e.g. 1e308) stay strictly finite.
+priv fn sa_scale(v: f64, lo: f64, hi: f64, out_lo: f64, out_hi: f64) -> f64 {
+    if !std.f64.is_finite(v) || !std.f64.is_finite(lo) || !std.f64.is_finite(hi) || hi <= lo {
+        return out_lo
+    }
+    let span = hi - lo
+    let diff = v - lo
+    let t = if std.f64.is_finite(span) && std.f64.is_finite(diff) {
+        diff / span
+    } else {
+        (v * 0.5 - lo * 0.5) / (hi * 0.5 - lo * 0.5)
+    }
+    out_lo + t * (out_hi - out_lo)
+}
+
+priv fn sa_slot_x(k: u64, n: u64, left: f64, right: f64) -> f64 {
+    if n > 1u64 {
+        left + (right - left) * k.to_f64() / (n - 1u64).to_f64()
+    } else {
+        (left + right) * 0.5
+    }
+}
+
+// Resolve a finite Y AxisRange starting at 0.0, falling back cleanly when
+// padding or rounding overflows near f64::MAX.
+priv fn sa_y_range(max_total: f64) -> AxisRange {
+    let hi_data = if std.f64.is_finite(max_total) && max_total > 0.0 { max_total } else { 1.0 }
+    let yr = Axis { kind: .Linear, min: .Some(0.0), tick_target: 5 }.range(.Some((0.0, hi_data)))
+    if std.f64.is_finite(yr.lo) && std.f64.is_finite(yr.hi) && yr.hi > yr.lo && !yr.ticks.is_empty() {
+        return yr
+    }
+    let tight = Axis { kind: .Linear, min: .Some(0.0), max: .Some(hi_data), tight: true, tick_target: 5 }.range(.Some((0.0, hi_data)))
+    if std.f64.is_finite(tight.lo) && std.f64.is_finite(tight.hi) && tight.hi > tight.lo && !tight.ticks.is_empty() {
+        return tight
+    }
+    let step = hi_data / 4.0
+    AxisRange {
+        lo: 0.0,
+        hi: hi_data,
+        step,
+        ticks: [0.0, hi_data * 0.25, hi_data * 0.5, hi_data * 0.75, hi_data]
+    }
+}
+
+priv fn sa_y_tick_text(t: f64, step: f64, normalized: bool) -> str {
+    if normalized { "${t.round().to_u64()}%" } else { tick_label(t, step) }
+}
+
+/// Cumulative stacked area chart over shared category slots from baseline
+/// `0.0`. Visible series (`!s.hidden`) are stacked upward in order; negative
+/// and non-finite sample values are treated as `0.0` so bands never cross or
+/// invert. Emits background, optional clickable legend (`legend_items`), Y
+/// grid and axis with nice ticks, thinned/fitted X category labels, translucent
+/// filled band polygons, top stroke lines, and selectable point markers whose
+/// `Hit` entries preserve the original `(series, point)` indices even when
+/// earlier series are hidden. Sets `x_map` and `y_map` and indexes hits via
+/// `reindex`.
+pub fn stacked_area(labels: Vec<str>, series: Vec<Series>, opts: Options, theme: Theme) -> Frame {
+    stacked_area_impl(labels, series, opts, theme, false)
+}
+
+/// 100% normalized stacked area chart over shared category slots. At each X
+/// slot, visible positive finite values are scaled to sum to `100%` (`0.0..100.0`,
+/// with `0%`, `25%`, `50%`, `75%`, `100%` ticks). Columns with zero total stay
+/// at `0.0`. Hiding a series excludes it before normalization so remaining
+/// series re-normalize to `100%`, while `Hit` entries preserve original
+/// `(series, point)` indices.
+pub fn stacked_area_100(labels: Vec<str>, series: Vec<Series>, opts: Options, theme: Theme) -> Frame {
+    stacked_area_impl(labels, series, opts, theme, true)
+}
+
+priv fn stacked_area_impl(labels: Vec<str>, series: Vec<Series>, opts: Options, theme: Theme, normalized: bool) -> Frame {
+    let f = ex_init_frame(opts, theme.clone())
+    if opts.width == 0u64 || opts.height == 0u64 || series.is_empty() {
+        reindex(mut f)
+        return f
+    }
+
+    let pad = ex_pad(opts)
+    let font = ex_font(theme)
+    let w = opts.width.to_f64()
+    let h = opts.height.to_f64()
+    let grid_w = if std.f64.is_finite(theme.grid_width) && theme.grid_width > 0.0 { theme.grid_width } else { 1.0 }
+    let axis_w = if std.f64.is_finite(theme.axis_width) && theme.axis_width > 0.0 { theme.axis_width } else { 1.0 }
+    let stroke_w = if std.f64.is_finite(theme.line_width) && theme.line_width > 0.0 { theme.line_width } else { 2.0 }
+    let marker_r = if std.f64.is_finite(theme.point_radius) && theme.point_radius > 0.0 { theme.point_radius } else { 3.0 }
+
+    // Build a legend chart with resolved series colors so entries stay
+    // clickable and keep stable colors when toggled hidden.
+    let legend_series: Vec<Series> = []
+    for j in 0..series.len() {
+        let s = series[j].clone()
+        s.color = sa_series_color(theme, series[j], j)
+        s.kind = .Area
+        s.stroke_style = .Solid
+        s.stroke_width = 0.0
+        s.marker_style = .Circle
+        legend_series.push(move s)
+    }
+    let legend_theme = theme.clone()
+    legend_theme.font_size = font
+    let legend_chart = Chart {
+        series: move legend_series,
+        options: Options { width: opts.width, height: opts.height, pad },
+        legend: true
+    }
+    let items = legend_rows(legend_chart, pad, pad, font, std.num.max(0.0, (h - pad * 2.0) * 0.4))
+    f.legend_items = items.clone()
+    let top = if !items.is_empty() {
+        items[items.len() - 1u64].y + font + 12.0
+    } else {
+        pad + 6.0
+    }
+
+    let visible: Vec<u64> = []
+    for j in 0..series.len() {
+        if !series[j].hidden { visible.push(j) }
+    }
+    let n: u64 = labels.len()
+    for idx in visible {
+        if series[idx].points.len() > n { n = series[idx].points.len() }
+    }
+    if visible.is_empty() || n == 0u64 {
+        paint_legend(mut f, legend_chart, legend_theme)
+        reindex(mut f)
+        return f
+    }
+
+    let m_count = visible.len()
+    let lows: Vec<Vec<f64>> = []
+    let highs: Vec<Vec<f64>> = []
+    for _ in 0..m_count {
+        lows.push([])
+        highs.push([])
+    }
+    let max_total: f64 = 0.0
+    if normalized {
+        max_total = 100.0
+        for k in 0..n {
+            let col_max: f64 = 0.0
+            for m in 0..m_count {
+                let idx = visible[m]
+                if k < series[idx].points.len() {
+                    let v = sa_clean_value(series[idx].points[k].y)
+                    if v > col_max { col_max = v }
+                }
+            }
+            if !(col_max > 0.0) {
+                for m in 0..m_count {
+                    lows[m].push(0.0)
+                    highs[m].push(0.0)
+                }
+                continue
+            }
+            let scaled_sum: f64 = 0.0
+            let top_m: u64 = 0u64
+            let scaled: Vec<f64> = []
+            for m in 0..m_count {
+                let idx = visible[m]
+                let q = if k < series[idx].points.len() {
+                    sa_clean_value(series[idx].points[k].y) / col_max
+                } else { 0.0 }
+                if q > 0.0 {
+                    scaled_sum += q
+                    top_m = m
+                }
+                scaled.push(q)
+            }
+            let cum: f64 = 0.0
+            for m in 0..m_count {
+                let lo_pct = (cum / scaled_sum) * 100.0
+                cum += scaled[m]
+                let hi_pct = if scaled[m] > 0.0 && m == top_m { 100.0 } else { (cum / scaled_sum) * 100.0 }
+                lows[m].push(lo_pct)
+                highs[m].push(hi_pct)
+            }
+        }
+    } else {
+        // Detect cumulative overflow (e.g. multiple series near f64::MAX) and
+        // normalize to the largest sample when needed so coordinates stay finite.
+        let max_raw: f64 = 0.0
+        let overflow = false
+        for k in 0..n {
+            let total: f64 = 0.0
+            for idx in visible {
+                if k < series[idx].points.len() {
+                    let v = sa_clean_value(series[idx].points[k].y)
+                    if v > max_raw { max_raw = v }
+                    let next = total + v
+                    if !std.f64.is_finite(next) { overflow = true }
+                    total = next
+                }
+            }
+        }
+        let norm = if overflow && max_raw > 0.0 { max_raw } else { 1.0 }
+        for k in 0..n {
+            let cursor: f64 = 0.0
+            for m in 0..m_count {
+                let idx = visible[m]
+                let v: f64 = 0.0
+                if k < series[idx].points.len() {
+                    v = sa_clean_value(series[idx].points[k].y) / norm
+                }
+                let next = cursor + v
+                lows[m].push(cursor)
+                highs[m].push(next)
+                cursor = next
+            }
+            if cursor > max_total { max_total = cursor }
+        }
+    }
+
+    let yr = if normalized {
+        AxisRange { lo: 0.0, hi: 100.0, step: 25.0, ticks: [0.0, 25.0, 50.0, 75.0, 100.0] }
+    } else {
+        sa_y_range(max_total)
+    }
+    let y_tick_w: f64 = 0.0
+    for t in yr.ticks {
+        let tw = estimated_width(sa_y_tick_text(t, yr.step, normalized), font)
+        if tw > y_tick_w { y_tick_w = tw }
+    }
+    let left = std.num.max(pad + 40.0, pad + 12.0 + y_tick_w)
+    let right = w - pad - 12.0
+    let bottom = h - pad - 4.0 - font
+    if right - left < 20.0 || bottom - top < 20.0 {
+        paint_legend(mut f, legend_chart, legend_theme)
+        reindex(mut f)
+        return f
+    }
+
+    // Y grid lines, axis spine, tick marks and labels.
+    if theme.show_grid {
+        for t in yr.ticks {
+            let ty = sa_scale(t, yr.lo, yr.hi, bottom, top)
+            if ty < top - 0.5 || ty > bottom + 0.5 { continue }
+            f.prims.push(.Line {
+                x1: left, y1: ty, x2: right, y2: ty,
+                stroke: theme.grid.clone(), width: grid_w
+            })
+        }
+    }
+    f.prims.push(.Line {
+        x1: left, y1: top, x2: left, y2: bottom,
+        stroke: theme.axis.clone(), width: axis_w
+    })
+    for t in yr.ticks {
+        let ty = sa_scale(t, yr.lo, yr.hi, bottom, top)
+        if ty < top - 0.5 || ty > bottom + 0.5 { continue }
+        f.prims.push(.Line {
+            x1: left - 4.0, y1: ty, x2: left, y2: ty,
+            stroke: theme.axis.clone(), width: axis_w
+        })
+        f.prims.push(.Text {
+            x: left - 8.0, y: ty + font * 0.35,
+            text: sa_y_tick_text(t, yr.step, normalized),
+            size: font, fill: theme.text.clone(), anchor: .End
+        })
+    }
+
+    // X axis baseline, tick marks and thinned/fitted category labels.
+    f.prims.push(.Line {
+        x1: left, y1: bottom, x2: right, y2: bottom,
+        stroke: theme.axis.clone(), width: axis_w
+    })
+    let slot_w = if n > 1u64 { (right - left) / (n - 1u64).to_f64() } else { right - left }
+    let max_lbl_w: f64 = 0.0
+    for k in 0..n {
+        let lw = estimated_width(sa_slot_label(labels, k), font)
+        if lw > max_lbl_w { max_lbl_w = lw }
+    }
+    let min_spacing = std.num.max(24.0, max_lbl_w + 8.0)
+    let step = if n > 1u64 {
+        std.num.max(1u64, (min_spacing / std.num.max(1.0, slot_w)).ceil().to_u64())
+    } else {
+        1u64
+    }
+    let k: u64 = 0u64
+    while k < n {
+        let is_last = k + 1u64 == n
+        let too_close_to_last = !is_last && (n - 1u64 - k).to_f64() * slot_w < min_spacing
+        if (k % step == 0u64 && !too_close_to_last) || is_last {
+            let tx = sa_slot_x(k, n, left, right)
+            f.prims.push(.Line {
+                x1: tx, y1: bottom, x2: tx, y2: bottom + 4.0,
+                stroke: theme.axis.clone(), width: axis_w
+            })
+            let anchor = if n > 1u64 && k == 0u64 {
+                Anchor.Start
+            } else if n > 1u64 && is_last {
+                Anchor.End
+            } else {
+                Anchor.Middle
+            }
+            let room = std.num.max(24.0, std.num.min(right - left, min_spacing))
+            f.prims.push(.Text {
+                x: tx, y: bottom + 4.0 + font,
+                text: ex_fit_text(sa_slot_label(labels, k), font, room),
+                size: font, fill: theme.text.clone(), anchor
+            })
+        }
+        k += 1u64
+    }
+
+    // Publish axis maps for crosshair, nearest_x, reveal and zoom_pan_chart.
+    f.x_map = .Some(AxisMap {
+        kind: .Linear,
+        lo: 0.0,
+        hi: if n > 1u64 { (n - 1u64).to_f64() } else { 1.0 },
+        start: left,
+        end: right
+    })
+    f.y_map = .Some(AxisMap {
+        kind: .Linear,
+        lo: yr.lo,
+        hi: yr.hi,
+        start: bottom,
+        end: top
+    })
+
+    // Pass 1: filled stacked area band polygons (bottom to top).
+    let single_half_w = std.num.min(18.0, (right - left) * 0.15)
+    for m in 0..m_count {
+        let orig_j = visible[m]
+        let color = sa_series_color(theme, series[orig_j], orig_j)
+        let fill = with_alpha(color, 0xb8u64)
+        let pts: Vec<Point> = []
+        if n >= 2u64 {
+            for i in 0..n {
+                let px = sa_slot_x(i, n, left, right)
+                let py = sa_scale(highs[m][i], yr.lo, yr.hi, bottom, top)
+                pts.push(Point { x: px, y: py })
+            }
+            let q = n
+            while q > 0u64 {
+                q -= 1u64
+                let px = sa_slot_x(q, n, left, right)
+                let py = sa_scale(lows[m][q], yr.lo, yr.hi, bottom, top)
+                pts.push(Point { x: px, y: py })
+            }
+        } else {
+            let cx = sa_slot_x(0u64, n, left, right)
+            let y_top = sa_scale(highs[m][0], yr.lo, yr.hi, bottom, top)
+            let y_bot = sa_scale(lows[m][0], yr.lo, yr.hi, bottom, top)
+            pts.push(Point { x: cx - single_half_w, y: y_top })
+            pts.push(Point { x: cx + single_half_w, y: y_top })
+            pts.push(Point { x: cx + single_half_w, y: y_bot })
+            pts.push(Point { x: cx - single_half_w, y: y_bot })
+        }
+        f.prims.push(.Polygon { points: move pts, fill: move fill })
+    }
+
+    // Pass 2: crisp top stroke lines along each band's upper edge.
+    for m in 0..m_count {
+        let orig_j = visible[m]
+        let color = sa_series_color(theme, series[orig_j], orig_j)
+        if n >= 2u64 {
+            for i in 1..n {
+                let x1 = sa_slot_x(i - 1u64, n, left, right)
+                let y1 = sa_scale(highs[m][i - 1u64], yr.lo, yr.hi, bottom, top)
+                let x2 = sa_slot_x(i, n, left, right)
+                let y2 = sa_scale(highs[m][i], yr.lo, yr.hi, bottom, top)
+                f.prims.push(.Line {
+                    x1, y1, x2, y2,
+                    stroke: color.clone(), width: stroke_w
+                })
+            }
+        } else {
+            let cx = sa_slot_x(0u64, n, left, right)
+            let y_top = sa_scale(highs[m][0], yr.lo, yr.hi, bottom, top)
+            f.prims.push(.Line {
+                x1: cx - single_half_w, y1: y_top,
+                x2: cx + single_half_w, y2: y_top,
+                stroke: color.clone(), width: stroke_w
+            })
+        }
+    }
+
+    // Pass 3: selectable markers preserving original (series, point) indices.
+    for m in 0..m_count {
+        let orig_j = visible[m]
+        let color = sa_series_color(theme, series[orig_j], orig_j)
+        let style = series[orig_j].marker_style
+        for i in 0..n {
+            if i >= series[orig_j].points.len() { continue }
+            let cx = sa_slot_x(i, n, left, right)
+            let cy = sa_scale(highs[m][i], yr.lo, yr.hi, bottom, top)
+            f.hits.push(Hit { series: orig_j, point: i, prim: f.prims.len() })
+            f.prims.push(marker_prim(style, cx, cy, marker_r, color.clone()))
+        }
+    }
+
+    paint_legend(mut f, legend_chart, legend_theme)
+    reindex(mut f)
+    f
+}

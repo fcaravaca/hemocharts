@@ -3,7 +3,7 @@
 The `hemocharts` package converts data into an environment-independent `Frame`.
 Coordinates are expressed in canvas units with the origin at the top-left; the
 screen Y axis grows downward. The package has no DOM, GPU, SVG or Blood UI
-dependency and provides builders for 38 chart types, themes and `FillPattern`
+dependency and provides builders for 41 chart types, themes and `FillPattern`
 textures, hit testing, viewport math and frame animation. The 2k/20k stress-test clouds in the live playground are `Bubble` series, not
 distinct chart types.
 
@@ -247,14 +247,14 @@ let frame = chart.render(theme)
 
 ## Chart types
 
-### Cartesian (12)
+### Cartesian (15)
 
 | API | Data and behavior |
 | --- | --- |
 | `.Line`, `.Step`, `.Smooth` | Connect points in received order with straight lines, steps, or cubic curves with horizontal tangents. |
-| `.Area`, `.Stem` | Fill to baseline or individual stems with a marker. |
+| `.Area`, `.Stem`, `stacked_area`, `stacked_area_100` | Fill to baseline, cumulative or 100%-normalized stacked area bands with clickable legends, or individual stems with a marker. |
 | `.Scatter`, `.Bubble` | Fixed-radius markers or radius given by `Point.radius` in screen units. |
-| `.Bar` / `hbar(categories, values, opts, theme)` | Vertical, horizontal, grouped, stacked, or grouped-by-stack category bars. `hbar` adds category labels, vertical grid, value labels, and 1 hit per bar. |
+| `.Bar` / `hbar(categories, values, opts, theme)` / `stacked_bar_100(categories, series, opts, theme)` | Vertical, horizontal, grouped, stacked, 100%-normalized stacked, or grouped-by-stack category bars. |
 | `Series.with_errors` / `Series.with_error_bars` | Per-point vertical `ErrorBar { lo, hi }` intervals (symmetric `±delta` or asymmetric `[lo, hi]`) on bar, grouped bar, line and scatter series; automatically expands the Y domain and clears `bar_labels`. |
 | `Axis { kind: .Log }` | Logarithmic value axis with base-ten ticks. |
 | `Series.secondary = true` + `Chart.y2` | Dual Y axis with an independent domain, ticks and stack keys. |
@@ -299,7 +299,7 @@ let variant = hemocharts.Series.bar("Variant", [29.0, 38.0, 33.0, 44.0]).with_er
 
 | API | Data and behavior |
 | --- | --- |
-| `heatmap(rows, palette, opts)` | Numeric matrix by rows and discrete palette. Selection returns row and column. |
+| `heatmap(rows, palette, opts, labels?)`, `heatmap_themed(rows, opts, theme, labels?)` | Numeric matrix by rows and discrete palette. Optional `HeatmapLabels { rows, columns, values }` reserves margins for row/column labels and annotations. Selection returns row and column. |
 | `sunburst(nodes, opts, theme)` | Supply `SunburstNode` parents before children. Each ring partitions its parent by the sum of positive leaf weights. Hits return depth and node index. |
 | `parallel_coordinates(labels, rows, opts, theme)` | One line per `ParallelRow { label, values, color }`. Each axis spans the finite range of complete rows. Segment hits return the row and left axis indices. |
 | `chord(labels, links, opts, theme)` | Supply labels and `SankeyLink` connections. Arc size reflects incident weight. A ribbon takes its source color. Hits return group (series 0) or link (series 1) and the original index. |

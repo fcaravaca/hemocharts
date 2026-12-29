@@ -43,8 +43,32 @@ pub fn chord_links(extra: u64) -> Vec<hemocharts.SankeyLink> {
     links
 }
 
-/// Describe a gallery node or ribbon from the original hit indices.
-pub fn relation_tip(card: u64, extra: u64, hit: hemocharts.Hit) -> str {
+/// Describe a gallery node, ribbon or stacked segment from the original hit indices.
+pub fn relation_tip(card: u64, extra: u64, hit: hemocharts.Hit, hidden: u64 = 0u64) -> str {
+    if card == 38 {
+        let labels = stacked_area_labels(extra)
+        let ss = stacked_area_series(extra, hidden)
+        if hit.series >= ss.len() || hit.point >= ss[hit.series].points.len() { return "" }
+        let s = ss[hit.series]
+        let lbl = if hit.point < labels.len() { labels[hit.point].clone() } else { "#${hit.point + 1u64}" }
+        return "${s.name} · ${lbl} · ${s.points[hit.point].y.round().to_u64()}"
+    }
+    if card == 39 || card == 40 {
+        let labels = if card == 40 { stacked_area_labels(extra) } else { stacked_bar_100_labels(extra) }
+        let ss = if card == 40 { stacked_area_series(extra, hidden) } else { stacked_bar_100_series(extra, hidden) }
+        if hit.series >= ss.len() || hit.point >= ss[hit.series].points.len() { return "" }
+        let total: f64 = 0.0
+        for s in ss {
+            if !s.hidden && hit.point < s.points.len() && s.points[hit.point].y > 0.0 {
+                total += s.points[hit.point].y
+            }
+        }
+        let s = ss[hit.series]
+        let val = s.points[hit.point].y
+        let pct = if total > 0.0 { (val / total * 100.0).round().to_u64() } else { 0u64 }
+        let lbl = if hit.point < labels.len() { labels[hit.point].clone() } else { "#${hit.point + 1u64}" }
+        return "${s.name} · ${lbl} · ${pct}%"
+    }
     if card == 37 {
         let rows = parallel_rows(extra)
         let labels = parallel_labels()
@@ -99,4 +123,60 @@ pub fn parallel_rows(extra: u64) -> Vec<hemocharts.ParallelRow> {
             values: [20.0 + v, 30.0 - v * 0.3, 85.0 + v * 4.0, 80.0 - v, 500.0 + v * 25.0] })
     }
     rows
+}
+
+/// Month labels for the stacked area gallery card.
+pub fn stacked_area_labels(extra: u64) -> Vec<str> {
+    let out: Vec<str> = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul"]
+    for i in 0..extra { out.push("M${8u64 + i}") }
+    out
+}
+
+/// Traffic breakdown by channel for the stacked area gallery card.
+pub fn stacked_area_series(extra: u64, hidden: u64) -> Vec<hemocharts.Series> {
+    let direct: Vec<f64> = [22.0, 26.0, 24.0, 31.0, 35.0, 38.0, 42.0]
+    let search: Vec<f64> = [18.0, 21.0, 25.0, 27.0, 30.0, 34.0, 36.0]
+    let referral: Vec<f64> = [10.0, 12.0, 14.0, 16.0, 15.0, 19.0, 22.0]
+    for i in 0..extra {
+        let m = ((i * 19 + 7) % 15).to_f64()
+        direct.push(28.0 + m)
+        search.push(22.0 + m * 0.8)
+        referral.push(12.0 + m * 0.6)
+    }
+    let out: Vec<hemocharts.Series> = [
+        hemocharts.Series.area("Direct", direct),
+        hemocharts.Series.area("Search", search),
+        hemocharts.Series.area("Referral", referral)
+    ]
+    for i in 0..out.len() { out[i].hidden = (hidden & (1u64 << i)) != 0u64 }
+    out
+}
+
+/// Quarter labels for the 100% stacked bar gallery card.
+pub fn stacked_bar_100_labels(extra: u64) -> Vec<str> {
+    let out: Vec<str> = ["Q1", "Q2", "Q3", "Q4"]
+    for i in 0..extra { out.push("Q${5u64 + i}") }
+    out
+}
+
+/// Platform share breakdown for the 100% stacked bar gallery card.
+pub fn stacked_bar_100_series(extra: u64, hidden: u64) -> Vec<hemocharts.Series> {
+    let mobile: Vec<f64> = [44.0, 48.0, 52.0, 56.0]
+    let desktop: Vec<f64> = [38.0, 34.0, 30.0, 26.0]
+    let api: Vec<f64> = [18.0, 18.0, 18.0, 18.0]
+    for i in 0..extra {
+        let m = ((i * 11 + 5) % 16).to_f64()
+        mobile.push(42.0 + m)
+        desktop.push(36.0 - m * 0.5)
+        api.push(18.0 + m * 0.3)
+    }
+    let s0 = hemocharts.Series.bar("Mobile", mobile)
+    let s1 = hemocharts.Series.bar("Desktop", desktop)
+    let s2 = hemocharts.Series.bar("API", api)
+    s0.bar_labels = true
+    s1.bar_labels = true
+    s2.bar_labels = true
+    let out: Vec<hemocharts.Series> = [s0, s1, s2]
+    for i in 0..out.len() { out[i].hidden = (hidden & (1u64 << i)) != 0u64 }
+    out
 }

@@ -105,7 +105,7 @@ def entry(item, prefix):
 
 groups = {
     'core': {
-        'Charts & series': 'model chart',
+        'Charts & series': 'model chart stacked_area stacked_bar_100',
         'Data & validation': 'quick validation stacks',
         'Axes & scales': 'axis scales ticks',
         'Themes & patterns': 'theme halftone',

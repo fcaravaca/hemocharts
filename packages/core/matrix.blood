@@ -1,8 +1,25 @@
 namespace hemocharts
 
-/// Equally sized cells, one series per row. Missing trailing cells stay transparent.
-/// Bins divide the observed range evenly; constant data uses the middle color.
-pub fn heatmap(rows: Vec<Vec<f64>>, palette: Vec<str>, opts: Options) -> Frame {
+/// Optional row and column labels and value annotations for a heatmap.
+pub struct HeatmapLabels {
+    /// Row labels in top-to-bottom order.
+    pub rows: Vec<str> = []
+    /// Column labels in left-to-right order.
+    pub columns: Vec<str> = []
+    /// Draw finite cell values centered inside each cell.
+    pub values: bool = false
+}
+
+priv fn matrix_value_text(v: f64) -> str {
+    let out = ""
+    std.text.push_f64_trimmed(mut out, v, 2)
+    out
+}
+
+priv fn matrix_heatmap(
+    rows: Vec<Vec<f64>>, palette: Vec<str>, opts: Options,
+    labels: HeatmapLabels, font_size: f64, text_color: str
+) -> Frame {
     let f = Frame { width: opts.width, height: opts.height, prims: [] }
     let columns: u64 = 0
     let lo: f64 = 0.0
@@ -18,8 +35,26 @@ pub fn heatmap(rows: Vec<Vec<f64>>, palette: Vec<str>, opts: Options) -> Frame {
     }
     if columns == 0 || palette.is_empty() { return f }
     let pad = std.num.max(0.0, opts.pad)
-    let w = (opts.width.to_f64() - 2.0 * pad) / columns.to_f64()
-    let h = (opts.height.to_f64() - 2.0 * pad) / rows.len().to_f64()
+    let font = if std.f64.is_finite(font_size) && font_size > 1.0 { font_size } else { 10.0 }
+    let label_ink = if text_color.is_empty() { "#333333" } else { text_color }
+    let row_w = 0.0
+    let row_count = std.num.min(rows.len(), labels.rows.len())
+    for j in 0..row_count {
+        row_w = std.num.max(row_w, estimated_text_width(labels.rows[j], font))
+    }
+    let max_row_w = std.num.max(0.0, opts.width.to_f64() * 0.35)
+    let row_margin = if row_w > 0.0 { std.num.min(row_w, max_row_w) + 8.0 } else { 0.0 }
+    let col_count = std.num.min(columns, labels.columns.len())
+    let has_columns = for i in 0..col_count {
+        if !labels.columns[i].is_empty() { break true }
+    } else { false }
+    let col_margin = if has_columns { font + 8.0 } else { 0.0 }
+    let left = pad + row_margin
+    let right = opts.width.to_f64() - pad
+    let top = pad
+    let bottom = opts.height.to_f64() - pad - col_margin
+    let w = (right - left) / columns.to_f64()
+    let h = (bottom - top) / rows.len().to_f64()
     if w <= 0.0 || h <= 0.0 { return f }
     for j in 0..rows.len() {
         for i in 0..rows[j].len() {
@@ -27,15 +62,53 @@ pub fn heatmap(rows: Vec<Vec<f64>>, palette: Vec<str>, opts: Options) -> Frame {
                 let t = (rows[j][i] - lo) / (hi - lo)
                 std.num.min((t * palette.len().to_f64()).floor().to_u64(), palette.len() - 1)
             } else { palette.len() / 2 }
+            let x = left + w * i.to_f64()
+            let y = top + h * j.to_f64()
+            let fill = palette[bin].clone()
             f.hits.push(Hit { series: j, point: i, prim: f.prims.len() })
-            f.prims.push(.Rect {
-                x: pad + w * i.to_f64(), y: pad + h * j.to_f64(),
-                w, h, fill: palette[bin].clone()
-            })
+            f.prims.push(.Rect { x, y, w, h, fill: fill.clone() })
+            if labels.values && std.f64.is_finite(rows[j][i]) {
+                let text = matrix_value_text(rows[j][i])
+                let tw = estimated_text_width(text, font)
+                if tw + 4.0 < w && font + 2.0 < h {
+                    f.prims.push(.Text {
+                        x: x + w * 0.5, y: y + h * 0.5 + font * 0.32,
+                        text: move text, size: font, fill: contrast_ink(fill), anchor: .Middle
+                    })
+                }
+            }
         }
+    }
+    for j in 0..row_count {
+        if labels.rows[j].is_empty() { continue }
+        let row_label = legend_text(labels.rows[j], font, std.num.max(font, row_margin - 8.0))
+        f.prims.push(.Text {
+            x: left - 6.0,
+            y: top + h * (j.to_f64() + 0.5) + font * 0.32,
+            text: move row_label, size: font, fill: label_ink.clone(), anchor: .End
+        })
+    }
+    for i in 0..col_count {
+        if labels.columns[i].is_empty() || w < font { continue }
+        let col_label = legend_text(labels.columns[i], font, std.num.max(font, w - 2.0))
+        f.prims.push(.Text {
+            x: left + w * (i.to_f64() + 0.5),
+            y: bottom + font + 3.0,
+            text: move col_label, size: font, fill: label_ink.clone(), anchor: .Middle
+        })
     }
     reindex(mut f)
     f
+}
+
+/// Equally sized cells, one series per row. Missing trailing cells stay transparent.
+/// Bins divide the observed range evenly; constant data uses the middle color.
+/// Optional row/column labels reserve margins around the matrix.
+pub fn heatmap(
+    rows: Vec<Vec<f64>>, palette: Vec<str>, opts: Options,
+    labels: HeatmapLabels = HeatmapLabels {}
+) -> Frame {
+    matrix_heatmap(rows, palette, opts, labels, 10.0, "#333333")
 }
 
 priv fn matrix_hex_digit(b: u8) -> Option<u64> {
@@ -78,8 +151,11 @@ priv fn matrix_lerp_hex(c0: str, c1: str, t: f64) -> str {
 
 /// Themed heatmap: paints `theme.background` and generates a 5-level ramp from
 /// `theme.grid` to `theme.accent` (or `theme.palette[0]`), preserving hits and
-/// the spatial index.
-pub fn heatmap_themed(rows: Vec<Vec<f64>>, opts: Options, theme: Theme) -> Frame {
+/// the spatial index. Optional labels use `theme.text` and theme spacing.
+pub fn heatmap_themed(
+    rows: Vec<Vec<f64>>, opts: Options, theme: Theme,
+    labels: HeatmapLabels = HeatmapLabels {}
+) -> Frame {
     let lo = if !theme.grid.is_empty() { theme.grid.clone() } else { "#e5e5e5" }
     let hi = if !theme.accent.is_empty() {
         theme.accent.clone()
@@ -95,7 +171,12 @@ pub fn heatmap_themed(rows: Vec<Vec<f64>>, opts: Options, theme: Theme) -> Frame
         matrix_lerp_hex(lo, hi, 0.75),
         hi.clone()
     ]
-    let cells = heatmap(rows, ramp, opts)
+    let label_ink = if !theme.text.is_empty() {
+        theme.text.clone()
+    } else if !theme.background.is_empty() {
+        contrast_ink(theme.background.clone())
+    } else { "#333333" }
+    let cells = matrix_heatmap(rows, ramp, opts, labels, theme.font_size, label_ink)
     let f = Frame { width: opts.width, height: opts.height, prims: [] }
     let bg: u64 = if !theme.background.is_empty() {
         f.prims.push(.Rect {
@@ -118,4 +199,31 @@ test "heatmap respects ragged input and palette endpoints" {
     assert f.hits[2].series == 2 && f.hits[2].point == 0
     if f.prims[1] is .Rect { fill, .. } { assert fill == "red" } else { assert false }
     assert heatmap([[]], [], Options {}).prims.is_empty()
+}
+
+test "heatmap labels reserve margins and annotate values" {
+    let labels = HeatmapLabels {
+        rows: ["Mon", "Tue"], columns: ["08", "12"], values: true
+    }
+    let opts = Options { width: 240, height: 160 }
+    let f = heatmap([[1.0, 2.0], [3.0, 4.0]], ["#111111", "#eeeeee"], opts, labels)
+    assert f.hits.len() == 4u64
+    let .Rect { x, y, w, h, .. } = f.prims[f.hits[0].prim] else { assert false; return }
+    assert x > opts.pad && y >= opts.pad && w > 0.0
+    assert y + h < opts.height.to_f64() - opts.pad
+    let texts = 0u64
+    for p in f.prims { if p is .Text { texts += 1u64 } }
+    assert texts == 8u64
+    let themed = heatmap_themed([[1.0, 2.0], [3.0, 4.0]], opts, Theme.blood_paper(), HeatmapLabels {
+        rows: ["A", "B"], columns: ["X", "Y"]
+    })
+    let label_count = 0u64
+    let label_ink = ""
+    for p in themed.prims {
+        if p is .Text { fill, text, .. } {
+            if text == "A" { label_ink = fill.clone() }
+            label_count += 1u64
+        }
+    }
+    assert label_count == 4u64 && label_ink == "#090909"
 }
