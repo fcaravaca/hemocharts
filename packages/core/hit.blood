@@ -300,3 +300,41 @@ pub fn hit_test(f: Frame, x: f64, y: f64, tolerance: f64) -> Option<Hit> {
     }
     if best > 0 { .Some(f.hits[best-1]) } else { .None }
 }
+
+/// Representative anchor point of a primitive in frame units: center of a
+/// rectangle or circle, midpoint of a line or annular sector, vertex centroid
+/// of a polygon, or baseline origin of text. Returns None for empty polygons.
+pub fn prim_anchor(p: Prim) -> Option<(f64, f64)> {
+    match p {
+        .Rect { x, y, w, h, .. } => .Some((x + w * 0.5, y + h * 0.5))
+        .Circle { cx, cy, .. } => .Some((cx, cy))
+        .Sector { cx, cy, inner, outer, start, end, .. } => {
+            let mid = (start + end) * 0.5
+            let r = (inner + outer) * 0.5
+            .Some((cx + mid.cos() * r, cy + mid.sin() * r))
+        }
+        .Polygon { points, .. } => {
+            let sx: f64 = 0.0
+            let sy: f64 = 0.0
+            let count: u64 = 0
+            for pt in points {
+                if !std.f64.is_finite(pt.x) || !std.f64.is_finite(pt.y) { continue }
+                sx += pt.x
+                sy += pt.y
+                count += 1u64
+            }
+            if count == 0u64 { return .None }
+            let n = count.to_f64()
+            .Some((sx / n, sy / n))
+        }
+        .Line { x1, y1, x2, y2, .. } => .Some(((x1 + x2) * 0.5, (y1 + y2) * 0.5))
+        .Text { x, y, .. } => .Some((x, y))
+    }
+}
+
+/// Representative anchor point for a hit primitive, or None if out of bounds
+/// or backed by an empty polygon.
+pub fn hit_anchor(f: Frame, hit: Hit) -> Option<(f64, f64)> {
+    if hit.prim >= f.prims.len() { return .None }
+    prim_anchor(f.prims[hit.prim])
+}

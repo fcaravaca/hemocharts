@@ -25,6 +25,33 @@ pub fn legend_hit(f: Frame, x: f64, y: f64) -> Option<u64> {
     .None
 }
 
+/// Set `series[i].hidden` from bit `i` of `mask` (supports up to 64 series).
+pub fn apply_hidden(mut c: Chart, mask: u64) {
+    let n = std.num.min(c.series.len(), 64u64)
+    for i in 0u64..n {
+        c.series[i].hidden = (mask & (1u64 << i)) != 0u64
+    }
+}
+
+/// Toggle series `idx` in a visibility bitmask while keeping at least one series
+/// visible. Returns true when `mask` changed.
+pub fn toggle_hidden(mut mask: u64, series_count: u64, idx: u64) -> bool {
+    let n = std.num.min(series_count, 64u64)
+    if idx >= n { return false }
+    let bit = 1u64 << idx
+    if (mask & bit) != 0u64 {
+        mask = mask ^ bit
+        return true
+    }
+    let visible: u64 = 0
+    for i in 0u64..n {
+        if (mask & (1u64 << i)) == 0u64 { visible += 1u64 }
+    }
+    if visible <= 1u64 { return false }
+    mask = mask ^ bit
+    true
+}
+
 // Approximate text metrics keep layout independent of fonts and renderers.
 priv fn estimated_width(text: str, size: f64) -> f64 {
     let n: f64 = 0.0

@@ -1,0 +1,119 @@
+namespace hemocharts
+
+/// Colors and optional guide used to emphasize a hovered mark.
+pub struct HighlightStyle {
+    /// High-contrast ink for borders, halos and strokes.
+    pub ink: str = "#ffffff"
+    /// Accent ink for dots, underlines and marker centers.
+    pub accent: str = "#ff4057"
+    /// Optional crosshair guide drawn before the mark highlight (without its
+    /// own center dot, so the mark highlight is not doubled).
+    pub guide: Option<Crosshair> = .None
+}
+
+/// Build a highlight style contrasting with `theme.background` and using
+/// `theme.accent`. Set `guide` to true to include a faint vertical crosshair.
+pub fn HighlightStyle.for_theme(theme: Theme, guide: bool = false) -> HighlightStyle {
+    let bg = if theme.background.is_empty() { "#ffffff" } else { theme.background.clone() }
+    let ink = contrast_ink(bg)
+    let accent = if theme.accent.is_empty() { "#ff4057" } else { theme.accent.clone() }
+    HighlightStyle {
+        ink: ink.clone(),
+        accent,
+        guide: if guide {
+            .Some(Crosshair { color: with_alpha(ink, 0x30u64), highlight: false })
+        } else {
+            .None
+        }
+    }
+}
+
+/// Append the default dark-background highlight for a hovered mark.
+/// Call on a fresh overlay copy; appended primitives are not hit targets.
+pub fn highlight(mut f: Frame, hit: Hit) {
+    highlight_with(mut f, hit, HighlightStyle {})
+}
+
+/// Append a hover highlight for one mark without adding selectable hits.
+/// Call on a fresh overlay copy before the next pointer move. A bar mark
+/// followed by a bold value label is underlined with the accent instead.
+pub fn highlight_with(mut f: Frame, hit: Hit, style: HighlightStyle) {
+    let prim_idx = hit.prim
+    let base_len = f.prims.len()
+    if prim_idx >= base_len { return }
+    let prim = f.prims[prim_idx].clone()
+    let next_prim: Option<Prim> = if prim_idx + 1u64 < base_len {
+        .Some(f.prims[prim_idx + 1u64].clone())
+    } else {
+        .None
+    }
+    let ink = style.ink.clone()
+    let accent = style.accent.clone()
+    if style.guide is .Some(guide) {
+        crosshair_with(mut f, hit, Crosshair { highlight: false, ..guide.clone() })
+    }
+    if next_prim is .Some(np) {
+        if prim is .Rect { x, y, w, h, .. }
+            && np is .Text { x: tx, y: ty, text, size, anchor, bold: true, .. } {
+            if w <= 0.0 || h <= 0.0 { return }
+            let inset = std.num.min(2.0, w * 0.25)
+            let uh = std.num.min(2.0, h)
+            f.prims.push(.Rect {
+                x: x + inset, y: y + h - uh,
+                w: std.num.max(0.0, w - 2.0 * inset), h: uh, fill: accent.clone()
+            })
+            f.prims.push(.Text {
+                x: tx, y: ty, text: text.clone(), size,
+                fill: ink.clone(), anchor, bold: true
+            })
+            return
+        }
+    }
+    match prim {
+        .Line { x1, y1, x2, y2, width, .. } => {
+            f.prims.push(.Line {
+                x1, y1, x2, y2, stroke: ink.clone(),
+                width: std.num.max(width, 2.0) + 1.5
+            })
+            f.prims.push(.Circle { cx: x2, cy: y2, r: 4.0, fill: ink })
+            f.prims.push(.Circle { cx: x2, cy: y2, r: 2.0, fill: accent })
+        }
+        .Rect { x, y, w, h, .. } => {
+            if w <= 0.0 || h <= 0.0 { return }
+            let bw = if w >= 4.0 && h >= 4.0 { 2.0 } else { 1.5 }
+            let bx = std.num.min(bw, w)
+            let by = std.num.min(bw, h)
+            f.prims.push(.Rect { x, y, w, h: by, fill: ink.clone() })
+            f.prims.push(.Rect { x, y: y + h - by, w, h: by, fill: ink.clone() })
+            f.prims.push(.Rect { x, y, w: bx, h, fill: ink.clone() })
+            f.prims.push(.Rect { x: x + w - bx, y, w: bx, h, fill: ink })
+        }
+        .Circle { cx, cy, r, fill } => {
+            f.prims.push(.Circle { cx, cy, r: r + 2.5, fill: ink })
+            f.prims.push(.Circle { cx, cy, r, fill: fill.clone() })
+        }
+        .Sector { cx, cy, inner, outer, start, end, fill } => {
+            let band = std.num.min(3.0, (outer - inner) * 0.25)
+            if band <= 0.0 { return }
+            f.prims.push(.Sector {
+                cx, cy, inner: outer - band, outer, start, end,
+                fill: with_alpha(contrast_ink(fill), 0xb3u64)
+            })
+        }
+        .Polygon { points, .. } => {
+            let n = points.len()
+            if n < 3u64 { return }
+            let j = n - 1u64
+            for i in 0..n {
+                let a = points[j]
+                let b = points[i]
+                f.prims.push(.Line {
+                    x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+                    stroke: ink.clone(), width: 2.5
+                })
+                j = i
+            }
+        }
+        .Text { .. } => ()
+    }
+}

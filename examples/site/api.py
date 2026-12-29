@@ -29,7 +29,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--check', action='store_true', help='Check public docs without generating HTML')
 args = parser.parse_args()
 files = sorted(f for pkg in Path('packages').iterdir() for f in pkg.rglob('*.blood')
-               if 'perf' not in f.parts and not f.name.endswith('_tests.blood'))
+               if f.is_file() and 'perf' not in f.parts and not f.name.endswith('_tests.blood'))
 api = [x for x in blood('map', *files) if x['sig'].startswith('pub ')]
 if not api:
     raise SystemExit('Incomplete public API metadata from Blood')
@@ -113,9 +113,9 @@ groups = {
         'Statistical & financial charts': 'plots',
         'Radial charts': 'radial',
         'Comparisons & distributions': 'extra extra2',
-        'Networks, hierarchies & grids': 'advanced matrix',
+        'Networks, hierarchies & grids': 'advanced matrix parallel relations',
         'Maps': 'geo',
-        'Interaction & zoom': 'interaction viewport selection hit crosshair',
+        'Interaction & zoom': 'interaction viewport selection hit crosshair highlight',
         'Animation': 'animation',
         'Frame & geometry': 'layout legend paths grid',
     },

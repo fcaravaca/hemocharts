@@ -221,3 +221,46 @@ test "viewport unproject inverts project" {
     let inv = project(.Linear, 42.0, 0.0, 100.0, 200.0, 0.0)
     assert vp_close(unproject(.Linear, inv, 0.0, 100.0, 200.0, 0.0), 42.0)
 }
+
+test "zoom_pan_chart zooms and pans primary and secondary axes" {
+    let primary = Series.line("A", [10.0, 20.0, 30.0, 40.0])
+    let secondary = Series.line("B", [100.0, 200.0, 300.0, 400.0])
+    secondary.secondary = true
+    let c = Chart { series: [primary, secondary], options: Options { width: 320, height: 200 } }
+
+    let same = zoom_pan_chart(c, 1.0, 0.0)
+    assert same.x.min is .None && same.y.min is .None
+
+    let base = layout(c)
+    let .Some(xm) = base.x_map else { assert false; return }
+    let .Some(ym) = base.y_map else { assert false; return }
+    let .Some(ym2) = base.y2_map else { assert false; return }
+    let z = zoom_pan_chart(c, 2.0, 0.25)
+    let .Some(zx0) = z.x.min else { assert false; return }
+    let .Some(zx1) = z.x.max else { assert false; return }
+    let .Some(zy0) = z.y.min else { assert false; return }
+    let .Some(zy1) = z.y.max else { assert false; return }
+    let .Some(zy20) = z.y2.min else { assert false; return }
+    let .Some(zy21) = z.y2.max else { assert false; return }
+    assert vp_close(zx1 - zx0, (xm.hi - xm.lo) * 0.5)
+    assert zx0 > (xm.lo + xm.hi) * 0.5 - (xm.hi - xm.lo) * 0.25
+    assert vp_close(zy1 - zy0, (ym.hi - ym.lo) * 0.5)
+    assert vp_close(zy21 - zy20, (ym2.hi - ym2.lo) * 0.5)
+}
+
+test "apply_hidden and toggle_hidden preserve at least one visible series" {
+    let c = Chart {
+        series: [Series.line("A", [1.0, 2.0]), Series.line("B", [2.0, 3.0]), Series.line("C", [3.0, 4.0])]
+    }
+    let mask: u64 = 0
+    assert toggle_hidden(mut mask, 3u64, 0u64) && mask == 1u64
+    assert toggle_hidden(mut mask, 3u64, 2u64) && mask == 5u64
+    // Series 1 is the last visible series, so hiding it is refused.
+    assert !toggle_hidden(mut mask, 3u64, 1u64) && mask == 5u64
+    // Out-of-range indices are ignored.
+    assert !toggle_hidden(mut mask, 3u64, 5u64) && mask == 5u64
+    apply_hidden(mut c, mask)
+    assert c.series[0].hidden && !c.series[1].hidden && c.series[2].hidden
+    // Showing a hidden series always succeeds.
+    assert toggle_hidden(mut mask, 3u64, 0u64) && mask == 4u64
+}

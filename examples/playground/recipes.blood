@@ -21,9 +21,7 @@ priv fn recipe_chart(index: u64, hidden: u64) -> hemocharts.Chart {
         11 => target_band()
         _ => vertical_guide()
     }
-    for i in 0u64..c.series.len() {
-        c.series[i].hidden = (hidden & (1u64 << i)) != 0u64
-    }
+    hemocharts.apply_hidden(mut c, hidden)
     c
 }
 

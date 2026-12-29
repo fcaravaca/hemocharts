@@ -540,3 +540,20 @@ test "error_band handles empty, single-point, and non-finite inputs" {
     assert f_nan.hits.len() == 1
     assert f_nan.hits[0].point == 1
 }
+
+test "histogram_bins matches histogram counts and bounds" {
+    assert histogram_bins([], 8).is_empty()
+    assert histogram_bins([std.f64.NAN, std.f64.INFINITY], 4).is_empty()
+
+    let single = histogram_bins([5.0, 5.0], 2)
+    assert single.len() == 2 && single[0].lo == 4.5 && single[1].hi == 5.5
+    assert single[0].count + single[1].count == 2
+
+    let values: Vec<f64> = [0.0, 1.0, 2.0, 3.0, 10.0]
+    let bins = histogram_bins(values, 2)
+    assert bins.len() == 2
+    assert bins[0].lo == 0.0 && bins[0].hi == 5.0 && bins[0].count == 4
+    assert bins[1].lo == 5.0 && bins[1].hi == 10.0 && bins[1].count == 1
+    let c = histogram(values, 2, Options {})
+    assert c.series[0].points[0].y == 4.0 && c.series[0].points[1].y == 1.0
+}

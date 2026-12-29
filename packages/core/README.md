@@ -155,18 +155,40 @@ if hemocharts.nearest_y(frame, mouse_x, mouse_y, 24.0) is .Some(hit) {
 }
 ```
 
-## Declarative interaction
+## Mark highlights
 
-Enable guides and tooltips on the chart. Static renderers ignore these settings,
-so SVG export stays unchanged.
+`highlight_with(mut overlay, hit, HighlightStyle { ink, accent, guide })` appends
+a non-selectable hover highlight for the primitive behind `hit`. It supports
+lines, rectangles, circles, sectors, polygons and bars with adjacent bold value
+labels. `highlight(mut overlay, hit)` uses the default dark-background colors,
+and `HighlightStyle.for_theme(theme, guide)` derives contrasting inks and an
+optional vertical crosshair from a `Theme`. Pass `guide: .Some(Crosshair { ... })`
+to draw pointer guide lines before the mark highlight (the crosshair center dot
+is suppressed automatically). Call it on a fresh copy of the frame before the
+next pointer move; appended primitives do not add hits. Use `prim_anchor(prim)`
+or `hit_anchor(frame, hit)` to locate a representative point for tooltips.
 
 ```blood
+let overlay = frame.clone()
+hemocharts.highlight_with(mut overlay, hit, hemocharts.HighlightStyle.for_theme(theme, true))
+```
+
+## Declarative interaction
+
+Enable guides, mark highlights and tooltips on the chart. Static renderers
+ignore these settings, so SVG export stays unchanged.
+
+```blood
+let theme = hemocharts.Theme.blood()
 let chart = hemocharts.Chart {
     series: [visits],
     interaction: hemocharts.Interaction {
         crosshair: true,
         tooltip: true,
-        crosshair_style: hemocharts.Crosshair { horizontal: true }
+        highlight: true,
+        crosshair_style: hemocharts.Crosshair { horizontal: true },
+        highlight_style: hemocharts.HighlightStyle.for_theme(theme),
+        tooltip_style: hemocharts.TooltipStyle.for_theme(theme)
     }
 }
 ```
@@ -174,8 +196,11 @@ let chart = hemocharts.Chart {
 `Frame.interaction` carries the settings out of `Chart.render`. Interactive hosts
 call `hemocharts.hover_hit(frame, x, y)` to resolve the pointer,
 `hemocharts.hover_text(frame, hit)` for the formatted label, and
-`hemocharts.draw_hover(mut overlay, hit, false)` to draw the guide without an
-inline tooltip. `hemocharts.ui.show(move frame)` runs that loop in a native window from a
+`hemocharts.draw_hover(mut overlay, hit, false)` to draw the guide and highlight
+without an inline tooltip. Standalone tooltips can be drawn directly with
+`tooltip(mut overlay, x, y, text)` or
+`tooltip_with(mut overlay, x, y, text, TooltipStyle.for_theme(theme))`.
+`hemocharts.ui.show(move frame)` runs that loop in a native window from a
 `provide { ui.WindowHost }` block. Browser hosts can use the same core functions
 from their Wasm module.
 

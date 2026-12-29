@@ -170,12 +170,51 @@ pub fn hbar(categories: Vec<str>, values: Vec<f64>, opts: Options, theme: Theme)
     f
 }
 
+/// One equal-width interval produced by `histogram_bins`.
+@derive(Copy)
+pub struct HistBin {
+    /// Inclusive lower bound of the bin interval.
+    pub lo: f64
+    /// Upper bound of the bin interval (inclusive on the last bin).
+    pub hi: f64
+    /// Number of finite samples falling in this bin.
+    pub count: u64
+}
+
+/// Partition finite values into `bins` equal-width intervals (clamped to [1, 200]).
+/// Returns an empty vector when `values` contains no finite numbers.
+pub fn histogram_bins(values: Vec<f64>, bins: u64) -> Vec<HistBin> {
+    let b = if bins < 1 { 1 } else if bins > 200 { 200 } else { bins }
+    let .Some((raw_lo, raw_hi)) = extent(values) else { return [] }
+    let lo = raw_lo
+    let hi = raw_hi
+    if hi <= lo {
+        lo -= 0.5
+        hi += 0.5
+    }
+    let bin_w = (hi - lo) / b.to_f64()
+    let counts = Vec.filled<u64>(b, 0u64)
+    for v in values {
+        if !std.f64.is_finite(v) { continue }
+        let idx_f = ((v - lo) / bin_w).floor()
+        let idx = if idx_f < 0.0 { 0u64 } else { idx_f.to_u64() }
+        if idx >= b { idx = b - 1 }
+        counts[idx] += 1u64
+    }
+    let out: Vec<HistBin> = Vec.with_capacity<HistBin>(b)
+    for i in 0..b {
+        let a = lo + i.to_f64() * bin_w
+        let c = lo + (i + 1).to_f64() * bin_w
+        out.push(HistBin { lo: a, hi: c, count: counts[i] })
+    }
+    out
+}
+
 /// Bin finite values into `bins` equal-width intervals (clamped to [1, 200]),
 /// returning a `.Bar` `Chart` with range labels on the categorical X axis.
 pub fn histogram(values: Vec<f64>, bins: u64, opts: Options) -> Chart {
-    let b = if bins < 1 { 1 } else if bins > 200 { 200 } else { bins }
-    let ext = extent(values)
-    let .Some((raw_lo, raw_hi)) = ext else {
+    let hbins = histogram_bins(values, bins)
+    if hbins.is_empty() {
         return Chart {
             series: [Series.bar("Count", [])],
             x: Axis { kind: .Category, categories: [] },
@@ -184,32 +223,14 @@ pub fn histogram(values: Vec<f64>, bins: u64, opts: Options) -> Chart {
             legend: false,
         }
     }
-
-    let lo = raw_lo
-    let hi = raw_hi
-    if hi <= lo {
-        lo -= 0.5
-        hi += 0.5
-    }
-    let bin_w = (hi - lo) / b.to_f64()
-
-    let counts: Vec<f64> = []
-    for _ in 0..b { counts.push(0.0) }
-    for v in values {
-        if !std.f64.is_finite(v) { continue }
-        let idx_f = ((v - lo) / bin_w).floor()
-        let idx = if idx_f < 0.0 { 0u64 } else { idx_f.to_u64() }
-        if idx >= b { idx = b - 1 }
-        counts[idx] += 1.0
-    }
-
-    let categories: Vec<str> = []
-    for i in 0..b {
-        let a = lo + i.to_f64() * bin_w
-        let c = lo + (i + 1).to_f64() * bin_w
-        let label = format_num(a, bin_w)
+    let bin_w = hbins[0].hi - hbins[0].lo
+    let counts: Vec<f64> = Vec.with_capacity<f64>(hbins.len())
+    let categories: Vec<str> = Vec.with_capacity<str>(hbins.len())
+    for hb in hbins {
+        counts.push(hb.count.to_f64())
+        let label = format_num(hb.lo, bin_w)
         label.push("-")
-        label.push(format_num(c, bin_w))
+        label.push(format_num(hb.hi, bin_w))
         categories.push(move label)
     }
 

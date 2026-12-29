@@ -463,9 +463,7 @@ priv fn bench2k_chart(s: Model, width: u64, height: u64) -> hemocharts.Chart {
         ],
         options: hemocharts.Options { width, height }
     }
-    for i in 0..chart.series.len() {
-        chart.series[i].hidden = (s.hidden & (1u64 << i)) != 0u64
-    }
+    hemocharts.apply_hidden(mut chart, s.hidden)
     chart
 }
 
@@ -486,9 +484,7 @@ priv fn bench20k_chart(s: Model, width: u64, height: u64) -> hemocharts.Chart {
         ],
         options: hemocharts.Options { width, height }
     }
-    for i in 0..chart.series.len() {
-        chart.series[i].hidden = (s.hidden & (1u64 << i)) != 0u64
-    }
+    hemocharts.apply_hidden(mut chart, s.hidden)
     chart
 }
 
@@ -529,9 +525,7 @@ priv fn time_chart(s: Model, width: u64, height: u64) -> hemocharts.Chart {
         x: hemocharts.Axis { kind: .Time, label: "UTC" },
         options: hemocharts.Options { width, height }
     }
-    for i in 0..chart.series.len() {
-        chart.series[i].hidden = (s.hidden & (1u64 << i)) != 0u64
-    }
+    hemocharts.apply_hidden(mut chart, s.hidden)
     chart
 }
 
@@ -1314,9 +1308,7 @@ priv fn base_chart(s: Model, width: u64, height: u64) -> hemocharts.Chart {
             chart.series[j].points = append_xy(chart.series[j].points, s.extra_points, s.kind, j)
         }
     }
-    for i in 0..chart.series.len() {
-        chart.series[i].hidden = (s.hidden & (1u64 << i)) != 0u64
-    }
+    hemocharts.apply_hidden(mut chart, s.hidden)
     chart
 }
 
@@ -1461,30 +1453,10 @@ priv fn frame_for_sized(s: Model, width: u64, height: u64) -> hemocharts.Frame {
     if s.zoom_level == 0 && s.pan_step == 0 {
         return chart.render(theme)
     }
-    let probe = chart.clone()
-    let base = hemocharts.layout(hemocharts.Chart { index_hits: false, ..probe })
-    let .Some(xm) = base.x_map else { return chart.render(theme) }
-    let .Some(ym) = base.y_map else { return chart.render(theme) }
-    let xw0 = hemocharts.Window { lo: xm.lo, hi: xm.hi }
-    let yw0 = hemocharts.Window { lo: ym.lo, hi: ym.hi }
-    let anchor_x = (xm.lo + xm.hi) / 2.0
-    let anchor_y = (ym.lo + ym.hi) / 2.0
     let step: f64 = 1.25
     let factor = step.pow(s.zoom_level.to_f64())
-    let xw1 = hemocharts.zoom_window(xm.kind, xw0, anchor_x, factor)
-    let yw1 = hemocharts.zoom_window(ym.kind, yw0, anchor_y, factor)
     let shift = s.pan_step.to_f64() * 0.15
-    let xw = hemocharts.pan_window(xm.kind, xw1, shift)
-    let yw = yw1
-    let view = hemocharts.view_chart(chart, xw, yw)
-    if s.kind == 12u64 {
-        let .Some(ym2) = base.y2_map else { return view.render(theme) }
-        let y2w0 = hemocharts.Window { lo: ym2.lo, hi: ym2.hi }
-        let y2w = hemocharts.zoom_window(ym2.kind, y2w0, (ym2.lo + ym2.hi) / 2.0, factor)
-        view.y2.min = .Some(y2w.lo)
-        view.y2.max = .Some(y2w.hi)
-    }
-    view.render(theme)
+    hemocharts.zoom_pan_chart(chart, factor, shift).render(theme)
 }
 
 priv fn frame_for(s: Model, width: u64) -> hemocharts.Frame {
@@ -2119,18 +2091,6 @@ priv fn pick_chart_hit(frame: hemocharts.Frame, px: f64, py: f64, x_sweep: bool)
     if hemocharts.hit_test(frame, px, py, 5.0) is .Some(h) { return .Some(h) }
     if !x_sweep { return .None }
     hemocharts.nearest_x(frame, px, py, 36.0)
-}
-
-priv fn append_tooltip(mut f: hemocharts.Frame, ax: f64, ay: f64, label: str, text_width: f64, dark: bool) {
-    let tw = std.num.min(f.width.to_f64() - 8.0, text_width + 10.0)
-    let right = ax + 10.0
-    let x = if right + tw > f.width.to_f64() - 4.0 { std.num.max(4.0, ax - tw - 10.0) } else { right }
-    let y = std.num.clamp(ay - 9.0, 4.0, f.height.to_f64() - 22.0)
-    f.prims.push(.Rect { x, y, w: tw, h: 18.0, width: 1.0,
-        stroke: if dark { "#4a4640" } else { "#c8c3ba" },
-        fill: if dark { "#141312" } else { "#faf8f5" } })
-    f.prims.push(.Text { x: x + 5.0, y: y + 12.0, text: label.clone(), size: 10.0,
-        fill: if dark { "#e3e1dd" } else { "#090909" }, anchor: .Start })
 }
 
 priv fn code_lines(s: Model) -> Vec<str> {
@@ -2822,11 +2782,12 @@ impl ui.App<Msg> for Model {
                 if s.chart_buffer != 0u64 {
                     if hover is .Some(hit) && hit.prim < frame.prims.len() {
                         let (ax, ay) = hover_anchor(frame.prims[hit.prim])
-                        let dark = p.ink.r > 0.35
                         let theme = core_theme(s.theme)
-                        append_chart_hover(mut frame, is_x_sweep_playground(s.kind), hit, dark, theme.accent.clone())
+                        hemocharts.highlight_with(mut frame, hit, hemocharts.HighlightStyle.for_theme(theme, is_x_sweep_playground(s.kind)))
                         let text_width = v.measure_text(hover_text, ui.Font.sized(10.0, ui.FACE_MONO))
-                        append_tooltip(mut frame, ax, ay, hover_text, text_width.to_f64(), dark)
+                        let tip_style = hemocharts.TooltipStyle.for_theme(theme)
+                        tip_style.text_width = text_width.to_f64()
+                        hemocharts.tooltip_with(mut frame, ax, ay, hover_text, tip_style)
                     }
                     let packed = hemocharts.web.pack_frame(frame)
                     let control = v.scope_id().child("chart_card").child("chart_area").bits
@@ -3802,69 +3763,6 @@ priv fn gallery_base_frame(st: GalleryState) -> (hemocharts.Frame, bool) {
     (move f, is_x_sweep_gallery(st.card))
 }
 
-priv fn append_chart_hover(mut f: hemocharts.Frame, x_sweep: bool, hit: hemocharts.Hit, dark: bool, accent: str) {
-    let prim_idx = hit.prim
-    if prim_idx >= f.prims.len() { return }
-    let prim = f.prims[prim_idx].clone()
-    let hi_str = if dark { "#ffffff" } else { "#090909" }
-    if x_sweep {
-        hemocharts.crosshair_with(mut f, hit, hemocharts.Crosshair {
-            color: if dark { "#ffffff30" } else { "#09090930" },
-            highlight: false
-        })
-    }
-    if prim_idx + 1u64 < f.prims.len() {
-        let next_prim = f.prims[prim_idx + 1u64].clone()
-        if prim is .Rect { x, y, w, h, .. }
-            && next_prim is .Text { x: tx, y: ty, text, size, anchor, bold: true, .. } {
-            f.prims.push(.Rect { x: x + 2.0, y: y + h - 2.0, w: std.num.max(2.0, w - 4.0), h: 2.0, fill: accent.clone() })
-            f.prims.push(.Text { x: tx, y: ty, text: text.clone(), size, fill: hi_str.clone(), anchor, bold: true })
-            return
-        }
-    }
-    match prim {
-        .Line { x1, y1, x2, y2, width, .. } => {
-            f.prims.push(.Line { x1, y1, x2, y2, stroke: hi_str.clone(), width: std.num.max(width, 2.0) + 1.5 })
-            f.prims.push(.Circle { cx: x2, cy: y2, r: 4.0, fill: hi_str.clone() })
-            f.prims.push(.Circle { cx: x2, cy: y2, r: 2.0, fill: accent.clone() })
-        }
-        .Rect { x, y, w, h, .. } => {
-            let bw = if w >= 4.0 && h >= 4.0 { 2.0 } else { 1.5 }
-            f.prims.push(.Rect { x, y, w, h: bw, fill: hi_str.clone() })
-            f.prims.push(.Rect { x, y: y + h - bw, w, h: bw, fill: hi_str.clone() })
-            f.prims.push(.Rect { x, y, w: bw, h, fill: hi_str.clone() })
-            f.prims.push(.Rect { x: x + w - bw, y, w: bw, h, fill: hi_str.clone() })
-        }
-        .Circle { cx, cy, r, fill } => {
-            f.prims.push(.Circle { cx, cy, r: r + 2.5, fill: hi_str.clone() })
-            f.prims.push(.Circle { cx, cy, r, fill: fill.clone() })
-        }
-        .Sector { cx, cy, inner, outer, start, end, fill } => {
-            let band = std.num.min(3.0, (outer - inner) * 0.25)
-            if band <= 0.0 { return }
-            f.prims.push(.Sector {
-                cx, cy, inner: outer - band, outer, start, end,
-                fill: hemocharts.contrast_ink(fill)
-            })
-        }
-        .Polygon { points, .. } => {
-            let n = points.len()
-            if n < 3u64 { return }
-            let j = n - 1u64
-            for i in 0..n {
-                let a = points[j]
-                let b = points[i]
-                f.prims.push(.Line {
-                    x1: a.x, y1: a.y, x2: b.x, y2: b.y,
-                    stroke: hi_str.clone(), width: 2.5
-                })
-                j = i
-            }
-        }
-        .Text { .. } => ()
-    }
-}
-
 @export("gallery_open")
 pub fn gallery_open(reduced: u32) -> u64 {
     std.hot.box_new<GalleryState>(GalleryState { reduced: reduced != 0u32 })
@@ -3903,7 +3801,7 @@ pub fn gallery_step(handle: u64, kind: u32, x: f64, y: f64) -> u32 {
     if handle == 0u64 { return 0u32 }
     let st = std.hot.box_take<GalleryState>(handle)
     let (f, sweep) = gallery_base_frame(st)
-    let configured = f.interaction.crosshair || f.interaction.tooltip
+    let configured = f.interaction.crosshair || f.interaction.tooltip || f.interaction.highlight
     if kind == 1u32 {
         if x < 0.0 || y < 0.0 {
             st.hover_on = false
@@ -3929,16 +3827,11 @@ pub fn gallery_step(handle: u64, kind: u32, x: f64, y: f64) -> u32 {
                 let c = if st.card >= hemocharts.gallery.COUNT {
                     recipe_chart(st.card - hemocharts.gallery.COUNT, st.hidden)
                 } else { hemocharts.gallery.chart(st.card, st.theme, st.hidden, 420u64, 240u64) }
-                let visible: u64 = 0
-                let i: u64 = 0
-                while i < c.series.len() {
-                    if !c.series[i].hidden { visible += 1u64 }
-                    i += 1u64
-                }
-                let bit = 1u64 << idx
-                if (st.hidden & bit) != 0u64 || visible > 1u64 {
-                    st.hidden = st.hidden ^ bit
+                let mask = st.hidden
+                if hemocharts.toggle_hidden(mut mask, c.series.len(), idx) {
+                    st.hidden = mask
                     if st.slot < st.cards.len() { st.cards[st.slot].hidden = st.hidden }
+                    let bit = 1u64 << idx
                     st.announcement = if (st.hidden & bit) != 0u64 { "Series hidden" } else { "Series shown" }
                     st.hover_on = false
                     let (updated, _) = gallery_base_frame(st)
@@ -3949,13 +3842,12 @@ pub fn gallery_step(handle: u64, kind: u32, x: f64, y: f64) -> u32 {
     }
     if st.hover_on && st.hover_prim < f.prims.len() {
         let th = hemocharts.gallery.theme(st.theme)
-        let dark = palette(st.theme).ink.r > 0.35
         let hit = hemocharts.Hit { series: st.hover_series, point: st.hover_point, prim: st.hover_prim }
         if configured {
             hemocharts.draw_hover(mut f, hit, false)
             st.announcement = hemocharts.hover_text(f, hit)
         } else {
-            append_chart_hover(mut f, sweep, hit, dark, th.accent.clone())
+            hemocharts.highlight_with(mut f, hit, hemocharts.HighlightStyle.for_theme(th, sweep))
         }
     }
     let packed = hemocharts.web.pack_frame(f)
@@ -4487,10 +4379,10 @@ test "sector hover stays inside the selected ring on radial charts" {
         let checked: u64 = 0
         for hit in hits {
             let .Sector { inner, outer, start, end, fill, .. } = f.prims[hit.prim] else { continue }
-            let expected = hemocharts.contrast_ink(fill)
-            for dark in [true, false] {
+            let expected = hemocharts.with_alpha(hemocharts.contrast_ink(fill), 0xb3u64)
+            for th in [hemocharts.Theme.blood(), hemocharts.Theme.light()] {
                 let first = f.prims.len()
-                append_chart_hover(mut f, false, hit, dark, "#ff4057")
+                hemocharts.highlight_with(mut f, hit, hemocharts.HighlightStyle.for_theme(th, false))
                 assert f.prims.len() == first + 1
                 let .Sector { inner: lo, outer: hi, start: a, end: b, fill: ink, .. } = f.prims[first] else { assert false; return }
                 assert lo > inner && lo < hi && hi == outer
@@ -4534,7 +4426,7 @@ test "cookbook currency area picks by x away from the point, bars stay direct" {
     let .Some(hit) = pick_chart_hit(f, x, y - 25.0, sweep) else { assert false; return }
     assert hit.point == 1u64
     let before = f.prims.len()
-    append_chart_hover(mut f, sweep, hit, true, "#ff4057")
+    hemocharts.highlight_with(mut f, hit, hemocharts.HighlightStyle.for_theme(hemocharts.Theme.blood(), sweep))
     assert f.prims[before] is .Line { x1, x2, y1, y2, .. } && x1 == x2 && y2 - y1 > 25.0
 }
 

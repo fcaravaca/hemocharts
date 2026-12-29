@@ -1,0 +1,144 @@
+namespace hemocharts
+
+priv fn highlight_fixture() -> Frame {
+    Frame {
+        width: 240, height: 120,
+        x_map: .Some(AxisMap { kind: .Linear, lo: 0.0, hi: 1.0, start: 10.0, end: 230.0 }),
+        y_map: .Some(AxisMap { kind: .Linear, lo: 0.0, hi: 1.0, start: 100.0, end: 20.0 }),
+        prims: [
+            .Line { x1: 20.0, y1: 80.0, x2: 60.0, y2: 40.0, stroke: "#ff4057", width: 2.0 },
+            .Rect { x: 80.0, y: 20.0, w: 30.0, h: 60.0, fill: "#ff4057" },
+            .Text { x: 95.0, y: 16.0, text: "42", size: 10.0, fill: "#ffffff", anchor: .Middle, bold: true },
+            .Circle { cx: 150.0, cy: 40.0, r: 5.0, fill: "#4dabf7" },
+            .Sector { cx: 180.0, cy: 80.0, inner: 20.0, outer: 40.0, start: 0.0, end: 1.5, fill: "#e3e1dd" },
+            .Polygon { points: [
+                Point { x: 200.0, y: 20.0 }, Point { x: 220.0, y: 40.0 },
+                Point { x: 200.0, y: 60.0 }
+            ], fill: "#8f8c86" },
+            .Rect { x: 10.0, y: 10.0, w: 3.0, h: 3.0, fill: "#ff4057" }
+        ],
+        hits: [
+            Hit { series: 0, point: 0, prim: 0 },
+            Hit { series: 0, point: 0, prim: 1 },
+            Hit { series: 0, point: 0, prim: 3 },
+            Hit { series: 0, point: 0, prim: 4 },
+            Hit { series: 0, point: 0, prim: 5 },
+            Hit { series: 0, point: 0, prim: 6 }
+        ]
+    }
+}
+
+test "highlight appends non-selectable marks for every primitive kind" {
+    let base = highlight_fixture()
+    let n = base.prims.len()
+    let f = base.clone()
+    highlight(mut f, f.hits[0])
+    assert f.prims.len() == n + 3u64 && f.hits.len() == base.hits.len()
+    let .Line { stroke, width, .. } = f.prims[n] else { assert false; return }
+    assert stroke == "#ffffff" && width == 3.5
+    let .Circle { r: r1, fill: fill1, .. } = f.prims[n + 1u64] else { assert false; return }
+    assert r1 == 4.0 && fill1 == "#ffffff"
+    let .Circle { r: r2, fill: fill2, .. } = f.prims[n + 2u64] else { assert false; return }
+    assert r2 == 2.0 && fill2 == "#ff4057"
+
+    let r = base.clone()
+    highlight(mut r, r.hits[1])
+    assert r.prims.len() == n + 2u64
+    let .Rect { h, fill, .. } = r.prims[n] else { assert false; return }
+    assert h == 2.0 && fill == "#ff4057"
+    assert r.prims[n + 1u64] is .Text { fill: "#ffffff", bold: true, .. }
+
+    let c = base.clone()
+    highlight(mut c, c.hits[2])
+    let .Circle { r: halo, fill: halo_fill, .. } = c.prims[n] else { assert false; return }
+    assert halo == 7.5 && halo_fill == "#ffffff"
+    let .Circle { r: core_r, fill: core_fill, .. } = c.prims[n + 1u64] else { assert false; return }
+    assert core_r == 5.0 && core_fill == "#4dabf7"
+
+    let s = base.clone()
+    highlight(mut s, s.hits[3])
+    let .Sector { inner, outer, fill: band_fill, .. } = s.prims[n] else { assert false; return }
+    assert inner == 37.0 && outer == 40.0
+    assert band_fill == with_alpha(contrast_ink("#e3e1dd"), 0xb3u64)
+
+    let p = base.clone()
+    highlight(mut p, p.hits[4])
+    assert p.prims.len() == n + 3u64
+    let .Line { stroke: edge, width: edge_w, .. } = p.prims[n] else { assert false; return }
+    assert edge == "#ffffff" && edge_w == 2.5
+
+    let plain = base.clone()
+    highlight(mut plain, plain.hits[5])
+    assert plain.prims.len() == n + 4u64
+    let .Rect { h: border_w, fill: border_fill, .. } = plain.prims[n] else { assert false; return }
+    assert border_w == 1.5 && border_fill == "#ffffff"
+
+    let missing = base.clone()
+    highlight(mut missing, Hit { series: 0, point: 0, prim: 99 })
+    assert missing.prims.len() == n
+}
+
+test "highlight_with applies style colors, guide and label accents" {
+    let base = highlight_fixture()
+    let n = base.prims.len()
+    let f = base.clone()
+    highlight_with(mut f, f.hits[2], HighlightStyle {
+        ink: "#090909", accent: "#e84c61",
+        guide: .Some(Crosshair { color: "#ffffff30" })
+    })
+    assert f.prims.len() == n + 3u64
+    let .Line { x1, x2, .. } = f.prims[n] else { assert false; return }
+    assert x1 == 150.0 && x2 == 150.0
+    let .Circle { r: halo, fill: halo_fill, .. } = f.prims[n + 1u64] else { assert false; return }
+    assert halo == 7.5 && halo_fill == "#090909"
+    let .Circle { r: core_r, fill: core_fill, .. } = f.prims[n + 2u64] else { assert false; return }
+    assert core_r == 5.0 && core_fill == "#4dabf7"
+
+    let b = base.clone()
+    highlight_with(mut b, b.hits[1], HighlightStyle { ink: "#090909", accent: "#e84c61", guide: .None })
+    let .Rect { fill: underline, .. } = b.prims[n] else { assert false; return }
+    assert underline == "#e84c61"
+    assert b.prims[n + 1u64] is .Text { fill: "#090909", .. }
+
+    let narrow = Frame {
+        width: 40, height: 40,
+        prims: [
+            .Rect { x: 10.0, y: 10.0, w: 3.0, h: 20.0, fill: "#ff4057" },
+            .Text { x: 11.5, y: 8.0, text: "3", size: 9.0, fill: "#ffffff", anchor: .Middle, bold: true }
+        ]
+    }
+    highlight(mut narrow, Hit { series: 0, point: 0, prim: 0 })
+    let .Rect { x: ux, w: uw, .. } = narrow.prims[2] else { assert false; return }
+    assert ux >= 10.0 && ux + uw <= 13.0 && uw > 0.0
+
+    let txt = base.clone()
+    let text_hit = Hit { series: 0, point: 0, prim: 2 }
+    highlight(mut txt, text_hit)
+    assert txt.prims.len() == n
+
+    let degenerate = Frame {
+        width: 10, height: 10,
+        prims: [
+            .Sector { cx: 5.0, cy: 5.0, inner: 2.0, outer: 2.0, start: 0.0, end: 1.0, fill: "#ffffff" },
+            .Polygon { points: [Point { x: 0.0, y: 0.0 }, Point { x: 1.0, y: 1.0 }], fill: "#ffffff" }
+        ]
+    }
+    highlight(mut degenerate, Hit { series: 0, point: 0, prim: 0 })
+    highlight(mut degenerate, Hit { series: 0, point: 0, prim: 1 })
+    assert degenerate.prims.len() == 2u64
+}
+
+test "HighlightStyle.for_theme derives contrasting ink, accent and optional guide" {
+    let dark = HighlightStyle.for_theme(Theme.blood(), true)
+    assert dark.ink == "#ffffff" && dark.accent == "#ff4057"
+    let .Some(dg) = dark.guide else { assert false; return }
+    assert dg.color == "#ffffff30" && !dg.highlight
+
+    let light = HighlightStyle.for_theme(Theme.blood_paper(), true)
+    assert light.ink == "#090909" && light.accent == "#ff4057"
+    let .Some(lg) = light.guide else { assert false; return }
+    assert lg.color == "#09090930" && !lg.highlight
+
+    let plain = HighlightStyle.for_theme(Theme.light())
+    assert plain.ink == "#090909" && plain.guide is .None
+}

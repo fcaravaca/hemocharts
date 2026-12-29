@@ -613,7 +613,7 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
     let y2 = AxisMap { kind: c.y2.kind, lo: yr2.lo, hi: yr2.hi, start: bottom, end: top }
     let frame = Frame {
         width, height, prims: move prims, legend_items: move items,
-        interaction: c.interaction.clone(), tooltip_labels: build_tooltips(c),
+        interaction: resolve_interaction(c.interaction, ink), tooltip_labels: build_tooltips(c),
         x_map: .Some(AxisMap { kind: x_kind, lo: x_lo, hi: x_hi, start: left, end: right }),
         y_map: .Some(y1), y2_map: if dual { .Some(y2) } else { .None }
     }

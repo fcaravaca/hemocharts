@@ -148,3 +148,34 @@ pub fn view_chart(c: Chart, x: Window, y: Window) -> Chart {
     out.y.max = .Some(y.hi)
     out
 }
+
+priv fn vp_mid(kind: AxisType, lo: f64, hi: f64) -> f64 {
+    if kind is .Log { 0.0 } else { (lo + hi) * 0.5 }
+}
+
+/// Copy a chart zoomed around its data midpoints and panned by fractional
+/// window shifts (`pan_x`, `pan_y`). Scales secondary `y2` axes together with
+/// `y`. Returns an unchanged copy when no zoom/pan applies or axes are absent.
+pub fn zoom_pan_chart(c: Chart, factor: f64, pan_x: f64, pan_y: f64 = 0.0) -> Chart {
+    if (!vp_finite(factor) || factor <= 0.0 || factor == 1.0)
+        && (!vp_finite(pan_x) || pan_x == 0.0)
+        && (!vp_finite(pan_y) || pan_y == 0.0) {
+        return c.clone()
+    }
+    let probe = c.clone()
+    let base = layout(Chart { index_hits: false, ..probe })
+    let .Some(xm) = base.x_map else { return c.clone() }
+    let .Some(ym) = base.y_map else { return c.clone() }
+    let xw0 = Window { lo: xm.lo, hi: xm.hi }
+    let yw0 = Window { lo: ym.lo, hi: ym.hi }
+    let xw = pan_window(xm.kind, zoom_window(xm.kind, xw0, vp_mid(xm.kind, xm.lo, xm.hi), factor), pan_x)
+    let yw = pan_window(ym.kind, zoom_window(ym.kind, yw0, vp_mid(ym.kind, ym.lo, ym.hi), factor), pan_y)
+    let out = view_chart(c, xw, yw)
+    if base.y2_map is .Some(ym2) {
+        let y2w0 = Window { lo: ym2.lo, hi: ym2.hi }
+        let y2w = pan_window(ym2.kind, zoom_window(ym2.kind, y2w0, vp_mid(ym2.kind, ym2.lo, ym2.hi), factor), pan_y)
+        out.y2.min = .Some(y2w.lo)
+        out.y2.max = .Some(y2w.hi)
+    }
+    out
+}
