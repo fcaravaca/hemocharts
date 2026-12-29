@@ -46,6 +46,7 @@ pub fn api_shell() -> str {
 @media(max-width:1050px){.packages{position:static}.reference .source{float:none;margin-left:12px}}
 </style></head><body id="top"><header class="topbar">"##)
     s.push(brand())
+    s.push("<span class=\"top-meta\">Pre-1.0</span>\n")
     s.push(nav("api"))
     s.push(r##"</header><main class="reference">
 <div class="packages" aria-label="Packages"><!--tabs--></div>

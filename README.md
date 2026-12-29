@@ -3,9 +3,9 @@
 </p>
 
 > [!NOTE]
-> **Pre-1.0 (active development).** Core scales, projections, statistical builders, and exporters are verified by 518 Blood tests and a 34-check independent Python numerical oracle (`examples/qa/verify_oracle.py` against NumPy, SciPy, Decimal, and UTC), though APIs may still evolve before `1.0`.
+> **Pre-1.0 (active development).** Core scales, projections, statistical builders, and exporters are verified by the Blood test suite and an independent Python numerical oracle (`examples/qa/verify_oracle.py` against NumPy, SciPy, Decimal, and UTC), though APIs may still evolve before `1.0`.
 >
-> **Blood compatibility:** Blood itself is in active pre-1.0 development and upstream language/stdlib changes may break this repository. **Last tested Blood version:** `0.0.26` (518 Blood tests and 34 numerical oracle checks passing).
+> **Blood compatibility:** Blood itself is in active pre-1.0 development and upstream language/stdlib changes may break this repository. **Last tested Blood version:** `0.0.26`.
 >
 > **Live docs & WebAssembly playground:** https://fcaravaca.github.io/hemocharts/
 

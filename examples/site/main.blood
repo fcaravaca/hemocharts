@@ -13,7 +13,7 @@ pub fn esc(s: str) -> str {
 
 // Shared brand lockup used across all site pages.
 pub fn brand() -> str {
-    "<span class=\"brand-lockup\"><a class=\"brand\" href=\"./index.html\"><img src=\"./favicon.svg\" alt=\"\" width=\"22\" height=\"22\">${PROJECT_NAME}</a><span class=\"slash\"> / </span><a class=\"brand-tool\" href=\"https://github.com/anomalyco/blood\" target=\"_blank\" rel=\"noopener noreferrer\">BLOOD ${hemocharts.BLOOD_VERSION}</a></span>"
+    "<span class=\"brand-lockup\"><a class=\"brand\" href=\"./index.html\"><img src=\"./favicon.svg\" alt=\"\" width=\"22\" height=\"22\">${PROJECT_NAME}</a><span class=\"brand-version\">${hemocharts.VERSION}</span><span class=\"slash\"> / </span><a class=\"brand-tool\" href=\"https://github.com/anomalyco/blood\" target=\"_blank\" rel=\"noopener noreferrer\">BLOOD ${hemocharts.BLOOD_VERSION}</a></span>"
 }
 
 // Shared top navigation across all editorial site pages.
@@ -119,6 +119,7 @@ pub fn styles() -> str {
     s.push(".brand-lockup{display:inline-flex;align-items:center;gap:0;line-height:1;white-space:nowrap}\n")
     s.push(".brand,.brand-tool{display:inline-flex;align-items:center;gap:9px;font-weight:700;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#fff;text-decoration:none;white-space:nowrap}\n")
     s.push(".brand img{display:block;width:22px;height:22px;flex:none}\n")
+    s.push(".brand-version{margin-left:7px;font-size:10px;font-weight:600;letter-spacing:.12em;color:#a8a39c}\n")
     s.push(".brand-lockup .slash,.hero-fig .textlink{color:#ff4057}\n")
     s.push(".brand-lockup a:hover{color:#ff4057}\n")
     s.push(".top-meta{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:#8f8c86;white-space:nowrap}\n")
@@ -1323,6 +1324,7 @@ pub fn examples_html(source: str = "") -> str {
 
     s.push("<header class=\"topbar\">\n")
     s.push("${brand()}\n")
+    s.push("<span class=\"top-meta\">Pre-1.0</span>\n")
     s.push(nav("cookbook"))
     s.push(r##"</header>
 <main id="top" class="wrap">
@@ -1410,7 +1412,7 @@ pub fn site_html() -> str {
     // Sticky navigation
     s.push("<header class=\"topbar\">\n")
     s.push("${brand()}\n")
-    s.push("<span class=\"top-meta\">v${hemocharts.VERSION} · Pre-1.0</span>\n")
+    s.push("<span class=\"top-meta\">Pre-1.0</span>\n")
     s.push(nav(""))
     s.push("</header>\n")
 
@@ -1421,7 +1423,7 @@ pub fn site_html() -> str {
     s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>v${hemocharts.VERSION}</span><span class=\"badge\">Pre-1.0</span><span class=\"rule\"></span><span>Pure Blood core · thin JS host · 1 shared Wasm instance</span></div>\n")
     s.push("<h1 class=\"display\">A zero-dependency charting <em>IR</em> and renderer suite written in <em>Blood</em>.</h1>\n")
     s.push("<p class=\"hero-lede\">${PROJECT_NAME} turns data into a renderer-independent <code>Frame</code> of drawing primitives in pure Blood, then paints it as standalone SVG or native vector geometry on Canvas 2D. 41 live interactive Wasm charts in six families, four themes, customizable fill patterns, eased animations and a live WebAssembly playground — layout, scales and hit-testing run in Blood WebAssembly, with a thin vanilla JS bridge to Canvas 2D and browser events.</p>\n")
-    s.push("<p class=\"hero-warn\"><strong>Pre-1.0.</strong> Core scales, projections, statistical builders and exporters are verified in CI against 518 Blood tests and a 34-check NumPy/SciPy/Decimal/UTC numerical oracle, though APIs may still evolve before 1.0.</p>\n")
+    s.push("<p class=\"hero-warn\"><strong>Pre-1.0.</strong> Core scales, projections, statistical builders and exporters are verified in CI by the Blood test suite and a NumPy/SciPy/Decimal/UTC numerical oracle, though APIs may still evolve before 1.0.</p>\n")
     s.push("<div class=\"cta-row\">\n")
     s.push("<a class=\"btn\" href=\"#playground\">Try Live Playground</a>\n")
     s.push("<a class=\"btn alt\" href=\"./examples.html\">Open Cookbook →</a>\n")
@@ -1540,7 +1542,7 @@ pub fn site_html() -> str {
     s.push("<li><span>Reveal</span> &amp; <span>interpolate_eased</span> animations</li>\n")
     s.push("<li><span>hit_test</span>, <span>select_rect</span>, zoom &amp; pan</li>\n")
     s.push("<li><span>Wasm32</span> Canvas 2D playground, SVG/PNG/PDF exporters</li>\n")
-    s.push("<li><span>Verified core</span> — 400+ Blood tests + 14-check NumPy/SciPy/Decimal/UTC numerical oracle in CI</li>\n")
+    s.push("<li><span>Verified core</span> — Blood test suite + NumPy/SciPy/Decimal/UTC numerical oracle in CI</li>\n")
     s.push("</ul></div>\n")
     s.push("<div class=\"status-card\"><h3>Pre-1.0 caveats</h3><ul>\n")
     s.push("<li>Active <span>Blood ${hemocharts.BLOOD_VERSION}</span> project (v${hemocharts.VERSION}); APIs may still evolve before 1.0</li>\n")
@@ -1775,13 +1777,13 @@ pub fn benchmark_html() -> str {
 
     s.push("<header class=\"topbar\">\n")
     s.push("${brand()}\n")
-    s.push("<span class=\"top-meta\">v${hemocharts.VERSION} · Pre-1.0</span>\n")
+    s.push("<span class=\"top-meta\">Pre-1.0</span>\n")
     s.push(nav("demos"))
     s.push("</header>\n")
 
     s.push("<main id=\"top\" class=\"wrap\">\n")
     s.push("<section class=\"bench-intro\">\n")
-    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>BENCHMARK</span><span class=\"badge\">4 ENGINES</span><span class=\"rule\"></span><span>Blood 0.0.26 · 1 shared dataset</span></div>\n")
+    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>BENCHMARK</span><span class=\"badge\">4 ENGINES</span><span class=\"rule\"></span><span>Blood ${hemocharts.BLOOD_VERSION} · 1 shared dataset</span></div>\n")
     s.push("<h1 class=\"display\">Four engines, one <em>dataset</em>.</h1>\n")
     s.push("<p class=\"hero-lede\">A live in-browser comparison of <code>hemocharts Wasm</code>, <code>Chart.js 4.4.9</code>, <code>ECharts 5.6.0</code> and <code>uPlot 1.6.32</code> on the exact same deterministic scatter/bubble coordinates. Pick a size, press Run, and watch each card paint its own real Canvas 2D surface one at a time — no CPU contention, no precomputed numbers.</p>\n")
     s.push("<p class=\"hero-warn\"><strong>Honest numbers only.</strong> Timings come from your browser on this machine; they are not a cross-browser leaderboard. Read the methodology below before comparing columns.</p>\n")
@@ -1880,16 +1882,16 @@ pub fn demos_html() -> str {
 
     s.push("<header class=\"topbar\">\n")
     s.push("${brand()}\n")
-    s.push("<span class=\"top-meta\">v${hemocharts.VERSION} · Pre-1.0</span>\n")
+    s.push("<span class=\"top-meta\">Pre-1.0</span>\n")
     s.push(nav("demos"))
     s.push("</header>\n")
 
     s.push("<main id=\"top\" class=\"wrap\">\n")
     s.push("<section class=\"demos-intro\">\n")
-    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>DEMOS</span><span class=\"badge\">LIVE</span><span class=\"rule\"></span><span>Blood 0.0.26</span></div>\n")
+    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>DEMOS</span><span class=\"badge\">LIVE</span><span class=\"rule\"></span><span>Blood ${hemocharts.BLOOD_VERSION}</span></div>\n")
     s.push("<h1 class=\"display\">Interactive <em>demos</em></h1>\n")
     s.push("<p class=\"hero-lede\">Explore the Wasm playground, stream data through four chart engines, or brush points to update a linked histogram. Try animated materials in the FX playground.</p>\n")
-    s.push("<p class=\"hero-warn\"><strong>Note on timings.</strong> These demos run live in Blood 0.0.26 WebAssembly. Timings are measured locally in your browser, not on a calibrated leaderboard.</p>\n")
+    s.push("<p class=\"hero-warn\"><strong>Note on timings.</strong> These demos run live in Blood ${hemocharts.BLOOD_VERSION} WebAssembly. Timings are measured locally in your browser, not on a calibrated leaderboard.</p>\n")
     s.push("</section>\n")
 
     s.push("<section class=\"section\" id=\"demos\">\n")
@@ -1940,6 +1942,8 @@ test "all docs pages share the five-link editorial navigation" {
         assert page.contains("href=\"https://github.com/fcaravaca/hemocharts\"")
         assert page.contains(">GitHub ↗</a>")
         assert page.contains("<img src=\"./favicon.svg\" alt=\"\" width=\"22\" height=\"22\">")
+        assert page.contains("<span class=\"brand-version\">${hemocharts.VERSION}</span>")
+        assert page.contains("BLOOD ${hemocharts.BLOOD_VERSION}</a>")
         let nav_part = page.split("<nav aria-label=\"Pages\">")[1u64].split("</nav>")[0u64]
         assert !nav_part.contains(">Showcase</a>")
         assert nav_part.contains(">API</a>")

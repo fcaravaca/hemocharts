@@ -91,13 +91,13 @@ pub fn dashboard_html() -> str {
 
     s.push("<header class=\"topbar\">\n")
     s.push("${brand()}\n")
-    s.push("<span class=\"top-meta\">v${hemocharts.VERSION} · Pre-1.0</span>\n")
+    s.push("<span class=\"top-meta\">Pre-1.0</span>\n")
     s.push(nav("demos"))
     s.push("</header>\n")
 
     s.push("<main id=\"top\" class=\"wrap\">\n")
     s.push("<section class=\"dash-intro\">\n")
-    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>OBSERVABILITY DASHBOARD</span><span class=\"badge\">6 LINKED FRAMES</span><span class=\"rule\"></span><span>Blood 0.0.26 · Pure Core Wasm</span></div>\n")
+    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>OBSERVABILITY DASHBOARD</span><span class=\"badge\">6 LINKED FRAMES</span><span class=\"rule\"></span><span>Blood ${hemocharts.BLOOD_VERSION} · Pure Core Wasm</span></div>\n")
     s.push("<h1 class=\"display\">Six views, one <em>Wasm core</em>.</h1>\n")
     s.push("<p class=\"hero-lede\">A cross-filtered European edge telemetry workbench built entirely with <code>hemocharts</code> compiled to WebAssembly. Click any service bar, violin group, European country, or mesh node to filter all six charts in sub-millisecond time, switch metrics or graph layouts inline, and toggle themes live.</p>\n")
     s.push("</section>\n")

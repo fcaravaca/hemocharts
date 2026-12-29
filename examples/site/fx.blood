@@ -27,6 +27,7 @@ pub fn fx_html() -> str {
 @media(max-width:760px){.fx{padding:22px 0}html{scroll-padding-top:115px}}
 </style></head><body><header class="topbar">"##)
     s.push(brand())
+    s.push("<span class=\"top-meta\">Pre-1.0</span>\n")
     s.push(nav("fx"))
     s.push(r##"</header>
 <main class="wrap" id="top">
