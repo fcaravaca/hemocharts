@@ -481,3 +481,76 @@ test "YBand and XBand render behind series while labels and Callout render on to
     assert layout_find_text(f, "Window").is_some()
     assert layout_find_text(f, "Peak 44").is_some()
 }
+
+test "bar chart error bars expand Y domain, align to grouped slots and clear bar labels" {
+    let a = Series.bar("A", [20.0, 41.0]).with_errors([4.0, 15.0])
+    a.bar_labels = true
+    a.error_color = "#ffe6a3"
+    let b = Series.bar("B", [30.0, 25.0]).with_error_bars([
+        ErrorBar { lo: 24.0, hi: 36.0 },
+        ErrorBar { lo: std.f64.NAN, hi: 30.0 }
+    ])
+    let f = Chart {
+        series: [a, b],
+        x: Axis { kind: .Category, categories: ["Q1", "Q2"] },
+        options: Options { width: 420, height: 240 }
+    }.render(Theme.blood())
+    // Y domain expands past 41 + 15 = 56 to include the tallest error cap.
+    let .Some(ym) = f.y_map else { assert false; return }
+    assert ym.hi >= 56.0
+    // Series A has 2 error bars (6 lines in #ffe6a3); Series B has 1 valid error bar (3 lines in Theme.blood().text).
+    let a_lines: u64 = 0
+    let b_lines: u64 = 0
+    let top_cap_y: f64 = 999.0
+    for p in f.prims {
+        if p is .Line { x1, y1, x2, y2, stroke, .. } {
+            if stroke == "#ffe6a3" {
+                a_lines += 1u64
+                if y1 == y2 && y1 < top_cap_y { top_cap_y = y1 }
+            }
+            if stroke == "#e3e1dd" { b_lines += 1u64 }
+        }
+    }
+    assert a_lines == 6u64
+    assert b_lines == 3u64
+    // Grouped bars remain selectable (4 hits) and error bar lines add no hits.
+    assert f.hits.len() == 4u64
+    // Bar label "41" sits above the upper error cap (smaller screen Y).
+    let .Some((_, ly, _)) = layout_find_text(f, "41") else { assert false; return }
+    assert ly < top_cap_y
+}
+
+test "line error bars support asymmetric bounds and skip non-positive log bounds" {
+    let s = Series.line("Latency", [10.0, 20.0]).with_error_bars([
+        ErrorBar { lo: 6.0, hi: 18.0 },
+        ErrorBar { lo: 15.0, hi: 32.0 }
+    ])
+    s.error_color = "#38bdf8"
+    let f = Chart {
+        series: [s],
+        options: Options { width: 320, height: 200 }
+    }.render(Theme.blood())
+    let .Some(ym) = f.y_map else { assert false; return }
+    assert ym.lo <= 6.0 && ym.hi >= 32.0
+    let eb_lines: u64 = 0
+    for p in f.prims {
+        if p is .Line { stroke, .. } && stroke == "#38bdf8" { eb_lines += 1u64 }
+    }
+    assert eb_lines == 6u64
+
+    let log_s = Series.line("Log", [10.0, 100.0]).with_error_bars([
+        ErrorBar { lo: -2.0, hi: 15.0 },
+        ErrorBar { lo: 50.0, hi: 150.0 }
+    ])
+    log_s.error_color = "#38bdf8"
+    let lf = Chart {
+        series: [log_s],
+        y: Axis { kind: .Log },
+        options: Options { width: 320, height: 200 }
+    }.render(Theme.blood())
+    let log_eb: u64 = 0
+    for p in lf.prims {
+        if p is .Line { stroke, .. } && stroke == "#38bdf8" { log_eb += 1u64 }
+    }
+    assert log_eb == 3u64
+}

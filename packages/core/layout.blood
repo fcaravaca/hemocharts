@@ -120,7 +120,17 @@ priv fn collect_y(c: Chart, secondary: bool, kind: AxisType, bounds: Vec<Vec<(f6
                 let (_, end) = bounds[j][i]
                 y = end
             }
-            if !(kind is .Log) || y > 0.0 { ys.push(y) }
+            if kind is .Log && y <= 0.0 { continue }
+            ys.push(y)
+            if i < s.error_bars.len() {
+                let eb = s.error_bars[i]
+                if std.f64.is_finite(eb.lo) && std.f64.is_finite(eb.hi) {
+                    if !(kind is .Log) || (eb.lo > 0.0 && eb.hi > 0.0) {
+                        ys.push(eb.lo)
+                        ys.push(eb.hi)
+                    }
+                }
+            }
         }
     }
     ys
@@ -303,6 +313,28 @@ priv fn is_top_segment(c: Chart, j: u64, i: u64) -> bool {
     true
 }
 
+priv fn error_bar_ink(s: Series, ink: Theme) -> str {
+    if !s.error_color.is_empty() { return s.error_color.clone() }
+    if !ink.text.is_empty() { return ink.text.clone() }
+    s.color.clone()
+}
+
+priv fn draw_error_bar(mut f: Frame, b: Plot, j: u64, i: u64, cx: f64, eb: ErrorBar, cap: f64, color: str) {
+    if !std.f64.is_finite(cx) || cx < b.left || cx > b.right { return }
+    if !std.f64.is_finite(eb.lo) || !std.f64.is_finite(eb.hi) { return }
+    let lo = std.num.min(eb.lo, eb.hi)
+    let hi = std.num.max(eb.lo, eb.hi)
+    if b.y is .Log && (lo <= 0.0 || hi <= 0.0) { return }
+    let y_lo = b.py(lo)
+    let y_hi = b.py(hi)
+    let w = 1.5
+    push_visible(mut f, .Line { x1: cx, y1: y_lo, x2: cx, y2: y_hi, stroke: color.clone(), width: w }, j, i, b, false)
+    if cap > 0.0 {
+        push_visible(mut f, .Line { x1: cx - cap, y1: y_hi, x2: cx + cap, y2: y_hi, stroke: color.clone(), width: w }, j, i, b, false)
+        push_visible(mut f, .Line { x1: cx - cap, y1: y_lo, x2: cx + cap, y2: y_lo, stroke: color.clone(), width: w }, j, i, b, false)
+    }
+}
+
 priv fn draw_bars(mut f: Frame, ink: Theme, c: Chart, j: u64, s: Series, b: Plot,
     bounds: Vec<Vec<(f64, f64)>>, bar_slots: Vec<u64>, bar_slot_total: u64) {
     let slot = bar_slots[j]
@@ -310,9 +342,11 @@ priv fn draw_bars(mut f: Frame, ink: Theme, c: Chart, j: u64, s: Series, b: Plot
     let group = (b.right - b.left) * 0.8 / (b.xh - b.xl)
     let w = group / slots.to_f64()
     let pat_ink = if ink.pattern_ink.is_empty() { ink.background.clone() } else { ink.pattern_ink.clone() }
+    let eb_ink = error_bar_ink(s, ink)
+    let eb_cap = std.num.min(6.0, w * 0.25)
     for i in 0..s.points.len() {
         let (start, end) = bounds[j][i]
-        if b.y is .Log && end <= 0.0 { continue }
+        if !std.f64.is_finite(end) || (b.y is .Log && end <= 0.0) { continue }
         let x = b.px(i.to_f64()) - group / 2.0 + slot.to_f64() * w
         let base = b.py(start).clamp(b.top, b.bottom)
         let y = b.py(end).clamp(b.top, b.bottom)
@@ -325,10 +359,23 @@ priv fn draw_bars(mut f: Frame, ink: Theme, c: Chart, j: u64, s: Series, b: Plot
                 pattern: ink.pattern, pattern_ink: pat_ink.clone(), pattern_scale: ink.pattern_scale
             }, j, i, b, true)
         }
+        let label_y = y
+        if i < s.error_bars.len() {
+            let eb = s.error_bars[i]
+            draw_error_bar(mut f, b, j, i, x + w / 2.0, eb, eb_cap, eb_ink.clone())
+            if std.f64.is_finite(eb.lo) && std.f64.is_finite(eb.hi) {
+                let hi = std.num.max(eb.lo, eb.hi)
+                let lo = std.num.min(eb.lo, eb.hi)
+                if !(b.y is .Log) || (lo > 0.0 && hi > 0.0) {
+                    if y > base { label_y = std.num.max(y, b.py(lo).clamp(b.top, b.bottom)) }
+                    else { label_y = std.num.min(y, b.py(hi).clamp(b.top, b.bottom)) }
+                }
+            }
+        }
         if s.bar_labels && end >= b.yl && end <= b.yh {
             let text = ""
             std.text.push_f64_trimmed(mut text, s.points[i].y, 2)
-            let baseline = if !s.stack.is_empty() { (base + y) / 2.0 + 3.0 } else if y > base { y + 12.0 } else { y - 5.0 }
+            let baseline = if !s.stack.is_empty() { (base + y) / 2.0 + 3.0 } else if y > base { label_y + 12.0 } else { label_y - 5.0 }
             push_visible(mut f, .Text { size: ink.font_size, x: x + w / 2.0, y: baseline, text: move text, fill: s.color.clone(), anchor: .Middle }, j, i, b, false)
         }
     }
@@ -353,6 +400,7 @@ priv fn draw_series(mut f: Frame, ink: Theme, j: u64, s: Series, b: Plot) {
     let next_break: u64 = 0
     let base = b.py(0.0).clamp(b.top, b.bottom)
     let pat_ink = if ink.pattern_ink.is_empty() { ink.background.clone() } else { ink.pattern_ink.clone() }
+    let eb_ink = error_bar_ink(s, ink)
     for i in 0..s.points.len() {
         let p = s.points[i]
         while next_break < s.breaks.len() && s.breaks[next_break] <= i {
@@ -392,6 +440,9 @@ priv fn draw_series(mut f: Frame, ink: Theme, j: u64, s: Series, b: Plot) {
             } else {
                 push_visible(mut f, move prim, j, i, b, false)
             }
+        }
+        if i < s.error_bars.len() && std.f64.is_finite(p.x) && std.f64.is_finite(p.y) {
+            draw_error_bar(mut f, b, j, i, x, s.error_bars[i], 4.0, eb_ink.clone())
         }
         // One selectable marker per valid sample, so hover and selection
         // follow the data point instead of the whole segment.

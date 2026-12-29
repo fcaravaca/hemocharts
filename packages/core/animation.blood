@@ -289,9 +289,11 @@ priv fn reveal_columns(f: Frame, hit_prims: Set<u64>) -> Map<(u64, u64), (u64, f
     cols
 }
 
-// True when the frame contains at least one data stroke inside the X range.
-priv fn reveal_has_data_lines(f: Frame, xm: AxisMap) -> bool {
+// True when the frame contains at least one data stroke inside the X range,
+// excluding bar-attached error-bar lines that animate with their parent bar.
+priv fn reveal_has_data_lines(f: Frame, xm: AxisMap, bar_errors: Map<u64, (u64, f64, u64)>) -> bool {
     for i in 0..f.prims.len() {
+        if bar_errors.lookup(i) is .Some(_) { continue }
         if f.prims[i] is .Line { x1, x2, stroke, width, .. } {
             if !is_axis_or_grid_line(stroke, width) &&
                 std.num.max(x1, x2) >= xm.start && std.num.min(x1, x2) <= xm.end {
@@ -300,6 +302,33 @@ priv fn reveal_has_data_lines(f: Frame, xm: AxisMap) -> bool {
         }
     }
     false
+}
+
+// Map bar-attached error-bar lines (vertical stem + optional horizontal caps
+// emitted immediately after a bar Rect) to `(bar_prim, base_y, col_count)`.
+priv fn reveal_bar_errors(f: Frame, hit_prims: Set<u64>, cols: Map<(u64, u64), (u64, f64)>) -> Map<u64, (u64, f64, u64)> {
+    let out: Map<u64, (u64, f64, u64)> = Map.new()
+    let n = f.prims.len()
+    for i in 0..n {
+        if !hit_prims.contains(i) { continue }
+        let .Rect { x, w, .. } = f.prims[i] else { continue }
+        let .Some((count, base_y)) = cols.lookup(reveal_col_key(x, w)) else { continue }
+        let cx = x + w * 0.5
+        if i + 1u64 >= n { continue }
+        if f.prims[i + 1u64] is .Line { x1, x2, .. } && (x1 - x2).abs() < 0.01 && (x1 - cx).abs() < 0.5 {
+            out.insert(i + 1u64, (i, base_y, count))
+            for k in 2u64..4u64 {
+                if i + k >= n { break }
+                if f.prims[i + k] is .Line { x1: cx1, y1: cy1, x2: cx2, y2: cy2, .. }
+                    && (cy1 - cy2).abs() < 0.01 && (((cx1 + cx2) * 0.5) - cx).abs() < 0.5 {
+                    out.insert(i + k, (i, base_y, count))
+                } else {
+                    break
+                }
+            }
+        }
+    }
+    out
 }
 
 // Smooth appearance of a data marker as the sweep crosses its center.
@@ -410,16 +439,17 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
             n_hits += 1
         }
     }
+    let cols = reveal_columns(f, hit_prims)
+    let bar_errors = reveal_bar_errors(f, hit_prims, cols)
     let xm_opt = f.x_map
     let sweep = match xm_opt {
-        .Some(xm) => reveal_has_data_lines(f, xm),
+        .Some(xm) => reveal_has_data_lines(f, xm, bar_errors),
         .None => false,
     }
     let cut_x = match xm_opt {
         .Some(xm) => xm.start + (xm.end - xm.start) * e,
         .None => -std.f64.INFINITY,
     }
-    let cols = reveal_columns(f, hit_prims)
     let sankey = reveal_is_sankey(f, hit_prims)
     // A framed distribution (Violin) carries .Polygon silhouettes together
     // with a y_map; those bloom horizontally instead of shrinking to a point.
@@ -562,7 +592,20 @@ pub fn reveal(f: Frame, t: f64, easing: Easing) -> Frame {
                 }
             }
             .Line { x1, y1, x2, y2, stroke, width } => {
-                if is_axis_or_grid_line(stroke, width) {
+                if bar_errors.lookup(i) is .Some((bar_idx, base_y, count)) {
+                    let progress = if count > 1u64 { e } else {
+                        reveal_elem_progress(tc, reveal_delay(hit_idx, bar_idx, n_hits), easing)
+                    }
+                    let ny1 = base_y - (base_y - y1) * progress
+                    let ny2 = base_y - (base_y - y2) * progress
+                    if (y1 - y2).abs() < 0.01 {
+                        let mid = (x1 + x2) * 0.5
+                        let half = (x2 - x1) * 0.5 * progress
+                        .Line { x1: mid - half, y1: ny1, x2: mid + half, y2: ny2, stroke: stroke.clone(), width }
+                    } else {
+                        .Line { x1, y1: ny1, x2, y2: ny2, stroke: stroke.clone(), width }
+                    }
+                } else if is_axis_or_grid_line(stroke, width) {
                     f.prims[i].clone()
                 } else if sweep && xm_opt is .Some(xm) {
                     reveal_sweep_line(x1, y1, x2, y2, cut_x, xm, stroke.clone(), width)

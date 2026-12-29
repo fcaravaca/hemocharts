@@ -255,8 +255,19 @@ let frame = chart.render(theme)
 | `.Area`, `.Stem` | Fill to baseline or individual stems with a marker. |
 | `.Scatter`, `.Bubble` | Fixed-radius markers or radius given by `Point.radius` in screen units. |
 | `.Bar` / `hbar(categories, values, opts, theme)` | Vertical, horizontal, grouped, stacked, or grouped-by-stack category bars. `hbar` adds category labels, vertical grid, value labels, and 1 hit per bar. |
+| `Series.with_errors` / `Series.with_error_bars` | Per-point vertical `ErrorBar { lo, hi }` intervals (symmetric `±delta` or asymmetric `[lo, hi]`) on bar, grouped bar, line and scatter series; automatically expands the Y domain and clears `bar_labels`. |
 | `Axis { kind: .Log }` | Logarithmic value axis with base-ten ticks. |
 | `Series.secondary = true` + `Chart.y2` | Dual Y axis with an independent domain, ticks and stack keys. |
+
+```blood
+let control = hemocharts.Series.bar("Control", [24.0, 31.0, 28.0, 35.0]).with_errors([3.5, 4.0, 2.8, 4.5])
+let variant = hemocharts.Series.bar("Variant", [29.0, 38.0, 33.0, 44.0]).with_error_bars([
+    hemocharts.ErrorBar { lo: 25.0, hi: 34.0 },
+    hemocharts.ErrorBar { lo: 33.0, hi: 45.0 },
+    hemocharts.ErrorBar { lo: 29.0, hi: 38.0 },
+    hemocharts.ErrorBar { lo: 38.0, hi: 52.0 }
+])
+```
 
 ### Statistical (7)
 

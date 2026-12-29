@@ -1236,3 +1236,33 @@ test "reveal blooms Violin polygons horizontally from their central axis" {
         assert anim_near(full[i].y, orig[i].y)
     }
 }
+
+test "reveal animates bar error bars in lockstep with their bars" {
+    let s = Series.bar("Media", [24.0, 38.0]).with_errors([4.0, 6.0])
+    let f = Chart {
+        series: [s],
+        x: Axis { kind: .Category, categories: ["A", "B"] },
+        options: Options { width: 320, height: 200 }
+    }.render(Theme.blood_paper())
+    let bar_idx = f.hits[0].prim
+    let .Rect { y: bar_y, h: bar_h, .. } = f.prims[bar_idx] else { assert false; return }
+    let base_y = bar_y + bar_h
+    let .Line { y1: stem_lo, y2: stem_hi, .. } = f.prims[bar_idx + 1u64] else { assert false; return }
+    let .Line { x1: cap_l, x2: cap_r, y1: cap_y, .. } = f.prims[bar_idx + 2u64] else { assert false; return }
+
+    let r0 = reveal(f, 0.0, .Linear)
+    let .Line { y1: y0a, y2: y0b, .. } = r0.prims[bar_idx + 1u64] else { assert false; return }
+    assert anim_near(y0a, base_y) && anim_near(y0b, base_y)
+    let .Line { x1: c0l, x2: c0r, y1: c0y, .. } = r0.prims[bar_idx + 2u64] else { assert false; return }
+    assert anim_near(c0l, c0r) && anim_near(c0y, base_y)
+
+    let rmid = reveal(f, 0.5, .Linear)
+    let .Line { y1: yma, y2: ymb, .. } = rmid.prims[bar_idx + 1u64] else { assert false; return }
+    assert yma < base_y && ymb < yma && ymb > stem_hi
+    let .Line { x1: cml, x2: cmr, y1: cmy, .. } = rmid.prims[bar_idx + 2u64] else { assert false; return }
+    assert cmr - cml > 0.0 && cmr - cml < cap_r - cap_l && cmy > cap_y && cmy < base_y
+
+    let r1 = reveal(f, 1.0, .Linear)
+    let .Line { y1: y1a, y2: y1b, .. } = r1.prims[bar_idx + 1u64] else { assert false; return }
+    assert anim_near(y1a, stem_lo) && anim_near(y1b, stem_hi)
+}

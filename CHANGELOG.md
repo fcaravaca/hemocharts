@@ -9,6 +9,7 @@ toolchain (`vX.Y.Z-bloodA.B.C`).
 
 ### Added
 
+- Per-point vertical error bars (`ErrorBar`, `ErrorBar.symmetric`, `Series.error_bars`, `Series.error_color`, `Series.with_errors`, `Series.with_error_bars`) across bar, grouped bar, line and scatter series, with automatic Y-domain expansion and bar-label clearance.
 - Mark highlight helpers (`highlight`, `highlight_with`, `HighlightStyle`, `HighlightStyle.for_theme`), frame-space tooltips (`tooltip`, `tooltip_with`, `TooltipStyle`, `TooltipStyle.for_theme`), `Interaction.highlight`, `zoom_pan_chart`, `apply_hidden` / `toggle_hidden`, `contrast_ink`, `prim_anchor` / `hit_anchor`, and `histogram_bins` (`HistBin`) in `hemocharts` core, reused by the gallery and Playground.
 - Parallel coordinates with independent scales, row colors and segment tooltips.
 - Sunburst and chord diagrams with selectable sectors and ribbons, gallery examples, and Playground and Studio support.

@@ -56,6 +56,21 @@ pub enum MarkerStyle {
     Cross
 }
 
+/// Vertical error interval for one sample in data coordinates.
+@derive(Copy)
+pub struct ErrorBar {
+    /// Lower bound in data coordinates (e.g. `y - sd`).
+    pub lo: f64
+    /// Upper bound in data coordinates (e.g. `y + sd`).
+    pub hi: f64
+}
+
+/// Build a symmetric error interval `[y - |delta|, y + |delta|]`.
+pub fn ErrorBar.symmetric(y: f64, delta: f64) -> ErrorBar {
+    let d = delta.abs()
+    ErrorBar { lo: y - d, hi: y + d }
+}
+
 /// One named data series.
 pub struct Series {
     /// Ordered samples in data coordinates.
@@ -84,6 +99,10 @@ pub struct Series {
     pub hidden: bool = false
     /// Sorted point indices that begin a new run for connected series.
     pub breaks: Vec<u64> = []
+    /// Optional per-point vertical error intervals `[lo, hi]` in data coordinates.
+    pub error_bars: Vec<ErrorBar> = []
+    /// Optional stroke color for error bars; empty uses `Theme.text`.
+    pub error_color: str = ""
 }
 
 /// What an axis measures.
@@ -213,6 +232,25 @@ pub fn Series.step(name: str, ys: Vec<f64>) -> Series {
 /// Create a scatter series from explicit (x, y) points.
 pub fn Series.scatter(name: str, pts: Vec<Point>) -> Series {
     Series { points: pts.clone(), name: name.clone(), kind: .Scatter }
+}
+
+/// Attach symmetric `±delta` vertical error bars to a series.
+pub fn Series.with_errors(s: Series, deltas: Vec<f64>) -> Series {
+    let out = s.clone()
+    let n = std.num.min(out.points.len(), deltas.len())
+    let bars: Vec<ErrorBar> = Vec.with_capacity<ErrorBar>(n)
+    for i in 0..n {
+        bars.push(ErrorBar.symmetric(out.points[i].y, deltas[i]))
+    }
+    out.error_bars = move bars
+    out
+}
+
+/// Attach explicit `[lo, hi]` vertical error bars to a series.
+pub fn Series.with_error_bars(s: Series, bars: Vec<ErrorBar>) -> Series {
+    let out = s.clone()
+    out.error_bars = bars.clone()
+    out
 }
 
 /// Render a chart into a Frame using the given theme.

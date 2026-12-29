@@ -431,7 +431,8 @@ priv fn is_type_name(word: str) -> bool {
         "Chart", "Series", "Axis", "Theme", "Point", "Options", "Frame", "Vec",
         "str", "u64", "f64", "bool", "Slice", "BoxGroup", "Candle", "WaterfallStep",
         "BandPoint", "TreeItem", "GraphNode", "GraphEdge", "WordItem", "ViolinGroup",
-        "SankeyNode", "SankeyLink", "SlopeItem", "Stdio", "IoError", "hemocharts"
+        "SankeyNode", "SankeyLink", "SlopeItem", "SunburstNode", "ParallelRow",
+        "ErrorBar", "HighlightStyle", "TooltipStyle", "HistBin", "Stdio", "IoError", "hemocharts"
     ]
     for t in types {
         if word == t { return true }
