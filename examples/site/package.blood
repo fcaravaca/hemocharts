@@ -4,7 +4,7 @@ Package {
     entry: "site.main"
     deps: [
         Dep { name: "hemocharts", source: .Path { path: "../../packages/core" } }
-        Dep { name: "hemocharts.gallery", source: .Path { path: "../../packages/gallery" } }
+        Dep { name: "hemocharts.gallery", source: .Path { path: "../gallery" } }
         Dep { name: "hemocharts.export", source: .Path { path: "../../packages/export" } }
     ]
 }

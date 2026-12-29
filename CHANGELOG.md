@@ -13,6 +13,10 @@ toolchain (`vX.Y.Z-bloodA.B.C`).
 - Parallel coordinates with independent scales, row colors and segment tooltips.
 - Sunburst and chord diagrams with selectable sectors and ribbons, gallery examples, and Playground and Studio support.
 
+### Changed
+
+- Moved `packages/gallery` (`hemocharts.gallery`) to `examples/gallery` (replacing the legacy 30-chart static SVG gallery) so `packages/` contains only library packages.
+
 ## [v0.6.1-blood0.0.26] - 2026-12-28
 
 ### Changed

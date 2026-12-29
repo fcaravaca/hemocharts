@@ -1,9 +1,6 @@
+/// Demo gallery fixtures and metadata layered on the core library.
 Package {
-    name: "gallery"
+    name: "hemocharts.gallery"
     version: "0.1.0"
-    entry: "gallery.main"
-    deps: [
-        Dep { name: "hemocharts", source: .Path { path: "../../packages/core" } }
-        Dep { name: "hemocharts.export", source: .Path { path: "../../packages/export" } }
-    ]
+    deps: [Dep { name: "hemocharts", source: .Workspace }]
 }

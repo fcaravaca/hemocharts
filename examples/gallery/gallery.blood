@@ -663,12 +663,7 @@ pub fn chart(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64) -> 
         _ => hemocharts.Chart { options: opts }
     }
     if card == 3 { c.legend = false }
-    let n = c.series.len()
-    let i: u64 = 0
-    while i < n {
-        c.series[i].hidden = (hidden & (1u64 << i)) != 0u64
-        i += 1
-    }
+    hemocharts.apply_hidden(mut c, hidden)
     c
 }
 
@@ -776,28 +771,6 @@ priv fn quantile(sorted: Vec<f64>, q: f64) -> f64 {
     sorted[lo] * (1.0 - frac) + sorted[hi] * frac
 }
 
-priv fn prim_anchor(f: hemocharts.Frame, prim: u64) -> (f64, f64) {
-    if prim >= f.prims.len() { return (0.0, 0.0) }
-    match f.prims[prim] {
-        .Rect { x, y, w, h, .. } => (x + w / 2.0, y + h / 2.0)
-        .Circle { cx, cy, .. } => (cx, cy)
-        .Sector { cx, cy, inner, outer, start, end, .. } => {
-            let mid = (start + end) / 2.0
-            let r = (inner + outer) / 2.0
-            (cx + mid.cos() * r, cy + mid.sin() * r)
-        }
-        .Polygon { points, .. } => {
-            if points.is_empty() { return (0.0, 0.0) }
-            let sx: f64 = 0.0
-            let sy: f64 = 0.0
-            for p in points { sx += p.x; sy += p.y }
-            (sx / points.len().to_f64(), sy / points.len().to_f64())
-        }
-        .Line { x1, y1, x2, y2, .. } => ((x1 + x2) / 2.0, (y1 + y2) / 2.0)
-        .Text { x, y, .. } => (x, y)
-    }
-}
-
 // Returns the exact label for the hit reported by hemocharts.hit_test using
 // external map regions for card 34 (empty falls back to `europe_regions()`).
 /// Format a gallery hit using the supplied map boundaries for region names.
@@ -805,7 +778,7 @@ pub fn tooltip_with_regions(regions: [hemocharts.MapRegion], card: u64, theme_id
     if card >= 35 && card <= 37 { return relation_tip(card, 0, hit) }
     let f = frame_with_regions(regions, card, theme_id, hidden, width, height)
     if hit.prim >= f.prims.len() { return "" }
-    let (px, py) = prim_anchor(f, hit.prim)
+    let (px, py) = hemocharts.hit_anchor(f, hit) ?? (0.0, 0.0)
     let exact = hemocharts.hit_test(f, px, py, 5.0)
     let h = match exact {
         .Some(v) => v,
@@ -1067,7 +1040,7 @@ test "gallery legend toggles series hidden and recomputes axes" {
 test "gallery hit_test resolves hovered marks" {
     let f = frame(1u64, 0u64, 0u64, 420u64, 240u64)
     let hit = f.hits[0]
-    let (px, py) = prim_anchor(f, hit.prim)
+    let .Some((px, py)) = hemocharts.hit_anchor(f, hit) else { assert false; return }
     match hemocharts.hit_test(f, px, py, 5.0) {
         .Some(h) => {
             assert tooltip(1u64, 0u64, 0u64, 420u64, 240u64, h).contains("Local")
