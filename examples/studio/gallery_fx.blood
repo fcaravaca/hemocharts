@@ -134,7 +134,7 @@ function galleryMask(){
     backdrop.width=buffer.width;backdrop.height=buffer.height
     backdrop.getContext('2d').drawImage(buffer,0,0)
     backdrop.hidden=false
-  }else if(!pie)uploadMask(buffer)
+  }else if(!pie)uploadMask(buffer,true)
 }
 function galleryOutline(j){
   if(shaderShape===4||shaderShape===8)return
