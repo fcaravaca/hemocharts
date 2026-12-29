@@ -77,8 +77,17 @@ pub fn sunburst(nodes: Vec<SunburstNode>, opts: Options, theme: Theme) -> Frame 
         let mid = (cursor[i] + cursor[p]) * 0.5
         let r = (inner + outer) * 0.5
         if size >= 8.0 && w > 0.0 && w + 4.0 < outer - inner && w + size < inner * (span[i] - 2.0 * gap) {
-            f.prims.push(.Text { x: cx + r * mid.cos(), y: cy + r * mid.sin() + size * 0.32,
-                text: nodes[i].label.clone(), size, fill: contrast_ink(fill), anchor: .Middle })
+            let lx = cx + r * mid.cos()
+            let ly = cy + r * mid.sin()
+            let badge_bg = if !theme.background.is_empty() { theme.background.clone() } else { "#090909" }
+            let pw = w + 6.0
+            let ph = size + 4.0
+            f.prims.push(.Rect {
+                x: lx - pw * 0.5, y: ly - ph * 0.5, w: pw, h: ph,
+                fill: with_alpha(badge_bg.clone(), 0xd8u64), radius: 2.0
+            })
+            f.prims.push(.Text { x: lx, y: ly + size * 0.32,
+                text: nodes[i].label.clone(), size, fill: contrast_ink(badge_bg), anchor: .Middle })
         }
     }
     reindex(mut f)

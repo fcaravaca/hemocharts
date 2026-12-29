@@ -122,7 +122,7 @@ groups = {
     'ui': {'Interactive windows': 'interactive', 'Canvas adapter': 'adapter', 'Drawing primitives': 'adapter_canvas'},
     'web': {'Surface lifecycle': 'bridge', 'Frame encoding': 'pack'},
     'fx': {'Materials': 'materials gpu', 'Animation': 'clock', 'Geometry & buffers': 'fx buffers',
-           'Shader effects': 'aurora ember neon', 'Sanguine': 'sanguine'},
+           'Shader effects': 'aurora caustics ember mercury neon thermal', 'Sanguine': 'sanguine'},
 }
 pages = {pkg: 'api.html' if pkg == 'core' else f'api-{pkg}.html' for pkg in packages}
 owners = {x['name']: Path(x['file']).parts[1] for x in api}

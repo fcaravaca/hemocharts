@@ -9,6 +9,7 @@ toolchain (`vX.Y.Z-bloodA.B.C`).
 
 ### Added
 
+- New WebGL2 FX materials in `hemocharts.fx` (`Material.Mercury`, `Material.Caustics`, `Material.Thermal`) and contrast pill badges behind percentage/sector labels in `stacked_bar_100` and `sunburst`.
 - Expanded the independent Python/NumPy oracle (`examples/qa`) from 14 to 34 checks covering sunburst, chord, parallel coordinates, stacked area, 100% stacked area/bar, `ErrorBar`, `HeatmapLabels`, hexbin, streamgraph, radar, Venn inclusion-exclusion, ridgeline KDE, candlestick OHLC + Doji, calendar matrix weekday indexing, `reveal`/`interpolate_eased` animation, PNG pixel/CRC/DPI decoding, PDF structural checks, deterministic SHA-256 export goldens (`examples/qa/goldens.json`), and a local gitignored visual preview (`examples/qa/out_goldens.html`).
 - Optional heatmap row/column labels and in-cell value annotations (`HeatmapLabels`) in `heatmap` and `heatmap_themed`.
 - Stacked area (`stacked_area`), 100% stacked area (`stacked_area_100`), and 100% stacked bar (`stacked_bar_100`) charts with clickable legend re-stacking/re-normalization, gallery cards, Playground and Studio support (41 chart types).

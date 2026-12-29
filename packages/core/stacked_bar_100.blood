@@ -203,23 +203,25 @@ pub fn stacked_bar_100(categories: Vec<str>, series: Vec<Series>, opts: Options,
                 let lw = ex_estimated_width(label.clone(), font)
                 if seg_h >= font + 4.0 && bar_w >= lw + 2.0 {
                     let cy = (seg_top + seg_bot) * 0.5
-                    let label_ink = if theme.pattern is .Solid {
-                        contrast_ink(fill)
+                    let badge_bg = if !(theme.pattern is .Solid) && !pat_ink.is_empty() {
+                        pat_ink.clone()
+                    } else if !theme.background.is_empty() {
+                        theme.background.clone()
                     } else {
-                        let pw = std.num.min(bar_w - 2.0, lw + 6.0)
-                        let ph = font + 4.0
-                        f.prims.push(.Rect {
-                            x: cx - pw * 0.5, y: cy - ph * 0.5,
-                            w: pw, h: ph,
-                            fill: with_alpha(pat_ink.clone(), 0xd8u64),
-                            radius: 2.0
-                        })
-                        contrast_ink(pat_ink.clone())
+                        pat_ink.clone()
                     }
+                    let pw = std.num.min(bar_w - 2.0, lw + 6.0)
+                    let ph = font + 4.0
+                    f.prims.push(.Rect {
+                        x: cx - pw * 0.5, y: cy - ph * 0.5,
+                        w: pw, h: ph,
+                        fill: with_alpha(badge_bg.clone(), 0xd8u64),
+                        radius: 2.0
+                    })
                     f.prims.push(.Text {
                         x: cx, y: cy + font * 0.35,
                         text: move label, size: font,
-                        fill: label_ink, anchor: .Middle, bold: true
+                        fill: contrast_ink(badge_bg), anchor: .Middle, bold: true
                     })
                 }
             }

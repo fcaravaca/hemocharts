@@ -10,6 +10,12 @@ pub enum Material {
     Ember
     /// Dark red fluid with absorption and highlights.
     Sanguine
+    /// Molten liquid chrome with studio horizon reflections and ripples.
+    Mercury
+    /// Optical underwater light caustics over deep abyssal turquoise water.
+    Caustics
+    /// Live FLIR infrared thermal-camera heat vision with convective plumes.
+    Thermal
 }
 
 /// Default smooth curve tension for FX Area and Line charts (0 = linear, 1 = full monotone cubic).
@@ -29,6 +35,9 @@ pub fn material_fragment_with(material: Material, smooth: f64) -> str {
         .Aurora => aurora_fragment()
         .Ember => ember_fragment()
         .Sanguine => sanguine_vessel_fragment()
+        .Mercury => mercury_fragment()
+        .Caustics => caustics_fragment()
+        .Thermal => thermal_fragment()
     }
     let output = if material is .Sanguine { "fragColor" } else { "color" }
     wrap_material_fragment(source, output, material is .Sanguine, smooth)

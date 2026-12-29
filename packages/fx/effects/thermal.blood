@@ -1,0 +1,83 @@
+namespace hemocharts.fx
+
+/// Live FLIR infrared thermal-camera heat vision with turbulent convective
+/// heat plumes, ironbow false-color mapping, and white-hot impact flares.
+pub fn thermal_fragment() -> str {
+    r##"#version 300 es
+precision highp float;
+in vec2 pos;
+flat in vec4 box;
+flat in float seed;
+flat in float impact;
+uniform float time,chosen,hovered,stir;
+out vec4 color;
+
+float thHash(vec2 p){
+    vec3 v=fract(p.xyx*vec3(.1031,.11369,.13787));
+    v+=dot(v,v.yzx+23.45);
+    return fract((v.x+v.y)*v.z);
+}
+float thNoise(vec2 p){
+    vec2 i=floor(p), f=fract(p);
+    f=f*f*(3.-2.*f);
+    return mix(mix(thHash(i),thHash(i+vec2(1.,0.)),f.x),
+               mix(thHash(i+vec2(0.,1.)),thHash(i+1.),f.x),f.y);
+}
+float thFbm(vec2 p){
+    float s=0., a=.54;
+    for(int i=0;i<4;i++){
+        s+=a*thNoise(p);
+        p=p*2.03+vec2(11.3,5.7);
+        a*=.48;
+    }
+    return s;
+}
+// Ironbow / FLIR infrared palette: deep indigo -> violet -> crimson -> orange -> white-hot.
+vec3 ironbow(float x){
+    float t=clamp(x,0.,1.);
+    vec3 c0=vec3(.04,.02,.18);
+    vec3 c1=vec3(.34,.04,.54);
+    vec3 c2=vec3(.82,.10,.32);
+    vec3 c3=vec3(1.,.52,.04);
+    vec3 c4=vec3(1.,.98,.72);
+    vec3 col=mix(c0,c1,smoothstep(0.,.28,t));
+    col=mix(col,c2,smoothstep(.24,.54,t));
+    col=mix(col,c3,smoothstep(.50,.78,t));
+    col=mix(col,c4,smoothstep(.76,1.,t));
+    return col;
+}
+void main(){
+    vec2 p=pos-box.xy;
+    vec2 edge=abs(p-.5*box.zw)-.5*box.zw+2.;
+    float d=length(max(edge,0.))+min(0.,max(edge.x,edge.y))-2.;
+    float aa=max(.5,fwidth(d)*.58);
+    float mask=1.-smoothstep(-aa,aa,d);
+    float pick=1.-step(.4,abs(chosen-seed));
+    float focus=max(pick,1.-step(.4,abs(hovered-seed)));
+    float z=clamp(p.y/max(1.,box.w),0.,1.);
+    float t=time*.85;
+
+    // Rising turbulent thermal convection plumes in chart space.
+    vec2 q=vec2(pos.x*.015,pos.y*.018+t*.62);
+    float warp=thFbm(q*.85+vec2(t*.25,0.));
+    float plume=thFbm(q+vec2(warp*1.35,-warp*.5));
+    float hotspot=pow(max(0.,sin(pos.x*.014-t*.9+warp*3.5)),3.)*.22;
+
+    float flare=exp(-abs(p.y-impact*165.)*.065)*exp(-impact*.5)+pick*stir*.45;
+    float temp=clamp(.16+.46*(1.-z)+.58*(plume-.35)+hotspot+.20*focus+.42*flare,0.,1.);
+    vec3 rgb=ironbow(temp);
+
+    // Subtle FLIR sensor micro-scanlines + isotherm contour at high heat.
+    float scan=.94+.06*sin(pos.y*2.4-time*4.);
+    float iso=1.-smoothstep(.015,.035,abs(fract(temp*6.)-.5));
+    rgb=rgb*scan+vec3(1.,.92,.72)*iso*.14*smoothstep(.45,.85,temp);
+    rgb+=vec3(1.,.78,.42)*exp(-abs(d)*1.5)*(.38+.54*focus);
+    color=vec4(rgb,mask+(1.-mask)*exp(-abs(d)*.6)*(.12+.30*focus));
+}"##
+}
+
+test "thermal_fragment provides FLIR infrared shader" {
+    let src = thermal_fragment()
+    assert src.contains("#version 300 es")
+    assert src.contains("ironbow")
+}

@@ -1,0 +1,98 @@
+namespace hemocharts.fx
+
+/// High-resolution molten liquid chrome with multi-octave capillary ripples,
+/// crisp HDR studio softbox reflections, and metallic Fresnel rim.
+pub fn mercury_fragment() -> str {
+    r##"#version 300 es
+precision highp float;
+in vec2 pos;
+flat in vec4 box;
+flat in float seed;
+flat in float impact;
+uniform float time,chosen,hovered,stir;
+out vec4 color;
+
+// Analytic 2D gradient noise (value + exact derivatives) for crisp normals.
+vec2 mGrad(vec2 i){
+    vec2 p=fract(i*vec2(.1031,.11369));
+    p+=dot(p,p.yx+33.33);
+    float a=fract((p.x+p.y)*p.x)*6.283185;
+    return vec2(cos(a),sin(a));
+}
+vec3 mNoiseD(vec2 x){
+    vec2 i=floor(x), f=fract(x);
+    vec2 u=f*f*f*(f*(f*6.-15.)+10.);
+    vec2 du=30.*f*f*(f*(f-2.)+1.);
+    vec2 ga=mGrad(i), gb=mGrad(i+vec2(1.,0.)), gc=mGrad(i+vec2(0.,1.)), gd=mGrad(i+vec2(1.,1.));
+    float va=dot(ga,f), vb=dot(gb,f-vec2(1.,0.)), vc=dot(gc,f-vec2(0.,1.)), vd=dot(gd,f-vec2(1.,1.));
+    float val=va+(vb-va)*u.x+(vc-va)*u.y+(va-vb-vc+vd)*u.x*u.y;
+    vec2 d=ga+(gb-ga)*u.x+(gc-ga)*u.y+(ga-gb-gc+gd)*u.x*u.y
+          +du*(vec2(vb-va,vc-va)+(va-vb-vc+vd)*u.yx);
+    return vec3(val,d);
+}
+vec3 mSurface(vec2 p, float t){
+    // Domain-warped 3-octave liquid heightfield with fine capillary detail.
+    vec2 q=p*.024;
+    vec3 w1=mNoiseD(q+vec2(t*.32,-t*.18));
+    vec3 w2=mNoiseD(q*2.15+w1.yz*.38+vec2(-t*.48,t*.26));
+    vec3 w3=mNoiseD(q*4.8+w2.yz*.24+vec2(t*.72,t*.41));
+    float h=w1.x*.56+w2.x*.30+w3.x*.14;
+    vec2 grad=w1.yz*.56+w2.yz*.64+w3.yz*.67;
+    return vec3(h,grad);
+}
+void main(){
+    vec2 p=pos-box.xy;
+    vec2 edge=abs(p-.5*box.zw)-.5*box.zw+2.5;
+    float d=length(max(edge,0.))+min(0.,max(edge.x,edge.y))-2.5;
+    float aa=max(.5,fwidth(d)*.58);
+    float mask=1.-smoothstep(-aa,aa,d);
+    float pick=1.-step(.4,abs(chosen-seed));
+    float focus=max(pick,1.-step(.4,abs(hovered-seed)));
+    float z=clamp(p.y/max(1.,box.w),0.,1.);
+    float x=clamp(p.x/max(1.,box.z),0.,1.);
+    float t=time*.95;
+
+    // Fine liquid normals + sharp concentric impact ripple.
+    vec3 surf=mSurface(pos,t);
+    float distImp=p.y-impact*170.;
+    float ripple=cos(distImp*.28)*exp(-abs(distImp)*.045)*exp(-impact*.6);
+    float barCurve=box.z<260. ? (x-.5)*1.35 : 0.;
+    vec3 n=normalize(vec3(barCurve+surf.y*1.45,surf.z*1.45+ripple*.72+pick*stir*.4,1.0));
+    vec3 view=vec3(0.,0.,1.);
+    vec3 refl=reflect(-view,n);
+
+    // Crisp multi-band chrome studio reflection map (razor horizon + dual softboxes).
+    float ry=refl.y;
+    float rx=refl.x;
+    float horizon=smoothstep(-.06,.03,ry);
+    vec3 darkBand=vec3(.035,.045,.065);
+    vec3 sky=mix(vec3(.18,.22,.28),vec3(.96,.98,1.),pow(clamp(ry+.08,0.,1.),1.25));
+    vec3 ground=mix(vec3(.06,.075,.11),vec3(.42,.48,.58),smoothstep(-.82,-.08,ry));
+    vec3 env=mix(ground,sky,horizon);
+    // Razor-sharp studio reflection strips + subtle dark chrome crease.
+    float crease=exp(-pow((ry+.02)*26.,2.));
+    env=mix(env,darkBand,crease*.85);
+    float stripA=exp(-pow((ry-.38)*16.,2.))*smoothstep(-.7,.6,rx);
+    float stripB=exp(-pow((ry-.72)*20.,2.));
+    float stripC=exp(-pow((ry+.34)*18.,2.));
+    float spec=pow(max(0.,dot(refl,normalize(vec3(.32,.62,.72)))),42.);
+    float spec2=pow(max(0.,dot(refl,normalize(vec3(-.48,.38,.78)))),28.);
+    env+=vec3(1.,1.,1.)*(stripA*.95+stripB*.65+spec*1.25);
+    env+=vec3(.72,.86,1.)*(stripC*.48+spec2*.7);
+
+    // Cool metallic Fresnel rim + crisp silhouette glint.
+    float fresnel=pow(1.-max(dot(n,view),0.),3.2);
+    vec3 rgb=env*(.80+.20*(1.-z));
+    rgb+=vec3(.76,.88,1.)*fresnel*(.42+.48*focus);
+    rgb+=vec3(.95,.98,1.)*exp(-abs(d)*1.8)*(.48+.52*focus);
+    rgb+=vec3(.55,.82,1.)*abs(ripple)*.42;
+    color=vec4(rgb,mask+(1.-mask)*exp(-abs(d)*.65)*(.12+.28*focus));
+}"##
+}
+
+test "mercury_fragment provides high-res liquid chrome shader" {
+    let src = mercury_fragment()
+    assert src.contains("#version 300 es")
+    assert src.contains("mNoiseD")
+    assert src.contains("fresnel")
+}

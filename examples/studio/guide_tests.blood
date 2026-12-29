@@ -10,7 +10,7 @@ test "FX guide renders a reusable bar frame and shader sources" {
     assert bars.len() == 4u64
     assert bars[2].h > bars[1].h
     assert hemocharts.fx.vessel_vertex().contains("gl_Position")
-    let effects: Vec<hemocharts.fx.Material> = [.Neon, .Aurora, .Ember, .Sanguine]
+    let effects: Vec<hemocharts.fx.Material> = [.Neon, .Aurora, .Ember, .Sanguine, .Mercury, .Caustics, .Thermal]
     for effect in effects {
         let fragment = hemocharts.fx.material_fragment(effect)
         assert fragment.contains("#version 300 es")

@@ -168,17 +168,18 @@ test "stacked_bar_100 supports bar_labels with contrast ink and FillPattern" {
     }
     assert saw_40 && saw_60
 
-    let solid = stacked_bar_100(["Only"], [s0, s1], Options { width: 320u64, height: 260u64, pad: 16.0 }, Theme.light())
+    let solid_theme = Theme.light()
+    let solid = stacked_bar_100(["Only"], [s0, s1], Options { width: 320u64, height: 260u64, pad: 16.0 }, solid_theme.clone())
     let solid_40 = false
     let solid_60 = false
     for p in solid.prims {
         if p is .Text { text, fill, .. } {
             if text == "40%" {
-                assert fill == contrast_ink("#090909")
+                assert fill == contrast_ink(solid_theme.background)
                 solid_40 = true
             }
             if text == "60%" {
-                assert fill == contrast_ink("#f0f0f0")
+                assert fill == contrast_ink(solid_theme.background)
                 solid_60 = true
             }
         }

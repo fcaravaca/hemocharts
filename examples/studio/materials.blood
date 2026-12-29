@@ -69,7 +69,7 @@ priv fn materials_page(raw: str) -> str {
     for kind in 0u64..5u64 { s.push("[${material_scene(kind,values)}],") }
     s.push("[${flow_scene()}],[${europe_scene(raw)}]")
     s.push("],vertex=`${hemocharts.fx.vessel_vertex()}`,shaders=[")
-    let effects: Vec<hemocharts.fx.Material> = [.Neon,.Aurora,.Ember,.Sanguine]
+    let effects: Vec<hemocharts.fx.Material> = [.Neon,.Aurora,.Ember,.Sanguine,.Mercury,.Caustics,.Thermal]
     for effect in effects { s.push("`${hemocharts.fx.material_fragment(effect)}`,") }
     s.push("],swatches=[")
     for effect in effects { s.push("${hemocharts.fx.swatch_json(effect)},") }

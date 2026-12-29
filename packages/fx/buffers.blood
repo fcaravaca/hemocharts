@@ -75,6 +75,9 @@ pub fn swatch(m: Material) -> Swatch {
         .Aurora => Swatch { name: "Aurora", accent: "#70f9d1", scale: "#59ffe5", inks: ["47f8d5", "6735cb", "75baff", "128989", "c999ff", "3154cd"] }
         .Ember => Swatch { name: "Ember", accent: "#ff9841", scale: "#ffbd55", inks: ["ffbd45", "b12615", "ff8142", "852548", "ffe090", "eb4916"] }
         .Sanguine => Swatch { name: "Sanguine", accent: "#ff4962", scale: "#ff5979", inks: ["ff8f87", "850e3d", "ff4052", "6a1335", "ffad96", "c01733"] }
+        .Mercury => Swatch { name: "Mercury", accent: "#a8d4ff", scale: "#93c5fd", inks: ["9ac8ff", "4a7ab5", "78b4eb", "385c8a", "bce0ff", "38bdf8"] }
+        .Caustics => Swatch { name: "Caustics", accent: "#38e8ff", scale: "#7dd3fc", inks: ["38e8ff", "0284c7", "2dd4bf", "1d4ed8", "a5f3fc", "06b6d4"] }
+        .Thermal => Swatch { name: "Thermal", accent: "#ff7b38", scale: "#fde047", inks: ["ff7b38", "a855f7", "fbbf24", "ec4899", "fef08a", "6366f1"] }
     }
 }
 

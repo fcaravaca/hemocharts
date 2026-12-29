@@ -650,10 +650,12 @@ def verify_exports(probes: list, rep: Report, update_goldens: bool) -> None:
             py = min(h - 1, max(0, int(round(s["y"] * scale_f))))
             hx = s["fill"]
             exp_rgb = (int(hx[1:3], 16), int(hx[3:5], 16), int(hx[5:7], 16))
-            # Allow centered in-mark text labels (e.g. heatmap values, sunburst labels) by checking a small neighborhood.
+            # Allow centered in-mark text labels and pill badges (e.g. heatmap values, sunburst pills)
+            # by checking a small neighborhood scaled by the PNG DPI scale factor.
             hit_color = False
-            for dy in (-8, -4, 0, 4, 8):
-                for dx in (-8, -4, 0, 4, 8):
+            rad = int(round(12 * scale_f))
+            for dy in (-rad, -rad // 2, 0, rad // 2, rad):
+                for dx in (-rad, -rad // 2, 0, rad // 2, rad):
                     nx = min(w - 1, max(0, px + dx))
                     ny = min(h - 1, max(0, py + dy))
                     o2 = (ny * w + nx) * bpp
