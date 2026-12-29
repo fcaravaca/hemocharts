@@ -1,0 +1,52 @@
+namespace hemocharts
+
+test "sunburst aggregates leaves and partitions a branch across three rings" {
+    let f = sunburst([
+        SunburstNode { label: "A", value: 100.0 },
+        SunburstNode { label: "B", value: 4.0 },
+        SunburstNode { label: "C", parent: .Some(0) },
+        SunburstNode { label: "D", parent: .Some(0), value: 1.0 },
+        SunburstNode { label: "E", parent: .Some(2), value: 3.0 },
+        SunburstNode { label: "Skip", parent: .Some(6), value: 40.0 },
+        SunburstNode { label: "Skip", parent: .Some(5), value: 40.0 }
+    ], Options { width: 300, height: 300 }, Theme.blood())
+    assert f.hits.len() == 5
+    let .Sector { start, end, .. } = f.prims[f.hits[0].prim] else { assert false; return }
+    assert end - start > 3.0 && end - start < 3.15
+    let .Sector { start: a, end: b, inner, outer, .. } = f.prims[f.hits[4].prim] else { assert false; return }
+    assert b - a > 2.3 && b - a < 2.36
+    let r = (inner + outer) * 0.5
+    let .Some(h) = hit_test(f, 150.0 + r, 150.0, 0.0) else { assert false; return }
+    assert h.series == 2 && h.point == 4
+    assert hit_test(f, 150.0, 150.0, 0.0) is .None
+}
+
+test "chord keeps original indices and hit-tests the ribbon interior" {
+    let f = chord(["A", "B", "C"], [
+        SankeyLink { from: 0, to: 0, value: 5.0 },
+        SankeyLink { from: 0, to: 8, value: 2.0 },
+        SankeyLink { from: 0, to: 1, value: -1.0 },
+        SankeyLink { from: 1, to: 2, value: 1e308 }
+    ], Options { width: 300, height: 300 }, Theme.blood())
+    assert f.hits.len() == 3
+    assert f.hits[0].point == 1 && f.hits[1].point == 2
+    let .Some(h) = hit_test(f, 150.0, 150.0, 0.0) else { assert false; return }
+    assert h.series == 1 && h.point == 3
+}
+
+test "chord arc spans track incoming and outgoing totals" {
+    let f = chord(["A", "B", "C"], [
+        SankeyLink { from: 0, to: 1, value: 2.0 },
+        SankeyLink { from: 1, to: 2, value: 1.0 }
+    ], Options {}, Theme.blood())
+    let .Sector { start: a, end: b, .. } = f.prims[f.hits[0].prim] else { assert false; return }
+    let .Sector { start: c, end: d, .. } = f.prims[f.hits[1].prim] else { assert false; return }
+    assert ((d - c) - (b - a) * 1.5).abs() < 1e-8
+}
+
+test "empty relations and tiny plots have no selectable data" {
+    let theme = Theme.blood()
+    assert sunburst([], Options {}, theme).hits.is_empty()
+    assert chord([], [], Options {}, theme).hits.is_empty()
+    assert sunburst([SunburstNode { label: "A", value: 1.0 }], Options { width: 0 }, theme).hits.is_empty()
+}

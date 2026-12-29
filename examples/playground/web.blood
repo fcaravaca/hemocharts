@@ -974,11 +974,27 @@ priv fn advanced_values(s: Model) -> Vec<f64> {
         for reg in map_regions(s.geo.view_of(), s.extra_points) { out.push(reg.value) }
         return out
     }
+    if s.kind == 37 {
+        for node in hemocharts.gallery.sun_nodes(e) {
+            if node.value > 0.0 { out.push(node.value) }
+        }
+        return out
+    }
+    if s.kind == 38 {
+        for link in hemocharts.gallery.chord_links(e) { out.push(link.value) }
+        return out
+    }
+    if s.kind == 39 {
+        for row in hemocharts.gallery.parallel_rows(e) {
+            for v in row.values { out.push(v) }
+        }
+        return out
+    }
     for l in sankey_links(e) { out.push(l.value) }
     out
 }
 
-priv fn kind_count() -> u64 { 37 }
+priv fn kind_count() -> u64 { 40 }
 
 /// Slice values and labels: empty colors let the active theme pick palette inks.
 /// The same data drives the frame, the strip and JSON.
@@ -1052,6 +1068,9 @@ priv fn picker_label(k: u64) -> str {
         32 => "Slope"
         33 => "Hexbin"
         34 => "Dumbbell"
+        37 => "Sunburst"
+        38 => "Chord"
+        39 => "Parallel"
         36 => "Map"
         _ => "Venn"
     }
@@ -1094,6 +1113,9 @@ priv fn kind_name(k: u64) -> str {
         32 => "Slopegraph"
         33 => "Hexbin"
         34 => "Dumbbell"
+        37 => "Sunburst"
+        38 => "Chord diagram"
+        39 => "Parallel coordinates"
         36 => "Choropleth"
         _ => "Venn"
     }
@@ -1136,6 +1158,9 @@ priv fn kind_api(k: u64) -> str {
         32 => "slopegraph(v0.20, v0.21, 8 items, opts, theme)"
         33 => "hexbin(240 points, 22 cols, opts, theme)"
         34 => "dumbbell(6 before/after items, opts, theme)"
+        37 => "sunburst(nodes, opts, theme)"
+        38 => "chord(labels, links, opts, theme)"
+        39 => "parallel_coordinates(labels, rows, opts, theme)"
         36 => "choropleth(map_regions(extra), .Equirectangular, opts, theme)"
         _ => "venn(3 sets, 4 overlaps, opts, theme)"
     }
@@ -1425,6 +1450,13 @@ priv fn frame_for_sized(s: Model, width: u64, height: u64) -> hemocharts.Frame {
     if s.kind == 36u64 {
         return hemocharts.choropleth(map_regions(s.geo.view_of(), s.extra_points), .Equirectangular, opts, theme)
     }
+    if s.kind == 39 {
+        return hemocharts.parallel_coordinates(hemocharts.gallery.parallel_labels(), hemocharts.gallery.parallel_rows(e), opts, theme)
+    }
+    if s.kind == 37 { return hemocharts.sunburst(hemocharts.gallery.sun_nodes(e), opts, theme) }
+    if s.kind == 38 {
+        return hemocharts.chord(hemocharts.gallery.chord_labels(), hemocharts.gallery.chord_links(e), opts, theme)
+    }
     let chart = base_chart(s, width, height)
     if s.zoom_level == 0 && s.pan_step == 0 {
         return chart.render(theme)
@@ -1664,6 +1696,9 @@ priv fn strip_label(s: Model) -> str {
     if s.kind == 33u64 { return "density" }
     if s.kind == 34u64 { return "deltas" }
     if s.kind == 35u64 { return "sets" }
+    if s.kind == 37 { return "leaves" }
+    if s.kind == 38 { return "routes" }
+    if s.kind == 39 { return "measurements" }
     if s.kind == 36u64 { return "regions" }
     "week"
 }
@@ -2029,6 +2064,9 @@ priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
             return "${sets[hit.point].label} · ${fmt_value(sets[hit.point].size)} total"
         }
         return "Set #${hit.point + 1u64}"
+    }
+    if s.kind >= 37 && s.kind <= 39 {
+        return hemocharts.gallery.relation_tip(s.kind - 2, e, hit)
     }
     if s.kind == 36u64 {
         let regions = map_regions(s.geo.view_of(), s.extra_points)
@@ -2426,6 +2464,20 @@ priv fn code_lines(s: Model) -> Vec<str> {
             out.push("]")
             out.push("let frame = hemocharts.dumbbell(items, opts, theme)")
         }
+        37 => {
+            out.push("let nodes = hemocharts.gallery.sun_nodes(${extra_cap(s.extra_points)})")
+            out.push("let frame = hemocharts.sunburst(nodes, opts, theme)")
+        }
+        39 => {
+            out.push("let labels = hemocharts.gallery.parallel_labels()")
+            out.push("let rows = hemocharts.gallery.parallel_rows(${extra_cap(s.extra_points)})")
+            out.push("let frame = hemocharts.parallel_coordinates(labels, rows, opts, theme)")
+        }
+        38 => {
+            out.push("let labels = hemocharts.gallery.chord_labels()")
+            out.push("let links = hemocharts.gallery.chord_links(${extra_cap(s.extra_points)})")
+            out.push("let frame = hemocharts.chord(labels, links, opts, theme)")
+        }
         36 => {
             out.push("let regions = hemocharts.gallery.europe_regions()")
             out.push("let frame = hemocharts.choropleth(regions, .Equirectangular, opts, theme)")
@@ -2650,7 +2702,7 @@ impl ui.App<Msg> for Model {
                 v.text("version", "Blood 0.0.26", brand_style)
             })
             v.text("title", "playground", title_style)
-            v.text("subtitle", "35 chart types + 2 stress benches. ink, vault, paper and blood red.", sub_style)
+            v.text("subtitle", "38 chart types + 2 stress benches. ink, vault, paper and blood red.", sub_style)
             v.col("tabs_block", ui.Box { gap: 0.0 }, |mut v| {
                 v.row("tabs", ui.Box { gap: 1.0, align: .End }, |mut v| {
                     v.col("tab_ink", ui.Box { align: ui.Align.Center, ..ui.Box.fixed(36.0, 22.0) }, |mut v| {
@@ -2682,11 +2734,11 @@ impl ui.App<Msg> for Model {
             })
             v.col("chart_picker", ui.Box { gap: if compact { 0.0 } else { 2.0 } }, |mut v| {
                 let rows: Vec<(u64, u64)> = if wide {
-                    [(0u64, 10u64), (10u64, 20u64), (20u64, 30u64), (30u64, 37u64)]
+                    [(0u64, 10u64), (10u64, 20u64), (20u64, 30u64), (30u64, 40u64)]
                 } else if !compact {
-                    [(0u64, 8u64), (8u64, 16u64), (16u64, 23u64), (23u64, 30u64), (30u64, 37u64)]
+                    [(0u64, 8u64), (8u64, 16u64), (16u64, 24u64), (24u64, 32u64), (32u64, 40u64)]
                 } else {
-                    [(0u64, 6u64), (6u64, 12u64), (12u64, 18u64), (18u64, 24u64), (24u64, 30u64), (30u64, 34u64), (34u64, 37u64)]
+                    [(0u64, 6u64), (6u64, 12u64), (12u64, 18u64), (18u64, 24u64), (24u64, 30u64), (30u64, 34u64), (34u64, 40u64)]
                 }
                 let r: u64 = 0
                 for (lo, hi) in rows {
@@ -3061,8 +3113,8 @@ test "strip mirrors the current chart data" {
     assert values_max(strip_values(Model {})) == 95
 }
 
-test "workbench has 37 chart kinds and 4 curated patterns" {
-    assert kind_count() == 37u64
+test "workbench has 40 chart kinds and 4 curated patterns" {
+    assert kind_count() == 40u64
     assert pattern_enum(0u64) is .Halftone
     assert pattern_enum(1u64) is .Hatch
     assert pattern_enum(2u64) is .Crosshatch
@@ -3294,7 +3346,7 @@ test "+ data grows every non-Cartesian chart and reset restores the base" {
     // and reset restores the exact base frame.
     for k in [13u64, 14u64, 15u64, 16u64, 17u64, 18u64, 19u64, 20u64,
               24u64, 25u64, 26u64, 27u64, 28u64, 29u64, 30u64, 31u64,
-              32u64, 33u64, 34u64, 36u64] {
+              32u64, 33u64, 34u64, 36u64, 37u64, 38u64, 39u64] {
         let base = frame_for(Model { kind: k }, 900)
         let one = frame_for(Model { kind: k, extra_points: add_data_step(k) }, 900)
         assert one.hits.len() > base.hits.len()
@@ -3307,6 +3359,21 @@ test "+ data grows every non-Cartesian chart and reset restores the base" {
         let restored = frame_for(m, 900)
         assert restored.hits.len() == base.hits.len()
         assert restored.prims.len() == base.prims.len()
+    }
+}
+
+test "new relation charts expose added observations in hover, code and JSON" {
+    let calls = ["hemocharts.sunburst(", "hemocharts.chord(", "hemocharts.parallel_coordinates("]
+    for k in 37u64..40u64 {
+        let m = Model { kind: k, extra_points: add_data_step(k) }
+        let base = frame_for(Model { kind: k }, 900)
+        let f = frame_for(m, 900)
+        let tip = hover_label(m, f.hits[base.hits.len()])
+        if k == 37 { assert tip.contains("Ext 1") }
+        if k == 38 { assert tip.contains("Madrid → Paris · 8") }
+        if k == 39 { assert tip.contains("RAM GB 26.1") }
+        assert std.text.join(code_lines(m), "\n").contains(calls[k - 37])
+        assert std.text.join(json_lines(m, 900, f), "\n").contains(kind_name(k))
     }
 }
 
@@ -3772,18 +3839,13 @@ priv fn append_chart_hover(mut f: hemocharts.Frame, x_sweep: bool, hit: hemochar
             f.prims.push(.Circle { cx, cy, r: r + 2.5, fill: hi_str.clone() })
             f.prims.push(.Circle { cx, cy, r, fill: fill.clone() })
         }
-        .Sector { cx, cy, inner, outer, start, end, .. } => {
-            if (end - start).abs() >= 6.283185307179586 - 1e-6 {
-                f.prims.push(.Sector {
-                    cx, cy, inner: std.num.max(inner, outer - 2.0), outer,
-                    start, end, fill: hi_str.clone()
-                })
-            } else {
-                f.prims.push(.Sector {
-                    cx, cy, inner: outer + 3.0, outer: outer + 7.0,
-                    start, end, fill: hi_str.clone()
-                })
-            }
+        .Sector { cx, cy, inner, outer, start, end, fill } => {
+            let band = std.num.min(3.0, (outer - inner) * 0.25)
+            if band <= 0.0 { return }
+            f.prims.push(.Sector {
+                cx, cy, inner: outer - band, outer, start, end,
+                fill: hemocharts.contrast_ink(fill)
+            })
         }
         .Polygon { points, .. } => {
             let n = points.len()
@@ -4414,6 +4476,31 @@ test "stream_tick advances the sliding window monotonically and produces a valid
     }
     std.hot.box_put<StreamState>(handle, move st)
     stream_close(handle)
+}
+
+test "sector hover stays inside the selected ring on radial charts" {
+    assert hemocharts.contrast_ink("#e3e1dd") == "#090909"
+    assert hemocharts.contrast_ink("#343230") == "#ffffff"
+    for card in [18u64, 19u64, 35u64, 36u64] {
+        let f = hemocharts.gallery.frame(card, 0, 0, 420, 240)
+        let hits = f.hits.clone()
+        let checked: u64 = 0
+        for hit in hits {
+            let .Sector { inner, outer, start, end, fill, .. } = f.prims[hit.prim] else { continue }
+            let expected = hemocharts.contrast_ink(fill)
+            for dark in [true, false] {
+                let first = f.prims.len()
+                append_chart_hover(mut f, false, hit, dark, "#ff4057")
+                assert f.prims.len() == first + 1
+                let .Sector { inner: lo, outer: hi, start: a, end: b, fill: ink, .. } = f.prims[first] else { assert false; return }
+                assert lo > inner && lo < hi && hi == outer
+                assert a == start && b == end && ink == expected
+            }
+            checked += 1
+        }
+        assert checked > 0
+        if card == 35 { assert checked == f.hits.len() }
+    }
 }
 
 test "gallery hover emits vertical crosshair and highlight prims on Stem card" {

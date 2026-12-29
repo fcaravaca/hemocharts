@@ -1,10 +1,10 @@
 namespace hemocharts.gallery
 
-// Single source of truth for the 35 gallery charts rendered by the shared Wasm
+// Single source of truth for the 38 gallery charts rendered by the shared Wasm
 // surface. Deterministic data, zero external assets.
 
 /// Number of gallery examples, indexed from zero.
-pub const COUNT: u64 = 35u64
+pub const COUNT: u64 = 38u64
 
 // 0 = blood ink, 1 = blood vault, 2 = blood paper, 3 = light.
 /// Select Ink (0), Vault (1), Paper (2) or Light (3), falling back to Ink.
@@ -53,6 +53,9 @@ pub fn title(card: u64) -> str {
         31 => "Hexbin"
         32 => "Dumbbell"
         33 => "Venn"
+        35 => "Sunburst"
+        36 => "Chord diagram"
+        37 => "Parallel coordinates"
         _ => "Choropleth"
     }
 }
@@ -61,7 +64,7 @@ pub fn title(card: u64) -> str {
 pub fn family(card: u64) -> str {
     if card == 28u64 || card == 31u64 || card == 32u64 { "Statistical" }
     else if card == 29u64 { "Temporal" }
-    else if card == 30u64 || card == 33u64 || card == 34u64 { "Relational" }
+    else if card == 30u64 || card == 33u64 || card >= 34u64 { "Relational" }
     else if card < 12u64 { "Cartesian" }
     else if card < 16u64 { "Statistical" }
     else if card < 18u64 { "Financial" }
@@ -107,6 +110,9 @@ pub fn api(card: u64) -> str {
         31 => "hexbin(240 points, 22 cols, opts, Theme.blood_vault())"
         32 => "dumbbell(6 before/after items, opts, Theme.blood_vault())"
         33 => "venn(3 sets, 4 overlaps, opts, Theme.blood())"
+        35 => "sunburst(nodes, opts, theme)"
+        36 => "chord(labels, links, opts, theme)"
+        37 => "parallel_coordinates(labels, rows, opts, theme)"
         _ => "choropleth(europe_regions(), .Equirectangular, opts, Theme.blood())"
     }
 }
@@ -737,6 +743,9 @@ pub fn frame(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64) -> 
     if card == 31 { return hemocharts.hexbin(hexbin_points(), 22u64, opts, th) }
     if card == 32 { return hemocharts.dumbbell(dumbbell_items(), opts, th) }
     if card == 33 { return hemocharts.venn(venn_sets(), venn_overlaps(), opts, th) }
+    if card == 35 { return hemocharts.sunburst(sun_nodes(0), opts, th) }
+    if card == 37 { return hemocharts.parallel_coordinates(parallel_labels(), parallel_rows(0), opts, th) }
+    if card == 36 { return hemocharts.chord(chord_labels(), chord_links(0), opts, th) }
     if card == 34 { return hemocharts.choropleth(europe_regions(), .Equirectangular, opts, th) }
     chart(card, theme_id, hidden, width, height).render(th)
 }
@@ -793,6 +802,7 @@ priv fn prim_anchor(f: hemocharts.Frame, prim: u64) -> (f64, f64) {
 // external map regions for card 34 (empty falls back to `europe_regions()`).
 /// Format a gallery hit using the supplied map boundaries for region names.
 pub fn tooltip_with_regions(regions: [hemocharts.MapRegion], card: u64, theme_id: u64, hidden: u64, width: u64, height: u64, hit: hemocharts.Hit) -> str {
+    if card >= 35 && card <= 37 { return relation_tip(card, 0, hit) }
     let f = frame_with_regions(regions, card, theme_id, hidden, width, height)
     if hit.prim >= f.prims.len() { return "" }
     let (px, py) = prim_anchor(f, hit.prim)
@@ -965,7 +975,7 @@ pub fn tooltip(card: u64, theme_id: u64, hidden: u64, width: u64, height: u64, h
 // Tests
 // ---------------------------------------------------------------------------
 
-test "gallery builds all 35 interactive frames" {
+test "gallery builds all 38 interactive frames" {
     let total_hits: u64 = 0
     let legend_cards: u64 = 0
     for i in 0..COUNT {

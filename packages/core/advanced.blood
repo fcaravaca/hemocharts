@@ -72,7 +72,8 @@ priv fn adv_lerp_hex(c0: str, c1: str, t: f64) -> str {
     if tc < 0.5 { c0.clone() } else { c1.clone() }
 }
 
-priv fn adv_contrast_ink(hex_bg: str) -> str {
+/// Choose white or near-black ink for a #RRGGBB fill. Unknown fills use near-black.
+pub fn contrast_ink(hex_bg: str) -> str {
     if hex_bg.len() == 7u64 && hex_bg.byte(0u64) == 35u8 {
         let .Some(r) = adv_hex_channel(hex_bg, 1u64) else { return "#090909" }
         let .Some(g) = adv_hex_channel(hex_bg, 3u64) else { return "#090909" }
@@ -117,7 +118,7 @@ priv fn adv_readable_color(theme: Theme, candidate: str, min_ratio: f64) -> str 
     if !theme.text.is_empty() && adv_contrast_ratio(theme.text.clone(), bg.clone()) >= min_ratio {
         return theme.text.clone()
     }
-    adv_contrast_ink(bg)
+    contrast_ink(bg)
 }
 
 // RGB chroma (max channel - min channel) of a `#rrggbb` color; -1 if unparseable.
@@ -333,7 +334,7 @@ priv fn adv_treemap_split(
 
         let fs = std.num.min(theme.font_size, 11.0)
         if rw >= 28.0 && rh >= 16.0 {
-            let ink = adv_contrast_ink(fill)
+            let ink = contrast_ink(fill)
             f.prims.push(Prim.Text {
                 x: rx + 5.0, y: ry + 5.0 + fs * 0.85, text: e.label.clone(),
                 size: fs, fill: ink.clone(), anchor: .Start
@@ -871,7 +872,7 @@ pub fn graph_with(
         }
     }
 
-    let label_ink = if !theme.text.is_empty() { theme.text.clone() } else { adv_contrast_ink(bg.clone()) }
+    let label_ink = if !theme.text.is_empty() { theme.text.clone() } else { contrast_ink(bg.clone()) }
     let cw = opts.width.to_f64()
     let ch = opts.height.to_f64()
 
@@ -1298,7 +1299,7 @@ pub fn violin(groups: Vec<ViolinGroup>, opts: Options, theme: Theme) -> Frame {
         } else {
             adv_palette_color(theme, i)
         }
-        let med_ink = adv_contrast_ink(color)
+        let med_ink = contrast_ink(color)
 
         let half_w: Vec<f64> = []
         for b in 0..=bins {
@@ -1312,7 +1313,7 @@ pub fn violin(groups: Vec<ViolinGroup>, opts: Options, theme: Theme) -> Frame {
         // and median dot read sharply against a full-color contour outline.
         let bg = if !theme.background.is_empty() { theme.background.clone() } else { "#ffffff" }
         let fill = adv_lerp_hex(color.clone(), bg.clone(), 0.40)
-        let marker_ink = adv_contrast_ink(fill.clone())
+        let marker_ink = contrast_ink(fill.clone())
         let pts: Vec<Point> = []
         for b in 0..=bins {
             pts.push(Point { x: cx + half_w[b], y: ys_kde[b] })

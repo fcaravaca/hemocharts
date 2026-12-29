@@ -37,7 +37,7 @@ pub fn nav(active: str) -> str {
 }
 
 // Hero figures are canvas hosts driven by gallery.js, the same shared surface.wasm
-// instance that paints all 35 gallery cards. Each picks a gallery chart index.
+// instance that paints all 38 gallery cards. Each picks a gallery chart index.
 priv fn hero_figure(num: str, title: str, theme: str, card: u64, note: str) -> str {
     let t = "${hemocharts.gallery.default_theme(card)}"
     let s = "<figure class=\"hero-fig card\" data-card=\"${card}\" data-theme=\"${t}\" data-alt-theme=\"${t}\">\n"
@@ -372,6 +372,9 @@ hemocharts.candlestick(candles, opts, ink)
 hemocharts.waterfall(steps, opts, vault)
 hemocharts.radar_labeled(series, labels, 10.0, opts, ink)
 hemocharts.sankey(nodes, links, opts, ink)
+hemocharts.sunburst(branches, opts, ink)
+hemocharts.chord(labels, links, opts, ink)
+hemocharts.parallel_coordinates(labels, profiles, opts, ink)
 hemocharts.violin(groups, opts, vault)
 hemocharts.calendar_matrix(days, 3u64, opts, ink)
 hemocharts.pie_themed(slices, opts, ink)
@@ -380,8 +383,8 @@ hemocharts.ridgeline(groups, opts, ink)
 hemocharts.streamgraph(labels, series, opts, vault)
 hemocharts.slopegraph(left_title, right_title, items, opts, ink)
 hemocharts.hexbin(points, 22u64, opts, vault)"#
-    s.push(doc_card("Specialized plots", "03 / 35 TYPES", highlight(specialized),
-        "Density, financial, radial, flow, matrix and calendar builders all return the same Frame of prims and hits."))
+    s.push(doc_card("Specialized plots", "03 / 38 TYPES", highlight(specialized),
+        "Sunburst, chord diagrams and parallel coordinates share the same Frame of drawing primitives and selectable marks as the other specialized plots."))
 
     let motion = r#"let frame = chart.render(hemocharts.Theme.blood())
 
@@ -1146,6 +1149,36 @@ let overlaps = [
     hemocharts.VennOverlap { a: 0u64, b: 0u64, size: 6.0 }
 ]
 let frame = hemocharts.venn(sets, overlaps, opts, theme)"##
+        35 => r##"let opts = hemocharts.Options { width: 420, height: 240 }
+let theme = hemocharts.Theme.blood()
+let nodes: Vec<hemocharts.SunburstNode> = [
+    hemocharts.SunburstNode { label: "UI" },
+    hemocharts.SunburstNode { label: "Core", value: 30.0 },
+    hemocharts.SunburstNode { label: "Views", parent: .Some(0), value: 24.0 },
+    hemocharts.SunburstNode { label: "Input", parent: .Some(0), value: 14.0 }
+]
+let frame = hemocharts.sunburst(nodes, opts, theme)"##
+        37 => r##"let opts = hemocharts.Options { width: 420, height: 240 }
+let theme = hemocharts.Theme.blood()
+// Read each axis from its minimum at the bottom to its maximum at the top.
+// Follow one service across the axes. Hover a segment to see both values.
+let labels: Vec<str> = ["CPU %", "RAM GB", "I/O MB/s", "P95 ms", "Req/s"]
+let rows: Vec<hemocharts.ParallelRow> = [
+    hemocharts.ParallelRow { label: "API", values: [72.0, 8.0, 150.0, 45.0, 920.0] },
+    hemocharts.ParallelRow { label: "Cache", values: [18.0, 32.0, 80.0, 4.0, 2400.0] },
+    hemocharts.ParallelRow { label: "Search", values: [88.0, 22.0, 420.0, 95.0, 380.0] },
+    hemocharts.ParallelRow { label: "Queue", values: [42.0, 4.0, 310.0, 18.0, 1500.0] }
+]
+let frame = hemocharts.parallel_coordinates(labels, rows, opts, theme)"##
+        36 => r##"let opts = hemocharts.Options { width: 420, height: 240 }
+let theme = hemocharts.Theme.blood()
+let labels: Vec<str> = ["Madrid", "Paris", "Rome", "Berlin"]
+let links: Vec<hemocharts.SankeyLink> = [
+    hemocharts.SankeyLink { from: 0, to: 2, value: 28.0 },
+    hemocharts.SankeyLink { from: 1, to: 3, value: 21.0 },
+    hemocharts.SankeyLink { from: 2, to: 1, value: 14.0 }
+]
+let frame = hemocharts.chord(labels, links, opts, theme)"##
         34 => r##"let opts = hemocharts.Options { width: 420, height: 240 }
 let theme = hemocharts.Theme.blood()
 
@@ -1274,7 +1307,7 @@ pub fn examples_html(source: str = "") -> str {
     s.push(cook_family_at("B", "Statistical", "7 charts", "distributions, quartiles, confidence intervals, density ridges, hexbins & dumbbells", [12u64, 13u64, 14u64, 15u64, 28u64, 31u64, 32u64]))
     s.push(cook_family("C", "Financial", "2 charts", "OHLC sessions and cumulative deltas", 16u64, 18u64))
     s.push(cook_family("D", "Radial", "3 charts", "sectors, rings and spoke-labeled radar", 18u64, 21u64))
-    s.push(cook_family_at("E", "Relational / hierarchical", "8 charts", "matrices, nested areas, networks, terms, flows, slopes, sets & choropleth", [21u64, 22u64, 23u64, 24u64, 25u64, 30u64, 33u64, 34u64]))
+    s.push(cook_family_at("E", "Relational / hierarchical", "11 charts", "matrices, nested areas, networks, terms, flows, slopes, sets, maps, partitions, chords & parallel coordinates", [21u64, 22u64, 23u64, 24u64, 25u64, 30u64, 33u64, 34u64, 35u64, 36u64, 37u64]))
     s.push(cook_family_at("F", "Temporal", "3 charts", "UTC axes, contribution grids & centered streams", [26u64, 27u64, 29u64]))
 
     s.push(reference_footer())
@@ -1326,7 +1359,7 @@ pub fn site_html() -> str {
 
     let s = "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
     s.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
-    s.push("<meta name=\"description\" content=\"${PROJECT_NAME}: a zero-dependency charting IR and renderer suite written in Blood, with 35 live interactive Wasm charts and an animated WebGL2 preview, hover tooltips, and a WebAssembly playground.\">\n")
+    s.push("<meta name=\"description\" content=\"${PROJECT_NAME}: a zero-dependency charting IR and renderer suite written in Blood, with 38 live interactive Wasm charts and an animated WebGL2 preview, hover tooltips, and a WebAssembly playground.\">\n")
     s.push("<link rel=\"icon\" type=\"image/svg+xml\" href=\"./favicon.svg\">\n")
     s.push("<title>${title}</title>\n<style>\n${styles()}${site_styles()}</style>\n</head>\n<body>\n")
 
@@ -1343,12 +1376,12 @@ pub fn site_html() -> str {
     s.push("<section class=\"hero\">\n")
     s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>BLOOD 0.0.26</span><span class=\"badge\">Experimental pre-alpha</span><span class=\"rule\"></span><span>Pure Blood core · thin JS host · 1 shared Wasm instance</span></div>\n")
     s.push("<h1 class=\"display\">A zero-dependency charting <em>IR</em> and renderer suite written in <em>Blood</em>.</h1>\n")
-    s.push("<p class=\"hero-lede\">${PROJECT_NAME} turns data into a renderer-independent <code>Frame</code> of drawing primitives in pure Blood, then paints it as standalone SVG or native vector geometry on Canvas 2D. 35 live interactive Wasm charts in six families, four themes, customizable fill patterns, eased animations and a live WebAssembly playground — layout, scales and hit-testing run in Blood WebAssembly, with a thin vanilla JS bridge to Canvas 2D and browser events.</p>\n")
+    s.push("<p class=\"hero-lede\">${PROJECT_NAME} turns data into a renderer-independent <code>Frame</code> of drawing primitives in pure Blood, then paints it as standalone SVG or native vector geometry on Canvas 2D. 38 live interactive Wasm charts in six families, four themes, customizable fill patterns, eased animations and a live WebAssembly playground — layout, scales and hit-testing run in Blood WebAssembly, with a thin vanilla JS bridge to Canvas 2D and browser events.</p>\n")
     s.push("<p class=\"hero-warn\"><strong>Experimental pre-alpha.</strong> Built in Blood 0.0.26 to explore zero-dependency data visualization in a new language. Core scales, projections and statistical builders are verified in CI against an independent NumPy/SciPy/Decimal/UTC numerical oracle and invariant tests, though APIs may still evolve before 1.0.</p>\n")
     s.push("<div class=\"cta-row\">\n")
     s.push("<a class=\"btn\" href=\"#playground\">Try Live Playground</a>\n")
     s.push("<a class=\"btn alt\" href=\"./examples.html\">Open Cookbook →</a>\n")
-    s.push("<a class=\"btn alt\" href=\"#gallery\">Explore 35 charts</a>\n")
+    s.push("<a class=\"btn alt\" href=\"#gallery\">Explore 38 charts</a>\n")
     s.push(r##"<a class="textlink" href="#packages">Choose a package ↓</a>"##)
     s.push("<a class=\"textlink\" href=\"./playground/index.html\">Open Fullscreen ↗</a>\n")
     s.push("<a class=\"textlink\" href=\"https://github.com/fcaravaca/hemocharts\">GitHub ↗</a>\n")
@@ -1367,18 +1400,18 @@ pub fn site_html() -> str {
     s.push("<section class=\"section\" id=\"playground\">\n")
     s.push("<div class=\"sec-head\"><div class=\"sec-num\">01</div><div>\n")
     s.push("<h2>Live WebAssembly playground</h2>\n")
-    s.push("<p class=\"sec-desc\">Blood compiled to <code>wasm32</code> driving Canvas 2D directly in your browser. Step through 35 chart types and 2 interactive stress-test clouds, cycle themes and fill patterns, append deterministic points with <code>+ data</code>, toggle series in the legend and replay eased animations — no server required after the page loads.</p>\n")
+    s.push("<p class=\"sec-desc\">Blood compiled to <code>wasm32</code> driving Canvas 2D directly in your browser. Step through 38 chart types and 2 interactive stress-test clouds, cycle themes and fill patterns, append deterministic points with <code>+ data</code>, toggle series in the legend and replay eased animations — no server required after the page loads.</p>\n")
     s.push("</div></div>\n")
     s.push("<div class=\"pg-wrap\">\n")
     s.push("<iframe src=\"./playground/index.html\" title=\"${PROJECT_NAME} WebAssembly playground\" style=\"width:100%;height:630px;border:1px solid #23211e;background:#090909;display:block;\"></iframe>\n")
     s.push("<div class=\"pg-caption\"><span>Blood UI controls · <code>hemocharts.web.pack_frame</code> → Canvas 2D</span><span><a class=\"textlink\" href=\"./playground/index.html\">Open Fullscreen ↗</a></span></div>\n")
     s.push("</div>\n</section>\n")
 
-    // Gallery of 35 Wasm-driven interactive charts (1 shared surface.wasm instance)
+    // Gallery of 38 Wasm-driven interactive charts (1 shared surface.wasm instance)
     s.push("<section class=\"section\" id=\"gallery\">\n")
     s.push("<div class=\"sec-head\"><div class=\"sec-num\">02</div><div>\n")
-    s.push("<h2>35 interactive Wasm charts</h2>\n")
-    s.push("<p class=\"sec-desc\">Six chart families rendered live by <strong>one shared <code>surface.wasm</code> instance</strong> into 35 Canvas 2D surfaces via <code>hemocharts.hit_test</code> and <code>hemocharts.web.pack_frame</code>. Hover any bar, point, sector or cell for an exact Blood hit-test tooltip; click a legend entry to toggle a series and recompute axes live in Wasm. Themes default to <code>Theme.blood()</code> and the halftone <code>Theme.blood_vault()</code>; each card shows the core entry point that built it. The 2k and 20k stress-test clouds run only in the live Wasm playground above.</p>\n")
+    s.push("<h2>38 interactive Wasm charts</h2>\n")
+    s.push("<p class=\"sec-desc\">Six chart families rendered live by <strong>one shared <code>surface.wasm</code> instance</strong> into 38 Canvas 2D surfaces via <code>hemocharts.hit_test</code> and <code>hemocharts.web.pack_frame</code>. Hover any bar, point, sector or cell for an exact Blood hit-test tooltip; click a legend entry to toggle a series and recompute axes live in Wasm. Themes default to <code>Theme.blood()</code> and the halftone <code>Theme.blood_vault()</code>; each card shows the core entry point that built it. The 2k and 20k stress-test clouds run only in the live Wasm playground above.</p>\n")
     s.push("<a class=\"sec-cta\" href=\"./examples.html\">Want the Blood code for each chart? Open the Cookbook →</a>\n")
     s.push("<div class=\"gallery-bar\"><span class=\"gallery-label\">THEME</span>")
     for (val, label) in [("alternate", "Alternate"), ("0", "Ink"), ("1", "Vault"), ("2", "Paper"), ("3", "Light")] {
@@ -1391,7 +1424,7 @@ pub fn site_html() -> str {
     s.push(family_block("B", "Statistical", "7 charts", "distributions, quartiles, confidence intervals, density ridges, hexbins & dumbbells", family_cards_at([12u64, 13u64, 14u64, 15u64, 28u64, 31u64, 32u64])))
     s.push(family_block("C", "Financial", "2 charts", "OHLC sessions and cumulative deltas", family_cards(16u64, 18u64)))
     s.push(family_block("D", "Radial", "3 charts", "sectors, rings and spoke-labeled radar", family_cards(18u64, 21u64)))
-    s.push(family_block("E", "Relational / hierarchical", "8 charts", "matrices, nested areas, networks, terms, flows, slopes, sets & choropleth", family_cards_at([21u64, 22u64, 23u64, 24u64, 25u64, 30u64, 33u64, 34u64])))
+    s.push(family_block("E", "Relational / hierarchical", "11 charts", "matrices, nested areas, networks, terms, flows, slopes, sets, maps, partitions, chords & parallel coordinates", family_cards_at([21u64, 22u64, 23u64, 24u64, 25u64, 30u64, 33u64, 34u64, 35u64, 36u64, 37u64])))
     s.push(family_block("F", "Temporal", "3 charts", "UTC axes, contribution grids & centered streams", family_cards_at([26u64, 27u64, 29u64])))
     s.push("</section>\n")
 
@@ -1456,7 +1489,7 @@ pub fn site_html() -> str {
     s.push("</div></div>\n")
     s.push("<div class=\"status-grid\">\n")
     s.push("<div class=\"status-card\"><h3>Works today</h3><ul>\n")
-    s.push("<li><span>36 live Wasm canvases</span> — 1 hero figure + 35 gallery charts across 6 families, sharing 1 Wasm instance, with hit-test tooltips &amp; clickable legends</li>\n")
+    s.push("<li><span>39 live Wasm canvases</span> — 1 hero figure + 38 gallery charts across 6 families, sharing 1 Wasm instance, with hit-test tooltips &amp; clickable legends</li>\n")
     s.push("<li><span>Theme.blood()</span>, <span>blood_vault()</span>, <span>blood_paper()</span>, light &amp; dark</li>\n")
     s.push("<li><span>FillPattern</span>: Solid, Halftone, Scanlines, Stipple, Hatch, Crosshatch</li>\n")
     s.push("<li><span>Reveal</span> &amp; <span>interpolate_eased</span> animations</li>\n")
@@ -1485,7 +1518,7 @@ pub fn site_html() -> str {
 test "site_html renders the editorial page" {
     let page = site_html()
     assert page.contains("A zero-dependency charting")
-    assert page.contains("35 live interactive Wasm charts")
+    assert page.contains("38 live interactive Wasm charts")
     assert !page.contains("hemocharts.horizon")
     assert page.contains("blood pkg add")
     assert !page.contains("Bench 2k")
@@ -1545,26 +1578,26 @@ test "site_html renders the editorial page" {
     assert !page.contains("--branch=main")
     assert page.contains("<span class=\"tok-kw\">blood</span>")
     assert page.contains("<span class=\"tok-fn\">pkg</span>")
-    for i in 1u64..36u64 {
+    for i in 1u64..39u64 {
         let num = fig_num(i - 1u64)
         assert page.contains("href=\"./examples.html#fig-${num}\">Code ↗</a>")
     }
-    // Zero inline chart SVGs: 1 hero figure + 35 gallery cards are all Canvas 2D hosts.
+    // Zero inline chart SVGs: 1 hero figure + 38 gallery cards are all Canvas 2D hosts.
     let svg_count = page.split("<svg").len() - 1u64
     assert svg_count == 0u64
     let hero_count = page.split("class=\"hero-fig card\"").len() - 1u64
     assert hero_count == 1u64
     assert page.contains("materials.html#hero")
     let card_count = page.split("class=\"chart-card card\"").len() - 1u64
-    assert card_count == 35u64
+    assert card_count == 38u64
     let hero_plots = page.split("<div class=\"fig-plot\" role=\"img\" aria-label=\"").len() - 1u64
     let card_plots = page.split("<div class=\"card-plot\" role=\"img\" aria-label=\"").len() - 1u64
-    assert hero_plots + card_plots == 36u64
+    assert hero_plots + card_plots == 39u64
     let copy_count = page.split("data-copy=\"1\"").len() - 1u64
     assert copy_count == 6u64
 }
 
-test "examples_html renders 35 cookbook cells with highlighted Blood code" {
+test "examples_html renders 38 cookbook cells with highlighted Blood code" {
     let page = examples_html()
     assert page.contains("<link rel=\"icon\" type=\"image/svg+xml\" href=\"./favicon.svg\">")
     assert page.contains("<img src=\"./favicon.svg\" alt=\"\" width=\"22\" height=\"22\">")
@@ -1585,12 +1618,12 @@ test "examples_html renders 35 cookbook cells with highlighted Blood code" {
     assert page.contains("window.__HC_GEOJSON_URL = './playground/europe-110m.geojson'")
     assert page.contains("navigator.clipboard.writeText")
     let cell_count = page.split("class=\"chart-card card cook-cell\"").len() - 1u64
-    assert cell_count == 35u64
+    assert cell_count == 38u64
     let plot_count = page.split("<div class=\"card-plot\" role=\"img\" aria-label=\"").len() - 1u64
-    assert plot_count == 35u64
+    assert plot_count == 38u64
     let copy_count = page.split("data-copy=\"1\"").len() - 1u64
-    assert copy_count == 35u64
-    for i in 1u64..36u64 {
+    assert copy_count == 38u64
+    for i in 1u64..39u64 {
         let num = fig_num(i - 1u64)
         assert page.contains("id=\"fig-${num}\"")
     }
@@ -1822,8 +1855,8 @@ pub fn demos_html() -> str {
     s.push("<div class=\"demo-grid\">\n")
 
     s.push(demo_card("01 / PLAYGROUND", "Interactive Wasm Playground", "./playground/index.html",
-        "Explore 35 chart types plus two stress clouds, Bench 2k and Bench 20k, rendered in WebAssembly. Switch between 4 themes and FillPatterns (including Halftone, Hatch, and Crosshatch), add data with + data, zoom and pan, toggle series from clickable legends, and watch eased animations.",
-        ["35 chart types", "Bench 2k / Bench 20k", "4 themes", "<code>FillPattern</code>", "Crosshatch", "+ data", "zoom / pan", "clickable legends", "eased animations"]))
+        "Explore 38 chart types plus two stress clouds, Bench 2k and Bench 20k, rendered in WebAssembly. Switch between 4 themes and FillPatterns (including Halftone, Hatch, and Crosshatch), add data with + data, zoom and pan, toggle series from clickable legends, and watch eased animations.",
+        ["38 chart types", "Bench 2k / Bench 20k", "4 themes", "<code>FillPattern</code>", "Crosshatch", "+ data", "zoom / pan", "clickable legends", "eased animations"]))
 
     s.push(demo_card("02 / BENCHMARK & STREAMING", "4-Engine Benchmark + Live 60 fps ECG", "./benchmark.html",
         "A live in-browser comparison of hemocharts Wasm against Chart.js 4.4.9, ECharts 5.6.0 and uPlot 1.6.32 on up to 20,000 points, with hemocharts.hbar halftone summaries of the timings. Below the benchmark, a 60 fps sliding-window ECG pushes fresh samples into a Blood Wasm ring-buffer and re-renders every frame.",
@@ -1895,7 +1928,7 @@ test "demos_html links to the interactive demos" {
     assert page.contains("Interactive Wasm Playground")
     assert page.contains("href=\"./playground/index.html\"")
     assert page.contains("Bench 2k") && page.contains("Bench 20k")
-    assert page.contains("35 chart types") && page.contains("4 themes")
+    assert page.contains("38 chart types") && page.contains("4 themes")
     assert page.contains("FillPattern") && page.contains("Crosshatch")
     assert page.contains("+ data") && page.contains("zoom / pan")
     assert page.contains("clickable legends") && page.contains("eased animations")

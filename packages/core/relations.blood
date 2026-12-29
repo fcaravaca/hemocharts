@@ -1,0 +1,174 @@
+namespace hemocharts
+
+/// A node in a sunburst forest. Place parents before their children.
+pub struct SunburstNode {
+    /// Display name.
+    pub label: str
+    /// Index of an earlier node, or None for a root.
+    pub parent: Option<u64> = .None
+    /// Positive leaf weight. Branch weights are computed from descendants.
+    pub value: f64 = 0.0
+    /// Optional fill override. Descendants inherit their parent's color.
+    pub color: str = ""
+}
+
+/// Draw concentric partitions. Invalid parent references discard their subtree.
+/// Hits identify the ring (series, zero-based) and original node (point).
+pub fn sunburst(nodes: Vec<SunburstNode>, opts: Options, theme: Theme) -> Frame {
+    let f = adv_init_frame(opts, theme)
+    let cx = opts.width.to_f64() / 2.0
+    let cy = opts.height.to_f64() / 2.0
+    let radius = std.num.min(cx, cy) - ex_pad(opts)
+    let n = nodes.len()
+    if radius <= 0.0 || n == 0 { return f }
+    // A virtual root at n shares the circle among all top-level nodes.
+    let parents = Vec.filled<u64>(n, n)
+    let depths = Vec.filled<u64>(n + 1, 0)
+    let branch = Vec.filled<bool>(n, false)
+    let weights = Vec.filled<f64>(n + 1, 0.0)
+    let peak = 0.0
+    for i in 0..n {
+        if nodes[i].parent is .Some(p) {
+            if p >= i || depths[p] == 0 { continue }
+            parents[i] = p
+            branch[p] = true
+        }
+        depths[i] = depths[parents[i]] + 1
+    }
+    let rings: u64 = 0
+    for i in 0..n {
+        let v = nodes[i].value
+        if depths[i] > 0 && !branch[i] && std.f64.is_finite(v) && v > 0.0 {
+            peak = std.num.max(peak, v)
+            weights[i] = v
+            rings = std.num.max<u64>(rings, depths[i])
+        }
+    }
+    if rings == 0 { return f }
+    for k in 0..n {
+        let i = n - 1 - k
+        if !branch[i] { weights[i] /= peak }
+        let w = weights[i]
+        weights[parents[i]] += w
+    }
+    let cursor = Vec.filled<f64>(n + 1, -ADV_HALF_PI)
+    let span = Vec.filled<f64>(n + 1, ADV_TAU)
+    let colors = Vec.filled<str>(n, "")
+    let band = radius / (rings.to_f64() + 0.55)
+    let root: u64 = 0
+    for i in 0..n {
+        if weights[i] <= 0.0 { continue }
+        let p = parents[i]
+        cursor[i] = cursor[p]
+        span[i] = span[p] * (weights[i] / weights[p])
+        cursor[p] += span[i]
+        let inner = band * (depths[i].to_f64() - 0.45)
+        let outer = inner + band - std.num.min(1.5, band * 0.06)
+        let gap = std.num.min(0.8 / outer, span[i] * 0.04)
+        let fill = if !nodes[i].color.is_empty() { nodes[i].color.clone() }
+            else if p == n { adv_palette_color(theme, root) }
+            else { colors[p].clone() }
+        if p == n { root += 1 }
+        colors[i] = fill.clone()
+        f.hits.push(Hit { series: depths[i] - 1, point: i, prim: f.prims.len() })
+        f.prims.push(.Sector { cx, cy, inner, outer, start: cursor[i] + gap, end: cursor[p] - gap, fill: fill.clone() })
+        let size = std.num.min(ex_font(theme), band * 0.38)
+        let w = estimated_text_width(nodes[i].label, size)
+        let mid = (cursor[i] + cursor[p]) * 0.5
+        let r = (inner + outer) * 0.5
+        if size >= 8.0 && w > 0.0 && w + 4.0 < outer - inner && w + size < inner * (span[i] - 2.0 * gap) {
+            f.prims.push(.Text { x: cx + r * mid.cos(), y: cy + r * mid.sin() + size * 0.32,
+                text: nodes[i].label.clone(), size, fill: contrast_ink(fill), anchor: .Middle })
+        }
+    }
+    reindex(mut f)
+    f
+}
+
+// Trace one attachment arc and a quadratic curve to the opposite arc.
+priv fn ribbon_side(mut points: Vec<Point>, cx: f64, cy: f64, r: f64, start: f64, width: f64, target: f64) {
+    let steps = 2u64 + (width * 12.0).ceil().to_u64()
+    for i in 0..(steps + 1) {
+        let a = start + width * i.to_f64() / steps.to_f64()
+        points.push(Point { x: cx + r * a.cos(), y: cy + r * a.sin() })
+    }
+    let end = start + width
+    for i in 1u64..24u64 {
+        let t = i.to_f64() / 24.0
+        let a = (1.0 - t) * (1.0 - t)
+        let b = t * t
+        points.push(Point { x: cx + r * (a * end.cos() + b * target.cos()),
+            y: cy + r * (a * end.sin() + b * target.sin()) })
+    }
+}
+
+/// Render weighted connections between labels. Each arc covers all incident
+/// weights. Ribbons use the source color. Invalid endpoints, loops and nonpositive
+/// or nonfinite weights are skipped. Hits use series 0 for groups and 1 for links,
+/// with point indexing the original input.
+pub fn chord(labels: Vec<str>, links: Vec<SankeyLink>, opts: Options, theme: Theme) -> Frame {
+    let f = adv_init_frame(opts, theme)
+    let n = labels.len()
+    let cx = opts.width.to_f64() * 0.5
+    let cy = opts.height.to_f64() * 0.5
+    let font_size = ex_font(theme)
+    let radius = std.num.min(cx, cy) - ex_pad(opts) - font_size - 5.0
+    if radius <= 0.0 || n < 2 { return f }
+    let weights = Vec.filled<f64>(links.len(), 0.0)
+    let peak = 0.0
+    for i in 0..links.len() {
+        let l = links[i]
+        if l.from >= n || l.to >= n || l.from == l.to || !std.f64.is_finite(l.value) || l.value <= 0.0 { continue }
+        weights[i] = l.value
+        peak = std.num.max(peak, l.value)
+    }
+    if peak == 0.0 { return f }
+    let totals = Vec.filled<f64>(n, 0.0)
+    let total: f64 = 0.0
+    for i in 0..links.len() {
+        if weights[i] == 0.0 { continue }
+        weights[i] /= peak
+        totals[links[i].from] += weights[i]
+        totals[links[i].to] += weights[i]
+        total += 2.0 * weights[i]
+    }
+    let active: f64 = 0.0
+    for v in totals { if v > 0.0 { active += 1.0 } }
+    let gap = std.num.min(0.055, 0.6 / active)
+    let scale = (ADV_TAU - gap * active) / total
+    let cursor = Vec.filled<f64>(n, 0.0)
+    let angle = -ADV_HALF_PI + gap * 0.5
+    let inner = radius * 0.89
+    for i in 0..n {
+        if totals[i] <= 0.0 { continue }
+        cursor[i] = angle
+        let end = angle + totals[i] * scale
+        f.hits.push(Hit { series: 0, point: i, prim: f.prims.len() })
+        f.prims.push(.Sector { cx, cy, inner, outer: radius, start: angle, end, fill: adv_palette_color(theme, i) })
+        let mid = (angle + end) * 0.5
+        let x = cx + (radius + 5.0) * mid.cos()
+        let y = cy + (radius + 5.0) * mid.sin() + font_size * 0.32
+        let w = estimated_text_width(labels[i], font_size)
+        if w < std.num.min(x, 2.0 * cx - x) && (end - angle) * radius > font_size {
+            f.prims.push(.Text { x, y, text: labels[i].clone(), size: font_size, fill: theme.text.clone(),
+                anchor: if (x - cx).abs() < 0.5 { .Middle } else if x < cx { .End } else { .Start } })
+        }
+        angle = end + gap
+    }
+    for i in 0..links.len() {
+        if weights[i] <= 0.0 { continue }
+        let l = links[i]
+        let width = weights[i] * scale
+        let points: Vec<Point> = []
+        ribbon_side(mut points, cx, cy, inner, cursor[l.from], width, cursor[l.to])
+        ribbon_side(mut points, cx, cy, inner, cursor[l.to], width, cursor[l.from])
+        cursor[l.from] += width
+        cursor[l.to] += width
+        let color = adv_palette_color(theme, l.from)
+        let fill = if color.len() == 7 && color.starts_with("#") { "${color}99" } else { color.clone() }
+        f.hits.push(Hit { series: 1, point: i, prim: f.prims.len() })
+        f.prims.push(.Polygon { points: move points, fill })
+    }
+    reindex(mut f)
+    f
+}

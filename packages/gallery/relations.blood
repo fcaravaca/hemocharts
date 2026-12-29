@@ -1,0 +1,102 @@
+namespace hemocharts.gallery
+
+/// Product areas and their components, with optional additional components.
+pub fn sun_nodes(extra: u64) -> Vec<hemocharts.SunburstNode> {
+    let nodes = [
+        hemocharts.SunburstNode { label: "UI" },
+        hemocharts.SunburstNode { label: "Core" },
+        hemocharts.SunburstNode { label: "Web" },
+        hemocharts.SunburstNode { label: "Views", parent: .Some(0), value: 24.0 },
+        hemocharts.SunburstNode { label: "Input", parent: .Some(0), value: 14.0 },
+        hemocharts.SunburstNode { label: "Axes", parent: .Some(1), value: 18.0 },
+        hemocharts.SunburstNode { label: "Grid", parent: .Some(1), value: 11.0 },
+        hemocharts.SunburstNode { label: "Hits", parent: .Some(1), value: 8.0 },
+        hemocharts.SunburstNode { label: "JS", parent: .Some(2), value: 9.0 },
+        hemocharts.SunburstNode { label: "Wasm", parent: .Some(2), value: 16.0 }
+    ]
+    for i in 0..extra {
+        nodes.push(hemocharts.SunburstNode { label: "Ext ${i+1}", parent: .Some(i % 3), value: 6.0 })
+    }
+    nodes
+}
+
+/// Locations around the chord diagram.
+pub fn chord_labels() -> Vec<str> {
+    ["Madrid", "Paris", "Rome", "Berlin", "Lisbon", "London"]
+}
+
+/// Trips between locations, with optional additional routes.
+pub fn chord_links(extra: u64) -> Vec<hemocharts.SankeyLink> {
+    let links = [
+        hemocharts.SankeyLink { from: 0, to: 3, value: 28.0 },
+        hemocharts.SankeyLink { from: 0, to: 2, value: 12.0 },
+        hemocharts.SankeyLink { from: 1, to: 5, value: 21.0 },
+        hemocharts.SankeyLink { from: 1, to: 4, value: 14.0 },
+        hemocharts.SankeyLink { from: 2, to: 5, value: 11.0 },
+        hemocharts.SankeyLink { from: 3, to: 1, value: 9.0 },
+        hemocharts.SankeyLink { from: 4, to: 0, value: 18.0 },
+        hemocharts.SankeyLink { from: 5, to: 3, value: 15.0 }
+    ]
+    for i in 0..extra {
+        links.push(hemocharts.SankeyLink { from: i % 6, to: (i+1) % 6, value: 8.0 })
+    }
+    links
+}
+
+/// Describe a gallery node or ribbon from the original hit indices.
+pub fn relation_tip(card: u64, extra: u64, hit: hemocharts.Hit) -> str {
+    if card == 37 {
+        let rows = parallel_rows(extra)
+        let labels = parallel_labels()
+        if hit.series >= rows.len() || hit.point >= labels.len() - 1 { return "" }
+        let row = rows[hit.series]
+        let j = hit.point
+        return "${row.label} · ${labels[j]} ${fmt(row.values[j])} · ${labels[j+1]} ${fmt(row.values[j+1])}"
+    }
+    if card == 35 {
+        let nodes = sun_nodes(extra)
+        if hit.point >= nodes.len() { return "" }
+        let node = nodes[hit.point].clone()
+        if node.parent is .Some(p) { return "${nodes[p].label} / ${node.label} · ${fmt(node.value)}" }
+        let sum: f64 = 0.0
+        for child in nodes {
+            if child.parent is .Some(p) && p == hit.point { sum += child.value }
+        }
+        return "${node.label} · ${fmt(sum)}"
+    }
+    if card != 36 { return "" }
+    let labels = chord_labels()
+    let links = chord_links(extra)
+    if hit.series == 1 {
+        if hit.point >= links.len() { return "" }
+        let l = links[hit.point]
+        return "${labels[l.from]} → ${labels[l.to]} · ${fmt(l.value)}"
+    }
+    if hit.series != 0 || hit.point >= labels.len() { return "" }
+    let total: f64 = 0.0
+    for l in links {
+        if l.from == hit.point || l.to == hit.point { total += l.value }
+    }
+    "${labels[hit.point]} · ${fmt(total)}"
+}
+
+/// Dimensions and units for the service comparison.
+pub fn parallel_labels() -> Vec<str> {
+    ["CPU %", "RAM GB", "I/O MB/s", "P95 ms", "Req/s"]
+}
+
+/// Synthetic service profiles with additional observations for the Playground.
+pub fn parallel_rows(extra: u64) -> Vec<hemocharts.ParallelRow> {
+    let rows = [
+        hemocharts.ParallelRow { label: "API", values: [72.0, 8.0, 150.0, 45.0, 920.0] },
+        hemocharts.ParallelRow { label: "Cache", values: [18.0, 32.0, 80.0, 4.0, 2400.0] },
+        hemocharts.ParallelRow { label: "Search", values: [88.0, 22.0, 420.0, 95.0, 380.0] },
+        hemocharts.ParallelRow { label: "Queue", values: [42.0, 4.0, 310.0, 18.0, 1500.0] }
+    ]
+    for i in 0..extra {
+        let v = ((i * 37 + 13) % 70).to_f64()
+        rows.push(hemocharts.ParallelRow { label: "Node ${i+1}",
+            values: [20.0 + v, 30.0 - v * 0.3, 85.0 + v * 4.0, 80.0 - v, 500.0 + v * 25.0] })
+    }
+    rows
+}

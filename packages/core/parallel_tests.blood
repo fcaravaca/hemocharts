@@ -1,0 +1,56 @@
+namespace hemocharts
+
+test "parallel coordinates scale each column and retain original hit indices" {
+    let f = parallel_coordinates(["A", "B", "C"], [
+        ParallelRow { label: "short", values: [12.0] },
+        ParallelRow { label: "invalid", values: [90.0, std.f64.INFINITY, 0.0] },
+        ParallelRow { label: "up", values: [1.0, 300.0, 2.0], color: "#338855" },
+        ParallelRow { label: "down", values: [2.0, 100.0, 2.0] }
+    ], Options { width: 420, height: 240 }, Theme.blood())
+    assert f.hits.len() == 4
+    let .Line { x1, y1, x2, y2, stroke, .. } = f.prims[f.hits[0].prim] else { assert false; return }
+    assert y1 > y2 && stroke == "#338855"
+    let .Line { y1: start, y2: end, .. } = f.prims[f.hits[1].prim] else { assert false; return }
+    assert start == y2 && (end - (y1 + y2) * 0.5).abs() < 1e-8
+    let .Some(h) = hit_test(f, x1 * 0.75 + x2 * 0.25, y1 * 0.75 + y2 * 0.25, 1.0) else { assert false; return }
+    assert h.series == 2 && h.point == 0
+    assert f.hits[3].series == 3 && f.hits[3].point == 1
+}
+
+test "parallel coordinates handle extreme ranges, tiny plots and missing rows" {
+    let rows: Vec<ParallelRow> = [
+        ParallelRow { label: "low", values: [-1e308, 0.0] },
+        ParallelRow { label: "high", values: [1e308, 1e308] }
+    ]
+    let theme = Theme.blood()
+    let f = parallel_coordinates(["A", "B"], rows, Options {}, theme)
+    assert f.hits.len() == 2
+    for hit in f.hits {
+        let .Line { y1, y2, .. } = f.prims[hit.prim] else { assert false; return }
+        assert std.f64.is_finite(y1) && y1 == y2
+    }
+    assert parallel_coordinates(["A", "B"], rows, Options { width: 1 }, theme).hits.is_empty()
+    assert parallel_coordinates(["A"], rows, Options {}, theme).hits.is_empty()
+    assert parallel_coordinates(["A", "B"], [], Options {}, theme).hits.is_empty()
+}
+
+test "constant dimensions label both ends and center the observation" {
+    let theme = Theme.blood()
+    theme.font_size = std.f64.INFINITY
+    let f = parallel_coordinates(["A", "B"], [
+        ParallelRow { label: "only", values: [26.1, 2.0] }
+    ], Options { width: 420, height: 240, pad: std.f64.INFINITY }, theme)
+    let .Line { y1, .. } = f.prims[f.hits[0].prim] else { assert false; return }
+    let above = false
+    let below = false
+    for p in f.prims {
+        if p is .Text { text, y, size, .. } {
+            assert std.f64.is_finite(size) && size > 0.0
+            if text == "26.1" {
+                if y < y1 { above = true }
+                if y > y1 { below = true }
+            }
+        }
+    }
+    assert above && below
+}

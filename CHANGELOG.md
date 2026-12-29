@@ -7,6 +7,11 @@ toolchain (`vX.Y.Z-bloodA.B.C`).
 
 ## [Unreleased]
 
+### Added
+
+- Parallel coordinates with independent scales, row colors and segment tooltips.
+- Sunburst and chord diagrams with selectable sectors and ribbons, gallery examples, and Playground and Studio support.
+
 ## [v0.6.1-blood0.0.26] - 2026-12-28
 
 ### Changed

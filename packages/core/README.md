@@ -3,7 +3,7 @@
 The `hemocharts` package converts data into an environment-independent `Frame`.
 Coordinates are expressed in canvas units with the origin at the top-left; the
 screen Y axis grows downward. The package has no DOM, GPU, SVG or Blood UI
-dependency and provides builders for 35 chart types, themes and `FillPattern`
+dependency and provides builders for 38 chart types, themes and `FillPattern`
 textures, hit testing, viewport math and frame animation. The 2k/20k stress-test clouds in the live playground are `Bubble` series, not
 distinct chart types.
 
@@ -259,11 +259,14 @@ let frame = chart.render(theme)
 | `pie(slices, opts)`, `doughnut(slices, opts, hole)` | Clockwise sectors from the top. `Slice { value, color }`. Non-positive weights are skipped. `hole` is a fraction of the radius. |
 | `radar(series, maximum, opts)`, `radar_labeled(series, labels, maximum, opts, theme)` | Three or more axes with a common positive maximum; the labeled variant adds axis names and themed rings. |
 
-### Hierarchical, relational, matrix & geo (8)
+### Hierarchical, relational, matrix & geo (11)
 
 | API | Data and behavior |
 | --- | --- |
 | `heatmap(rows, palette, opts)` | Numeric matrix by rows and discrete palette. Selection returns row and column. |
+| `sunburst(nodes, opts, theme)` | Supply `SunburstNode` parents before children. Each ring partitions its parent by the sum of positive leaf weights. Hits return depth and node index. |
+| `parallel_coordinates(labels, rows, opts, theme)` | One line per `ParallelRow { label, values, color }`. Each axis spans the finite range of complete rows. Segment hits return the row and left axis indices. |
+| `chord(labels, links, opts, theme)` | Supply labels and `SankeyLink` connections. Arc size reflects incident weight. A ribbon takes its source color. Hits return group (series 0) or link (series 1) and the original index. |
 | `treemap(items, opts, theme)` | Proportional balanced binary subdivision along the longer axis from `TreeItem { label, value, color }`. |
 | `graph(nodes, edges, opts, theme)` | Directed weighted node-link graph with deterministic circular layout and arrowheads from `GraphNode`/`GraphEdge`. |
 | `wordcloud(words, opts, theme)` | Spiral placement with bounding-box collision avoidance from `WordItem { text, weight, color }`. |
@@ -271,6 +274,37 @@ let frame = chart.render(theme)
 | `slopegraph(left_title, right_title, items, opts, theme)` | Connects paired values across two labeled columns. |
 | `venn(sets, overlaps, opts, theme)` | Shows sets and their intersections. |
 | `choropleth(regions, proj, opts, theme)` | Colors projected map regions by value. |
+
+### Parallel coordinates
+
+Use one line per observation to compare measurements with different units.
+In this example, Cache has the highest request rate and the lowest P95 latency.
+Compare heights within each axis. A rising segment across two axes shows a
+change in relative position across metrics.
+
+```blood
+let opts = hemocharts.Options { width: 420, height: 240 }
+let theme = hemocharts.Theme.blood()
+let labels: Vec<str> = ["CPU %", "RAM GB", "I/O MB/s", "P95 ms", "Req/s"]
+let rows: Vec<hemocharts.ParallelRow> = [
+    hemocharts.ParallelRow { label: "API", values: [72.0, 8.0, 150.0, 45.0, 920.0] },
+    hemocharts.ParallelRow { label: "Cache", values: [18.0, 32.0, 80.0, 4.0, 2400.0] },
+    hemocharts.ParallelRow { label: "Search", values: [88.0, 22.0, 420.0, 95.0, 380.0] },
+    hemocharts.ParallelRow { label: "Queue", values: [42.0, 4.0, 310.0, 18.0, 1500.0] }
+]
+let frame = hemocharts.parallel_coordinates(labels, rows, opts, theme)
+```
+
+Supply at least two labels. Put units in the labels and order each row's
+values to match. The builder skips rows with missing, extra or nonfinite
+values before computing each axis range. If every valid row has the same
+value on an axis, all lines meet at its midpoint. Set a row's `color` to
+override the theme palette.
+
+For a tooltip, call `hemocharts.hit_test(frame, x, y, 4.0)` with pointer
+coordinates in frame units. On a hit, `rows[hit.series]` gives the original
+observation, even when earlier rows were skipped. The two endpoint values
+are `row.values[hit.point]` and `row.values[hit.point + 1]`.
 
 ### Temporal (3)
 

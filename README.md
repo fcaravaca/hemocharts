@@ -51,7 +51,7 @@ Run with `blood run > chart.svg`.
 `hemocharts.Frame` in one call, and `hemocharts.grid(frames, GridOptions { ... })`
 composes multiple frames into a single multi-panel figure.
 
-## 35 chart types
+## 38 chart types
 
 | Family | Chart types | Core entry points |
 | --- | --- | --- |
@@ -59,7 +59,7 @@ composes multiple frames into a single multi-panel figure.
 | Statistical (7) | Histogram, boxplot, error band, violin, ridgeline, hexbin, dumbbell | `histogram`, `boxplot`, `boxplot_with`, `error_band`, `violin`, `ridgeline`, `hexbin`, `dumbbell` |
 | Financial (2) | Candlestick, waterfall | `candlestick`, `waterfall` |
 | Radial (3) | Pie, doughnut, radar | `pie`, `doughnut`, `radar`, `radar_labeled` |
-| Hierarchical, relational, matrix & geo (8) | Heatmap, treemap, node-link graph, wordcloud, Sankey, slopegraph, Venn, choropleth | `heatmap`, `treemap`, `graph`, `wordcloud`, `sankey`, `slopegraph`, `venn`, `choropleth` |
+| Hierarchical, relational, matrix & geo (11) | Heatmap, treemap, node-link graph, wordcloud, Sankey, slopegraph, Venn, choropleth, Sunburst, Chord diagram, [parallel coordinates](packages/core/README.md#parallel-coordinates) | `heatmap`, `treemap`, `graph`, `wordcloud`, `sankey`, `slopegraph`, `venn`, `choropleth`, `sunburst`, `chord`, `parallel_coordinates` |
 | Temporal (3) | UTC time series, contribution calendar, streamgraph | `Axis.kind = .Time`, `calendar_matrix`, `streamgraph` |
 
 The live playground also includes two `Bubble` stress-test clouds
@@ -120,11 +120,11 @@ Start with [the package guide](https://fcaravaca.github.io/hemocharts/#packages)
 | --- | --- | --- |
 | `packages/core` | `hemocharts` | Pure model (`Chart`, `Series`, `Axis`, `Annotation`, `Theme`, `FillPattern`), titles/subtitles, scales, ticks, layout to `Frame`/`Prim`, multi-panel `grid`, builders for all chart types, `hit_test`, `select_rect`, zoom/pan, patterns, and frame interpolation. Zero dependencies. |
 | `packages/export` | `hemocharts.export` | Static exporters: SVG (`svg`, `svg_named`), PNG (`png`, `png_dpi`, `png_scaled`, `png_with`, `render_png*`) and vector PDF (`pdf`, `pdf_named`, `render_pdf*`). Zero external dependencies. |
-| `packages/gallery` | `hemocharts.gallery` | Deterministic 35-card gallery fixtures, metadata, themes and tooltips layered on top of the core. Used by the examples, site, playground and demos, not by the chart engine itself. |
+| `packages/gallery` | `hemocharts.gallery` | Deterministic 38-card gallery fixtures, metadata, themes and tooltips layered on top of the core. Used by the examples, site, playground and demos, not by the chart engine itself. |
 | `packages/ui` | `hemocharts.ui` | `Frame` -> `ui.View` adapters (`adapter_canvas` for vector-triangle Canvas 2D / WebGPU rendering and `adapter` for custom styles). |
 | `packages/web` | `hemocharts.web` | Binary `Frame` encoder for Canvas 2D (`pack_frame`) and a bridge over `ui.web` (`open`/`close`/`step`/`edit`/`read_*` helpers for Wasm `@export` entry points). |
 | `packages/fx` | `hemocharts.fx` | Optional animated materials and GLSL ES 3.00 shader sources for WebGL2. |
-| `examples/playground` | `playground` | Wasm playground with Blood UI controls and a separate Canvas 2D chart, 35-card gallery, brush + linked histogram, 6-panel dashboard, and live 4-engine benchmark. |
+| `examples/playground` | `playground` | Wasm playground with Blood UI controls and a separate Canvas 2D chart, 38-card gallery, brush + linked histogram, 6-panel dashboard, and live 4-engine benchmark. |
 | `examples/studio` | `studio` | FX WebGL2 lab and Wasm interaction module (`interaction.wasm`). |
 | `examples/gallery`, `examples/preview` | `gallery`, `preview` | Standalone HTML/SVG galleries (no UI or Wasm required). |
 

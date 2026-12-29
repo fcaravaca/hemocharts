@@ -32,7 +32,7 @@ priv fn gallery_ink(card: u64, prim: hemocharts.Prim, target: bool, wick: bool, 
 // Keep the full gallery out of the small Showcase figure.
 priv fn gallery_frames() -> str {
     let out = "export default ["
-    for card in 0u64..35u64 {
+    for card in 0u64..hemocharts.gallery.COUNT {
         if card == 0 || card == 3 || card == 6 || card == 8 || card == 19 || card == 25 || card == 34 { continue }
         let f = hemocharts.gallery.frame(card, 0, 0, 960, 420)
         out.push("['${hemocharts.gallery.title(card)}',[")
