@@ -13,4 +13,7 @@
 /examples/site/api-shell.html
 /examples/preview/preview.html
 /examples/qa/dump.json
+/examples/qa/out_*.png
+/examples/qa/out_*.pdf
+/examples/qa/out_goldens.html
 __pycache__/

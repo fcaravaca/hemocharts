@@ -4,5 +4,6 @@ Package {
     entry: "qa.main"
     deps: [
         Dep { name: "hemocharts", source: .Path { path: "../../packages/core" } }
+        Dep { name: "hemocharts.export", source: .Path { path: "../../packages/export" } }
     ]
 }

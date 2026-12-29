@@ -382,10 +382,354 @@ pub fn build_dump() -> str {
         push_f64(mut out, mc.y)
         out.push("]}")
     }
-    out.push("]\n}\n")
+    out.push("],\n")
+
+    // 11. Sunburst (3-level hierarchy with branch aggregation)
+    let sb_nodes: Vec<hemocharts.SunburstNode> = [
+        hemocharts.SunburstNode { label: "A" },
+        hemocharts.SunburstNode { label: "B", value: 40.0 },
+        hemocharts.SunburstNode { label: "C", parent: .Some(0u64) },
+        hemocharts.SunburstNode { label: "D", parent: .Some(0u64), value: 10.0 },
+        hemocharts.SunburstNode { label: "E", parent: .Some(2u64), value: 30.0 }
+    ]
+    let sb_frame = hemocharts.sunburst(sb_nodes, hemocharts.Options { width: 420u64, height: 420u64, pad: 16.0 }, theme.clone())
+    out.push("  \"sunburst\": {\"weights\":[40,40,30,10,30],\"frame\":")
+    push_frame(mut out, sb_frame.clone())
+    out.push("},\n")
+
+    // 12. Chord diagram (4 groups, 4 weighted links)
+    let ch_labels: Vec<str> = ["North", "East", "South", "West"]
+    let ch_links: Vec<hemocharts.SankeyLink> = [
+        hemocharts.SankeyLink { from: 0u64, to: 1u64, value: 30.0 },
+        hemocharts.SankeyLink { from: 1u64, to: 2u64, value: 15.0 },
+        hemocharts.SankeyLink { from: 2u64, to: 3u64, value: 25.0 },
+        hemocharts.SankeyLink { from: 3u64, to: 0u64, value: 10.0 }
+    ]
+    let ch_frame = hemocharts.chord(ch_labels, ch_links, hemocharts.Options { width: 340u64, height: 340u64, pad: 16.0 }, theme.clone())
+    out.push("  \"chord\": {\"totals\":[40,45,40,35],\"link_count\":4,\"frame\":")
+    push_frame(mut out, ch_frame)
+    out.push("},\n")
+
+    // 13. Parallel coordinates (independent scales + constant middle column)
+    let pc_rows: Vec<hemocharts.ParallelRow> = [
+        hemocharts.ParallelRow { label: "Low", values: [10.0, 50.0, 100.0] },
+        hemocharts.ParallelRow { label: "Mid", values: [55.0, 50.0, 400.0] },
+        hemocharts.ParallelRow { label: "High", values: [100.0, 50.0, 1000.0] }
+    ]
+    let pc_frame = hemocharts.parallel_coordinates(["A", "Const", "C"], pc_rows, opts, theme.clone())
+    out.push("  \"parallel\": {\"rows\":[[10,50,100],[55,50,400],[100,50,1000]],\"frame\":")
+    push_frame(mut out, pc_frame)
+    out.push("},\n")
+
+    // 14. Stacked area & 100% stacked area (including hidden-series re-normalization)
+    let sa_labels: Vec<str> = ["Q1", "Q2", "Q3", "Q4"]
+    let sa_s0 = hemocharts.Series.area("Direct", [20.0, 30.0, 25.0, 40.0])
+    let sa_s1 = hemocharts.Series.area("Search", [30.0, 20.0, 50.0, 40.0])
+    let sa_s2 = hemocharts.Series.area("Ref", [50.0, 50.0, 25.0, 20.0])
+    let sa_frame = hemocharts.stacked_area(sa_labels.clone(), [sa_s0.clone(), sa_s1.clone(), sa_s2.clone()], opts, theme.clone())
+    let sa100_frame = hemocharts.stacked_area_100(sa_labels.clone(), [sa_s0.clone(), sa_s1.clone(), sa_s2.clone()], opts, theme.clone())
+    let sa_s0_hid = sa_s0.clone()
+    sa_s0_hid.hidden = true
+    let sa100_hid = hemocharts.stacked_area_100(sa_labels, [sa_s0_hid, sa_s1, sa_s2], opts, theme.clone())
+    out.push("  \"stacked_area\": {\"values\":[[20,30,25,40],[30,20,50,40],[50,50,25,20]],\"frame\":")
+    push_frame(mut out, sa_frame)
+    out.push(",\"frame_100\":")
+    push_frame(mut out, sa100_frame.clone())
+    out.push(",\"frame_100_hidden0\":")
+    push_frame(mut out, sa100_hid)
+    out.push("},\n")
+
+    // 15. 100% stacked bar (normal + hidden series + halftone vault)
+    let sb100_s0 = hemocharts.Series.bar("Mobile", [10.0, 25.0, 40.0])
+    let sb100_s1 = hemocharts.Series.bar("Desktop", [30.0, 25.0, 60.0])
+    let sb100_s2 = hemocharts.Series.bar("API", [60.0, 50.0, 0.0])
+    sb100_s0.bar_labels = true
+    sb100_s1.bar_labels = true
+    sb100_s2.bar_labels = true
+    let sb100_frame = hemocharts.stacked_bar_100(["Q1", "Q2", "Q3"], [sb100_s0.clone(), sb100_s1.clone(), sb100_s2.clone()], opts, hemocharts.Theme.blood_vault())
+    let sb100_s0_hid = sb100_s0.clone()
+    sb100_s0_hid.hidden = true
+    let sb100_hid = hemocharts.stacked_bar_100(["Q1", "Q2", "Q3"], [sb100_s0_hid, sb100_s1, sb100_s2], opts, theme.clone())
+    out.push("  \"stacked_bar_100\": {\"values\":[[10,25,40],[30,25,60],[60,50,0]],\"frame\":")
+    push_frame(mut out, sb100_frame.clone())
+    out.push(",\"frame_hidden0\":")
+    push_frame(mut out, sb100_hid)
+    out.push("},\n")
+
+    // 16. Grouped bars with symmetric & asymmetric ErrorBars
+    let exp_opts = hemocharts.Options { width: 640u64, height: 360u64, pad: 24.0 }
+    let eb_a = hemocharts.Series.bar("Control", [24.0, 31.0, 28.0]).with_errors([2.0, 8.0, 3.0])
+    eb_a.error_color = "#ffe6a3"
+    let eb_b = hemocharts.Series.bar("Variant", [29.0, 38.0, 33.0]).with_error_bars([
+        hemocharts.ErrorBar { lo: 26.0, hi: 36.0 },
+        hemocharts.ErrorBar { lo: 34.0, hi: 48.0 },
+        hemocharts.ErrorBar { lo: 30.0, hi: 39.0 }
+    ])
+    eb_b.error_color = "#38bdf8"
+    let errbar_frame = hemocharts.Chart {
+        series: [eb_a, eb_b],
+        x: hemocharts.Axis { kind: .Category, categories: ["Q1", "Q2", "Q3"] },
+        y: hemocharts.Axis { label: "Score" },
+        options: exp_opts
+    }.render(theme.clone())
+    out.push("  \"error_bars\": {\"intervals\":[[[22,26],[23,39],[25,31]],[[26,36],[34,48],[30,39]]],\"frame\":")
+    push_frame(mut out, errbar_frame.clone())
+    out.push("},\n")
+
+    // 17. Heatmap with HeatmapLabels
+    let hm_rows: Vec<Vec<f64>> = [
+        [1.0, 3.0, 5.0, 9.0],
+        [2.0, 6.0, 4.0, 8.0],
+        [7.0, 2.0, 9.0, 1.0]
+    ]
+    let hm_labels = hemocharts.HeatmapLabels {
+        rows: ["Mon", "Tue", "Wed"],
+        columns: ["08", "12", "16", "20"],
+        values: true
+    }
+    let hm_frame = hemocharts.heatmap_themed(hm_rows, exp_opts, theme.clone(), hm_labels)
+    out.push("  \"heatmap\": {\"rows\":[[1,3,5,9],[2,6,4,8],[7,2,9,1]],\"frame\":")
+    push_frame(mut out, hm_frame.clone())
+    out.push("},\n")
+
+    // 18. Export probe anchors for PNG pixel sampling
+    out.push("  \"export_probes\": [")
+    let probes: Vec<(str, hemocharts.Frame, u64)> = [
+        ("out_bars_error.png", errbar_frame, 2u64),
+        ("out_sunburst.png", sb_frame, 2u64),
+        ("out_heatmap_labels.png", hm_frame, 2u64)
+    ]
+    for p_i in 0u64..probes.len() {
+        if p_i > 0u64 { out.push(",") }
+        let (fname, pf, scale_f) = probes[p_i]
+        out.push("{\"file\":\"${fname}\",\"scale\":${scale_f},\"width\":${pf.width},\"height\":${pf.height},\"samples\":[")
+        let emitted: u64 = 0
+        for h in pf.hits {
+            if emitted >= 6u64 { break }
+            let .Some((ax, ay)) = hemocharts.hit_anchor(pf, h) else { continue }
+            let fill = match pf.prims[h.prim] {
+                .Rect { fill, .. } => fill
+                .Sector { fill, .. } => fill
+                .Circle { fill, .. } => fill
+                _ => ""
+            }
+            if fill.len() != 7u64 { continue }
+            if emitted > 0u64 { out.push(",") }
+            out.push("{\"x\":")
+            push_f64(mut out, ax)
+            out.push(",\"y\":")
+            push_f64(mut out, ay)
+            out.push(",\"fill\":\"${json_esc(fill)}\"}")
+            emitted += 1u64
+        }
+        out.push("]}")
+    }
+    out.push("],\n")
+
+    // 19. Hexbin (two well-separated clusters: 12 points near (2,2), 4 points near (8,8))
+    let hb_pts: Vec<hemocharts.Point> = [
+        hemocharts.Point { x: 1.8, y: 1.9 }, hemocharts.Point { x: 2.0, y: 2.0 },
+        hemocharts.Point { x: 2.1, y: 2.1 }, hemocharts.Point { x: 1.9, y: 2.2 },
+        hemocharts.Point { x: 2.2, y: 1.8 }, hemocharts.Point { x: 2.0, y: 1.9 },
+        hemocharts.Point { x: 1.95, y: 2.05 }, hemocharts.Point { x: 2.05, y: 1.95 },
+        hemocharts.Point { x: 2.02, y: 2.02 }, hemocharts.Point { x: 1.98, y: 1.98 },
+        hemocharts.Point { x: 2.01, y: 1.99 }, hemocharts.Point { x: 1.99, y: 2.01 },
+        hemocharts.Point { x: 7.9, y: 8.0 }, hemocharts.Point { x: 8.0, y: 8.1 },
+        hemocharts.Point { x: 8.1, y: 7.9 }, hemocharts.Point { x: 8.0, y: 8.0 }
+    ]
+    let hb_frame = hemocharts.hexbin(hb_pts.clone(), 8u64, opts, theme.clone())
+    out.push("  \"hexbin\": {\"cols\":8,\"bg\":\"${json_esc(theme.background)}\",\"peak_color\":\"${json_esc(theme.palette[0u64])}\",\"points\":[")
+    for hi in 0u64..hb_pts.len() {
+        if hi > 0u64 { out.push(",") }
+        out.push("[")
+        push_f64(mut out, hb_pts[hi].x)
+        out.push(",")
+        push_f64(mut out, hb_pts[hi].y)
+        out.push("]")
+    }
+    out.push("],\"frame\":")
+    push_frame(mut out, hb_frame)
+    out.push("},\n")
+
+    // 20. Streamgraph (3 series, 4 slots, centered around 0)
+    let sg_labels: Vec<str> = ["Q1", "Q2", "Q3", "Q4"]
+    let sg_series: Vec<hemocharts.Series> = [
+        hemocharts.Series.area("Alpha", [10.0, 20.0, 15.0, 25.0]),
+        hemocharts.Series.area("Beta", [30.0, 10.0, 25.0, 15.0]),
+        hemocharts.Series.area("Gamma", [20.0, 30.0, 10.0, 20.0])
+    ]
+    let sg_frame = hemocharts.streamgraph(sg_labels, sg_series, opts, theme.clone())
+    out.push("  \"streamgraph\": {\"values\":[[10,20,15,25],[30,10,25,15],[20,30,10,20]],\"steps\":8,\"frame\":")
+    push_frame(mut out, sg_frame)
+    out.push("},\n")
+
+    // 21. Radar labeled (5 spokes, 2 series)
+    let rd_labels: Vec<str> = ["Speed", "Memory", "Safety", "Tooling", "Ergonomics"]
+    let rd_series: Vec<hemocharts.Series> = [
+        hemocharts.Series.line("A", [80.0, 60.0, 100.0, 40.0, 90.0]),
+        hemocharts.Series.line("B", [50.0, 95.0, 70.0, 85.0, 30.0])
+    ]
+    let rd_opts = hemocharts.Options { width: 360u64, height: 360u64, pad: 40.0 }
+    let rd_frame = hemocharts.radar_labeled(rd_series, rd_labels, 100.0, rd_opts, theme.clone())
+    out.push("  \"radar\": {\"maximum\":100,\"pad\":40,\"values\":[[80,60,100,40,90],[50,95,70,85,30]],\"frame\":")
+    push_frame(mut out, rd_frame)
+    out.push("},\n")
+
+    // 22. Venn (3 sets with explicit pairwise + triple overlaps)
+    let vn_sets: Vec<hemocharts.VennSet> = [
+        hemocharts.VennSet { label: "Core", size: 100.0 },
+        hemocharts.VennSet { label: "Web", size: 80.0 },
+        hemocharts.VennSet { label: "FX", size: 70.0 }
+    ]
+    let vn_overlaps: Vec<hemocharts.VennOverlap> = [
+        hemocharts.VennOverlap { a: 0u64, b: 1u64, size: 30.0 },
+        hemocharts.VennOverlap { a: 0u64, b: 2u64, size: 25.0 },
+        hemocharts.VennOverlap { a: 1u64, b: 2u64, size: 20.0 },
+        hemocharts.VennOverlap { a: 0u64, b: 0u64, size: 10.0 }
+    ]
+    let vn_frame = hemocharts.venn(vn_sets, vn_overlaps, hemocharts.Options { width: 380u64, height: 340u64, pad: 20.0 }, theme.clone())
+    out.push("  \"venn\": {\"sizes\":[100,80,70],\"pairs\":[30,25,20],\"triple\":10,\"frame\":")
+    push_frame(mut out, vn_frame)
+    out.push("},\n")
+
+    // 23. Ridgeline (3 shifted Gaussian-like sample groups)
+    let rg_g0: Vec<f64> = [10.0, 12.0, 13.0, 14.0, 15.0, 15.0, 16.0, 17.0, 18.0, 20.0]
+    let rg_g1: Vec<f64> = [25.0, 27.0, 28.0, 29.0, 30.0, 30.0, 31.0, 32.0, 33.0, 35.0]
+    let rg_g2: Vec<f64> = [40.0, 42.0, 43.0, 44.0, 45.0, 45.0, 46.0, 47.0, 48.0, 50.0]
+    let rg_frame = hemocharts.ridgeline([
+        hemocharts.ViolinGroup { label: "Jan", samples: rg_g0.clone() },
+        hemocharts.ViolinGroup { label: "Feb", samples: rg_g1.clone() },
+        hemocharts.ViolinGroup { label: "Mar", samples: rg_g2.clone() }
+    ], opts, theme.clone())
+    out.push("  \"ridgeline\": {\"groups\":[")
+    push_f64_vec(mut out, rg_g0.view_of())
+    out.push(",")
+    push_f64_vec(mut out, rg_g1.view_of())
+    out.push(",")
+    push_f64_vec(mut out, rg_g2.view_of())
+    out.push("],\"frame\":")
+    push_frame(mut out, rg_frame)
+    out.push("},\n")
+
+    // 24. Candlestick (5 OHLC periods: bull, bear, bull, bear, Doji)
+    let cs_candles: Vec<hemocharts.Candle> = [
+        hemocharts.Candle { label: "D1", open: 100.0, high: 112.0, low: 96.0, close: 108.0 },
+        hemocharts.Candle { label: "D2", open: 108.0, high: 110.0, low: 92.0, close: 95.0 },
+        hemocharts.Candle { label: "D3", open: 95.0, high: 105.0, low: 93.0, close: 104.0 },
+        hemocharts.Candle { label: "D4", open: 104.0, high: 106.0, low: 88.0, close: 90.0 },
+        hemocharts.Candle { label: "D5", open: 98.0, high: 103.0, low: 94.0, close: 98.0 }
+    ]
+    let cs_frame = hemocharts.candlestick(cs_candles, opts, theme.clone())
+    out.push("  \"candlestick\": {\"bull\":\"${json_esc(theme.palette[2u64])}\",\"bear\":\"${json_esc(theme.palette[0u64])}\",\"ohlc\":[[100,112,96,108],[108,110,92,95],[95,105,93,104],[104,106,88,90],[98,103,94,98]],\"frame\":")
+    push_frame(mut out, cs_frame)
+    out.push("},\n")
+
+    // 25. Calendar matrix (35 days starting Wednesday 2024-02-28, crossing leap day 2024-02-29)
+    let cal_vals: Vec<f64> = []
+    for ci in 0u64..35u64 {
+        cal_vals.push((ci % 5u64).to_f64() * 25.0)
+    }
+    let cal_frame = hemocharts.calendar_matrix(cal_vals.clone(), 2u64, opts, theme.clone())
+    out.push("  \"calendar\": {\"start_weekday\":2,\"values\":")
+    push_f64_vec(mut out, cal_vals.view_of())
+    out.push(",\"lo_col\":\"${json_esc(theme.grid)}\",\"hi_col\":\"${json_esc(theme.accent)}\",\"frame\":")
+    push_frame(mut out, cal_frame)
+    out.push("},\n")
+
+    // 26. Animation: reveal (t=0, t=1) & interpolate_eased (EaseInOut at t=0.25, t=0.75)
+    let anim_a = hemocharts.Chart {
+        series: [hemocharts.Series.bar("V", [20.0, 40.0, 60.0])],
+        x: hemocharts.Axis { kind: .Category, categories: ["A", "B", "C"] },
+        y: hemocharts.Axis { min: .Some(0.0), max: .Some(100.0) },
+        options: opts
+    }.render(theme.clone())
+    let anim_b = hemocharts.Chart {
+        series: [hemocharts.Series.bar("V", [80.0, 60.0, 20.0])],
+        x: hemocharts.Axis { kind: .Category, categories: ["A", "B", "C"] },
+        y: hemocharts.Axis { min: .Some(0.0), max: .Some(100.0) },
+        options: opts
+    }.render(theme)
+    let rev_0 = hemocharts.reveal(anim_a.clone(), 0.0, .EaseInOut)
+    let rev_1 = hemocharts.reveal(anim_a.clone(), 1.0, .EaseInOut)
+    let interp_25 = hemocharts.interpolate_eased(anim_a.clone(), anim_b.clone(), 0.25, .EaseInOut)
+    let interp_75 = hemocharts.interpolate_eased(anim_a.clone(), anim_b.clone(), 0.75, .EaseInOut)
+    out.push("  \"animation\": {\"a\":")
+    push_frame(mut out, anim_a)
+    out.push(",\"b\":")
+    push_frame(mut out, anim_b)
+    out.push(",\"reveal_0\":")
+    push_frame(mut out, rev_0)
+    out.push(",\"reveal_1\":")
+    push_frame(mut out, rev_1)
+    out.push(",\"interp_25\":")
+    push_frame(mut out, interp_25)
+    out.push(",\"interp_75\":")
+    push_frame(mut out, interp_75)
+    out.push("}\n}\n")
     out
+}
+
+priv fn write_export_artifacts() needs { std.sys.Fs } fails { std.sys.IoError } {
+    let opts = hemocharts.Options { width: 640u64, height: 360u64, pad: 24.0 }
+    let theme = hemocharts.Theme.blood()
+
+    let eb_a = hemocharts.Series.bar("Control", [24.0, 31.0, 28.0]).with_errors([2.0, 8.0, 3.0])
+    eb_a.error_color = "#ffe6a3"
+    let eb_b = hemocharts.Series.bar("Variant", [29.0, 38.0, 33.0]).with_error_bars([
+        hemocharts.ErrorBar { lo: 26.0, hi: 36.0 },
+        hemocharts.ErrorBar { lo: 34.0, hi: 48.0 },
+        hemocharts.ErrorBar { lo: 30.0, hi: 39.0 }
+    ])
+    eb_b.error_color = "#38bdf8"
+    let errbar_frame = hemocharts.Chart {
+        series: [eb_a, eb_b],
+        x: hemocharts.Axis { kind: .Category, categories: ["Q1", "Q2", "Q3"] },
+        y: hemocharts.Axis { label: "Score" },
+        options: opts
+    }.render(theme.clone())
+    std.sys.Fs.write("examples/qa/out_bars_error.png", hemocharts.export.png_dpi(errbar_frame.clone(), 192u32))?
+    std.sys.Fs.write("examples/qa/out_bars_error.pdf", hemocharts.export.pdf(errbar_frame))?
+
+    let sb100_s0 = hemocharts.Series.bar("Mobile", [10.0, 25.0, 40.0])
+    let sb100_s1 = hemocharts.Series.bar("Desktop", [30.0, 25.0, 60.0])
+    let sb100_s2 = hemocharts.Series.bar("API", [60.0, 50.0, 0.0])
+    sb100_s0.bar_labels = true
+    sb100_s1.bar_labels = true
+    sb100_s2.bar_labels = true
+    let sb100_frame = hemocharts.stacked_bar_100(["Q1", "Q2", "Q3"], [sb100_s0, sb100_s1, sb100_s2], opts, hemocharts.Theme.blood_vault())
+    std.sys.Fs.write("examples/qa/out_stacked_bar_100_vault.png", hemocharts.export.png_dpi(sb100_frame, 192u32))?
+
+    let sb_nodes: Vec<hemocharts.SunburstNode> = [
+        hemocharts.SunburstNode { label: "A" },
+        hemocharts.SunburstNode { label: "B", value: 40.0 },
+        hemocharts.SunburstNode { label: "C", parent: .Some(0u64) },
+        hemocharts.SunburstNode { label: "D", parent: .Some(0u64), value: 10.0 },
+        hemocharts.SunburstNode { label: "E", parent: .Some(2u64), value: 30.0 }
+    ]
+    let sb_frame = hemocharts.sunburst(sb_nodes, hemocharts.Options { width: 420u64, height: 420u64, pad: 16.0 }, theme.clone())
+    std.sys.Fs.write("examples/qa/out_sunburst.png", hemocharts.export.png_dpi(sb_frame.clone(), 192u32))?
+    std.sys.Fs.write("examples/qa/out_sunburst.pdf", hemocharts.export.pdf(sb_frame))?
+
+    let hm_frame = hemocharts.heatmap_themed([
+        [1.0, 3.0, 5.0, 9.0],
+        [2.0, 6.0, 4.0, 8.0],
+        [7.0, 2.0, 9.0, 1.0]
+    ], opts, theme.clone(), hemocharts.HeatmapLabels {
+        rows: ["Mon", "Tue", "Wed"],
+        columns: ["08", "12", "16", "20"],
+        values: true
+    })
+    std.sys.Fs.write("examples/qa/out_heatmap_labels.png", hemocharts.export.png_dpi(hm_frame, 192u32))?
+
+    let sa100_frame = hemocharts.stacked_area_100(["Q1", "Q2", "Q3", "Q4"], [
+        hemocharts.Series.area("Direct", [20.0, 30.0, 25.0, 40.0]),
+        hemocharts.Series.area("Search", [30.0, 20.0, 50.0, 40.0]),
+        hemocharts.Series.area("Ref", [50.0, 50.0, 25.0, 20.0])
+    ], opts, theme)
+    std.sys.Fs.write("examples/qa/out_stacked_area_100.png", hemocharts.export.png_dpi(sa100_frame, 192u32))?
 }
 
 pub fn main() needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.write_text("examples/qa/dump.json", build_dump())?
+    write_export_artifacts()?
 }
