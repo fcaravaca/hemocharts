@@ -7,6 +7,8 @@ toolchain (`vX.Y.Z-bloodA.B.C`).
 
 ## [Unreleased]
 
+## [v0.7.0-blood0.0.26] - 2026-12-29
+
 ### Added
 
 - New WebGL2 FX materials in `hemocharts.fx` (`Material.Mercury`, `Material.Caustics`, `Material.Thermal`) and contrast pill badges behind percentage/sector labels in `stacked_bar_100` and `sunburst`.
