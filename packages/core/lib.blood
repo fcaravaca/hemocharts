@@ -1,1 +1,10 @@
 namespace hemocharts
+
+/// Current hemocharts release version.
+pub const VERSION: str = "0.6.1"
+
+/// Tested Blood compiler and toolchain version.
+pub const BLOOD_VERSION: str = "0.0.26"
+
+/// Git release tag used in `blood pkg add` instructions.
+pub const RELEASE_TAG: str = "v0.6.1-blood0.0.26"

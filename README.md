@@ -3,9 +3,9 @@
 </p>
 
 > [!NOTE]
-> **Experimental pre-alpha.** Built out of curiosity to see what data visualization looks like in Blood. Core scales, projections, and statistical builders are verified by mathematical invariant tests and an independent Python numerical oracle (`examples/qa/verify_oracle.py` against NumPy, SciPy, Decimal, and UTC), though APIs may still evolve before `1.0`.
+> **Pre-1.0 (active development).** Core scales, projections, statistical builders, and exporters are verified by 518 Blood tests and a 34-check independent Python numerical oracle (`examples/qa/verify_oracle.py` against NumPy, SciPy, Decimal, and UTC), though APIs may still evolve before `1.0`.
 >
-> **Blood compatibility:** Blood itself is in active pre-alpha development and upstream language/stdlib changes may break this repository at any time. **Last tested Blood version:** `0.0.26` (515 Blood tests and 34 numerical oracle checks passing).
+> **Blood compatibility:** Blood itself is in active pre-1.0 development and upstream language/stdlib changes may break this repository. **Last tested Blood version:** `0.0.26` (518 Blood tests and 34 numerical oracle checks passing).
 >
 > **Live docs & WebAssembly playground:** https://fcaravaca.github.io/hemocharts/
 
@@ -155,7 +155,7 @@ std.sys.Fs.write("chart.pdf", pdf_bytes)?
 ## Integrating the core
 
 The core IR (`Frame`, `Prim`, `Hit`, `Theme`) is the contract for integrators;
-chart builders are experimental and may change before `1.0`.
+chart builders are pre-1.0 and APIs may still evolve before `1.0`.
 
 `Frame.prims` uses six primitives (`Line`, `Rect`, `Text`, `Circle`, `Sector`,
 `Polygon`) plus a `Hit` spatial index (`hit_test`, `select_rect`) and axis maps

@@ -38,7 +38,7 @@ pub fn brush_html() -> str {
 
     s.push("<header class=\"topbar\">\n")
     s.push("${brand()}\n")
-    s.push("<span class=\"top-meta\">Experimental pre-alpha</span>\n")
+    s.push("<span class=\"top-meta\">v${hemocharts.VERSION} · Pre-1.0</span>\n")
     s.push(nav("demos"))
     s.push("</header>\n")
 
@@ -97,7 +97,7 @@ let linked = hemocharts.themed(hist, hemocharts.Theme.blood())"#
     s.push("</section>\n")
 
     s.push("<footer class=\"footer\">\n")
-    s.push("<span>${PROJECT_NAME} · MIT License · Blood 0.0.26 experimental pre-alpha</span>\n")
+    s.push("<span>${PROJECT_NAME} v${hemocharts.VERSION} · MIT License · Blood ${hemocharts.BLOOD_VERSION}</span>\n")
     s.push("<span><a href=\"https://github.com/fcaravaca/hemocharts\">GitHub ↗</a> · <a href=\"./index.html\">Showcase ↗</a> · <a href=\"./benchmark.html\">Benchmark ↗</a> · <a href=\"#top\">Back to top ↑</a></span>\n")
     s.push("</footer>\n</main>\n")
     s.push("<script type=\"module\" src=\"./playground/js/brush.js\"></script>\n")

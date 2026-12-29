@@ -13,7 +13,7 @@ pub fn esc(s: str) -> str {
 
 // Shared brand lockup used across all site pages.
 pub fn brand() -> str {
-    "<span class=\"brand-lockup\"><a class=\"brand\" href=\"./index.html\"><img src=\"./favicon.svg\" alt=\"\" width=\"22\" height=\"22\">${PROJECT_NAME}</a><span class=\"slash\"> / </span><a class=\"brand-tool\" href=\"https://github.com/anomalyco/blood\" target=\"_blank\" rel=\"noopener noreferrer\">BLOOD 0.0.26</a></span>"
+    "<span class=\"brand-lockup\"><a class=\"brand\" href=\"./index.html\"><img src=\"./favicon.svg\" alt=\"\" width=\"22\" height=\"22\">${PROJECT_NAME}</a><span class=\"slash\"> / </span><a class=\"brand-tool\" href=\"https://github.com/anomalyco/blood\" target=\"_blank\" rel=\"noopener noreferrer\">BLOOD ${hemocharts.BLOOD_VERSION}</a></span>"
 }
 
 // Shared top navigation across all editorial site pages.
@@ -52,8 +52,8 @@ priv fn fig_num(index: u64) -> str {
     if index < 9u64 { "0${index + 1u64}" } else { "${index + 1u64}" }
 }
 
-priv fn card(index: u64) -> str {
-    let num = fig_num(index)
+priv fn card(index: u64, display: u64) -> str {
+    let num = fig_num(display)
     let s = "<article class=\"chart-card card\" data-card=\"${index}\" data-theme=\"${hemocharts.gallery.default_theme(index)}\">\n"
     s.push("<div class=\"card-head\"><span class=\"card-num\">${num}</span><span class=\"card-title\">${esc(hemocharts.gallery.title(index))}</span><span class=\"card-fam\">${esc(hemocharts.gallery.family(index))}</span><a class=\"card-code\" href=\"./examples.html#fig-${num}\">Code ↗</a></div>\n")
     s.push("<div class=\"card-plot\" role=\"img\" aria-label=\"${esc(hemocharts.gallery.title(index))}\"></div>\n")
@@ -62,15 +62,21 @@ priv fn card(index: u64) -> str {
     s
 }
 
-priv fn family_cards(lo: u64, hi: u64) -> Vec<str> {
+priv fn family_cards(lo: u64, hi: u64, mut seq: u64) -> Vec<str> {
     let out: Vec<str> = []
-    for i in lo..hi { out.push(card(i)) }
+    for i in lo..hi {
+        out.push(card(i, seq))
+        seq += 1u64
+    }
     out
 }
 
-priv fn family_cards_at(indices: Vec<u64>) -> Vec<str> {
+priv fn family_cards_at(indices: Vec<u64>, mut seq: u64) -> Vec<str> {
     let out: Vec<str> = []
-    for i in indices { out.push(card(i)) }
+    for i in indices {
+        out.push(card(i, seq))
+        seq += 1u64
+    }
     out
 }
 
@@ -323,12 +329,9 @@ priv fn site_styles() -> str {
 priv fn docs() -> str {
     let s = "<div class=\"api-grid\">\n"
 
-    let install = r#"blood new demo && cd demo
-blood pkg add github:fcaravaca/hemocharts@v0.6.1-blood0.0.26 --path=packages/core --name=hemocharts
-blood pkg add github:fcaravaca/hemocharts@v0.6.1-blood0.0.26 --path=packages/export --name=hemocharts.export
-blood pkg lock"#
+    let install = "blood new demo && cd demo\nblood pkg add github:fcaravaca/hemocharts@${hemocharts.RELEASE_TAG} --path=packages/core --name=hemocharts\nblood pkg add github:fcaravaca/hemocharts@${hemocharts.RELEASE_TAG} --path=packages/export --name=hemocharts.export\nblood pkg lock"
     s.push(doc_card("Install with blood pkg", "00 / INSTALL", highlight_shell(install),
-        "Requires Blood 0.0.26; use blood pkg add with github:owner/repo@tag."))
+        "Requires Blood ${hemocharts.BLOOD_VERSION}; use blood pkg add with github:owner/repo@tag."))
 
     let quick = r#"namespace demo
 
@@ -1258,8 +1261,8 @@ priv fn cook_styles() -> str {
     s
 }
 
-priv fn cook_cell(index: u64) -> str {
-    let num = fig_num(index)
+priv fn cook_cell(index: u64, display: u64) -> str {
+    let num = fig_num(display)
     let name = esc(hemocharts.gallery.title(index))
     let alt = hemocharts.gallery.default_theme(index)
     let s = "<article class=\"chart-card card cook-cell\" id=\"fig-${num}\" data-card=\"${index}\" data-theme=\"${alt}\" data-alt-theme=\"${alt}\">\n"
@@ -1271,25 +1274,31 @@ priv fn cook_cell(index: u64) -> str {
     s
 }
 
-priv fn cook_family(num: str, name: str, count: str, note: str, lo: u64, hi: u64) -> str {
+priv fn cook_family(num: str, name: str, count: str, note: str, lo: u64, hi: u64, mut seq: u64) -> str {
     let s = "<div class=\"fam cook-section\" id=\"fam-${num}\">\n"
     s.push("<div class=\"fam-head\"><span class=\"fam-tag\">${num}</span><h3>${name}</h3><span class=\"fam-count\">${count}</span><span class=\"fam-note\">${note}</span></div>\n")
-    for i in lo..hi { s.push(cook_cell(i)) }
+    for i in lo..hi {
+        s.push(cook_cell(i, seq))
+        seq += 1u64
+    }
     s.push("</div>\n")
     s
 }
 
-priv fn cook_family_at(num: str, name: str, count: str, note: str, indices: Vec<u64>) -> str {
+priv fn cook_family_at(num: str, name: str, count: str, note: str, indices: Vec<u64>, mut seq: u64) -> str {
     let s = "<div class=\"fam cook-section\" id=\"fam-${num}\">\n"
     s.push("<div class=\"fam-head\"><span class=\"fam-tag\">${num}</span><h3>${name}</h3><span class=\"fam-count\">${count}</span><span class=\"fam-note\">${note}</span></div>\n")
-    for i in indices { s.push(cook_cell(i)) }
+    for i in indices {
+        s.push(cook_cell(i, seq))
+        seq += 1u64
+    }
     s.push("</div>\n")
     s
 }
 
 priv fn reference_footer() -> str {
     let s = "<footer class=\"footer\">\n"
-    s.push("<span>${PROJECT_NAME} · MIT License · Blood 0.0.26 experimental pre-alpha</span>\n")
+    s.push("<span>${PROJECT_NAME} v${hemocharts.VERSION} · MIT License · Blood ${hemocharts.BLOOD_VERSION}</span>\n")
     s.push("<span><a href=\"https://github.com/fcaravaca/hemocharts\">GitHub ↗</a> · <a href=\"./index.html\">Showcase ↗</a> · <a href=\"#top\">Back to top ↑</a></span>\n")
     s.push("</footer>\n")
     s
@@ -1337,12 +1346,13 @@ pub fn examples_html(source: str = "") -> str {
         s.push("<a href=\"#fam-${num}\">${label}</a>")
     }
     s.push("</div></div></section>\n")
-    s.push(cook_family_at("A", "Cartesian", "15 charts", "bars, 100% stacked bars, lines, areas, stacked & 100% stacked areas, scatter, bubbles, stems, log & dual axis", [0u64, 1u64, 2u64, 39u64, 3u64, 4u64, 5u64, 6u64, 38u64, 40u64, 7u64, 8u64, 9u64, 10u64, 11u64]))
-    s.push(cook_family_at("B", "Statistical", "7 charts", "distributions, quartiles, confidence intervals, density ridges, hexbins & dumbbells", [12u64, 13u64, 14u64, 15u64, 28u64, 31u64, 32u64]))
-    s.push(cook_family("C", "Financial", "2 charts", "OHLC sessions and cumulative deltas", 16u64, 18u64))
-    s.push(cook_family("D", "Radial", "3 charts", "sectors, rings and spoke-labeled radar", 18u64, 21u64))
-    s.push(cook_family_at("E", "Relational / hierarchical", "11 charts", "matrices, nested areas, networks, terms, flows, slopes, sets, maps, partitions, chords & parallel coordinates", [21u64, 22u64, 23u64, 24u64, 25u64, 30u64, 33u64, 34u64, 35u64, 36u64, 37u64]))
-    s.push(cook_family_at("F", "Temporal", "3 charts", "UTC axes, contribution grids & centered streams", [26u64, 27u64, 29u64]))
+    let cook_seq: u64 = 0u64
+    s.push(cook_family_at("A", "Cartesian", "15 charts", "bars, 100% stacked bars, lines, areas, stacked & 100% stacked areas, scatter, bubbles, stems, log & dual axis", [0u64, 1u64, 2u64, 39u64, 3u64, 4u64, 5u64, 6u64, 38u64, 40u64, 7u64, 8u64, 9u64, 10u64, 11u64], mut cook_seq))
+    s.push(cook_family_at("B", "Statistical", "7 charts", "distributions, quartiles, confidence intervals, density ridges, hexbins & dumbbells", [12u64, 13u64, 14u64, 15u64, 28u64, 31u64, 32u64], mut cook_seq))
+    s.push(cook_family("C", "Financial", "2 charts", "OHLC sessions and cumulative deltas", 16u64, 18u64, mut cook_seq))
+    s.push(cook_family("D", "Radial", "3 charts", "sectors, rings and spoke-labeled radar", 18u64, 21u64, mut cook_seq))
+    s.push(cook_family_at("E", "Relational / hierarchical", "11 charts", "matrices, nested areas, networks, terms, flows, slopes, sets, maps, partitions, chords & parallel coordinates", [21u64, 22u64, 23u64, 24u64, 25u64, 30u64, 33u64, 34u64, 35u64, 36u64, 37u64], mut cook_seq))
+    s.push(cook_family_at("F", "Temporal", "3 charts", "UTC axes, contribution grids & centered streams", [26u64, 27u64, 29u64], mut cook_seq))
 
     s.push(reference_footer())
     s.push("</main>\n")
@@ -1389,7 +1399,7 @@ lookup();
 // ---------------------------------------------------------------------------
 
 pub fn site_html() -> str {
-    let title = "${PROJECT_NAME} · charts for Blood 0.0.26"
+    let title = "${PROJECT_NAME} v${hemocharts.VERSION} · charts for Blood ${hemocharts.BLOOD_VERSION}"
 
     let s = "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
     s.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
@@ -1400,7 +1410,7 @@ pub fn site_html() -> str {
     // Sticky navigation
     s.push("<header class=\"topbar\">\n")
     s.push("${brand()}\n")
-    s.push("<span class=\"top-meta\">Experimental pre-alpha</span>\n")
+    s.push("<span class=\"top-meta\">v${hemocharts.VERSION} · Pre-1.0</span>\n")
     s.push(nav(""))
     s.push("</header>\n")
 
@@ -1408,10 +1418,10 @@ pub fn site_html() -> str {
 
     // Hero
     s.push("<section class=\"hero\">\n")
-    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>BLOOD 0.0.26</span><span class=\"badge\">Experimental pre-alpha</span><span class=\"rule\"></span><span>Pure Blood core · thin JS host · 1 shared Wasm instance</span></div>\n")
+    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>v${hemocharts.VERSION}</span><span class=\"badge\">Pre-1.0</span><span class=\"rule\"></span><span>Pure Blood core · thin JS host · 1 shared Wasm instance</span></div>\n")
     s.push("<h1 class=\"display\">A zero-dependency charting <em>IR</em> and renderer suite written in <em>Blood</em>.</h1>\n")
     s.push("<p class=\"hero-lede\">${PROJECT_NAME} turns data into a renderer-independent <code>Frame</code> of drawing primitives in pure Blood, then paints it as standalone SVG or native vector geometry on Canvas 2D. 41 live interactive Wasm charts in six families, four themes, customizable fill patterns, eased animations and a live WebAssembly playground — layout, scales and hit-testing run in Blood WebAssembly, with a thin vanilla JS bridge to Canvas 2D and browser events.</p>\n")
-    s.push("<p class=\"hero-warn\"><strong>Experimental pre-alpha.</strong> Built in Blood 0.0.26 to explore zero-dependency data visualization in a new language. Core scales, projections and statistical builders are verified in CI against an independent NumPy/SciPy/Decimal/UTC numerical oracle and invariant tests, though APIs may still evolve before 1.0.</p>\n")
+    s.push("<p class=\"hero-warn\"><strong>Pre-1.0.</strong> Core scales, projections, statistical builders and exporters are verified in CI against 518 Blood tests and a 34-check NumPy/SciPy/Decimal/UTC numerical oracle, though APIs may still evolve before 1.0.</p>\n")
     s.push("<div class=\"cta-row\">\n")
     s.push("<a class=\"btn\" href=\"#playground\">Try Live Playground</a>\n")
     s.push("<a class=\"btn alt\" href=\"./examples.html\">Open Cookbook →</a>\n")
@@ -1454,12 +1464,13 @@ pub fn site_html() -> str {
     }
     s.push("</div>\n")
     s.push("</div></div>\n")
-    s.push(family_block("A", "Cartesian", "15 charts", "bars, 100% stacked bars, lines, areas, stacked & 100% stacked areas, scatter, bubbles, stems, log & dual axis", family_cards_at([0u64, 1u64, 2u64, 39u64, 3u64, 4u64, 5u64, 6u64, 38u64, 40u64, 7u64, 8u64, 9u64, 10u64, 11u64])))
-    s.push(family_block("B", "Statistical", "7 charts", "distributions, quartiles, confidence intervals, density ridges, hexbins & dumbbells", family_cards_at([12u64, 13u64, 14u64, 15u64, 28u64, 31u64, 32u64])))
-    s.push(family_block("C", "Financial", "2 charts", "OHLC sessions and cumulative deltas", family_cards(16u64, 18u64)))
-    s.push(family_block("D", "Radial", "3 charts", "sectors, rings and spoke-labeled radar", family_cards(18u64, 21u64)))
-    s.push(family_block("E", "Relational / hierarchical", "11 charts", "matrices, nested areas, networks, terms, flows, slopes, sets, maps, partitions, chords & parallel coordinates", family_cards_at([21u64, 22u64, 23u64, 24u64, 25u64, 30u64, 33u64, 34u64, 35u64, 36u64, 37u64])))
-    s.push(family_block("F", "Temporal", "3 charts", "UTC axes, contribution grids & centered streams", family_cards_at([26u64, 27u64, 29u64])))
+    let gal_seq: u64 = 0u64
+    s.push(family_block("A", "Cartesian", "15 charts", "bars, 100% stacked bars, lines, areas, stacked & 100% stacked areas, scatter, bubbles, stems, log & dual axis", family_cards_at([0u64, 1u64, 2u64, 39u64, 3u64, 4u64, 5u64, 6u64, 38u64, 40u64, 7u64, 8u64, 9u64, 10u64, 11u64], mut gal_seq)))
+    s.push(family_block("B", "Statistical", "7 charts", "distributions, quartiles, confidence intervals, density ridges, hexbins & dumbbells", family_cards_at([12u64, 13u64, 14u64, 15u64, 28u64, 31u64, 32u64], mut gal_seq)))
+    s.push(family_block("C", "Financial", "2 charts", "OHLC sessions and cumulative deltas", family_cards(16u64, 18u64, mut gal_seq)))
+    s.push(family_block("D", "Radial", "3 charts", "sectors, rings and spoke-labeled radar", family_cards(18u64, 21u64, mut gal_seq)))
+    s.push(family_block("E", "Relational / hierarchical", "11 charts", "matrices, nested areas, networks, terms, flows, slopes, sets, maps, partitions, chords & parallel coordinates", family_cards_at([21u64, 22u64, 23u64, 24u64, 25u64, 30u64, 33u64, 34u64, 35u64, 36u64, 37u64], mut gal_seq)))
+    s.push(family_block("F", "Temporal", "3 charts", "UTC axes, contribution grids & centered streams", family_cards_at([26u64, 27u64, 29u64], mut gal_seq)))
     s.push("</section>\n")
 
     // API & Quickstart
@@ -1519,7 +1530,7 @@ pub fn site_html() -> str {
     s.push("<section class=\"section\" id=\"status\">\n")
     s.push("<div class=\"sec-head\"><div class=\"sec-num\">04</div><div>\n")
     s.push("<h2>Project status</h2>\n")
-    s.push("<p class=\"sec-desc\">Features and limitations of the Blood 0.0.26 pre-alpha.</p>\n")
+    s.push("<p class=\"sec-desc\">Features and current caveats before 1.0.</p>\n")
     s.push("</div></div>\n")
     s.push("<div class=\"status-grid\">\n")
     s.push("<div class=\"status-card\"><h3>Works today</h3><ul>\n")
@@ -1531,8 +1542,8 @@ pub fn site_html() -> str {
     s.push("<li><span>Wasm32</span> Canvas 2D playground, SVG/PNG/PDF exporters</li>\n")
     s.push("<li><span>Verified core</span> — 400+ Blood tests + 14-check NumPy/SciPy/Decimal/UTC numerical oracle in CI</li>\n")
     s.push("</ul></div>\n")
-    s.push("<div class=\"status-card\"><h3>Pre-alpha caveats</h3><ul>\n")
-    s.push("<li>Experimental <span>Blood 0.0.26</span> project; APIs may change without notice before 1.0</li>\n")
+    s.push("<div class=\"status-card\"><h3>Pre-1.0 caveats</h3><ul>\n")
+    s.push("<li>Active <span>Blood ${hemocharts.BLOOD_VERSION}</span> project (v${hemocharts.VERSION}); APIs may still evolve before 1.0</li>\n")
     s.push("<li>Visual pixel-diff regression across browsers is not frozen yet</li>\n")
     s.push("<li>Accessibility is documented, but no formal audit or print stylesheet yet</li>\n")
     s.push("<li>The 2k/20k stress clouds are only available in the live Wasm playground above</li>\n")
@@ -1542,7 +1553,7 @@ pub fn site_html() -> str {
 
     // Footer
     s.push("<footer class=\"footer\">\n")
-    s.push("<span>${PROJECT_NAME} · MIT License · Blood 0.0.26 experimental pre-alpha</span>\n")
+    s.push("<span>${PROJECT_NAME} v${hemocharts.VERSION} · MIT License · Blood ${hemocharts.BLOOD_VERSION}</span>\n")
     s.push("<span><a href=\"https://github.com/fcaravaca/hemocharts\">GitHub ↗</a> · <a href=\"./playground/index.html\">Playground ↗</a> · <a href=\"#top\">Back to top ↑</a></span>\n")
     s.push("</footer>\n")
     s.push("</main>\n<script>window.__HC_GEOJSON_URL = './playground/europe-110m.geojson';</script>\n<script type=\"module\" src=\"./playground/js/gallery.js\"></script>\n<script>\n${copy_script()}</script>\n</body>\n</html>\n")
@@ -1571,7 +1582,7 @@ test "site_html renders the editorial page" {
     assert page.contains("window.__HC_GEOJSON_URL = './playground/europe-110m.geojson'")
     assert page.contains("data-gallery-theme=\"alternate\"")
     assert page.contains("./playground/js/gallery.js")
-    assert page.contains("Experimental pre-alpha")
+    assert page.contains("Pre-1.0")
     assert page.contains("<iframe src=\"./playground/index.html\"")
     assert page.contains("id=\"playground\"")
     assert page.contains("id=\"gallery\"")
@@ -1606,8 +1617,8 @@ test "site_html renders the editorial page" {
     assert page.contains("01 / QUICK CARTESIAN")
     assert page.contains("new demo &amp;&amp; cd demo")
     assert page.contains("blood pkg add")
-    assert page.contains("github:fcaravaca/hemocharts@v0.6.1-blood0.0.26 <span class=\"tok-enum\">--path=packages/core</span>")
-    assert page.contains("github:fcaravaca/hemocharts@v0.6.1-blood0.0.26 <span class=\"tok-enum\">--path=packages/export</span>")
+    assert page.contains("github:fcaravaca/hemocharts@${hemocharts.RELEASE_TAG} <span class=\"tok-enum\">--path=packages/core</span>")
+    assert page.contains("github:fcaravaca/hemocharts@${hemocharts.RELEASE_TAG} <span class=\"tok-enum\">--path=packages/export</span>")
     assert page.contains("<span class=\"tok-enum\">--name=hemocharts.export</span>")
     assert !page.contains("--branch=main")
     assert page.contains("<span class=\"tok-kw\">blood</span>")
@@ -1764,7 +1775,7 @@ pub fn benchmark_html() -> str {
 
     s.push("<header class=\"topbar\">\n")
     s.push("${brand()}\n")
-    s.push("<span class=\"top-meta\">Experimental pre-alpha</span>\n")
+    s.push("<span class=\"top-meta\">v${hemocharts.VERSION} · Pre-1.0</span>\n")
     s.push(nav("demos"))
     s.push("</header>\n")
 
@@ -1848,7 +1859,7 @@ pub fn benchmark_html() -> str {
     s.push("</div>\n</section>\n")
 
     s.push("<footer class=\"footer\">\n")
-    s.push("<span>${PROJECT_NAME} · MIT License · Blood 0.0.26 experimental pre-alpha</span>\n")
+    s.push("<span>${PROJECT_NAME} v${hemocharts.VERSION} · MIT License · Blood ${hemocharts.BLOOD_VERSION}</span>\n")
     s.push("<span><a href=\"https://github.com/fcaravaca/hemocharts\">GitHub ↗</a> · <a href=\"./index.html\">Showcase ↗</a> · <a href=\"./examples.html\">Cookbook ↗</a> · <a href=\"#top\">Back to top ↑</a></span>\n")
     s.push("</footer>\n</main>\n")
     s.push("<script src=\"https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.js\"></script>\n")
@@ -1869,7 +1880,7 @@ pub fn demos_html() -> str {
 
     s.push("<header class=\"topbar\">\n")
     s.push("${brand()}\n")
-    s.push("<span class=\"top-meta\">Experimental pre-alpha</span>\n")
+    s.push("<span class=\"top-meta\">v${hemocharts.VERSION} · Pre-1.0</span>\n")
     s.push(nav("demos"))
     s.push("</header>\n")
 
@@ -1878,7 +1889,7 @@ pub fn demos_html() -> str {
     s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>DEMOS</span><span class=\"badge\">LIVE</span><span class=\"rule\"></span><span>Blood 0.0.26</span></div>\n")
     s.push("<h1 class=\"display\">Interactive <em>demos</em></h1>\n")
     s.push("<p class=\"hero-lede\">Explore the Wasm playground, stream data through four chart engines, or brush points to update a linked histogram. Try animated materials in the FX playground.</p>\n")
-    s.push("<p class=\"hero-warn\"><strong>An honest experiment.</strong> These demos showcase an early pre-alpha built in Blood 0.0.26. Timings are measured locally in your browser, not on a calibrated leaderboard.</p>\n")
+    s.push("<p class=\"hero-warn\"><strong>Note on timings.</strong> These demos run live in Blood 0.0.26 WebAssembly. Timings are measured locally in your browser, not on a calibrated leaderboard.</p>\n")
     s.push("</section>\n")
 
     s.push("<section class=\"section\" id=\"demos\">\n")
@@ -1911,7 +1922,7 @@ pub fn demos_html() -> str {
     s.push("</div>\n</section>\n")
 
     s.push("<footer class=\"footer\">\n")
-    s.push("<span>${PROJECT_NAME} · MIT License · Blood 0.0.26 experimental pre-alpha</span>\n")
+    s.push("<span>${PROJECT_NAME} v${hemocharts.VERSION} · MIT License · Blood ${hemocharts.BLOOD_VERSION}</span>\n")
     s.push("<span><a href=\"https://github.com/fcaravaca/hemocharts\">GitHub ↗</a> · <a href=\"./index.html\">Showcase ↗</a> · <a href=\"./examples.html\">Cookbook ↗</a> · <a href=\"#top\">Back to top ↑</a></span>\n")
     s.push("</footer>\n</main>\n</body>\n</html>\n")
     s

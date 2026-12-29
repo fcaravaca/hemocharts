@@ -31,7 +31,7 @@ pub fn fx_html() -> str {
     s.push(r##"</header>
 <main class="wrap" id="top">
 <section class="fx">
-<div class="kicker"><span class="name">hemocharts.fx</span><span class="badge">Optional</span><span class="rule"></span>Experimental · WebGL2</div>
+<div class="kicker"><span class="name">hemocharts.fx</span><span class="badge">Optional</span><span class="rule"></span>WebGL2 · v__VERSION__</div>
 <h1 class="display">FX <em>playground</em></h1>
 <p class="hero-lede">Give an event screen or a feature story its own palette and motion. Pick a chart, then switch materials to see how the same data looks under different lighting.</p>
 <iframe id="lab" name="fxGuide" title="Interactive chart and material controls" src="./studio/materials.html#guide"></iframe>
@@ -42,8 +42,7 @@ pub fn fx_html() -> str {
 <h2>Rendering a Frame with WebGL2</h2>
 <p><code>hemocharts.fx</code> is an optional renderer. Blood lays out the chart once, recording geometry and hit targets in a <code>Frame</code>. A material controls how light, color and motion appear inside those shapes.</p>
 <p>Blood prepares palettes and geometry at build time. In the browser, a Blood WebAssembly module runs the animation clock and handles hit testing, hover, keyboard navigation and selection. The JavaScript host forwards browser events, uploads geometry and masks to WebGL2 and schedules the animation. A material change keeps the selected mark and the original scale.</p>"##)
-    let install = r#"blood pkg add github:fcaravaca/hemocharts@v0.6.1-blood0.0.26 --path=packages/core --name=hemocharts
-blood pkg add github:fcaravaca/hemocharts@v0.6.1-blood0.0.26 --path=packages/fx --name=hemocharts.fx"#
+    let install = "blood pkg add github:fcaravaca/hemocharts@${hemocharts.RELEASE_TAG} --path=packages/core --name=hemocharts\nblood pkg add github:fcaravaca/hemocharts@${hemocharts.RELEASE_TAG} --path=packages/fx --name=hemocharts.fx"
     s.push(doc_card("Install FX", "01 / INSTALL", highlight_shell(install), "FX depends only on the core. Inside a workspace checkout of this repository, add both as <code>source: .Workspace</code> deps in <code>package.blood</code> instead."))
     let example = r#"let frame = hemocharts.layout(hemocharts.Chart {
     series: [hemocharts.Series.bar("Demand", [22.0, 58.0, 94.0, 37.0])]
@@ -80,5 +79,5 @@ fitLab()
 "##)
     s.push(copy_script())
     s.push("</script></body></html>")
-    s
+    s.replace("__VERSION__", hemocharts.VERSION)
 }

@@ -2924,7 +2924,7 @@ impl ui.App<Msg> for Model {
             })
             v.rect("rule_foot", ui.Box { style: rule_style, ..ui.Box.fixed(v.width(), 1.0) })
             v.row("footer", ui.Box { justify: ui.Justify.SpaceBetween, align: .Center }, |mut v| {
-                v.text("foot_left", "hemocharts 0.6.1", micro_style)
+                v.text("foot_left", "hemocharts ${hemocharts.VERSION}", micro_style)
                 v.text("foot_right", "canvas 2d · ${theme_name(s.theme)}${hint}", micro_style)
             })
         })

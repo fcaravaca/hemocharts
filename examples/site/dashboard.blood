@@ -91,7 +91,7 @@ pub fn dashboard_html() -> str {
 
     s.push("<header class=\"topbar\">\n")
     s.push("${brand()}\n")
-    s.push("<span class=\"top-meta\">Experimental pre-alpha</span>\n")
+    s.push("<span class=\"top-meta\">v${hemocharts.VERSION} · Pre-1.0</span>\n")
     s.push(nav("demos"))
     s.push("</header>\n")
 
@@ -199,7 +199,7 @@ pub fn dashboard_html() -> str {
     s.push("</div>\n</section>\n")
 
     s.push("<footer class=\"footer\">\n")
-    s.push("<span>${PROJECT_NAME} · MIT License · Blood 0.0.26 experimental pre-alpha</span>\n")
+    s.push("<span>${PROJECT_NAME} v${hemocharts.VERSION} · MIT License · Blood ${hemocharts.BLOOD_VERSION}</span>\n")
     s.push("<span><a href=\"https://github.com/fcaravaca/hemocharts\">GitHub ↗</a> · <a href=\"./demos.html\">Demos ↗</a> · <a href=\"./index.html\">Showcase ↗</a> · <a href=\"#top\">Back to top ↑</a></span>\n")
     s.push("</footer>\n</main>\n")
     s.push("<script>window.__HC_GEOJSON_URL = './playground/europe-110m.geojson';</script>\n")
