@@ -3969,289 +3969,6 @@ pub fn gallery_tooltip(handle: u64, mut out: [u8]) -> u32 {
 }
 
 // ---------------------------------------------------------------------------
-// Live browser benchmark bridge.
-//
-// `bench_render` builds a real hemocharts.Chart from the same deterministic
-// (x, y, radius) triples used by the other engines, calls `Chart.render` to
-// lay out a Frame with its spatial HitIndex and resolved axis maps, and packs
-// the Frame's prims into a flat display list for Canvas 2D painting. The
-// returned opaque handle keeps the Frame alive in a std.hot box so that
-// `bench_hit1000` can run 1,000 exact `hemocharts.hit_test` queries on it.
-//
-// Wire format (all little-endian, coordinates in 1/1024 fixed point):
-//   header: 72 bytes (magic, version, byte_len, prim_count, hit_count,
-//           index_side, poly_point_count, poly_offset, string_offset,
-//           string_bytes, x_lo/x_hi/x_start/x_end, y_lo/y_hi/y_start/y_end)
-//   prims: prim_count * 48 bytes (12 u32 slots per Prim)
-//   polygon points: poly_point_count * 8 bytes (x, y pairs)
-//   strings: [u32 len][utf8 bytes] entries indexed by the prim slots
-// ---------------------------------------------------------------------------
-
-const BENCH_HEADER_BYTES: u64 = hemocharts.web.PACK_HEADER_BYTES
-const BENCH_FP: f64 = hemocharts.web.PACK_FP
-
-priv fn bench_axis_span(a: Option<hemocharts.AxisMap>, fallback: f64) -> (f64, f64) {
-    if a is .Some(m) { (m.start, m.end) } else { (0.0, fallback) }
-}
-
-priv fn bench_series_group(points: [f64], start: u64, count: u64, name: str, color: str) -> hemocharts.Series {
-    let pts: Vec<hemocharts.Point> = Vec.with_capacity<hemocharts.Point>(count)
-    let i: u64 = 0
-    while i < count {
-        let at = (start + i) * 3u64
-        pts.push(hemocharts.Point {
-            x: points[at], y: points[at + 1u64], radius: points[at + 2u64]
-        })
-        i += 1u64
-    }
-    hemocharts.Series { name: name.clone(), color: color.clone(), kind: .Bubble, points: move pts }
-}
-
-priv fn bench_chart(width: u64, height: u64, points: [f64]) -> hemocharts.Chart {
-    let n = points.len() / 3u64
-    let g0 = n / 3u64
-    let g1 = n / 3u64
-    let g2 = n - g0 - g1
-    hemocharts.Chart {
-        series: [
-            bench_series_group(points, 0u64, g0, "Core", "#ff4057"),
-            bench_series_group(points, g0, g1, "Edge", "#4dabf7"),
-            bench_series_group(points, g0 + g1, g2, "Cloud", "#69db7c")
-        ],
-        x: hemocharts.Axis { kind: .Linear, min: .Some(0.0), max: .Some(10.0) },
-        y: hemocharts.Axis { kind: .Linear, min: .Some(0.0), max: .Some(100.0) },
-        options: hemocharts.Options { width, height, pad: 12.0 }
-    }
-}
-
-@export("bench_render")
-pub fn bench_render(
-    count: u32, width: u32, height: u32, points: [f64], mut out: [u8],
-) -> u64 {
-    let needed = count.to_u64() * 3u64
-    if count == 0u32 || points.len() < needed || width == 0u32 || height == 0u32 {
-        return 0u64
-    }
-    let f = bench_chart(width.to_u64(), height.to_u64(), points).render(hemocharts.Theme.blood())
-    let packed = hemocharts.web.pack_frame(f)
-    if out.len() < packed.len() { return 0u64 }
-    let _ = hemocharts.web.copy_packed(packed.view_of(), mut out)
-    std.hot.box_new<hemocharts.Frame>(move f)
-}
-
-@export("bench_hit1000")
-pub fn bench_hit1000(handle: u64, mut out: [u32]) -> u32 {
-    let f = std.hot.box_take<hemocharts.Frame>(handle)
-    let n = std.num.min(out.len(), 1000u64)
-    let (xs, xe) = bench_axis_span(f.x_map, f.width.to_f64())
-    let (ys, ye) = bench_axis_span(f.y_map, f.height.to_f64())
-    let seed: u64 = 246813579u64
-    let found: u32 = 0u32
-    let i: u64 = 0
-    while i < n {
-        seed = (seed * 48271u64) % 2147483647u64
-        let u1 = seed.to_f64() / 2147483647.0
-        seed = (seed * 48271u64) % 2147483647u64
-        let u2 = seed.to_f64() / 2147483647.0
-        let x = xs + u1 * (xe - xs)
-        let y = ys + u2 * (ye - ys)
-        match hemocharts.hit_test(f, x, y, 2.0) {
-            .Some(h) => {
-                out[i] = (h.point + 1u64).to_u32()
-                found += 1u32
-            }
-            .None => out[i] = 0u32
-        }
-        i += 1u64
-    }
-    std.hot.box_put<hemocharts.Frame>(handle, move f)
-    found
-}
-
-// Interactive point lookup for the benchmark card. Returns 0 on a miss, or
-// ((series + 1) * 65536 + point) with the series-local ordinal from hit_test.
-@export("bench_pick")
-pub fn bench_pick(handle: u64, x: f64, y: f64) -> i32 {
-    if handle == 0u64 || !std.f64.is_finite(x) || !std.f64.is_finite(y) { return 0i32 }
-    let f = std.hot.box_take<hemocharts.Frame>(handle)
-    let hit = hemocharts.hit_test(f, x, y, 2.0)
-    std.hot.box_put<hemocharts.Frame>(handle, move f)
-    match hit {
-        .Some(h) => ((h.series + 1u64) * 65536u64 + h.point).to_i32()
-        .None => 0i32
-    }
-}
-
-@export("bench_close")
-pub fn bench_close(handle: u64) {
-    if handle != 0u64 { std.hot.box_drop<hemocharts.Frame>(handle) }
-}
-
-// Summary charts: `bench_hbar` lays out the four engine timings with
-// `hemocharts.hbar` and reports the packed display-list byte length. hbar emits
-// a value label beside every bar (up to two decimals), so the exact ms numbers
-// are readable right on the chart. `bench_hbar_read` writes the same display
-// list into JS memory using the shared fixed-point wire format; both exports
-// are stateless, so no box handle or cached Wasm state is needed.
-priv fn bench_hbar_pack(v0: f64, v1: f64, v2: f64, v3: f64, width: u32, height: u32) -> Vec<u8> {
-    let opts = hemocharts.Options { width: width.to_u64(), height: height.to_u64(), pad: 14.0 }
-    let f = hemocharts.hbar(
-        ["hemocharts", "Chart.js", "ECharts", "uPlot"],
-        [v0, v1, v2, v3],
-        opts,
-        hemocharts.Theme.blood_vault()
-    )
-    hemocharts.web.pack_frame(f)
-}
-
-@export("bench_hbar")
-pub fn bench_hbar(v0: f64, v1: f64, v2: f64, v3: f64, width: u32, height: u32) -> u32 {
-    if width == 0u32 || height == 0u32 { return 0u32 }
-    bench_hbar_pack(v0, v1, v2, v3, width, height).len().to_u32()
-}
-
-@export("bench_hbar_read")
-pub fn bench_hbar_read(v0: f64, v1: f64, v2: f64, v3: f64, width: u32, height: u32, mut out: [u8]) -> u32 {
-    if width == 0u32 || height == 0u32 { return 0u32 }
-    let packed = bench_hbar_pack(v0, v1, v2, v3, width, height)
-    let n = std.num.min(packed.len(), out.len())
-    let i: u64 = 0
-    while i < n {
-        out[i] = packed[i]
-        i += 1u64
-    }
-    n.to_u32()
-}
-
-test "benchmark bridge packs a real indexed Frame and answers 1,000 hit queries" {
-    let pts: Vec<f64> = []
-    let seed: u64 = 12345u64
-    let i: u64 = 0
-    while i < 1000u64 {
-        seed = (seed * 48271u64) % 2147483647u64
-        let x = seed.to_f64() / 2147483647.0 * 10.0
-        seed = (seed * 48271u64) % 2147483647u64
-        let y = seed.to_f64() / 2147483647.0 * 100.0
-        pts.push(x)
-        pts.push(y)
-        pts.push(2.5)
-        i += 1u64
-    }
-    let queries: Vec<u32> = []
-    let j: u64 = 0
-    while j < 1000u64 {
-        queries.push(0u32)
-        j += 1u64
-    }
-    let buf = Vec.zeroed_u8(1000000u64)
-    let handle = bench_render(1000u32, 420u32, 240u32, pts.view_of(), mut buf)
-    assert handle != 0u64
-    let found = bench_hit1000(handle, mut queries)
-    assert found > 0u32 && found <= 1000u32
-    let packed: Vec<u8> = buf
-    assert packed.len() >= BENCH_HEADER_BYTES
-    assert packed[0] == 0x4eu8 && packed[1] == 0x42u8 && packed[2] == 0x43u8 && packed[3] == 0x48u8
-    let f = bench_chart(420u64, 240u64, pts.view_of()).render(hemocharts.Theme.blood())
-    assert f.hits.len() >= 1000u64
-    assert f.index.side > 0u64
-    let .Some(xm) = f.x_map else { assert false; return }
-    let .Some(ym) = f.y_map else { assert false; return }
-    assert xm.lo == 0.0 && xm.hi == 10.0
-    assert ym.lo == 0.0 && ym.hi == 100.0
-    bench_close(handle)
-}
-
-test "bench_pick resolves a rendered point and leaves the handle reusable" {
-    let pts: Vec<f64> = [5.0, 50.0, 3.0]
-    let buf = Vec.zeroed_u8(1000000u64)
-    let handle = bench_render(1u32, 420u32, 240u32, pts.view_of(), mut buf)
-    assert handle != 0u64
-    let xl = std.bytes.load_u32_le(buf.view_of(), 40u64).to_i32().to_f64() / BENCH_FP
-    let xh = std.bytes.load_u32_le(buf.view_of(), 44u64).to_i32().to_f64() / BENCH_FP
-    let xs = std.bytes.load_u32_le(buf.view_of(), 48u64).to_i32().to_f64() / BENCH_FP
-    let xe = std.bytes.load_u32_le(buf.view_of(), 52u64).to_i32().to_f64() / BENCH_FP
-    let yl = std.bytes.load_u32_le(buf.view_of(), 56u64).to_i32().to_f64() / BENCH_FP
-    let yh = std.bytes.load_u32_le(buf.view_of(), 60u64).to_i32().to_f64() / BENCH_FP
-    let ys = std.bytes.load_u32_le(buf.view_of(), 64u64).to_i32().to_f64() / BENCH_FP
-    let ye = std.bytes.load_u32_le(buf.view_of(), 68u64).to_i32().to_f64() / BENCH_FP
-    let px = xs + (5.0 - xl) / (xh - xl) * (xe - xs)
-    let py = ys + (50.0 - yl) / (yh - yl) * (ye - ys)
-    assert bench_pick(handle, px, py) == (3u64 * 65536u64).to_i32()
-    assert bench_pick(handle, 0.0, 0.0) == 0i32
-    bench_close(handle)
-}
-
-test "bench_hbar returns a valid non-empty display list with value labels" {
-    let width = 520u32
-    let height = 176u32
-    let n = bench_hbar(12.34, 45.67, 8.9, 23.45, width, height)
-    assert n > BENCH_HEADER_BYTES
-    let buf = Vec.zeroed_u8(n.to_u64())
-    assert bench_hbar_read(12.34, 45.67, 8.9, 23.45, width, height, mut buf) == n
-    assert std.bytes.load_u32_le(buf.view_of(), 0u64) == hemocharts.web.PACK_MAGIC
-    assert std.bytes.load_u32_le(buf.view_of(), 4u64) == hemocharts.web.PACK_VERSION
-    assert std.bytes.load_u32_le(buf.view_of(), 8u64) == n
-    assert std.bytes.load_u32_le(buf.view_of(), 12u64) > 10u32
-    let f = hemocharts.hbar(
-        ["hemocharts", "Chart.js", "ECharts", "uPlot"],
-        [12.34, 45.67, 8.9, 23.45],
-        hemocharts.Options { width: width.to_u64(), height: height.to_u64(), pad: 14.0 },
-        hemocharts.Theme.blood()
-    )
-    let labels = 0u64
-    let cats = 0u64
-    for p in f.prims {
-        match p {
-            .Text { text, .. } => {
-                if text == "12.34" || text == "45.67" || text == "8.9" || text == "23.45" { labels += 1u64 }
-                if text == "hemocharts" || text == "Chart.js" || text == "ECharts" || text == "uPlot" { cats += 1u64 }
-            }
-            _ => (),
-        }
-    }
-    assert labels == 4u64
-    assert cats == 4u64
-}
-
-test "bench_hbar packs Blood vault halftone bars for the Canvas 2D painter" {
-    let width = 520u32
-    let height = 176u32
-    let n = bench_hbar(12.34, 45.67, 8.9, 23.45, width, height)
-    let buf = Vec.zeroed_u8(n.to_u64())
-    assert bench_hbar_read(12.34, 45.67, 8.9, 23.45, width, height, mut buf) == n
-    let count = std.bytes.load_u32_le(buf.view_of(), 12u64)
-    let halftone: u64 = 0
-    let horizontal: u64 = 0
-    let i: u64 = 0
-    while i < count.to_u64() {
-        let base = BENCH_HEADER_BYTES + i * 48u64
-        let pat = std.bytes.load_u32_le(buf.view_of(), base + 36u64)
-        if std.bytes.load_u32_le(buf.view_of(), base) == 1u32 && (pat & 15u32) == 1u32 {
-            halftone += 1u64
-            if (pat & 16u32) != 0u32 { horizontal += 1u64 }
-        }
-        i += 1u64
-    }
-    assert halftone >= 4u64
-    assert horizontal >= 4u64
-    let f = hemocharts.hbar(
-        ["hemocharts", "Chart.js", "ECharts", "uPlot"],
-        [12.34, 45.67, 8.9, 23.45],
-        hemocharts.Options { width: width.to_u64(), height: height.to_u64(), pad: 14.0 },
-        hemocharts.Theme.blood_vault()
-    )
-    let vault_bars: u64 = 0
-    for p in f.prims {
-        if p is .Rect { fill, pattern, pattern_ink, .. } {
-            if pattern is .Halftone && pattern_ink == "#090909" && fill == "#e3e1dd" {
-                vault_bars += 1u64
-            }
-        }
-    }
-    assert vault_bars >= 4u64
-}
-
-// ---------------------------------------------------------------------------
 // Live streaming bridge: sliding-window ECG in a Wasm ring-buffer.
 //
 // `stream_open` allocates a ring of `window_size` deterministic samples spaced
@@ -4409,14 +4126,14 @@ test "stream_tick advances the sliding window monotonically and produces a valid
     assert handle != 0u64
     let buf = Vec.zeroed_u8(300000u64)
     let n0 = stream_tick(handle, 16.7, 1120u32, 240u32, 0u32)
-    assert n0 > BENCH_HEADER_BYTES
+    assert n0 > hemocharts.web.PACK_HEADER_BYTES
     assert stream_read(handle, mut buf) == n0
     let xlo0 = std.bytes.load_u32_le(buf.view_of(), 40u64).to_i32()
     let xhi0 = std.bytes.load_u32_le(buf.view_of(), 44u64).to_i32()
     assert std.bytes.load_u32_le(buf.view_of(), 12u64) > 100u32
     assert xhi0 > xlo0
     let n1 = stream_tick(handle, 16.7, 1120u32, 240u32, 0u32)
-    assert n1 > BENCH_HEADER_BYTES
+    assert n1 > hemocharts.web.PACK_HEADER_BYTES
     assert stream_read(handle, mut buf) == n1
     assert std.bytes.load_u32_le(buf.view_of(), 40u64).to_i32() > xlo0
     assert std.bytes.load_u32_le(buf.view_of(), 44u64).to_i32() > xhi0
@@ -4425,7 +4142,7 @@ test "stream_tick advances the sliding window monotonically and produces a valid
     let f = stream_frame(st, 1120u64, 240u64)
     assert f.prims.len() > 100u64
     let .Some(xm) = f.x_map else { assert false; return }
-    assert xm.kind is .Linear && xm.hi > xhi0.to_f64() / BENCH_FP - 0.01
+    assert xm.kind is .Linear && xm.hi > xhi0.to_f64() / hemocharts.web.PACK_FP - 0.01
     assert (xm.hi - xm.lo - (240.0 / 60.0)).abs() < 0.1
     for p in f.prims {
         match p {
@@ -4471,13 +4188,13 @@ test "gallery hover emits vertical crosshair and highlight prims on Stem card" {
     let buf = Vec.zeroed_u8(200000u64)
     assert gallery_present(h, 0u32, 9u64, 0u64, 1000.0) == 2u32
     let n0 = gallery_step(h, 0u32, 0.0, 0.0)
-    assert n0 > BENCH_HEADER_BYTES.to_u32()
+    assert n0 > hemocharts.web.PACK_HEADER_BYTES.to_u32()
     assert gallery_read(h, mut buf) == n0
     let base_prims = std.bytes.load_u32_le(buf.view_of(), 12u64)
     assert base_prims > 0u32
     assert gallery_present(h, 0u32, 9u64, 0u64, 1100.0) == 2u32
     let n1 = gallery_step(h, 1u32, 210.0, 120.0)
-    assert n1 > BENCH_HEADER_BYTES.to_u32()
+    assert n1 > hemocharts.web.PACK_HEADER_BYTES.to_u32()
     assert gallery_read(h, mut buf) == n1
     let hover_prims = std.bytes.load_u32_le(buf.view_of(), 12u64)
     assert hover_prims >= base_prims + 3u32

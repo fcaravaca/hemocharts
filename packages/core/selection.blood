@@ -1,5 +1,11 @@
 namespace hemocharts
 
+@derive(Copy, Eq, Hash)
+priv struct HitKey {
+    series: u64
+    point: u64
+}
+
 /// Select every interactive primitive of the frame that intersects the
 /// axis-aligned box (x0, y0)-(x1, y1). The box is normalized first, so any
 /// corner order works (reverse drags included). Only primitives referenced by
@@ -17,14 +23,13 @@ pub fn select_rect(f: Frame, x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<Hit> {
     let right = std.num.max(x0, x1)
     let top = std.num.min(y0, y1)
     let bottom = std.num.max(y0, y1)
+    let seen = Set.new<HitKey>()
     for k in 0..f.hits.len() {
         let h = f.hits[k]
         if h.prim >= f.prims.len() { continue }
         if !prim_in_box(f.prims[h.prim], left, top, right, bottom) { continue }
-        let seen = for j in 0..out.len() {
-            if out[j].series == h.series && out[j].point == h.point { break true }
-        } else { false }
-        if !seen { out.push(h) }
+        let key = HitKey { series: h.series, point: h.point }
+        if seen.insert(key) { out.push(h) }
     }
     out
 }

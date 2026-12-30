@@ -34,6 +34,7 @@ export function decodePacked(e, ptr, len) {
   const hitCount = dv.getUint32(16, true)
   const indexSide = dv.getUint32(20, true)
   const polyBase = PACK_HEADER_BYTES + primCount * 48
+  if (polyBase > len) throw Error('Truncated packed primitives')
   const stringOffset = dv.getUint32(32, true)
   const stringBytes = dv.getUint32(36, true)
   const strings = []
@@ -55,7 +56,9 @@ export function decodePacked(e, ptr, len) {
     ys: dv.getInt32(64, true) / PACK_FP,
     ye: dv.getInt32(68, true) / PACK_FP,
   }
-  return { dv, primCount, hitCount, indexSide, strings, polyBase, axis, marksBase: end }
+  const i32 = (ptr & 3) === 0 ? new Int32Array(e.memory.buffer, ptr, len >>> 2) : null
+  const u32 = (ptr & 3) === 0 ? new Uint32Array(e.memory.buffer, ptr, len >>> 2) : null
+  return { dv, i32, u32, primCount, hitCount, indexSide, strings, polyBase, axis, marksBase: end }
 }
 
 function paintOverlayPattern(ctx, x, y, w, h, pat, ink, scale) {
@@ -110,18 +113,26 @@ function rectPath(ctx, x, y, w, h, radius) {
 }
 
 export function paintPacked(ctx, frame, sx, sy, opts = {}) {
-  const { dv, primCount, strings, polyBase } = frame
+  const { dv, i32, u32, primCount, strings, polyBase } = frame
   const batchLines = Boolean(opts.batchLines)
   let markOffset = frame.marksBase
   ctx.save()
   ctx.setTransform(sx, 0, 0, sy, (opts.x ?? 0) * sx, (opts.y ?? 0) * sy)
   ctx.lineJoin = opts.lineJoin || 'round'
+  ctx.lineCap = opts.lineCap || 'round'
   let base = PACK_HEADER_BYTES
-  const f = slot => dv.getInt32(base + slot * 4, true) / PACK_FP
-  const u = slot => dv.getUint32(base + slot * 4, true)
+  let baseW = PACK_HEADER_BYTES >>> 2
+  const invFp = 1 / PACK_FP
+  const f = i32
+    ? slot => i32[baseW + slot] * invFp
+    : slot => dv.getInt32(base + slot * 4, true) * invFp
+  const u = u32
+    ? slot => u32[baseW + slot]
+    : slot => dv.getUint32(base + slot * 4, true)
   let pathStroke = ''
   let pathWidth = 0
   let hasPath = false
+  let pathSegs = 0
   let lastX = NaN
   let lastY = NaN
   const flushPath = () => {
@@ -130,18 +141,20 @@ export function paintPacked(ctx, frame, sx, sy, opts = {}) {
     ctx.lineWidth = Math.max(0.25, pathWidth)
     ctx.stroke()
     hasPath = false
+    pathSegs = 0
     lastX = NaN
     lastY = NaN
   }
   for (let i = 0; i < primCount; i++) {
     base = PACK_HEADER_BYTES + i * 48
+    baseW = base >>> 2
     const kind = u(0)
     if (kind === 0) {
       const stroke = strings[u(5)] || '#343230'
       const width = f(6)
       if (batchLines) {
         const x1 = f(1), y1 = f(2), x2 = f(3), y2 = f(4)
-        if (hasPath && (stroke !== pathStroke || width !== pathWidth)) flushPath()
+        if (hasPath && (stroke !== pathStroke || width !== pathWidth || pathSegs >= 64)) flushPath()
         if (!hasPath) {
           ctx.beginPath()
           ctx.moveTo(x1, y1)
@@ -152,6 +165,7 @@ export function paintPacked(ctx, frame, sx, sy, opts = {}) {
           ctx.moveTo(x1, y1)
         }
         ctx.lineTo(x2, y2)
+        pathSegs++
         lastX = x2
         lastY = y2
         continue
@@ -214,14 +228,20 @@ export function paintPacked(ctx, frame, sx, sy, opts = {}) {
       const batch = opts.batchCircles && /^#[0-9a-f]{6}$/i.test(fill)
       ctx.fillStyle = fill
       ctx.beginPath()
+      let count = 0
       for (;;) {
         const x = f(1), y = f(2), radius = Math.max(0.1, f(3))
         ctx.moveTo(x + radius, y)
         ctx.arc(x, y, radius, 0, Math.PI * 2)
-        if (!batch || i + 1 >= primCount) break
+        count++
+        if (!batch || count >= 512 || i + 1 >= primCount) break
         const next = base + 48
-        if (dv.getUint32(next, true) !== 3 || dv.getUint32(next + 16, true) !== color) break
+        const nextW = next >>> 2
+        const nextKind = u32 ? u32[nextW] : dv.getUint32(next, true)
+        const nextColor = u32 ? u32[nextW + 4] : dv.getUint32(next + 16, true)
+        if (nextKind !== 3 || nextColor !== color) break
         base = next
+        baseW = nextW
         i++
       }
       ctx.fill()

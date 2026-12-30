@@ -1689,194 +1689,11 @@ test "examples_html renders 41 cookbook cells with highlighted Blood code" {
     assert highlight("let c = hemocharts.Chart {} // ink").contains("<span class=\"tok-com\">// ink</span>")
 }
 
-// ---------------------------------------------------------------------------
-// Live four-engine browser benchmark page
-// ---------------------------------------------------------------------------
-
-priv fn bench_styles() -> str {
-    let s = ""
-    s.push(".bench-intro{padding:54px 0 42px;border-bottom:1px solid #23211e}\n")
-    s.push(".bench-controls{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin-top:28px;padding:12px 14px;border:1px solid #23211e;background:#111110}\n")
-    s.push(".bench-sizes{display:flex;align-items:center;gap:6px;flex-wrap:wrap}\n")
-    s.push(".bench-size{padding:7px 11px;border:1px solid #343230;background:transparent;color:#8f8c86;font:10px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.1em;cursor:pointer}\n")
-    s.push(".bench-size:hover,.bench-size:focus-visible{border-color:#ff4057;color:#e3e1dd;outline:none}\n")
-    s.push(".bench-size.on{border-color:#ff4057;background:#ff4057;color:#090909;font-weight:700}\n")
-    s.push(".bench-status{margin-left:auto;font-size:10px;letter-spacing:.08em;color:#8f8c86}\n")
-    s.push(".bench-controls .btn{padding:9px 18px;font-size:10px;cursor:pointer}\n")
-    s.push(".bench-controls .btn:disabled{opacity:.5;cursor:wait}\n")
-    s.push(".bench-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}\n")
-    s.push(".bench-card{min-width:0;border:1px solid #23211e;background:#111110}\n")
-    s.push(".bench-card[data-state=\"running...\"]{border-color:#ff4057}\n")
-    s.push(".bench-state{margin-left:auto;padding:3px 8px;border:1px solid #343230;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#8f8c86;white-space:nowrap}\n")
-    s.push(".bench-card[data-state=\"done\"] .bench-state{border-color:#ff4057;color:#ff4057}\n")
-    s.push(".bench-card[data-state=\"running...\"] .bench-state{border-color:#ff4057;background:#ff4057;color:#090909;font-weight:700}\n")
-    s.push(".bench-plot{display:flex;justify-content:center;align-items:center;padding:10px;background:#090909;overflow:auto}\n")
-    s.push(".bench-plot canvas{display:block;max-width:100%;border:1px solid #23211e}\n")
-    s.push(".bench-plot .u-wrap canvas{border:1px solid #23211e}\n")
-    s.push(".bench-plot .u-axis{font:9px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}\n")
-    s.push(".bench-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid #23211e;border-bottom:1px solid #23211e}\n")
-    s.push(".bench-metrics>div{padding:10px 14px;display:flex;flex-direction:column;gap:4px}\n")
-    s.push(".bench-metrics>div+div{border-left:1px solid #23211e}\n")
-    s.push(".m-label{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:#8f8c86}\n")
-    s.push(".bench-metrics strong{font-size:20px;font-weight:700;color:#ff4057;font-variant-numeric:tabular-nums;line-height:1.2}\n")
-    s.push(".bench-detail{padding:8px 14px;font-size:10px;color:#8f8c86;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n")
-    s.push(".sum-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}\n")
-    s.push(".sum-group{border:1px solid #23211e;background:#111110;padding:14px 16px}\n")
-    s.push(".sum-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px}\n")
-    s.push(".sum-title{margin:0;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:#ff4057}\n")
-    s.push(".sum-fastest{padding:3px 8px;border:1px solid #343230;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:#8f8c86;white-space:nowrap;font-variant-numeric:tabular-nums}\n")
-    s.push(".sum-fastest strong{color:#ff4057;font-weight:700}\n")
-    s.push(".sum-canvas{display:block;width:100%;height:176px;background:#090909;border:1px solid #23211e}\n")
-    s.push(".sum-caption{margin:8px 0 0;font-size:9px;letter-spacing:.1em;color:#8f8c86}\n")
-    s.push(".method{border:1px solid #23211e;background:#111110;padding:18px 20px;font-size:12px;color:#8f8c86}\n")
-    s.push(".method h3{margin:0 0 10px;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#ff4057}\n")
-    s.push(".method p{margin:0 0 10px;max-width:96ch;line-height:1.75}\n")
-    s.push(".method p:last-child{margin:0}\n")
-    s.push(".method strong{color:#e3e1dd}\n")
-    s.push(".method code{color:#e3e1dd}\n")
-    s.push(".stream-shell{border:1px solid #23211e;background:#111110}\n")
-    s.push(".stream-bar{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid #23211e}\n")
-    s.push(".stream-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}\n")
-    s.push(".stream-bar .btn{padding:9px 18px;font-size:10px;cursor:pointer}\n")
-    s.push(".stream-readouts{margin-left:auto;display:flex;align-items:center;gap:20px;flex-wrap:wrap}\n")
-    s.push(".stream-readout{display:flex;align-items:baseline;gap:8px;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#8f8c86}\n")
-    s.push(".stream-readout strong{font-size:14px;letter-spacing:0;color:#ff4057;font-variant-numeric:tabular-nums;text-transform:none}\n")
-    s.push(".stream-plot{padding:10px;background:#090909}\n")
-    s.push(".stream-plot canvas{display:block;width:100%;height:240px;background:#090909}\n")
-    s.push(".stream-foot{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:8px 14px;border-top:1px solid #23211e;font-size:10px;color:#8f8c86}\n")
-    s.push("@media(max-width:900px){.bench-grid,.sum-groups{grid-template-columns:1fr}.bench-status{margin-left:0;width:100%}}\n")
-    s.push("@media(max-width:640px){.bench-intro{padding:38px 0 30px}.sum-canvas{height:148px}.stream-readouts{margin-left:0;gap:12px}.stream-plot canvas{height:180px}}\n")
-    s
-}
-
-priv fn bench_card(num: str, id: str, title: str, fam: str) -> str {
-    let s = "<article class=\"bench-card\" data-engine=\"${id}\">\n"
-    s.push("<div class=\"card-head\"><span class=\"card-num\">${num}</span><span class=\"card-title\">${title}</span><span class=\"card-fam\">${fam}</span><span class=\"bench-state\" data-status>Idle</span></div>\n")
-    s.push("<div class=\"bench-plot\"><canvas aria-label=\"${title} benchmark canvas\"></canvas></div>\n")
-    s.push("<div class=\"bench-metrics\"><div><span class=\"m-label\">Render (ms)</span><strong data-render>—</strong></div><div><span class=\"m-label\">1,000 hit_test (ms)</span><strong data-hit>—</strong></div></div>\n")
-    s.push("<div class=\"bench-detail\" data-detail>Waiting for run</div>\n")
-    s.push("</article>\n")
-    s
-}
-
-priv fn bench_sum_card(title: str, metric: str) -> str {
-    let s = "<div class=\"sum-group\">\n"
-    s.push("<div class=\"sum-head\"><h3 class=\"sum-title\">${title}</h3><span class=\"sum-fastest\" data-sum-fastest=\"${metric}\">Fastest: —</span></div>\n")
-    s.push("<canvas class=\"sum-canvas\" data-sum-canvas=\"${metric}\" aria-label=\"${title} comparison chart\"></canvas>\n")
-    s.push("</div>\n")
-    s
-}
-
-pub fn benchmark_html() -> str {
-    let title = "${PROJECT_NAME} · Live benchmark"
-    let s = "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
-    s.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
-    s.push("<meta name=\"description\" content=\"${PROJECT_NAME} live browser benchmark: hemocharts Wasm versus Chart.js 4.4.9, ECharts 5.6.0 and uPlot 1.6.32 on one deterministic dataset.\">\n")
-    s.push("<link rel=\"icon\" type=\"image/svg+xml\" href=\"./favicon.svg\">\n")
-    s.push("<title>${title}</title>\n<link rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.min.css\">\n<style>\n${styles()}${bench_styles()}</style>\n</head>\n<body>\n")
-
-    s.push("<header class=\"topbar\">\n")
-    s.push("${brand()}\n")
-    s.push("<span class=\"top-meta\">Pre-1.0</span>\n")
-    s.push(nav("demos"))
-    s.push("</header>\n")
-
-    s.push("<main id=\"top\" class=\"wrap\">\n")
-    s.push("<section class=\"bench-intro\">\n")
-    s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>BENCHMARK</span><span class=\"badge\">4 ENGINES</span><span class=\"rule\"></span><span>Blood ${hemocharts.BLOOD_VERSION} · 1 shared dataset</span></div>\n")
-    s.push("<h1 class=\"display\">Four engines, one <em>dataset</em>.</h1>\n")
-    s.push("<p class=\"hero-lede\">A live in-browser comparison of <code>hemocharts Wasm</code>, <code>Chart.js 4.4.9</code>, <code>ECharts 5.6.0</code> and <code>uPlot 1.6.32</code> on the exact same deterministic scatter/bubble coordinates. Pick a size, press Run, and watch each card paint its own real Canvas 2D surface one at a time — no CPU contention, no precomputed numbers.</p>\n")
-    s.push("<p class=\"hero-warn\"><strong>Honest numbers only.</strong> Timings come from your browser on this machine; they are not a cross-browser leaderboard. Read the methodology below before comparing columns.</p>\n")
-    s.push("<div class=\"bench-controls\">\n")
-    s.push("<div class=\"bench-sizes\"><span class=\"gallery-label\">POINTS</span>")
-    for (size, label) in [("1000", "1,000"), ("5000", "5,000"), ("10000", "10,000"), ("20000", "20,000")] {
-        let on = if size == "1000" { " on" } else { "" }
-        let pressed = if size == "1000" { "true" } else { "false" }
-        s.push("<button type=\"button\" class=\"bench-size${on}\" data-size=\"${size}\" aria-pressed=\"${pressed}\">${label}</button>")
-    }
-    s.push("</div>\n")
-    s.push("<button type=\"button\" id=\"run-bench\" class=\"btn\">Run benchmark</button>\n")
-    s.push("<span id=\"bench-status\" class=\"bench-status\" role=\"status\">Ready · 1,000 points</span>\n")
-    s.push("</div>\n</section>\n")
-
-    s.push("<section class=\"section\" id=\"cards\">\n")
-    s.push("<div class=\"sec-head\"><div class=\"sec-num\">01</div><div>\n")
-    s.push("<h2>Live engine cards</h2>\n")
-    s.push("<p class=\"sec-desc\">Each card reports the elapsed time to prepare and paint its canvas, plus 1,000 interactive hit-test queries against the prepared chart. Cards run sequentially with a 500 ms cooldown plus <code>requestAnimationFrame</code> between them. After a run, hover the hemocharts Wasm canvas to inspect individual points.</p>\n")
-    s.push("</div></div>\n")
-    s.push("<div class=\"bench-grid\">\n")
-    s.push(bench_card("01", "hemocharts", "hemocharts Wasm", "Chart.render + HitIndex"))
-    s.push(bench_card("02", "chartjs", "Chart.js 4.4.9", "Canvas 2D"))
-    s.push(bench_card("03", "echarts", "ECharts 5.6.0", "Canvas 2D"))
-    s.push(bench_card("04", "uplot", "uPlot 1.6.32", "Canvas 2D"))
-    s.push("</div>\n</section>\n")
-
-    s.push("<section class=\"section\" id=\"summary\">\n")
-    s.push("<div class=\"sec-head\"><div class=\"sec-num\">02</div><div>\n")
-    s.push("<h2>Summary comparison</h2>\n")
-    s.push("<p class=\"sec-desc\">Lower is better. Both charts are laid out in Wasm by <code>hemocharts.hbar</code> from the four engine timings for the currently selected dataset; value labels show each exact millisecond reading.</p>\n")
-    s.push("</div></div>\n")
-    s.push("<div class=\"sum-groups\">\n")
-    s.push(bench_sum_card("Render (ms) · prepare + Canvas 2D paint", "render"))
-    s.push(bench_sum_card("1,000 hit_test (ms) · point lookups", "hit"))
-    s.push("</div>\n</section>\n")
-
-    s.push("<section class=\"section\" id=\"methodology\">\n")
-    s.push("<div class=\"sec-head\"><div class=\"sec-num\">03</div><div>\n")
-    s.push("<h2>Methodology</h2>\n")
-    s.push("<p class=\"sec-desc\">What the two numbers actually measure, and why they are not directly interchangeable.</p>\n")
-    s.push("</div></div>\n")
-    s.push("<div class=\"method\">\n")
-    s.push("<h3>Same data, sequential execution</h3>\n")
-    s.push("<p><strong>Dataset.</strong> One deterministic Park-Miller sequence generates 1,000 / 5,000 / 10,000 / 20,000 (x, y, radius) points in three clusters. The exact same Float64 triples feed every engine, on fixed 0–10 x and 0–100 y domains. The normalized query sequence is shared too.</p>\n")
-    s.push("<p><strong>Inter-engine cooldown.</strong> A 500 ms pause plus one <code>requestAnimationFrame</code> separates consecutive engines so garbage collection and browser compositing from the previous card settle before the next engine is timed.</p>\n")
-    s.push("<p><strong>Render (ms).</strong> Wall clock from immediately before engine preparation until immediately after its Canvas 2D paint calls return. For <code>hemocharts Wasm</code> that is <code>Chart.render</code> (layout, spatial <code>HitIndex</code>, resolved <code>x_map</code> / <code>y_map</code>) plus a packed display-list decode and Canvas 2D paint of every Frame prim; the other engines time chart construction / <code>update('none')</code>, <code>setOption</code> + <code>zr.flush()</code>, or <code>new uPlot</code> (including their own per-point draw calls). GPU presentation and compositing are not awaited. This is one run per click with no separate warm-up phase, so expect allocator and JIT warm-up on the first run; click again for steadier numbers.</p>\n")
-    s.push("<p><strong>1,000 hit_test (ms).</strong> 1,000 point lookups on the prepared chart: <code>hemocharts.hit_test</code> in Wasm with tolerance 2.0 (spatial <code>HitIndex</code>); Chart.js <code>getElementsAtEventForMode('nearest')</code>; ECharts <code>getZr().handler.findHover</code>; uPlot <code>setCursor</code> plus a nearest-x and radius/tolerance check on <code>cursor.idx</code>. These four APIs have different semantics, return shapes and internal indexes — the bar shows interactive lookup cost, not an exact functional equivalence. Each engine's checksum is printed on its card so the queries cannot be optimized away.</p>\n")
-    s.push("<p><strong>CDN isolation.</strong> Chart.js 4.4.9, ECharts 5.6.0 and uPlot 1.6.32 load from <code>cdn.jsdelivr.net</code> on this page only. <a href=\"./index.html\">Showcase</a> and <a href=\"./examples.html\">Cookbook</a> remain zero-external-JS pages, driven by the same shared <code>surface.wasm</code> used here. Treat these single-run browser numbers as a reproducible local experiment, not a production performance guarantee.</p>\n")
-    s.push("</div>\n</section>\n")
-
-    s.push("<section class=\"section\" id=\"stream\">\n")
-    s.push("<div class=\"sec-head\"><div class=\"sec-num\">04</div><div>\n")
-    s.push("<h2>Live streaming · 60 fps sliding window</h2>\n")
-    s.push("<p class=\"sec-desc\">Every frame pushes a fresh synthetic ECG sample into a Blood Wasm ring-buffer and recomputes <code>Chart.render()</code> from scratch in sub-millisecond time. The tight linear x-axis scrolls continuously with no reveal restart; the loop stops automatically when this section is off-screen.</p>\n")
-    s.push("</div></div>\n")
-    s.push("<div class=\"stream-shell\" id=\"live-stream\">\n")
-    s.push("<div class=\"stream-bar\">\n")
-    s.push("<div class=\"stream-controls\">\n")
-    s.push("<button type=\"button\" id=\"stream-toggle\" class=\"btn\">Pause</button>\n")
-    s.push("<div class=\"bench-sizes\" role=\"group\" aria-label=\"Window size in points\"><span class=\"gallery-label\">WINDOW (PTS)</span>")
-    for (size, label) in [("200", "200"), ("500", "500"), ("1000", "1,000")] {
-        let on = if size == "200" { " on" } else { "" }
-        let pressed = if size == "200" { "true" } else { "false" }
-        s.push("<button type=\"button\" class=\"bench-size${on}\" data-window=\"${size}\" aria-pressed=\"${pressed}\">${label}</button>")
-    }
-    s.push("</div>\n</div>\n")
-    s.push("<div class=\"stream-readouts\">\n")
-    s.push("<span class=\"stream-readout\"><span>FPS</span><strong data-stream-fps>—</strong></span>\n")
-    s.push("<span class=\"stream-readout\"><span>Wasm layout (µs/frame)</span><strong data-stream-wasm>—</strong></span>\n")
-    s.push("<span class=\"stream-readout\"><span>Total frame (ms)</span><strong data-stream-total>—</strong></span>\n")
-    s.push("</div>\n</div>\n")
-    s.push("<div class=\"stream-plot\"><canvas id=\"stream-canvas\" aria-label=\"Live sliding-window ECG waveform\"></canvas></div>\n")
-    s.push("<div class=\"stream-foot\"><span data-stream-state>Running · 60 fps target</span><span>#ff4057 on #090909 · ring-buffer + Chart.render(Theme.blood())</span></div>\n")
-    s.push("</div>\n</section>\n")
-
-    s.push("<footer class=\"footer\">\n")
-    s.push("<span>${PROJECT_NAME} v${hemocharts.VERSION} · MIT License · Blood ${hemocharts.BLOOD_VERSION}</span>\n")
-    s.push("<span><a href=\"https://github.com/fcaravaca/hemocharts\">GitHub ↗</a> · <a href=\"./index.html\">Showcase ↗</a> · <a href=\"./examples.html\">Cookbook ↗</a> · <a href=\"#top\">Back to top ↑</a></span>\n")
-    s.push("</footer>\n</main>\n")
-    s.push("<script src=\"https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.js\"></script>\n")
-    s.push("<script src=\"https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js\"></script>\n")
-    s.push("<script src=\"https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.iife.min.js\"></script>\n")
-    s.push("<script type=\"module\" src=\"./playground/js/benchmark.js\"></script>\n")
-    s.push("</body>\n</html>\n")
-    s
-}
-
 pub fn demos_html() -> str {
     let title = "${PROJECT_NAME} · Demos"
     let s = "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
     s.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
-    s.push("<meta name=\"description\" content=\"${PROJECT_NAME} interactive demos: the Wasm playground, a 4-engine benchmark with a live 60 fps ECG stream, and a rectangular brush driving linked views.\">\n")
+    s.push("<meta name=\"description\" content=\"${PROJECT_NAME} interactive demos: the Wasm playground, a European observability dashboard with a live 60 fps ECG stream, and a rectangular brush driving linked views.\">\n")
     s.push("<link rel=\"icon\" type=\"image/svg+xml\" href=\"./favicon.svg\">\n")
     s.push("<title>${title}</title>\n<style>\n${styles()}${demos_styles()}</style>\n</head>\n<body>\n")
 
@@ -1890,14 +1707,14 @@ pub fn demos_html() -> str {
     s.push("<section class=\"demos-intro\">\n")
     s.push("<div class=\"kicker\"><span class=\"name\">${PROJECT_NAME}</span><span class=\"slash\">/</span><span>DEMOS</span><span class=\"badge\">LIVE</span><span class=\"rule\"></span><span>Blood ${hemocharts.BLOOD_VERSION}</span></div>\n")
     s.push("<h1 class=\"display\">Interactive <em>demos</em></h1>\n")
-    s.push("<p class=\"hero-lede\">Explore the Wasm playground, stream data through four chart engines, or brush points to update a linked histogram. Try animated materials in the FX playground.</p>\n")
+    s.push("<p class=\"hero-lede\">Explore the Wasm playground, scout the European observability dashboard with its live ECG stream, or brush points to update a linked histogram. Try animated materials in the FX playground.</p>\n")
     s.push("<p class=\"hero-warn\"><strong>Note on timings.</strong> These demos run live in Blood ${hemocharts.BLOOD_VERSION} WebAssembly. Timings are measured locally in your browser, not on a calibrated leaderboard.</p>\n")
     s.push("</section>\n")
 
     s.push("<section class=\"section\" id=\"demos\">\n")
     s.push("<div class=\"sec-head\"><div class=\"sec-num\">01</div><div>\n")
     s.push("<h2>Choose a demo</h2>\n")
-    s.push("<p class=\"sec-desc\">Pick a demo to explore the shared Wasm surface in fullscreen, benchmark it against established engines, brush a live linked view, or explore GPU materials.</p>\n")
+    s.push("<p class=\"sec-desc\">Pick a demo to explore the shared Wasm surface in fullscreen, cross-filter a European observability dashboard, brush a live linked view, or explore GPU materials.</p>\n")
     s.push("</div></div>\n")
     s.push("<div class=\"demo-grid\">\n")
 
@@ -1905,21 +1722,17 @@ pub fn demos_html() -> str {
         "Explore 41 chart types plus two stress clouds, Bench 2k and Bench 20k, rendered in WebAssembly. Switch between 4 themes and FillPatterns (including Halftone, Hatch, and Crosshatch), add data with + data, zoom and pan, toggle series from clickable legends, and watch eased animations.",
         ["41 chart types", "Bench 2k / Bench 20k", "4 themes", "<code>FillPattern</code>", "Crosshatch", "+ data", "zoom / pan", "clickable legends", "eased animations"]))
 
-    s.push(demo_card("02 / BENCHMARK & STREAMING", "4-Engine Benchmark + Live 60 fps ECG", "./benchmark.html",
-        "A live in-browser comparison of hemocharts Wasm against Chart.js 4.4.9, ECharts 5.6.0 and uPlot 1.6.32 on up to 20,000 points, with hemocharts.hbar halftone summaries of the timings. Below the benchmark, a 60 fps sliding-window ECG pushes fresh samples into a Blood Wasm ring-buffer and re-renders every frame.",
-        ["hemocharts Wasm", "Chart.js 4.4.9", "ECharts 5.6.0", "uPlot 1.6.32", "up to 20k points", "<code>hemocharts.hbar</code>", "halftone summaries", "60 fps ECG", "ring-buffer"]))
-
-    s.push(demo_card("03 / BRUSH + LINKED VIEWS", "Rectangular Brush (select_rect)", "./brush.html",
+    s.push(demo_card("02 / BRUSH + LINKED VIEWS", "Rectangular Brush (select_rect)", "./brush.html",
         "Drag a selection box over 2,000 scatter points in Wasm: hemocharts.select_rect filters the Frame and rebuilds a linked 16-bin histogram in ~250 µs. Hover a histogram bar for an exact hit_test tooltip, or clear the selection to restore the full distribution.",
         ["2,000 scatter points", "<code>select_rect</code>", "16-bin histogram", "~250 µs", "hover tooltips", "zero chart libraries"]))
 
-    s.push(demo_card("04 / WEBGL2", "FX playground", "./fx.html",
+    s.push(demo_card("03 / WEBGL2", "FX playground", "./fx.html",
         "Choose a chart and switch materials. Inspect marks, pin a selection or pause motion while the chart geometry stays fixed.",
         ["hemocharts.fx", "WebGL2", "Blood Frame"]))
 
-    s.push(demo_card("05 / DASHBOARD", "European Edge Observability", "./dashboard.html",
-        "Six linked Wasm charts on one screen: dual-Y latency & throughput with SLO band and peak callout, switchable halftone service breakdown, lazy-loaded Europe choropleth, day-by-hour traffic heatmap, violin latency distribution, and an 11-node service mesh with live Layered/Force/Circular layouts.",
-        ["6 linked views", "cross-filtering", "dual-Y + <code>Callout</code>", "Europe GeoJSON", "violin KDE", "11-node mesh"]))
+    s.push(demo_card("04 / DASHBOARD", "European Edge Observability", "./dashboard.html",
+        "Six linked Wasm charts on one screen plus a live 60 fps ECG sliding-window stream: dual-Y latency & throughput with SLO band and peak callout, switchable halftone service breakdown, lazy-loaded Europe choropleth, day-by-hour traffic heatmap, violin latency distribution, and an 11-node service mesh with live Layered/Force/Circular layouts.",
+        ["6 linked views", "cross-filtering", "dual-Y + <code>Callout</code>", "Europe GeoJSON", "violin KDE", "11-node mesh", "60 fps ECG stream"]))
 
     s.push("</div>\n</section>\n")
 
@@ -1931,7 +1744,7 @@ pub fn demos_html() -> str {
 }
 
 test "all docs pages share the five-link editorial navigation" {
-    for page in [site_html(), examples_html(), demos_html(), benchmark_html(), brush_html(), dashboard_html(), fx_html(), api_shell()] {
+    for page in [site_html(), examples_html(), demos_html(), brush_html(), dashboard_html(), fx_html(), api_shell()] {
         assert page.contains("href=\"./index.html\"")
         assert page.contains("class=\"brand\" href=\"./index.html\"")
         assert page.contains("href=\"./examples.html\"")
@@ -1947,13 +1760,12 @@ test "all docs pages share the five-link editorial navigation" {
         let nav_part = page.split("<nav aria-label=\"Pages\">")[1u64].split("</nav>")[0u64]
         assert !nav_part.contains(">Showcase</a>")
         assert nav_part.contains(">API</a>")
-        assert !nav_part.contains("./benchmark.html")
         assert !nav_part.contains("./brush.html")
         assert !nav_part.contains("./playground/index.html")
     }
     assert api_shell().contains("href=\"./api.html\" aria-current=\"page\">API</a>")
     assert examples_html().contains("<a class=\"active\" href=\"./examples.html\" aria-current=\"page\">Cookbook</a>")
-    for page in [demos_html(), benchmark_html(), brush_html(), dashboard_html()] {
+    for page in [demos_html(), brush_html(), dashboard_html()] {
         assert page.contains("<a class=\"active\" href=\"./demos.html\" aria-current=\"page\">Demos</a>")
     }
     assert !site_html().contains("cdn.jsdelivr.net")
@@ -1968,8 +1780,8 @@ test "demos_html links to the interactive demos" {
     assert page.contains("<link rel=\"icon\" type=\"image/svg+xml\" href=\"./favicon.svg\">")
     assert page.contains("class=\"demo-grid\"")
     let card_count = page.split("class=\"demo-card\"").len() - 1u64
-    assert card_count == 5u64
-    assert page.contains("05 / DASHBOARD")
+    assert card_count == 4u64
+    assert page.contains("04 / DASHBOARD")
     assert page.contains("European Edge Observability")
     assert page.contains("href=\"./dashboard.html\"")
     assert !page.contains("./livebench/index.html")
@@ -1981,75 +1793,13 @@ test "demos_html links to the interactive demos" {
     assert page.contains("FillPattern") && page.contains("Crosshatch")
     assert page.contains("+ data") && page.contains("zoom / pan")
     assert page.contains("clickable legends") && page.contains("eased animations")
-    assert page.contains("02 / BENCHMARK & STREAMING")
-    assert page.contains("4-Engine Benchmark + Live 60 fps ECG")
-    assert page.contains("href=\"./benchmark.html\"")
-    assert page.contains("hemocharts Wasm") && page.contains("Chart.js 4.4.9")
-    assert page.contains("ECharts 5.6.0") && page.contains("uPlot 1.6.32")
-    assert page.contains("20,000 points") && page.contains("hemocharts.hbar")
-    assert page.contains("halftone summaries") && page.contains("60 fps")
-    assert page.contains("ring-buffer")
+    assert page.contains("60 fps ECG stream")
     assert page.contains("FX playground")
-    assert page.contains("03 / BRUSH + LINKED VIEWS")
+    assert page.contains("02 / BRUSH + LINKED VIEWS")
     assert page.contains("Rectangular Brush (select_rect)")
     assert page.contains("href=\"./brush.html\"")
     assert page.contains("2,000 scatter points") && page.contains("16-bin histogram")
     assert page.contains("~250 µs") && page.contains("hover tooltips")
-}
-
-test "benchmark_html renders the four-engine live benchmark" {
-    let page = benchmark_html()
-    assert page.contains("<link rel=\"icon\" type=\"image/svg+xml\" href=\"./favicon.svg\">")
-    assert page.contains("https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.js")
-    assert page.contains("https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js")
-    assert page.contains("https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.iife.min.js")
-    assert page.contains("https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.min.css")
-    assert page.contains("./playground/js/benchmark.js")
-    assert page.contains("id=\"run-bench\"")
-    assert page.contains("Run benchmark")
-    for (size, label) in [("1000", "1,000"), ("5000", "5,000"), ("10000", "10,000"), ("20000", "20,000")] {
-        assert page.contains("data-size=\"${size}\"")
-        assert page.contains(">${label}</button>")
-    }
-    for id in ["hemocharts", "chartjs", "echarts", "uplot"] {
-        assert page.contains("data-engine=\"${id}\"")
-    }
-    assert page.contains("data-sum-canvas=\"render\"")
-    assert page.contains("data-sum-canvas=\"hit\"")
-    assert page.contains("data-sum-fastest=\"render\"")
-    assert page.contains("data-sum-fastest=\"hit\"")
-    assert page.contains("Fastest: —")
-    assert page.contains("hemocharts Wasm")
-    assert page.contains("Chart.js 4.4.9")
-    assert page.contains("ECharts 5.6.0")
-    assert page.contains("uPlot 1.6.32")
-    assert page.contains("Render (ms)")
-    assert page.contains("1,000 hit_test (ms)")
-    assert page.contains("data-status>Idle<")
-    assert page.contains("role=\"status\"")
-    assert page.contains("Methodology")
-    assert page.contains("500 ms cooldown")
-    assert page.contains("Live streaming · 60 fps sliding window")
-    let before_cards = page.split("class=\"bench-grid\"")[0u64]
-    assert before_cards.contains("id=\"run-bench\"")
-    let after_stream = page.split("id=\"stream\"")[1u64]
-    assert !after_stream.contains("class=\"bench-grid\"")
-    assert !after_stream.contains("class=\"sum-groups\"")
-    assert !after_stream.contains("class=\"method\"")
-    assert after_stream.contains("class=\"footer\"")
-    assert page.contains("id=\"live-stream\"") && page.contains("id=\"stream-canvas\"")
-    assert page.contains("id=\"stream-toggle\"") && page.contains(">Pause</button>")
-    assert page.contains("Wasm layout (µs/frame)") && page.contains("Total frame (ms)")
-    assert page.contains("data-stream-fps") && page.contains("data-stream-wasm") && page.contains("data-stream-total")
-    for (size, label) in [("200", "200"), ("500", "500"), ("1000", "1,000")] {
-        assert page.contains("data-window=\"${size}\"")
-        assert page.contains(">${label}</button>")
-    }
-    let card_count = page.split("class=\"bench-card\"").len() - 1u64
-    assert card_count == 4u64
-    let sum_count = page.split("class=\"sum-canvas\"").len() - 1u64
-    assert sum_count == 2u64
-    assert !page.contains("class=\"sum-row\"")
 }
 
 test "cookbook snippets stay in sync with gallery.blood charts" {
@@ -2091,7 +1841,6 @@ pub fn main() needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
     std.sys.write_text("docs/examples.html", examples_html(std.sys.Fs.read_text("examples/playground/recipes.blood")?))?
     std.sys.write_text("docs/demos.html", demos_html())?
     std.sys.write_text("docs/fx.html", fx_html())?
-    std.sys.write_text("docs/benchmark.html", benchmark_html())?
     std.sys.write_text("docs/brush.html", brush_html())?
     std.sys.write_text("docs/dashboard.html", dashboard_html())?
 }

@@ -76,6 +76,17 @@ priv fn dashboard_styles() -> str {
     s.push("#dash-status{padding:10px 16px;border-top:1px solid #23211e;font-size:10px;letter-spacing:.08em;color:#8f8c86;margin:0}\n")
     s.push(".dash-shell[data-dash-theme=\"paper\"] #dash-status{border-top-color:#cbc7bf;color:#55524d}\n")
     s.push(".dash-shell[data-dash-theme=\"light\"] #dash-status{border-top-color:#dedede;color:#666666}\n")
+    s.push(".dash-stream-bar{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;padding:10px 12px;border-bottom:1px solid #23211e}\n")
+    s.push(".dash-shell[data-dash-theme=\"paper\"] .dash-stream-bar{border-bottom-color:#cbc7bf}\n")
+    s.push(".dash-shell[data-dash-theme=\"light\"] .dash-stream-bar{border-bottom-color:#dedede}\n")
+    s.push(".dash-stream-readouts{margin-left:auto;display:flex;align-items:center;gap:18px;flex-wrap:wrap}\n")
+    s.push(".dash-stream-readout{display:flex;align-items:baseline;gap:8px;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#8f8c86}\n")
+    s.push(".dash-stream-readout strong{font-size:13px;letter-spacing:0;color:#ff4057;font-variant-numeric:tabular-nums;text-transform:none}\n")
+    s.push(".stream-plot{padding:8px;background:#090909}\n")
+    s.push(".stream-plot canvas{display:block;width:100%;height:240px;background:#090909}\n")
+    s.push(".dash-stream-foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 12px;border-top:1px solid #23211e;font-size:10px;color:#8f8c86}\n")
+    s.push(".dash-shell[data-dash-theme=\"paper\"] .dash-stream-foot{border-top-color:#cbc7bf;color:#55524d}\n")
+    s.push(".dash-shell[data-dash-theme=\"light\"] .dash-stream-foot{border-top-color:#dedede;color:#666666}\n")
     s.push("@media(max-width:960px){.dash-span-8,.dash-span-4,.dash-span-6,.dash-span-5,.dash-span-7{grid-column:span 12}.dash-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-kpi:nth-child(3){border-left:none;border-top:1px solid #23211e}.dash-kpi:nth-child(4){border-top:1px solid #23211e}.dash-filters{margin-left:0}}\n")
     s.push("@media(max-width:560px){.dash-kpis{grid-template-columns:1fr}.dash-kpi+.dash-kpi{border-left:none;border-top:1px solid #23211e}}\n")
     s
@@ -85,7 +96,7 @@ pub fn dashboard_html() -> str {
     let title = "${PROJECT_NAME} · Live Dashboard"
     let s = "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
     s.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
-    s.push("<meta name=\"description\" content=\"${PROJECT_NAME} live European observability dashboard: six cross-filtered Wasm charts (dual-Y latency & throughput, halftone service breakdown, Europe choropleth, traffic heatmap, violin distribution, and 11-node service mesh topology) rendered from pure Blood core Frames.\">\n")
+    s.push("<meta name=\"description\" content=\"${PROJECT_NAME} live European observability dashboard: six cross-filtered Wasm charts (dual-Y latency & throughput, halftone service breakdown, Europe choropleth, traffic heatmap, violin distribution, and 11-node service mesh topology) plus a live 60 fps ECG stream, rendered from pure Blood core Frames.\">\n")
     s.push("<link rel=\"icon\" type=\"image/svg+xml\" href=\"./favicon.svg\">\n")
     s.push("<title>${title}</title>\n<style>\n${styles()}${dashboard_styles()}</style>\n</head>\n<body>\n")
 
@@ -194,6 +205,27 @@ pub fn dashboard_html() -> str {
     s.push("<div class=\"dash-foot\"><span><code>graph_with</code> · 11 nodes · 18 directed edges</span><span>Click node to filter</span></div>\n")
     s.push("</article>\n")
 
+    // Row 4: Live 60 fps ECG sliding-window stream (12 cols)
+    s.push("<article class=\"dash-panel dash-span-12\" id=\"live-stream\">\n")
+    s.push("<div class=\"card-head\"><span class=\"card-num\">07</span><span class=\"card-title\">Live ECG telemetry · 60 fps sliding window</span><span class=\"card-fam\">Wasm ring-buffer</span></div>\n")
+    s.push("<div class=\"dash-stream-bar\">\n")
+    s.push("<div class=\"dash-group\"><button type=\"button\" id=\"stream-toggle\" class=\"dash-btn\">Pause</button></div>\n")
+    s.push("<div class=\"dash-group\" role=\"group\" aria-label=\"Window size in points\"><span class=\"dash-label\">Window (pts)</span>")
+    for (size, label) in [("200", "200"), ("500", "500"), ("1000", "1,000")] {
+        let on = if size == "200" { " on" } else { "" }
+        let pressed = if size == "200" { "true" } else { "false" }
+        s.push("<button type=\"button\" class=\"dash-btn sm${on}\" data-window=\"${size}\" aria-pressed=\"${pressed}\">${label}</button>")
+    }
+    s.push("</div>\n")
+    s.push("<div class=\"dash-stream-readouts\">\n")
+    s.push("<span class=\"dash-stream-readout\"><span>FPS</span><strong data-stream-fps>—</strong></span>\n")
+    s.push("<span class=\"dash-stream-readout\"><span>Wasm layout (µs/frame)</span><strong data-stream-wasm>—</strong></span>\n")
+    s.push("<span class=\"dash-stream-readout\"><span>Total frame (ms)</span><strong data-stream-total>—</strong></span>\n")
+    s.push("</div>\n</div>\n")
+    s.push("<div class=\"stream-plot\"><canvas id=\"stream-canvas\" aria-label=\"Live sliding-window ECG waveform\"></canvas></div>\n")
+    s.push("<div class=\"dash-stream-foot\"><span data-stream-state>Running · 60 fps target</span><span>#ff4057 on #090909 · ring-buffer + Chart.render(Theme.blood())</span></div>\n")
+    s.push("</article>\n")
+
     s.push("</div>\n")
     s.push("<p id=\"dash-status\" role=\"status\">Loading Wasm surface…</p>\n")
     s.push("</div>\n</section>\n")
@@ -222,5 +254,12 @@ test "dashboard_html renders the six-panel cross-filtered observability dashboar
     assert page.contains("data-svc-metric=\"0\"") && page.contains("data-graph-layout=\"1\"")
     assert page.contains("./playground/js/dashboard.js")
     assert page.contains("./playground/europe-110m.geojson")
+    assert page.contains("id=\"live-stream\"") && page.contains("id=\"stream-canvas\"")
+    assert page.contains("id=\"stream-toggle\"") && page.contains(">Pause</button>")
+    assert page.contains("data-stream-fps") && page.contains("data-stream-wasm") && page.contains("data-stream-total")
+    for (size, label) in [("200", "200"), ("500", "500"), ("1000", "1,000")] {
+        assert page.contains("data-window=\"${size}\"")
+        assert page.contains(">${label}</button>")
+    }
     assert !page.contains("cdn.jsdelivr.net")
 }

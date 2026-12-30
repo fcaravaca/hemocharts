@@ -87,31 +87,58 @@ pub struct Frame {
     pub legend_items: Vec<LegendItem> = []
 }
 
-priv fn collect_x(c: Chart) -> Vec<f64> {
-    let xs: Vec<f64> = []
+priv fn explicit_extent(a: Axis) -> Option<(f64, f64)> {
+    if a.min is .Some(lo) && a.max is .Some(hi) && std.f64.is_finite(lo) && std.f64.is_finite(hi) {
+        if !(a.kind is .Log) || (lo > 0.0 && hi > 0.0) {
+            return .Some((lo, hi))
+        }
+    }
+    .None
+}
+
+priv fn extent_x(c: Chart) -> Option<(f64, f64)> {
+    let lo: f64 = 0.0
+    let hi: f64 = 0.0
+    let has = false
     for s in c.series {
         if s.hidden { continue }
         let i: u64 = 0
         for p in s.points {
             if !std.f64.is_finite(p.x) { i += 1; continue }
             if s.kind is .Bar {
-                xs.push(i.to_f64())
+                let v = i.to_f64()
+                if !has { lo = v; hi = v; has = true }
+                else {
+                    if v < lo { lo = v }
+                    if v > hi { hi = v }
+                }
             } else if !(c.x.kind is .Log) || p.x > 0.0 {
-                xs.push(p.x)
+                let v = p.x
+                if !has { lo = v; hi = v; has = true }
+                else {
+                    if v < lo { lo = v }
+                    if v > hi { hi = v }
+                }
             }
             i += 1
         }
     }
-    xs
+    if has { .Some((lo, hi)) } else { .None }
 }
 
-priv fn collect_y(c: Chart, secondary: bool, kind: AxisType, bounds: Vec<Vec<(f64, f64)>>) -> Vec<f64> {
-    let ys: Vec<f64> = []
+priv fn extent_y(c: Chart, secondary: bool, kind: AxisType, bounds: Vec<Vec<(f64, f64)>>) -> Option<(f64, f64)> {
+    let lo: f64 = 0.0
+    let hi: f64 = 0.0
+    let has = false
     for j in 0..c.series.len() {
         let s = c.series[j]
         if s.hidden || s.secondary != secondary { continue }
         if !(kind is .Log) && (s.kind is .Bar || s.kind is .Stem || s.kind is .Area) {
-            ys.push(0.0)
+            if !has { lo = 0.0; hi = 0.0; has = true }
+            else {
+                if 0.0 < lo { lo = 0.0 }
+                if 0.0 > hi { hi = 0.0 }
+            }
         }
         for i in 0..s.points.len() {
             let y = s.points[i].y
@@ -121,19 +148,25 @@ priv fn collect_y(c: Chart, secondary: bool, kind: AxisType, bounds: Vec<Vec<(f6
                 y = end
             }
             if kind is .Log && y <= 0.0 { continue }
-            ys.push(y)
+            if !has { lo = y; hi = y; has = true }
+            else {
+                if y < lo { lo = y }
+                if y > hi { hi = y }
+            }
             if i < s.error_bars.len() {
                 let eb = s.error_bars[i]
                 if std.f64.is_finite(eb.lo) && std.f64.is_finite(eb.hi) {
                     if !(kind is .Log) || (eb.lo > 0.0 && eb.hi > 0.0) {
-                        ys.push(eb.lo)
-                        ys.push(eb.hi)
+                        if eb.lo < lo { lo = eb.lo }
+                        if eb.lo > hi { hi = eb.lo }
+                        if eb.hi < lo { lo = eb.hi }
+                        if eb.hi > hi { hi = eb.hi }
                     }
                 }
             }
         }
     }
-    ys
+    if has { .Some((lo, hi)) } else { .None }
 }
 
 priv struct Plot {
@@ -392,64 +425,92 @@ priv fn apply_rect_pattern(mut batch: Vec<Prim>, pattern: FillPattern, pattern_i
 }
 
 priv fn draw_series(mut f: Frame, ink: Theme, j: u64, s: Series, b: Plot) {
-    let prev: Option<(f64, f64)> = .None
-    let width = series_width(s, ink)
-    let pattern = stroke_pattern(s.stroke_style, width)
-    let phase: f64 = 0.0
-    let next_break: u64 = 0
-    let base = b.py(0.0).clamp(b.top, b.bottom)
-    let pat_ink = if ink.pattern_ink.is_empty() { ink.background.clone() } else { ink.pattern_ink.clone() }
-    let eb_ink = error_bar_ink(s, ink)
-    for i in 0..s.points.len() {
-        let p = s.points[i]
-        while next_break < s.breaks.len() && s.breaks[next_break] <= i {
-            if s.breaks[next_break] == i { prev = .None }
-            next_break += 1
-        }
-        if (b.x is .Log && p.x <= 0.0) || (b.y is .Log && p.y <= 0.0) {
-            prev = .None
-            continue
-        }
-        let x = b.px(p.x)
-        let y = b.py(p.y)
-        if prev is .None || s.kind is .Stem { phase = 0.0 }
-        let batch: Vec<Prim> = []
-        if s.kind is .Stem {
-            batch.push(.Line { x1: x, y1: base, x2: x, y2: y, stroke: s.color.clone(), width })
-        } else if prev is .Some((px, py)) && !(s.kind is .Scatter) && !(s.kind is .Bubble) {
-            if s.kind is .Step {
-                batch.push(.Line { x1: px, y1: py, x2: x, y2: py, stroke: s.color.clone(), width })
-                batch.push(.Line { x1: x, y1: py, x2: x, y2: y, stroke: s.color.clone(), width })
-            } else if s.kind is .Smooth {
-                smooth_segment(mut batch, px, py, x, y, s.color, width)
-            } else {
-                if s.kind is .Area {
-                    area_segment(mut batch, px, py, x, y, base, s.color, ink.pattern is .Halftone)
-                    if !(ink.pattern is .Solid) {
-                        apply_rect_pattern(mut batch, ink.pattern, pat_ink, ink.pattern_scale)
+    let is_point_only = s.kind is .Scatter || s.kind is .Bubble
+    let has_eb = !s.error_bars.is_empty()
+    if !is_point_only || has_eb {
+        let prev: Option<(f64, f64)> = .None
+        let width = series_width(s, ink)
+        let pattern = stroke_pattern(s.stroke_style, width)
+        let phase: f64 = 0.0
+        let next_break: u64 = 0
+        let base = b.py(0.0).clamp(b.top, b.bottom)
+        let pat_ink = if ink.pattern_ink.is_empty() { ink.background.clone() } else { ink.pattern_ink.clone() }
+        let eb_ink = error_bar_ink(s, ink)
+        for i in 0..s.points.len() {
+            let p = s.points[i]
+            while next_break < s.breaks.len() && s.breaks[next_break] <= i {
+                if s.breaks[next_break] == i { prev = .None }
+                next_break += 1
+            }
+            if (b.x is .Log && p.x <= 0.0) || (b.y is .Log && p.y <= 0.0) {
+                prev = .None
+                continue
+            }
+            let x = b.px(p.x)
+            let y = b.py(p.y)
+            if prev is .None || s.kind is .Stem { phase = 0.0 }
+            if s.kind is .Stem {
+                if pattern.period > 0.0 {
+                    phase = patterned_segment(mut f, b, pattern, phase, x, base, x, y, s.color, width)
+                } else {
+                    push_visible(mut f, .Line { x1: x, y1: base, x2: x, y2: y, stroke: s.color.clone(), width }, j, i, b, false)
+                }
+            } else if prev is .Some((px, py)) && !is_point_only {
+                if s.kind is .Line {
+                    if pattern.period > 0.0 {
+                        phase = patterned_segment(mut f, b, pattern, phase, px, py, x, y, s.color, width)
+                    } else {
+                        push_visible(mut f, .Line { x1: px, y1: py, x2: x, y2: y, stroke: s.color.clone(), width }, j, i, b, false)
+                    }
+                } else if s.kind is .Step {
+                    if pattern.period > 0.0 {
+                        phase = patterned_segment(mut f, b, pattern, phase, px, py, x, py, s.color, width)
+                        phase = patterned_segment(mut f, b, pattern, phase, x, py, x, y, s.color, width)
+                    } else {
+                        push_visible(mut f, .Line { x1: px, y1: py, x2: x, y2: py, stroke: s.color.clone(), width }, j, i, b, false)
+                        push_visible(mut f, .Line { x1: x, y1: py, x2: x, y2: y, stroke: s.color.clone(), width }, j, i, b, false)
+                    }
+                } else {
+                    let batch: Vec<Prim> = []
+                    if s.kind is .Smooth {
+                        smooth_segment(mut batch, px, py, x, y, s.color, width)
+                    } else {
+                        if s.kind is .Area {
+                            area_segment(mut batch, px, py, x, y, base, s.color, ink.pattern is .Halftone)
+                            if !(ink.pattern is .Solid) {
+                                apply_rect_pattern(mut batch, ink.pattern, pat_ink, ink.pattern_scale)
+                            }
+                        }
+                        batch.push(.Line { x1: px, y1: py, x2: x, y2: y, stroke: s.color.clone(), width })
+                    }
+                    // Strokes and area bands are decoration: they carry no hit.
+                    for prim in move batch {
+                        if pattern.period > 0.0 && prim is .Line { x1, y1, x2, y2, stroke, width } {
+                            phase = patterned_segment(mut f, b, pattern, phase, x1, y1, x2, y2, stroke, width)
+                        } else {
+                            push_visible(mut f, move prim, j, i, b, false)
+                        }
                     }
                 }
-                batch.push(.Line { x1: px, y1: py, x2: x, y2: y, stroke: s.color.clone(), width })
+            }
+            if i < s.error_bars.len() && std.f64.is_finite(p.x) && std.f64.is_finite(p.y) {
+                draw_error_bar(mut f, b, j, i, x, s.error_bars[i], 4.0, eb_ink)
+            }
+            prev = .Some((x, y))
+        }
+    }
+    // Emit markers in a second contiguous pass so Canvas 2D can batch all line
+    // segments and all markers cleanly on top of the strokes (hit_test unchanged).
+    let emit_markers = s.kind is .Bubble || (ink.point_radius > 0.0 && (s.markers || s.kind is .Scatter))
+    if emit_markers {
+        for i in 0..s.points.len() {
+            let p = s.points[i]
+            if (b.x is .Log && p.x <= 0.0) || (b.y is .Log && p.y <= 0.0) { continue }
+            let r = if s.kind is .Bubble { p.radius } else { ink.point_radius }
+            if r > 0.0 {
+                push_visible(mut f, .Circle { cx: b.px(p.x), cy: b.py(p.y), r, fill: s.color.clone() }, j, i, b, true, s.marker_style)
             }
         }
-        // Strokes and area bands are decoration: they carry no hit.
-        for prim in move batch {
-            if pattern.period > 0.0 && prim is .Line { x1, y1, x2, y2, stroke, width } {
-                phase = patterned_segment(mut f, b, pattern, phase, x1, y1, x2, y2, stroke, width)
-            } else {
-                push_visible(mut f, move prim, j, i, b, false)
-            }
-        }
-        if i < s.error_bars.len() && std.f64.is_finite(p.x) && std.f64.is_finite(p.y) {
-            draw_error_bar(mut f, b, j, i, x, s.error_bars[i], 4.0, eb_ink)
-        }
-        // One selectable marker per valid sample, so hover and selection
-        // follow the data point instead of the whole segment.
-        let r = if s.kind is .Bubble { p.radius } else { ink.point_radius }
-        if r > 0.0 && (s.markers || s.kind is .Scatter || s.kind is .Bubble) {
-            push_visible(mut f, .Circle { cx: x, cy: y, r, fill: s.color.clone() }, j, i, b, true, s.marker_style)
-        }
-        prev = .Some((x, y))
     }
 }
 
@@ -522,17 +583,21 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
     // margin on each side so every head stays fully visible inside the plot.
     let stem_slots = stem_series > 0 && c.x.kind is .Linear && c.x.min is .None && c.x.max is .None && !c.x.tight
     let category_x = auto_slots || stem_slots
-    let bounds = stack_bounds_table(c.series)
-    let (bar_slots, bar_slot_total) = bar_slots_table(c.series)
+    let bounds = if bar_series > 0 { stack_bounds_table(c.series) } else { [] }
+    let (bar_slots, bar_slot_total) = if bar_series > 0 { bar_slots_table(c.series) } else { (Vec.new<u64>(), 0u64) }
     let xr = if category_x {
         let slot_axis = Axis { kind: .Category }
-        slot_axis.range(extent(collect_x(c)))
+        slot_axis.range(extent_x(c))
     } else {
-        c.x.range(extent(collect_x(c)))
+        let x_ext: Option<(f64, f64)> = if explicit_extent(c.x) is .Some(pair) { .Some(pair) } else { extent_x(c) }
+        c.x.range(x_ext)
     }
-    let yr = c.y.range(extent(collect_y(c, false, c.y.kind, bounds)))
-    let yr2 = if dual { c.y2.range(extent(collect_y(c, true, c.y2.kind, bounds))) }
-        else { AxisRange { lo: 0.0, hi: 1.0, step: 1.0, ticks: [] } }
+    let y_ext: Option<(f64, f64)> = if explicit_extent(c.y) is .Some(pair) { .Some(pair) } else { extent_y(c, false, c.y.kind, bounds) }
+    let yr = c.y.range(y_ext)
+    let yr2 = if dual {
+        let y2_ext: Option<(f64, f64)> = if explicit_extent(c.y2) is .Some(pair) { .Some(pair) } else { extent_y(c, true, c.y2.kind, bounds) }
+        c.y2.range(y2_ext)
+    } else { AxisRange { lo: 0.0, hi: 1.0, step: 1.0, ticks: [] } }
     let x_lo = xr.lo
     let x_hi = xr.hi
     let x_step = xr.step
@@ -570,7 +635,20 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
     let y_label_x = (pad + (left - 8.0 - y_tick_w)) / 2.0
     let y2_label_x = (right + 8.0 + y2_tick_w + width.to_f64() - pad) / 2.0
     let side_label_y = (top + bottom) / 2.0 + ink.font_size * 0.3
-    let prims: Vec<Prim> = []
+    let est_prims: u64 = 48u64
+    let est_hits: u64 = 0u64
+    for s in c.series {
+        if s.hidden { continue }
+        let n = s.points.len()
+        let has_hits = s.kind is .Bar || s.kind is .Scatter || s.kind is .Bubble || (s.markers && ink.point_radius > 0.0)
+        if has_hits { est_hits += n }
+        if s.kind is .Line || s.kind is .Area || s.kind is .Step {
+            est_prims += if has_hits { n * 2u64 } else { n }
+        } else {
+            est_prims += n
+        }
+    }
+    let prims: Vec<Prim> = Vec.with_capacity<Prim>(est_prims)
     if !c.background.is_empty() {
         prims.push(Prim.Rect { x: 0.0, y: 0.0, w: width.to_f64(), h: height.to_f64(), fill: c.background.clone() })
     }
@@ -662,7 +740,7 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
     let y1 = AxisMap { kind: c.y.kind, lo: y_lo, hi: y_hi, start: bottom, end: top }
     let y2 = AxisMap { kind: c.y2.kind, lo: yr2.lo, hi: yr2.hi, start: bottom, end: top }
     let frame = Frame {
-        width, height, prims: move prims, legend_items: move items,
+        width, height, prims: move prims, hits: Vec.with_capacity<Hit>(est_hits), legend_items: move items,
         interaction: resolve_interaction(c.interaction, ink), tooltip_labels: build_tooltips(c),
         x_map: .Some(AxisMap { kind: x_kind, lo: x_lo, hi: x_hi, start: left, end: right }),
         y_map: .Some(y1), y2_map: if dual { .Some(y2) } else { .None }
