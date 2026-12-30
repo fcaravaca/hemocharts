@@ -7,6 +7,14 @@ toolchain (`vX.Y.Z-bloodA.B.C`).
 
 ## [Unreleased]
 
+## [v0.7.5-blood0.0.28] - 2026-12-30
+
+### Changed
+
+- Enabled `/Filter /FlateDecode` zlib stream compression and `PdfState` graphics-state deduplication in `hemocharts.export.pdf`, shrinking generated PDFs by 4×–8× across workloads while keeping full vector fidelity and updating PDF stream checks in `packages/export/export_tests.blood` and `examples/qa/verify_oracle.py`.
+- Optimized `hemocharts.export.png` (opaque axis-aligned rectangle interior fast path, scanline-clipped line rasterizer with squared-distance early reject, opaque-destination blending fast path, 4-byte-step Sub-filter loop, lazy font decoding, and zero-clone 1× rendering) while keeping PNG output 100% byte-identical.
+- Updated static export benchmark results (`benchmarks/RESULTS.md`) and benchmark documentation (`benchmarks/README.md`).
+
 ## [v0.7.4-blood0.0.28] - 2026-12-30
 
 ### Changed
