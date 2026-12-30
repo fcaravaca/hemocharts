@@ -6,6 +6,14 @@ Versions track the package release and, where applicable, the supported Blood
 toolchain (`vX.Y.Z-bloodA.B.C`).
 
 ## [Unreleased]
+
+## [v0.7.4-blood0.0.28] - 2026-12-30
+
+### Changed
+
+- Benchmark result JSON is now a compact summary: one row per engine/workload/format with `median_ms`, `p95_ms` and `bytes` (plus `layout_ms`/`encode_ms` for hemocharts); raw per-sample arrays and redundant `min_ms` values are no longer written to the repository.
+- Benchmark result PRs (`benchmarks/RESULTS.md` / `benchmarks/results/**`) no longer trigger `CI`, `Blood scan` or `Export benchmarks` workflow runs via `pull_request` path filters (in addition to skipping result branches in job guards).
+
 ## [v0.7.3-blood0.0.28] - 2026-12-30
 
 ### Changed
