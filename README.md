@@ -1,3 +1,5 @@
+[![BloodPkg](https://bloodpkg.org/badge/fcaravaca/hemocharts.svg)](https://bloodpkg.org/pkg/fcaravaca/hemocharts/)
+
 <p align="left">
   <img src="assets/hemocharts-lockup.svg" alt="HEMOCHARTS" height="64">
 </p>
