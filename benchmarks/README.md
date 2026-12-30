@@ -1,10 +1,7 @@
 # Static export benchmarks
 
 Cross-library comparison of **static chart export** (`chart -> SVG / PDF / PNG
-bytes`) against libraries designed for the same job. Interactive JavaScript
-browser renderers (Chart.js, ECharts, uPlot) are intentionally out of scope:
-they optimise a different pipeline (live Canvas 2D) and cannot be compared
-fairly end-to-end.
+bytes`) against libraries designed for the same job.
 
 ## Engines
 

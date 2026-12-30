@@ -91,7 +91,15 @@ priv fn png_blend(mut r: PngRaster, x: i64, y: i64, c: PngColor, cov: f64) {
         r.px[idx + 3u64] = 255u8
         return
     }
-    let da = r.px[idx + 3u64].to_f64() / 255.0
+    let dst_a = r.px[idx + 3u64]
+    if dst_a == 255u8 {
+        let keep = 1.0 - sa
+        r.px[idx] = png_byte(c.r * sa + r.px[idx].to_f64() / 255.0 * keep)
+        r.px[idx + 1u64] = png_byte(c.g * sa + r.px[idx + 1u64].to_f64() / 255.0 * keep)
+        r.px[idx + 2u64] = png_byte(c.b * sa + r.px[idx + 2u64].to_f64() / 255.0 * keep)
+        return
+    }
+    let da = dst_a.to_f64() / 255.0
     let oa = sa + da * (1.0 - sa)
     if oa <= 1e-9 { return }
     let keep = da * (1.0 - sa)
@@ -136,22 +144,54 @@ priv fn png_draw_rect(mut r: PngRaster, x: f64, y: f64, w: f64, h: f64, radius: 
     if has_fill || has_stroke {
         let pad = if has_stroke { eff_hw + 0.5 } else { 0.5 }
         let (x0, y0, x1, y1) = png_bounds_i(x - pad, y - pad, x + w + pad, y + h + pad, r.w, r.h)
+        // Fast path: axis-aligned opaque solid rect writes interior pixels directly without SDF/sqrt.
+        let fast_interior = radius <= 0.0 && has_fill && !has_stroke && fill_c.a >= 1.0 - 1e-6
+        let in_x0 = if fast_interior { std.num.clamp((x + 0.5).ceil(), x0.to_f64(), x1.to_f64()).to_i64() } else { x1 }
+        let in_x1 = if fast_interior { std.num.clamp((x + w - 0.5).floor(), in_x0.to_f64(), x1.to_f64()).to_i64() } else { x1 }
+        let in_y0 = if fast_interior { std.num.clamp((y + 0.5).ceil(), y0.to_f64(), y1.to_f64()).to_i64() } else { y1 }
+        let in_y1 = if fast_interior { std.num.clamp((y + h - 0.5).floor(), in_y0.to_f64(), y1.to_f64()).to_i64() } else { y1 }
         let iy = y0
         while iy < y1 {
             let py = iy.to_f64() + 0.5
-            let ix = x0
-            while ix < x1 {
-                let px = ix.to_f64() + 0.5
-                let sd = png_sd_rect(px, py, x, y, w, h, radius)
-                if has_fill {
-                    let cf = png_cov(sd)
+            let interior_row = fast_interior && iy >= in_y0 && iy < in_y1 && in_x0 < in_x1
+            if interior_row {
+                let ix = x0
+                while ix < in_x0 {
+                    let cf = png_cov(png_sd_rect(ix.to_f64() + 0.5, py, x, y, w, h, 0.0))
                     if cf > 0.0 { png_blend(mut r, ix, iy, fill_c, cf) }
+                    ix += 1
                 }
-                if has_stroke {
-                    let cs = png_cov(sd.abs() - eff_hw) * stroke_atten
-                    if cs > 0.0 { png_blend(mut r, ix, iy, stroke_c, cs) }
+                let row_base = iy.to_u64() * r.w
+                let idx = (row_base + in_x0.to_u64()) * 4u64
+                let end_idx = (row_base + in_x1.to_u64()) * 4u64
+                while idx < end_idx {
+                    r.px[idx] = fill_c.r8
+                    r.px[idx + 1u64] = fill_c.g8
+                    r.px[idx + 2u64] = fill_c.b8
+                    r.px[idx + 3u64] = 255u8
+                    idx += 4u64
                 }
-                ix += 1
+                ix = in_x1
+                while ix < x1 {
+                    let cf = png_cov(png_sd_rect(ix.to_f64() + 0.5, py, x, y, w, h, 0.0))
+                    if cf > 0.0 { png_blend(mut r, ix, iy, fill_c, cf) }
+                    ix += 1
+                }
+            } else {
+                let ix = x0
+                while ix < x1 {
+                    let px = ix.to_f64() + 0.5
+                    let sd = png_sd_rect(px, py, x, y, w, h, radius)
+                    if has_fill {
+                        let cf = png_cov(sd)
+                        if cf > 0.0 { png_blend(mut r, ix, iy, fill_c, cf) }
+                    }
+                    if has_stroke {
+                        let cs = png_cov(sd.abs() - eff_hw) * stroke_atten
+                        if cs > 0.0 { png_blend(mut r, ix, iy, stroke_c, cs) }
+                    }
+                    ix += 1
+                }
             }
             iy += 1
         }
@@ -262,18 +302,38 @@ priv fn png_draw_line(mut r: PngRaster, x1: f64, y1: f64, x2: f64, y2: f64, stro
     let dx = x2 - x1
     let dy = y2 - y1
     let len2 = dx * dx + dy * dy
+    let inv_len2 = if len2 > 1e-12 { 1.0 / len2 } else { 0.0 }
+    let max_r = eff_hw + 0.5
+    let max_r2 = max_r * max_r
+    let band_x = dy.abs() > 1e-6 && dx.abs() > 1e-6
+    let inv_dy = if band_x { 1.0 / dy } else { 0.0 }
     let iy = y0
     while iy < y1i {
         let py = iy.to_f64() + 0.5
-        let ix = x0
-        while ix < x1i {
+        let pdy = (py - y1) * dy
+        let row_x0 = x0
+        let row_x1 = x1i
+        if band_x {
+            let ta = std.num.clamp((py - pad - y1) * inv_dy, 0.0, 1.0)
+            let tb = std.num.clamp((py + pad - y1) * inv_dy, 0.0, 1.0)
+            let xa = x1 + dx * ta
+            let xb = x1 + dx * tb
+            let lo_x = (std.num.min(xa, xb) - pad - 1.0).floor().to_i64()
+            let hi_x = (std.num.max(xa, xb) + pad + 1.0).ceil().to_i64()
+            if lo_x > row_x0 { row_x0 = lo_x }
+            if hi_x < row_x1 { row_x1 = hi_x }
+        }
+        let ix = row_x0
+        while ix < row_x1 {
             let px = ix.to_f64() + 0.5
-            let t = if len2 > 1e-12 { std.num.clamp(((px - x1) * dx + (py - y1) * dy) / len2, 0.0, 1.0) } else { 0.0 }
+            let t = if inv_len2 > 0.0 { std.num.clamp(((px - x1) * dx + pdy) * inv_len2, 0.0, 1.0) } else { 0.0 }
             let qx = px - (x1 + dx * t)
             let qy = py - (y1 + dy * t)
-            let d = (qx * qx + qy * qy).sqrt()
-            let cov = png_cov(d - eff_hw) * atten
-            if cov > 0.0 { png_blend(mut r, ix, iy, c, cov) }
+            let d2 = qx * qx + qy * qy
+            if d2 < max_r2 {
+                let cov = png_cov(d2.sqrt() - eff_hw) * atten
+                if cov > 0.0 { png_blend(mut r, ix, iy, c, cov) }
+            }
             ix += 1
         }
         iy += 1
@@ -487,9 +547,9 @@ priv fn png_draw_text(mut r: PngRaster, font: PngFont, x: f64, y: f64, text: str
 
 priv fn png_raster_frame(f: hemocharts.Frame) -> PngRaster {
     let r = png_raster_new(std.num.max<u64>(1u64, f.width), std.num.max<u64>(1u64, f.height))
-    let font = png_font_new()
+    let font = PngFont { regular: [], bold: [] }
     for p in f.prims {
-        match p.clone() {
+        match p {
             .Line { x1, y1, x2, y2, stroke, width } => {
                 png_draw_line(mut r, x1, y1, x2, y2, stroke, width)
             }
@@ -497,6 +557,11 @@ priv fn png_raster_frame(f: hemocharts.Frame) -> PngRaster {
                 png_draw_rect(mut r, x, y, w, h, radius, fill, stroke, width, pattern, pattern_ink, pattern_scale, pattern_horizontal)
             }
             .Text { x, y, text, size, fill, anchor, bold } => {
+                if bold {
+                    if font.bold.is_empty() { font.bold = png_decode_nibbles(png_font_bold_hex()) }
+                } else {
+                    if font.regular.is_empty() { font.regular = png_decode_nibbles(png_font_regular_hex()) }
+                }
                 png_draw_text(mut r, font, x, y, text, size, fill, anchor, bold)
             }
             .Circle { cx, cy, r: rad, fill } => {
@@ -559,17 +624,27 @@ priv fn png_chunk(mut out: std.bytes.Bytes, tag: [u8; 4], body: [u8]) {
 
 priv fn png_encode(r: PngRaster, dpi: u32) -> Vec<u8> {
     let row_bytes = r.w * 4u64
-    let raw = Vec.with_capacity<u8>(r.h * (1u64 + row_bytes))
+    let stride = 1u64 + row_bytes
+    let raw = Vec.filled<u8>(r.h * stride, 0u8)
     for y in 0..r.h {
         // PNG Sub filter (type 1): each byte stores the delta from the same channel 1 pixel left.
-        raw.push(1u8)
+        let dst = y * stride
+        raw[dst] = 1u8
         let base = y * row_bytes
-        let x: u64 = 0
+        let out_row = dst + 1u64
+        if row_bytes >= 4u64 {
+            raw[out_row] = r.px[base]
+            raw[out_row + 1u64] = r.px[base + 1u64]
+            raw[out_row + 2u64] = r.px[base + 2u64]
+            raw[out_row + 3u64] = r.px[base + 3u64]
+        }
+        let x: u64 = 4u64
         while x < row_bytes {
-            let cur = r.px[base + x].to_u64()
-            let left = if x >= 4u64 { r.px[base + x - 4u64].to_u64() } else { 0u64 }
-            raw.push(((cur + 256u64 - left) & 255u64).to_u8())
-            x += 1u64
+            raw[out_row + x] = ((r.px[base + x].to_u64() + 256u64 - r.px[base + x - 4u64].to_u64()) & 255u64).to_u8()
+            raw[out_row + x + 1u64] = ((r.px[base + x + 1u64].to_u64() + 256u64 - r.px[base + x - 3u64].to_u64()) & 255u64).to_u8()
+            raw[out_row + x + 2u64] = ((r.px[base + x + 2u64].to_u64() + 256u64 - r.px[base + x - 2u64].to_u64()) & 255u64).to_u8()
+            raw[out_row + x + 3u64] = ((r.px[base + x + 3u64].to_u64() + 256u64 - r.px[base + x - 1u64].to_u64()) & 255u64).to_u8()
+            x += 4u64
         }
     }
     let z = std.compress.deflate.deflate_zlib(raw.view_of())
@@ -625,8 +700,12 @@ pub fn png_with(f: hemocharts.Frame, opts: PngOptions) -> Vec<u8> {
     let s = if std.f64.is_finite(opts.scale) && opts.scale > 0.0 {
         std.num.clamp(opts.scale, 0.05, 16.0)
     } else { 1.0 }
-    let scaled = if (s - 1.0).abs() < 1e-9 { f.clone() } else { png_scale_frame(f, s) }
-    png_encode(png_raster_frame(scaled), opts.dpi)
+    let raster = if (s - 1.0).abs() < 1e-9 {
+        png_raster_frame(f)
+    } else {
+        png_raster_frame(png_scale_frame(f, s))
+    }
+    png_encode(raster, opts.dpi)
 }
 
 /// Lay out and encode a chart as a PNG using the default theme.

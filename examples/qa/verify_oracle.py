@@ -14,6 +14,7 @@ import math
 import pathlib
 import struct
 import sys
+import re
 import zlib
 
 import numpy as np
@@ -670,12 +671,22 @@ def verify_exports(probes: list, rep: Report, update_goldens: bool) -> None:
         f"matched={matched}/{checked} mark anchors",
     )
 
-    # 18c: PDF structural & embedded-text validation
+    # 18c: PDF structural & embedded-text validation (inflating FlateDecode streams)
     pdf_ok = True
     pdf_details: list[str] = []
     for fname, tokens in pdf_files:
         raw = (QA_DIR / fname).read_bytes()
-        missing = [t.decode() for t in tokens if t not in raw]
+        haystack = raw
+        if b"/Filter /FlateDecode" in raw:
+            m = re.search(rb"/Length\s+(\d+)\s+/Filter\s+/FlateDecode\s*>>\s*stream\n", raw)
+            if not m:
+                pdf_ok = False
+                pdf_details.append(f"{fname}({len(raw)}B, missing=[FlateDecode stream])")
+                continue
+            slen = int(m.group(1))
+            sdata = raw[m.end():m.end() + slen]
+            haystack = raw + b"\n" + zlib.decompress(sdata)
+        missing = [t.decode() for t in tokens if t not in haystack]
         if missing:
             pdf_ok = False
         pdf_details.append(f"{fname}({len(raw)}B, missing={missing})")

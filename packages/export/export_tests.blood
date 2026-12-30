@@ -108,6 +108,44 @@ test "render_png_themed encodes a themed chart" {
     assert bytes[0u64] == 137u8 && png_u32be(bytes, 16u64) == 180u64
 }
 
+priv fn pdf_find_bytes(data: [u8], needle: [u8], start: u64) -> Option<u64> {
+    if needle.len() == 0u64 || data.len() < needle.len() { return .None }
+    let limit = data.len() - needle.len()
+    let i = start
+    while i <= limit {
+        let ok = true
+        for j in 0..needle.len() {
+            if data[i + j] != needle[j] { ok = false; break }
+        }
+        if ok { return .Some(i) }
+        i += 1u64
+    }
+    .None
+}
+
+priv fn pdf_decode_stream(data: [u8]) -> str {
+    let tag_len = std.bytes.of_str("/Length ")
+    let tag_stream = std.bytes.of_str("stream\n")
+    let len_pos = match pdf_find_bytes(data, tag_len.view_of(), 0u64) {
+        .Some(i) => i + tag_len.len()
+        .None => return ""
+    }
+    let stream_len: u64 = 0u64
+    let k = len_pos
+    while k < data.len() && data[k] >= 48u8 && data[k] <= 57u8 {
+        stream_len = stream_len * 10u64 + (data[k] - 48u8).to_u64()
+        k += 1u64
+    }
+    let s_pos = match pdf_find_bytes(data, tag_stream.view_of(), k) {
+        .Some(i) => i + tag_stream.len()
+        .None => return ""
+    }
+    let payload: Vec<u8> = Vec.with_capacity<u8>(stream_len)
+    for j in 0..stream_len { payload.push(data[s_pos + j]) }
+    let raw = std.compress.deflate.inflate_zlib(payload, std.compress.deflate.Options { max_out: 4u64 * 1024u64 * 1024u64 }) ?? []
+    std.text.from_utf8_lossy(raw)
+}
+
 test "pdf emits a valid document structure and vector operators" {
     let f = hemocharts.Frame {
         width: 200u64,
@@ -136,19 +174,21 @@ test "pdf emits a valid document structure and vector operators" {
     }
     let bytes = pdf_named(f, "My (Chart)")
     let doc = std.text.from_utf8_lossy(bytes)
+    let stream = pdf_decode_stream(bytes)
     assert doc.starts_with("%PDF-1.4")
     assert doc.ends_with("%%EOF\n")
     assert doc.contains("/MediaBox [0 0 200 100]")
-    assert doc.contains("10 70 30 20 re\n")
+    assert doc.contains("/Filter /FlateDecode")
     assert doc.contains("/Type /Catalog")
     assert doc.contains("/Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold")
     assert doc.contains("/Title (My \\(Chart\\))")
-    assert doc.contains(" re\n")
-    assert doc.contains(" c\n")
-    assert doc.contains("BT\n/F2 12 Tf")
-    assert doc.contains("A \\(B\\) \\\\ C")
-    assert doc.contains("f*")
-    assert doc.contains("W n")
+    assert stream.contains("10 70 30 20 re\n")
+    assert stream.contains(" re\n")
+    assert stream.contains(" c\n")
+    assert stream.contains("BT\n/F2 12 Tf")
+    assert stream.contains("A \\(B\\) \\\\ C")
+    assert stream.contains("f*")
+    assert stream.contains("W n")
     assert doc.contains("\nxref\n0 ")
     assert doc.contains("startxref\n")
     assert doc.contains("\n%%EOF\n")
@@ -159,9 +199,12 @@ test "render_pdf_themed encodes a themed chart" {
         series: [hemocharts.Series.line("A", [3.0, 7.0, 5.0])],
         options: hemocharts.Options { width: 180u64, height: 110u64 }
     }
-    let doc = std.text.from_utf8_lossy(render_pdf_themed(c, hemocharts.Theme.blood()))
+    let bytes = render_pdf_themed(c, hemocharts.Theme.blood())
+    let doc = std.text.from_utf8_lossy(bytes)
+    let stream = pdf_decode_stream(bytes)
     assert doc.contains("/MediaBox [0 0 180 110]")
-    assert doc.contains("BT\n")
+    assert doc.contains("/Filter /FlateDecode")
+    assert stream.contains("BT\n")
 }
 
 
@@ -175,11 +218,33 @@ test "pdf encodes WinAnsi Euro and closes sector arcs at the exact endpoint" {
             hemocharts.Prim.Sector { cx: 0.0, cy: 0.0, inner: 3.0, outer: 10.0, start: 0.0, end: 1.5707963267948966, fill: "#ff4057" }
         ]
     }
-    let doc = std.text.from_utf8_lossy(pdf(f))
-    assert doc.contains("(\\2001k) Tj")
+    let bytes = pdf(f)
+    let stream = pdf_decode_stream(bytes)
+    assert stream.contains("(\\2001k) Tj")
     // Outer arc ends at (0, 10) on screen -> PDF y = 50; inner arc starts there too.
-    assert doc.contains("0 50 l\n")
-    assert doc.contains("0 57 l\n")
+    assert stream.contains("0 50 l\n")
+    assert stream.contains("0 57 l\n")
+}
+
+test "pdf FlateDecode compresses stream and deduplicates graphics state" {
+    let prims: Vec<hemocharts.Prim> = []
+    for i in 0..200u64 {
+        prims.push(hemocharts.Prim.Circle { cx: 10.0 + i.to_f64() * 2.0, cy: 50.0, r: 3.0, fill: "#ff4057" })
+    }
+    let f = hemocharts.Frame { width: 500u64, height: 100u64, prims: move prims }
+    let bytes = pdf(f)
+    let stream = pdf_decode_stream(bytes)
+    assert bytes.len() < stream.len() / 2u64
+    // State is emitted once for all 200 circles of the same color.
+    let rg_count: u64 = 0u64
+    let needle = std.bytes.of_str(" rg\n")
+    let sb = std.bytes.of_str(stream)
+    let pos: u64 = 0u64
+    while pdf_find_bytes(sb.view_of(), needle.view_of(), pos) is .Some(at) {
+        rg_count += 1u64
+        pos = at + needle.len()
+    }
+    assert rg_count == 1u64
 }
 
 test "png renders Euro and typographic glyphs instead of question marks" {
@@ -221,8 +286,9 @@ test "empty, none, and transparent fills parse as alpha zero in PNG and PDF" {
     let png_bytes = png(f.clone())
     let px = png_decode_test_rgba(png_bytes, 20u64, 20u64)
     assert px[(10u64 * 20u64 + 10u64) * 4u64 + 3u64] == 0u8
-    let doc = std.text.from_utf8_lossy(pdf(f))
-    assert !doc.contains("0.502 0.502 0.502 rg")
+    let pdf_bytes = pdf(f)
+    let stream = pdf_decode_stream(pdf_bytes)
+    assert !stream.contains("0.502 0.502 0.502 rg")
 }
 
 test "png_dpi and png_with write pHYs metadata and scale dimensions" {

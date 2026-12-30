@@ -45,6 +45,54 @@ priv fn pdf_alpha_bucket(a: f64) -> u64 {
     std.num.clamp((std.num.clamp(a, 0.0, 1.0) * 10.0).round(), 1.0, 10.0).to_u64()
 }
 
+priv struct PdfState {
+    has_fill: bool = false
+    fill_r: f64 = 0.0
+    fill_g: f64 = 0.0
+    fill_b: f64 = 0.0
+    has_stroke: bool = false
+    stroke_r: f64 = 0.0
+    stroke_g: f64 = 0.0
+    stroke_b: f64 = 0.0
+    alpha_bucket: u64 = 0u64
+    line_width: f64 = -1.0
+}
+
+priv fn pdf_set_fill(mut s: str, mut st: PdfState, c: PdfColor) {
+    if !st.has_fill || st.fill_r != c.r || st.fill_g != c.g || st.fill_b != c.b {
+        s.push("${pdf_num(c.r)} ${pdf_num(c.g)} ${pdf_num(c.b)} rg\n")
+        st.has_fill = true
+        st.fill_r = c.r
+        st.fill_g = c.g
+        st.fill_b = c.b
+    }
+    let ab = pdf_alpha_bucket(c.a)
+    if st.alpha_bucket != ab {
+        s.push("/GS${ab} gs\n")
+        st.alpha_bucket = ab
+    }
+}
+
+priv fn pdf_set_stroke(mut s: str, mut st: PdfState, c: PdfColor, width: f64) {
+    if !st.has_stroke || st.stroke_r != c.r || st.stroke_g != c.g || st.stroke_b != c.b {
+        s.push("${pdf_num(c.r)} ${pdf_num(c.g)} ${pdf_num(c.b)} RG\n")
+        st.has_stroke = true
+        st.stroke_r = c.r
+        st.stroke_g = c.g
+        st.stroke_b = c.b
+    }
+    let ab = pdf_alpha_bucket(c.a)
+    if st.alpha_bucket != ab {
+        s.push("/GS${ab} gs\n")
+        st.alpha_bucket = ab
+    }
+    let w = std.num.max(width, 0.25)
+    if st.line_width != w {
+        s.push("${pdf_num(w)} w\n")
+        st.line_width = w
+    }
+}
+
 priv fn pdf_color_fill(c: PdfColor) -> str {
     "q\n${pdf_num(c.r)} ${pdf_num(c.g)} ${pdf_num(c.b)} rg\n/GS${pdf_alpha_bucket(c.a)} gs\n"
 }
@@ -137,11 +185,10 @@ priv fn pdf_sector_path(cx: f64, cy: f64, inner: f64, outer: f64, start: f64, en
     s
 }
 
-priv fn pdf_stroke_line(mut s: str, x1: f64, y1: f64, x2: f64, y2: f64, color: PdfColor, width: f64, page_h: f64) {
+priv fn pdf_stroke_line(mut s: str, mut st: PdfState, x1: f64, y1: f64, x2: f64, y2: f64, color: PdfColor, width: f64, page_h: f64) {
     if color.a <= 0.0 || width <= 0.0 { return }
-    s.push(pdf_color_stroke(color))
-    s.push("${pdf_num(std.num.max(width, 0.25))} w\n")
-    s.push("${pdf_xy(x1, y1, page_h)} m\n${pdf_xy(x2, y2, page_h)} l\nS\nQ\n")
+    pdf_set_stroke(mut s, mut st, color, width)
+    s.push("${pdf_xy(x1, y1, page_h)} m\n${pdf_xy(x2, y2, page_h)} l\nS\n")
 }
 
 priv fn pdf_mod(v: f64, step: f64) -> f64 {
@@ -396,7 +443,7 @@ priv fn pdf_escape(text: str) -> str {
     out
 }
 
-priv fn pdf_text(mut s: str, x: f64, y: f64, text: str, size: f64, fill: str, anchor: hemocharts.Anchor, bold: bool, page_h: f64) {
+priv fn pdf_text(mut s: str, mut st: PdfState, x: f64, y: f64, text: str, size: f64, fill: str, anchor: hemocharts.Anchor, bold: bool, page_h: f64) {
     let c = pdf_parse_color(fill)
     if c.a <= 0.0 || text.is_empty() || size <= 0.0 { return }
     let width = pdf_text_width(text, size, bold)
@@ -406,23 +453,23 @@ priv fn pdf_text(mut s: str, x: f64, y: f64, text: str, size: f64, fill: str, an
         .End => x - width
     }
     let font = if bold { "/F2" } else { "/F1" }
-    s.push(pdf_color_fill(c))
-    s.push("BT\n${font} ${pdf_num(size)} Tf\n1 0 0 1 ${pdf_num(tx)} ${pdf_num(page_h - y)} Tm\n(${pdf_escape(text)}) Tj\nET\nQ\n")
+    pdf_set_fill(mut s, mut st, c)
+    s.push("BT\n${font} ${pdf_num(size)} Tf\n1 0 0 1 ${pdf_num(tx)} ${pdf_num(page_h - y)} Tm\n(${pdf_escape(text)}) Tj\nET\n")
 }
 
-priv fn pdf_prim(mut s: str, p: hemocharts.Prim, page_h: f64) {
+priv fn pdf_prim(mut s: str, mut st: PdfState, p: hemocharts.Prim, page_h: f64) {
     match p {
         .Line { x1, y1, x2, y2, stroke, width } => {
-            pdf_stroke_line(mut s, x1, y1, x2, y2, pdf_parse_color(stroke), width, page_h)
+            pdf_stroke_line(mut s, mut st, x1, y1, x2, y2, pdf_parse_color(stroke), width, page_h)
         }
         .Rect { x, y, w, h, fill, stroke, width, radius, pattern, pattern_ink, pattern_scale, pattern_horizontal } => {
             if w <= 0.0 || h <= 0.0 { return }
             let fc = pdf_parse_color(fill)
             let path = pdf_rect_path(x, y, w, h, radius, page_h)
             if fc.a > 0.0 {
-                s.push(pdf_color_fill(fc))
+                pdf_set_fill(mut s, mut st, fc)
                 s.push(path.clone())
-                s.push("f\nQ\n")
+                s.push("f\n")
             }
             if !(pattern is .Solid) {
                 let ink = if pattern_ink.is_empty() { "#090909" } else { pattern_ink.clone() }
@@ -431,22 +478,21 @@ priv fn pdf_prim(mut s: str, p: hemocharts.Prim, page_h: f64) {
             if !stroke.is_empty() && width > 0.0 {
                 let sc = pdf_parse_color(stroke)
                 if sc.a > 0.0 {
-                    s.push(pdf_color_stroke(sc))
-                    s.push("${pdf_num(std.num.max(width, 0.25))} w\n")
+                    pdf_set_stroke(mut s, mut st, sc, width)
                     s.push(path)
-                    s.push("S\nQ\n")
+                    s.push("S\n")
                 }
             }
         }
         .Text { x, y, text, size, fill, anchor, bold } => {
-            pdf_text(mut s, x, y, text, size, fill, anchor, bold, page_h)
+            pdf_text(mut s, mut st, x, y, text, size, fill, anchor, bold, page_h)
         }
         .Circle { cx, cy, r, fill } => {
             let fc = pdf_parse_color(fill)
             if fc.a > 0.0 && r > 0.0 {
-                s.push(pdf_color_fill(fc))
+                pdf_set_fill(mut s, mut st, fc)
                 pdf_circle(mut s, cx, cy, r, page_h)
-                s.push("f\nQ\n")
+                s.push("f\n")
             }
         }
         .Sector { cx, cy, inner, outer, start, end, fill } => {
@@ -454,9 +500,9 @@ priv fn pdf_prim(mut s: str, p: hemocharts.Prim, page_h: f64) {
             if fc.a > 0.0 {
                 let path = pdf_sector_path(cx, cy, inner, outer, start, end, page_h)
                 if path.len() > 0u64 {
-                    s.push(pdf_color_fill(fc))
+                    pdf_set_fill(mut s, mut st, fc)
                     s.push(path)
-                    s.push("f*\nQ\n")
+                    s.push("f*\n")
                 }
             }
         }
@@ -472,9 +518,9 @@ priv fn pdf_prim(mut s: str, p: hemocharts.Prim, page_h: f64) {
                     else { path.push("${pdf_xy(q.x, q.y, page_h)} l\n") }
                 }
                 path.push("h\n")
-                s.push(pdf_color_fill(fc))
+                pdf_set_fill(mut s, mut st, fc)
                 s.push(path)
-                s.push("f\nQ\n")
+                s.push("f\n")
             }
         }
     }
@@ -482,9 +528,10 @@ priv fn pdf_prim(mut s: str, p: hemocharts.Prim, page_h: f64) {
 
 priv fn pdf_content(f: hemocharts.Frame) -> str {
     let s = ""
+    let st = PdfState {}
     let ph = f.height.to_f64()
     for p in f.prims {
-        pdf_prim(mut s, p, ph)
+        pdf_prim(mut s, mut st, p, ph)
     }
     s
 }
@@ -510,37 +557,51 @@ priv fn pdf_build(f: hemocharts.Frame, title: str) -> Vec<u8> {
         gs.push("/GS${a} ${7u64 + a} 0 R ")
         a += 1u64
     }
+    let content_bytes = std.bytes.of_str(content)
+    let compressed = std.compress.deflate.deflate_zlib(content_bytes.view_of())
     let title_txt = pdf_escape(if title.is_empty() { "Chart" } else { title })
-    let objects: Vec<str> = []
-    objects.push("<< /Type /Catalog /Pages 2 0 R >>")
-    objects.push("<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
-    objects.push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pdf_num(w)} ${pdf_num(h)}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> /ExtGState << ${gs}>> >> /Contents 6 0 R >>")
-    objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
-    objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
-    objects.push("<< /Length ${content.len()} >>\nstream\n${content}endstream")
-    objects.push("<< /Producer (Hemocharts) /Title (${title_txt}) >>")
-    let alpha: u64 = 1u64
-    while alpha <= 10u64 {
-        objects.push("<< /Type /ExtGState /ca ${pdf_num(alpha.to_f64() / 10.0)} /CA ${pdf_num(alpha.to_f64() / 10.0)} >>")
-        alpha += 1u64
-    }
     let out = std.bytes.Bytes.new()
     out.push_str("%PDF-1.4\n")
     out.push_bytes([37u8, 226u8, 227u8, 207u8, 211u8, 10u8])
     let offsets: Vec<u64> = []
-    for i in 0..objects.len() {
+
+    offsets.push(out.len())
+    out.push_str("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
+
+    offsets.push(out.len())
+    out.push_str("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n")
+
+    offsets.push(out.len())
+    out.push_str("3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pdf_num(w)} ${pdf_num(h)}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> /ExtGState << ${gs}>> >> /Contents 6 0 R >>\nendobj\n")
+
+    offsets.push(out.len())
+    out.push_str("4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n")
+
+    offsets.push(out.len())
+    out.push_str("5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj\n")
+
+    offsets.push(out.len())
+    out.push_str("6 0 obj\n<< /Length ${compressed.len()} /Filter /FlateDecode >>\nstream\n")
+    out.push_bytes(compressed.view_of())
+    out.push_str("\nendstream\nendobj\n")
+
+    offsets.push(out.len())
+    out.push_str("7 0 obj\n<< /Producer (Hemocharts) /Title (${title_txt}) >>\nendobj\n")
+
+    let alpha: u64 = 1u64
+    while alpha <= 10u64 {
         offsets.push(out.len())
-        out.push_str("${i + 1u64} 0 obj\n")
-        out.push_str(objects[i])
-        out.push_str("\nendobj\n")
+        out.push_str("${7u64 + alpha} 0 obj\n<< /Type /ExtGState /ca ${pdf_num(alpha.to_f64() / 10.0)} /CA ${pdf_num(alpha.to_f64() / 10.0)} >>\nendobj\n")
+        alpha += 1u64
     }
+    let total_objs = offsets.len()
     let xref_at = out.len()
-    out.push_str("xref\n0 ${objects.len() + 1u64}\n")
+    out.push_str("xref\n0 ${total_objs + 1u64}\n")
     out.push_str("0000000000 65535 f \n")
-    for i in 0..offsets.len() {
+    for i in 0..total_objs {
         out.push_str("${pdf_pad10(offsets[i])} 00000 n \n")
     }
-    out.push_str("trailer\n<< /Size ${objects.len() + 1u64} /Root 1 0 R /Info 7 0 R >>\nstartxref\n${xref_at}\n%%EOF\n")
+    out.push_str("trailer\n<< /Size ${total_objs + 1u64} /Root 1 0 R /Info 7 0 R >>\nstartxref\n${xref_at}\n%%EOF\n")
     out.into_vec()
 }
 
