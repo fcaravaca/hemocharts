@@ -7,6 +7,9 @@ on:
       - "benchmarks/RESULTS.md"
       - "benchmarks/results/**"
   pull_request:
+    paths-ignore:
+      - "benchmarks/RESULTS.md"
+      - "benchmarks/results/**"
 
 permissions:
   contents: read

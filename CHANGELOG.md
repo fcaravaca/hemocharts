@@ -7,6 +7,7 @@ toolchain (`vX.Y.Z-bloodA.B.C`).
 
 ## [Unreleased]
 
+- Benchmark result PRs (`benchmarks/RESULTS.md` / `benchmarks/results/**`) no longer trigger `CI`, `Blood scan` or `Export benchmarks` workflow runs at all via `pull_request` path filters (in addition to skipping result branches in job guards).
 ## [v0.7.3-blood0.0.28] - 2026-12-30
 
 ### Changed
