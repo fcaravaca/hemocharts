@@ -515,8 +515,8 @@ priv fn time_chart(s: Model, width: u64, height: u64) -> hemocharts.Chart {
         15.0, 20.0, 24.0, 31.0, 22.0, 19.0, 16.0, 21.0,
         25.0, 33.0, 27.0, 20.0, 18.0, 23.0, 29.0, 24.0
     ])
-    for p in extra_time_points(0u64, s.extra_points) { req.push(p.clone()) }
-    for p in extra_time_points(1u64, s.extra_points) { err.push(p.clone()) }
+    for p in extra_time_points(0u64, s.extra_points) { req.push(p) }
+    for p in extra_time_points(1u64, s.extra_points) { err.push(p) }
     let chart = hemocharts.Chart {
         series: [
             hemocharts.Series { kind: .Line, name: "Requests", color: c0, points: move req }
@@ -1921,7 +1921,7 @@ priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
         let rls = radar_labels(e)
         if hit.series < rs.len() && hit.point < rs[hit.series].points.len() {
             let ser = rs[hit.series]
-            let axis_lbl = if hit.point < rls.len() { rls[hit.point] } else { "spoke #${hit.point + 1u64}" }
+            let axis_lbl = if hit.point < rls.len() { rls[hit.point].clone() } else { "spoke #${hit.point + 1u64}" }
             return "${ser.name} · ${axis_lbl} · ${fmt_value(ser.points[hit.point].y)}"
         }
         return "Spoke #${hit.point + 1u64}"
@@ -1958,7 +1958,7 @@ priv fn hover_label(s: Model, hit: hemocharts.Hit) -> str {
         let bls = band_labels(e)
         if hit.point < bps.len() {
             let bp = bps[hit.point]
-            let lbl = if hit.point < bls.len() { bls[hit.point] } else { "M${hit.point + 1u64}" }
+            let lbl = if hit.point < bls.len() { bls[hit.point].clone() } else { "M${hit.point + 1u64}" }
             return "${lbl} · ${fmt_value(bp.y)} [${fmt_value(bp.lo)}..${fmt_value(bp.hi)}]"
         }
         return "Point #${hit.point + 1u64}"
@@ -2728,7 +2728,7 @@ impl ui.App<Msg> for Model {
         }, |mut v| {
             v.row("masthead", ui.Box { justify: ui.Justify.SpaceBetween, align: .Center }, |mut v| {
                 v.text("brand", "HEMOCHARTS / CORE", brand_style)
-                v.text("version", "Blood 0.0.26", brand_style)
+                v.text("version", "Blood 0.0.27", brand_style)
             })
             v.text("title", "playground", title_style)
             v.text("subtitle", "41 chart types + 2 stress benches. ink, vault, paper and blood red.", sub_style)

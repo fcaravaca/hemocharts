@@ -7,6 +7,14 @@ toolchain (`vX.Y.Z-bloodA.B.C`).
 
 ## [Unreleased]
 
+## [v0.7.1-blood0.0.27] - 2026-12-30
+
+### Changed
+
+- Updated the Blood toolchain and official dependencies to `0.0.27` across the workspace, `package.lock`, CI workflows, scripts, and documentation, and added explicit `.clone()` calls in `playground.hover_label` for Blood 0.0.27's stricter ownership checks.
+- Eliminated 82 unnecessary `.clone()` calls in `packages/core` (fixing all `needless_clone`, `clone_in_loop`, and `clone_then_clear` lints in production code, hoisting loop-invariant color strings, and using `std.mem.take` in polygon clipping), plus `blood lint --fix` cleanups.
+- Display the library version in the docs topbar using brand wordmark typography and drop stale test counts.
+
 ## [v0.7.0-blood0.0.26] - 2026-12-29
 
 ### Added

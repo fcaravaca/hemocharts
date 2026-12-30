@@ -1,1 +1,1 @@
-Workspace { members: ["packages/*", "examples/*"], toolchain: "0.0.26" }
+Workspace { members: ["packages/*", "examples/*"], toolchain: "0.0.27" }

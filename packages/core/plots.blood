@@ -452,10 +452,10 @@ pub fn boxplot_with(groups: Vec<BoxGroup>, opts: Options, theme: Theme, box_opts
         })
 
         // Finite outlier markers colored by group (or explicit override).
-        let out_fill = if !box_opts.outlier_color.is_empty() { box_opts.outlier_color.clone() } else { color.clone() }
         for o in g.outliers {
             if !std.f64.is_finite(o) || (box_opts.log && o <= 0.0) { continue }
-            f.prims.push(Prim.Circle { cx, cy: project(y_kind, o, yr.lo, yr.hi, bottom, top), r: 3.0, fill: out_fill.clone() })
+            let out_fill = if !box_opts.outlier_color.is_empty() { box_opts.outlier_color.clone() } else { color.clone() }
+            f.prims.push(Prim.Circle { cx, cy: project(y_kind, o, yr.lo, yr.hi, bottom, top), r: 3.0, fill: out_fill })
         }
     }
 

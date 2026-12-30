@@ -100,7 +100,7 @@ pub fn stacked_area_100(labels: Vec<str>, series: Vec<Series>, opts: Options, th
 }
 
 priv fn stacked_area_impl(labels: Vec<str>, series: Vec<Series>, opts: Options, theme: Theme, normalized: bool) -> Frame {
-    let f = ex_init_frame(opts, theme.clone())
+    let f = ex_init_frame(opts, theme)
     if opts.width == 0u64 || opts.height == 0u64 || series.is_empty() {
         reindex(mut f)
         return f

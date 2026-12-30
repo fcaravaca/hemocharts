@@ -103,7 +103,7 @@ priv fn e2_estimated_width(text: str, size: f64) -> f64 {
 // Truncate to `room` output units with an ellipsis so labels stay in bounds.
 priv fn e2_fit_text(text: str, size: f64, room: f64) -> str {
     if room <= size { return "" }
-    if e2_estimated_width(text.clone(), size) <= room { return text.clone() }
+    if e2_estimated_width(text, size) <= room { return text.clone() }
     let width: f64 = 0.0
     let end: u64 = 0u64
     for ch in text.chars() {
@@ -141,10 +141,10 @@ priv fn e2_draw_x_axis(mut f: Frame, xr: AxisRange, left: f64, right: f64, botto
 
 // Resolve the primary ink and a contrasting secondary hue from the theme.
 priv fn e2_inks(theme: Theme) -> (str, str) {
-    let accent = if !theme.accent.is_empty() { theme.accent.clone() } else { e2_palette_color(theme.clone(), 0) }
-    let secondary = e2_palette_color(theme.clone(), 1)
+    let accent = if !theme.accent.is_empty() { theme.accent.clone() } else { e2_palette_color(theme, 0) }
+    let secondary = e2_palette_color(theme, 1)
     let secondary = if secondary == accent {
-        if theme.palette.len() > 2u64 { e2_palette_color(theme.clone(), 2) } else { "#1f77b4" }
+        if theme.palette.len() > 2u64 { e2_palette_color(theme, 2) } else { "#1f77b4" }
     } else {
         secondary
     }
@@ -186,7 +186,7 @@ priv fn e2_band_intensity(bands: u64, b: u64) -> f64 {
 /// contrasting secondary hue. Emits left-aligned row labels, crisp row
 /// dividers, a shared tight X axis and 1 hit per row.
 pub fn horizon(rows: Vec<HorizonRow>, bands: u64, opts: Options, theme: Theme) -> Frame {
-    let f = e2_init_frame(opts, theme.clone())
+    let f = e2_init_frame(opts, theme)
     // Keep row length and original index even when individual values are invalid.
     let labels: Vec<str> = []
     let data: Vec<Vec<f64>> = []
@@ -248,11 +248,11 @@ pub fn horizon(rows: Vec<HorizonRow>, bands: u64, opts: Options, theme: Theme) -
             f.prims.push(.Line { x1: tx, y1: top, x2: tx, y2: bottom, stroke: theme.grid.clone(), width: theme.grid_width })
         }
     }
-    e2_draw_x_axis(mut f, xr, left, right, bottom, theme.clone(), font)
+    e2_draw_x_axis(mut f, xr, left, right, bottom, theme, font)
 
-    let (accent, secondary) = e2_inks(theme.clone())
-    let bg = e2_background(theme.clone())
-    let row_fill = e2_solid_blend(bg.clone(), accent.clone(), 0.04)
+    let (accent, secondary) = e2_inks(theme)
+    let bg = e2_background(theme)
+    let row_fill = e2_solid_blend(bg, accent, 0.04)
     let pitch = (bottom - top) / n.to_f64()
 
     for i in 0..n {
@@ -287,7 +287,7 @@ pub fn horizon(rows: Vec<HorizonRow>, bands: u64, opts: Options, theme: Theme) -
             for b in 0..nb {
                 if step_pos <= 0.0 { break }
                 let strip = baseline - b.to_f64() * band_h
-                let fill = e2_solid_blend(bg.clone(), accent.clone(), e2_band_intensity(nb, b))
+                let fill = e2_solid_blend(bg, accent, e2_band_intensity(nb, b))
                 let pts: Vec<Point> = []
                 pts.push(Point { x: x0, y: strip })
                 let any = false
@@ -306,7 +306,7 @@ pub fn horizon(rows: Vec<HorizonRow>, bands: u64, opts: Options, theme: Theme) -
             for b in 0..nb {
                 if step_neg <= 0.0 { break }
                 let strip = baseline + b.to_f64() * band_h
-                let fill = e2_solid_blend(bg.clone(), secondary.clone(), e2_band_intensity(nb, b))
+                let fill = e2_solid_blend(bg, secondary, e2_band_intensity(nb, b))
                 let pts: Vec<Point> = []
                 pts.push(Point { x: x0, y: strip })
                 let any = false
@@ -361,7 +361,7 @@ pub struct DumbbellItem {
 /// endpoint circles per item (hollow secondary start, solid accent end), a
 /// concise signed delta and 2 hits per item (one on each endpoint dot).
 pub fn dumbbell(items: Vec<DumbbellItem>, opts: Options, theme: Theme) -> Frame {
-    let f = e2_init_frame(opts, theme.clone())
+    let f = e2_init_frame(opts, theme)
     let labels: Vec<str> = []
     let starts: Vec<f64> = []
     let ends: Vec<f64> = []
@@ -415,11 +415,11 @@ pub fn dumbbell(items: Vec<DumbbellItem>, opts: Options, theme: Theme) -> Frame 
             f.prims.push(.Line { x1: tx, y1: top, x2: tx, y2: bottom, stroke: theme.grid.clone(), width: theme.grid_width })
         }
     }
-    e2_draw_x_axis(mut f, xr, left, right, bottom, theme.clone(), font)
+    e2_draw_x_axis(mut f, xr, left, right, bottom, theme, font)
 
-    let (accent, secondary) = e2_inks(theme.clone())
-    let bg = e2_background(theme.clone())
-    let link_stroke = with_alpha(accent.clone(), 0xb3u64)
+    let (accent, secondary) = e2_inks(theme)
+    let bg = e2_background(theme)
+    let link_stroke = with_alpha(accent, 0xb3u64)
     let link_w = std.num.max(1.5, theme.line_width * 0.8)
     let pitch = (bottom - top) / n.to_f64()
 
@@ -555,7 +555,7 @@ priv fn e2_venn_pair_center(ax: f64, ay: f64, bx: f64, by: f64,
 /// Sets clamp to at most three; fewer than two valid sets returns an empty
 /// frame. Emits 1 hit per set on its outline ring, indexed via `reindex`.
 pub fn venn(sets: Vec<VennSet>, overlaps: Vec<VennOverlap>, opts: Options, theme: Theme) -> Frame {
-    let f = e2_init_frame(opts, theme.clone())
+    let f = e2_init_frame(opts, theme)
     let labels: Vec<str> = []
     let sizes: Vec<f64> = []
     let colors: Vec<str> = []
@@ -566,7 +566,7 @@ pub fn venn(sets: Vec<VennSet>, overlaps: Vec<VennOverlap>, opts: Options, theme
         let s = sets[i]
         if !std.f64.is_finite(s.size) || s.size < 0.0 { continue }
         let base = e2_base_hex(s.color)
-        let color = if base.is_empty() { e2_palette_color(theme.clone(), k) } else { base }
+        let color = if base.is_empty() { e2_palette_color(theme, k) } else { base }
         labels.push(s.label.clone())
         sizes.push(s.size)
         colors.push(color)
@@ -665,17 +665,17 @@ pub fn venn(sets: Vec<VennSet>, overlaps: Vec<VennOverlap>, opts: Options, theme
 
     let ink = theme.text.clone()
     if m == 2u64 {
-        e2_venn_lobe_label(mut f, centers[0u64].0 - r * 0.52, cy, labels[0u64].clone(), exclusive[0u64], font, ink.clone(), r * 1.15)
-        e2_venn_lobe_label(mut f, centers[1u64].0 + r * 0.52, cy, labels[1u64].clone(), exclusive[1u64], font, ink.clone(), r * 1.15)
+        e2_venn_lobe_label(mut f, centers[0u64].0 - r * 0.52, cy, labels[0u64].clone(), exclusive[0u64], font, ink, r * 1.15)
+        e2_venn_lobe_label(mut f, centers[1u64].0 + r * 0.52, cy, labels[1u64].clone(), exclusive[1u64], font, ink, r * 1.15)
         e2_venn_zone_label(mut f, cx, cy, pair[1u64], font, ink)
     } else {
         // Outer lobe annotations for each of the three sets.
         e2_venn_lobe_label(mut f, centers[0u64].0, centers[0u64].1 - r * 0.62,
-            labels[0u64].clone(), exclusive[0u64], font, ink.clone(), r * 1.1)
+            labels[0u64].clone(), exclusive[0u64], font, ink, r * 1.1)
         e2_venn_lobe_label(mut f, centers[1u64].0 - r * 0.42, centers[1u64].1 + r * 0.45,
-            labels[1u64].clone(), exclusive[1u64], font, ink.clone(), r * 1.1)
+            labels[1u64].clone(), exclusive[1u64], font, ink, r * 1.1)
         e2_venn_lobe_label(mut f, centers[2u64].0 + r * 0.42, centers[2u64].1 + r * 0.45,
-            labels[2u64].clone(), exclusive[2u64], font, ink.clone(), r * 1.1)
+            labels[2u64].clone(), exclusive[2u64], font, ink, r * 1.1)
 
         // Pairwise-only zones sit at the exact center of their exclusive
         // crescent; the three-way zone sits at the centroid of the three centers.
@@ -685,7 +685,7 @@ pub fn venn(sets: Vec<VennSet>, overlaps: Vec<VennOverlap>, opts: Options, theme
                 centers[a].0, centers[a].1, centers[b].0, centers[b].1,
                 centers[other].0, centers[other].1, r)
             let zone = std.num.max(pair[a * m + b] - triple, 0.0)
-            e2_venn_zone_label(mut f, zx, zy, zone, font, ink.clone())
+            e2_venn_zone_label(mut f, zx, zy, zone, font, ink)
         }
         let mid_y = (centers[0u64].1 + centers[1u64].1 + centers[2u64].1) / 3.0
         e2_venn_zone_label(mut f, cx, mid_y, triple, font, ink)

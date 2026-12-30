@@ -109,13 +109,13 @@ priv fn adv_contrast_ratio(a: str, b: str) -> f64 {
 // low-contrast colors with theme.accent, theme.text, or contrast ink.
 priv fn adv_readable_color(theme: Theme, candidate: str, min_ratio: f64) -> str {
     let bg = if !theme.background.is_empty() { theme.background.clone() } else { "#ffffff" }
-    if !candidate.is_empty() && adv_contrast_ratio(candidate.clone(), bg.clone()) >= min_ratio {
+    if !candidate.is_empty() && adv_contrast_ratio(candidate, bg) >= min_ratio {
         return candidate.clone()
     }
-    if !theme.accent.is_empty() && adv_contrast_ratio(theme.accent.clone(), bg.clone()) >= min_ratio {
+    if !theme.accent.is_empty() && adv_contrast_ratio(theme.accent, bg) >= min_ratio {
         return theme.accent.clone()
     }
-    if !theme.text.is_empty() && adv_contrast_ratio(theme.text.clone(), bg.clone()) >= min_ratio {
+    if !theme.text.is_empty() && adv_contrast_ratio(theme.text, bg) >= min_ratio {
         return theme.text.clone()
     }
     contrast_ink(bg)
@@ -145,7 +145,7 @@ priv fn adv_node_color(theme: Theme, group: u64) -> str {
         ["#b3001b", "#8e0047", "#0a2472", "#4a0072", "#0d2e12", "#4d2200", "#00332b", "#6e1200"]
     }
     let pick = ramp[group % ramp.len()].clone()
-    if adv_chroma(pick.clone()) >= 30.0 && adv_contrast_ratio(pick.clone(), bg.clone()) >= 4.0 {
+    if adv_chroma(pick) >= 30.0 && adv_contrast_ratio(pick, bg) >= 4.0 {
         return pick
     }
     if dark_bg { "#ffe6a3" } else { "#b3001b" }
@@ -315,7 +315,7 @@ priv fn adv_treemap_split(
         let fill = if !e.color.is_empty() {
             e.color.clone()
         } else {
-            adv_readable_color(theme.clone(), adv_palette_color(theme, e.orig_idx), 3.0)
+            adv_readable_color(theme, adv_palette_color(theme, e.orig_idx), 3.0)
         }
         let stroke = if !theme.background.is_empty() { theme.background.clone() } else { "#ffffff" }
         // 0.75 px inset per side gives a crisp 1.5 px gutter in background ink,
@@ -872,7 +872,7 @@ pub fn graph_with(
         }
     }
 
-    let label_ink = if !theme.text.is_empty() { theme.text.clone() } else { contrast_ink(bg.clone()) }
+    let label_ink = if !theme.text.is_empty() { theme.text.clone() } else { contrast_ink(bg) }
     let cw = opts.width.to_f64()
     let ch = opts.height.to_f64()
 
@@ -880,7 +880,7 @@ pub fn graph_with(
         let nr = radii[i]
         // Subtle background halo separates incoming edges cleanly from the node disc.
         f.prims.push(Prim.Circle { cx: xs[i], cy: ys[i], r: nr + 2.5, fill: bg.clone() })
-        let fill = adv_node_color(theme.clone(), nodes[i].group)
+        let fill = adv_node_color(theme, nodes[i].group)
         f.hits.push(Hit { series: 0, point: i, prim: f.prims.len() })
         f.prims.push(Prim.Circle { cx: xs[i], cy: ys[i], r: nr, fill })
 
@@ -1034,7 +1034,7 @@ pub fn wordcloud(words: Vec<WordItem>, opts: Options, theme: Theme) -> Frame {
     let size_min = 10.5 * font_scale
     let size_max = 30.0 * font_scale
     let hit_bg = if !theme.background.is_empty() { theme.background.clone() } else { "#ffffff" }
-    let bg_luma = adv_luma(hit_bg.clone())
+    let bg_luma = adv_luma(hit_bg)
     let accent = if !theme.palette.is_empty() { theme.palette[0].clone() } else { theme.accent.clone() }
     let muted_mix = if bg_luma >= 128.0 || bg_luma < 0.0 { 0.26 } else { 0.42 }
     let mid_end = ((entries.len().to_f64() * 0.62).ceil()).to_u64()
@@ -1120,14 +1120,14 @@ pub fn wordcloud(words: Vec<WordItem>, opts: Options, theme: Theme) -> Frame {
         if found {
             // Editorial hierarchy: accent leaders, crisp mid-tier, muted tail.
             let fill = if !e.color.is_empty() {
-                adv_readable_color(theme, e.color.clone(), 2.5)
+                adv_readable_color(theme, e.color, 2.5)
             } else if idx < 3u64 {
                 accent.clone()
             } else if idx < mid_end {
                 theme.text.clone()
             } else {
-                let muted = adv_lerp_hex(theme.text.clone(), hit_bg.clone(), muted_mix)
-                if adv_contrast_ratio(muted.clone(), hit_bg.clone()) >= 3.0 {
+                let muted = adv_lerp_hex(theme.text, hit_bg, muted_mix)
+                if adv_contrast_ratio(muted, hit_bg) >= 3.0 {
                     muted
                 } else {
                     theme.text.clone()
@@ -1226,6 +1226,7 @@ pub fn violin(groups: Vec<ViolinGroup>, opts: Options, theme: Theme) -> Frame {
     let slot_w = (right - left) / n.to_f64()
     let half_max_w = std.num.max(3.0, std.num.min(slot_w * 0.38, slot_w * 0.5 - 3.0))
     let bins: u64 = 28u64
+    let bg = if !theme.background.is_empty() { theme.background.clone() } else { "#ffffff" }
 
     for i in 0..n {
         let g = groups[i]
@@ -1311,9 +1312,8 @@ pub fn violin(groups: Vec<ViolinGroup>, opts: Options, theme: Theme) -> Frame {
         // One closed, smooth KDE silhouette: up the right edge, down the left.
         // Soften the fill toward the background so the inner whisker, IQR bar
         // and median dot read sharply against a full-color contour outline.
-        let bg = if !theme.background.is_empty() { theme.background.clone() } else { "#ffffff" }
-        let fill = adv_lerp_hex(color.clone(), bg.clone(), 0.40)
-        let marker_ink = contrast_ink(fill.clone())
+        let fill = adv_lerp_hex(color, bg, 0.40)
+        let marker_ink = contrast_ink(fill)
         let pts: Vec<Point> = []
         for b in 0..=bins {
             pts.push(Point { x: cx + half_w[b], y: ys_kde[b] })
@@ -1553,7 +1553,7 @@ pub fn sankey(nodes: Vec<SankeyNode>, links: Vec<SankeyLink>, opts: Options, the
         } else if adv_contrast_ratio(theme.muted_text, ribbon_bg) >= 1.3 {
             theme.muted_text.clone()
         } else {
-            adv_readable_color(theme, theme.muted_text.clone(), 1.0)
+            adv_readable_color(theme, theme.muted_text, 1.0)
         }
 
         // Hermite step (3t^2 - 2t^3) along the top edge, then back along the

@@ -219,8 +219,7 @@ priv fn clip_polygon(points: Vec<Point>, b: Plot) -> Vec<Point> {
     ]
     for plane in planes {
         let (nx, ny, d) = plane
-        let input = out.clone()
-        out.clear()
+        let input = std.mem.take(mut out)
         if input.is_empty() { return [] }
         let prev = input[input.len() - 1]
         let prev_in = nx * prev.x + ny * prev.y >= d
@@ -362,7 +361,7 @@ priv fn draw_bars(mut f: Frame, ink: Theme, c: Chart, j: u64, s: Series, b: Plot
         let label_y = y
         if i < s.error_bars.len() {
             let eb = s.error_bars[i]
-            draw_error_bar(mut f, b, j, i, x + w / 2.0, eb, eb_cap, eb_ink.clone())
+            draw_error_bar(mut f, b, j, i, x + w / 2.0, eb, eb_cap, eb_ink)
             if std.f64.is_finite(eb.lo) && std.f64.is_finite(eb.hi) {
                 let hi = std.num.max(eb.lo, eb.hi)
                 let lo = std.num.min(eb.lo, eb.hi)
@@ -427,7 +426,7 @@ priv fn draw_series(mut f: Frame, ink: Theme, j: u64, s: Series, b: Plot) {
                 if s.kind is .Area {
                     area_segment(mut batch, px, py, x, y, base, s.color, ink.pattern is .Halftone)
                     if !(ink.pattern is .Solid) {
-                        apply_rect_pattern(mut batch, ink.pattern, pat_ink.clone(), ink.pattern_scale)
+                        apply_rect_pattern(mut batch, ink.pattern, pat_ink, ink.pattern_scale)
                     }
                 }
                 batch.push(.Line { x1: px, y1: py, x2: x, y2: y, stroke: s.color.clone(), width })
@@ -442,7 +441,7 @@ priv fn draw_series(mut f: Frame, ink: Theme, j: u64, s: Series, b: Plot) {
             }
         }
         if i < s.error_bars.len() && std.f64.is_finite(p.x) && std.f64.is_finite(p.y) {
-            draw_error_bar(mut f, b, j, i, x, s.error_bars[i], 4.0, eb_ink.clone())
+            draw_error_bar(mut f, b, j, i, x, s.error_bars[i], 4.0, eb_ink)
         }
         // One selectable marker per valid sample, so hover and selection
         // follow the data point instead of the whole segment.
@@ -590,7 +589,7 @@ priv fn layout_ink(c: Chart, ink: Theme) -> Frame {
         })
     }
     if ink.show_grid {
-        let minor_g = minor_grid_color(ink.grid.clone())
+        let minor_g = minor_grid_color(ink.grid)
         if c.x.kind is .Log {
             for mt in log_minor_ticks(x_lo, x_hi) {
                 let tx = project(c.x.kind, mt, x_lo, x_hi, left, right)

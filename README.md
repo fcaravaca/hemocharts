@@ -5,7 +5,7 @@
 > [!NOTE]
 > **Pre-1.0 (active development).** Core scales, projections, statistical builders, and exporters are verified by the Blood test suite and an independent Python numerical oracle (`examples/qa/verify_oracle.py` against NumPy, SciPy, Decimal, and UTC), though APIs may still evolve before `1.0`.
 >
-> **Blood compatibility:** Blood itself is in active pre-1.0 development and upstream language/stdlib changes may break this repository. **Last tested Blood version:** `0.0.26`.
+> **Blood compatibility:** Blood itself is in active pre-1.0 development and upstream language/stdlib changes may break this repository. **Last tested Blood version:** `0.0.27`.
 >
 > **Live docs & WebAssembly playground:** https://fcaravaca.github.io/hemocharts/
 
@@ -18,8 +18,8 @@ WebAssembly.
 
 ```sh
 blood new demo && cd demo
-blood pkg add github:fcaravaca/hemocharts@v0.7.0-blood0.0.26 --path=packages/core --name=hemocharts
-blood pkg add github:fcaravaca/hemocharts@v0.7.0-blood0.0.26 --path=packages/export --name=hemocharts.export
+blood pkg add github:fcaravaca/hemocharts@v0.7.1-blood0.0.27 --path=packages/core --name=hemocharts
+blood pkg add github:fcaravaca/hemocharts@v0.7.1-blood0.0.27 --path=packages/export --name=hemocharts.export
 blood pkg lock
 ```
 
@@ -109,7 +109,7 @@ browser host uploads geometry/masks and compiles the GLSL shaders. Switch
 materials without changing the layout or the selected mark.
 
 Add `packages/fx` with
-`blood pkg add github:fcaravaca/hemocharts@v0.7.0-blood0.0.26 --path=packages/fx --name=hemocharts.fx`
+`blood pkg add github:fcaravaca/hemocharts@v0.7.1-blood0.0.27 --path=packages/fx --name=hemocharts.fx`
 (or use a workspace checkout).
 
 ## Structure
@@ -179,7 +179,7 @@ ECharts, and uPlot benchmark results and scripts live in
 
 ## Development
 
-Requires [Blood](https://github.com/anomalyco/blood) `0.0.26`, `clang` 16+ /
+Requires [Blood](https://github.com/anomalyco/blood) `0.0.27`, `clang` 16+ /
 `lld` / `gcc` for native builds, `clang` 19+ and `wasm-ld` 19 (`BLOOD_WASM_LD`)
 for `--target wasm32`, and Python 3.9+ for the API reference, local server
 and numerical oracle.

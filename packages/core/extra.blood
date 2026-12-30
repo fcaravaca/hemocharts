@@ -93,7 +93,7 @@ priv fn ex_density_ramp(theme: Theme, steps: u64) -> Vec<str> {
     let count = std.num.max(1u64, steps)
     for i in 0..count {
         let t = 0.20 + 0.80 * i.to_f64() / (count - 1u64).to_f64()
-        out.push(ex_lerp_hex(bg.clone(), base.clone(), t))
+        out.push(ex_lerp_hex(bg, base, t))
     }
     out
 }
@@ -109,7 +109,7 @@ priv fn ex_estimated_width(text: str, size: f64) -> f64 {
 // Truncate to `room` output units with an ellipsis so labels stay in bounds.
 priv fn ex_fit_text(text: str, size: f64, room: f64) -> str {
     if room <= size { return "" }
-    if ex_estimated_width(text.clone(), size) <= room { return text.clone() }
+    if ex_estimated_width(text, size) <= room { return text.clone() }
     let width: f64 = 0.0
     let end: u64 = 0u64
     for ch in text.chars() {
@@ -198,7 +198,7 @@ priv fn ex_gaussian_kde(samples: Vec<f64>, xs: Vec<f64>, bw: f64) -> Vec<f64> {
 /// vertical overlap (`1.35x` the row pitch), left-aligned group labels,
 /// X axis ticks, a crisp top contour per ridge and 1 hit per ridge.
 pub fn ridgeline(groups: Vec<ViolinGroup>, opts: Options, theme: Theme) -> Frame {
-    let f = ex_init_frame(opts, theme.clone())
+    let f = ex_init_frame(opts, theme)
     let labels: Vec<str> = []
     let data: Vec<Vec<f64>> = []
     let colors: Vec<str> = []
@@ -255,7 +255,7 @@ pub fn ridgeline(groups: Vec<ViolinGroup>, opts: Options, theme: Theme) -> Frame
             f.prims.push(.Line { x1: tx, y1: top, x2: tx, y2: bottom, stroke: theme.grid.clone(), width: theme.grid_width })
         }
     }
-    ex_draw_x_axis(mut f, xr, left, right, bottom, theme.clone(), font)
+    ex_draw_x_axis(mut f, xr, left, right, bottom, theme, font)
 
     let avail_h = bottom - top
     let pitch = avail_h / (n.to_f64() + 0.35)
@@ -279,7 +279,7 @@ pub fn ridgeline(groups: Vec<ViolinGroup>, opts: Options, theme: Theme) -> Frame
         let color = if !colors[i].is_empty() { colors[i].clone() } else { ex_palette_color(theme, orig_indices[i]) }
         // True alpha (~68%) lets overlapping ridges reveal the curves behind
         // them while the full-opacity top ink contour stays crisp.
-        let fill = with_alpha(color.clone(), 0xadu64)
+        let fill = with_alpha(color, 0xadu64)
 
         // Closed silhouette: the smooth top edge followed by the baseline.
         let pts: Vec<Point> = []
@@ -358,7 +358,7 @@ priv fn ex_smooth_values(values: Vec<f64>, steps: u64) -> Vec<f64> {
 /// smooth filled `Prim.Polygon` per series using `theme.palette`, X/Y axes,
 /// legend items and 1 hit per series.
 pub fn streamgraph(labels: Vec<str>, series: Vec<Series>, opts: Options, theme: Theme) -> Frame {
-    let f = ex_init_frame(opts, theme.clone())
+    let f = ex_init_frame(opts, theme)
     let pad = ex_pad(opts)
     let font = ex_font(theme)
     let left = pad + 44.0
@@ -424,7 +424,7 @@ pub fn streamgraph(labels: Vec<str>, series: Vec<Series>, opts: Options, theme: 
             f.prims.push(.Line { x1: left, y1: ty, x2: right, y2: ty, stroke: theme.grid.clone(), width: theme.grid_width })
         }
     }
-    ex_draw_y_axis(mut f, yr, left, top, bottom, theme.clone(), font)
+    ex_draw_y_axis(mut f, yr, left, top, bottom, theme, font)
     if yr.lo < 0.0 && yr.hi > 0.0 {
         let zero_y = scale(0.0, yr.lo, yr.hi, bottom, top)
         f.prims.push(.Line { x1: left, y1: zero_y, x2: right, y2: zero_y, stroke: theme.axis.clone(), width: theme.axis_width })
@@ -506,7 +506,7 @@ pub fn streamgraph(labels: Vec<str>, series: Vec<Series>, opts: Options, theme: 
         }
         f.hits.push(Hit { series: j, point: 0, prim: f.prims.len() })
         // Subtle true alpha (~80%) softens overlapping ribbons.
-        f.prims.push(.Polygon { points: move pts, fill: with_alpha(color.clone(), 0xccu64) })
+        f.prims.push(.Polygon { points: move pts, fill: with_alpha(color, 0xccu64) })
     }
 
     // Legend entries in the top-left corner, indexed for `legend_hit`.
@@ -562,9 +562,9 @@ priv fn ex_slope_text(label: str, value: f64, value_first: bool) -> str {
     if value_first {
         out.push(ex_value_text(value))
         out.push("  ")
-        out.push(label.clone())
+        out.push(label)
     } else {
-        out.push(label.clone())
+        out.push(label)
         out.push("  ")
         out.push(ex_value_text(value))
     }
@@ -625,7 +625,7 @@ priv fn ex_spread_labels(ideal: Vec<f64>, font: f64, lo: f64, hi: f64) -> Vec<f6
 /// lines and endpoint circles, non-overlapping value+name labels, and 1 hit
 /// per connecting line.
 pub fn slopegraph(left_title: str, right_title: str, items: Vec<SlopeItem>, opts: Options, theme: Theme) -> Frame {
-    let f = ex_init_frame(opts, theme.clone())
+    let f = ex_init_frame(opts, theme)
     let labels: Vec<str> = []
     let left_vals: Vec<f64> = []
     let right_vals: Vec<f64> = []
@@ -690,12 +690,12 @@ pub fn slopegraph(left_title: str, right_title: str, items: Vec<SlopeItem>, opts
     })
     f.prims.push(.Text {
         x: left_x, y: top - font * 0.4,
-        text: ex_fit_text(left_title.clone(), font, std.num.max(24.0, left_x - 4.0)),
+        text: ex_fit_text(left_title, font, std.num.max(24.0, left_x - 4.0)),
         size: font, fill: theme.text.clone(), anchor: .Middle
     })
     f.prims.push(.Text {
         x: right_x, y: top - font * 0.4,
-        text: ex_fit_text(right_title.clone(), font, std.num.max(24.0, opts.width.to_f64() - right_x - 4.0)),
+        text: ex_fit_text(right_title, font, std.num.max(24.0, opts.width.to_f64() - right_x - 4.0)),
         size: font, fill: theme.text.clone(), anchor: .Middle
     })
     f.y_map = .Some(AxisMap { kind: .Linear, lo: yr.lo, hi: yr.hi, start: bottom, end: top })
@@ -765,7 +765,7 @@ priv fn ex_hex_cx(r: u64, c: u64, left: f64, hex_w: f64) -> f64 {
 /// theme color ramp. Emits one 6-vertex `Prim.Polygon` and `Hit` per non-empty
 /// hexagon plus X/Y axes.
 pub fn hexbin(points: Vec<Point>, cols: u64, opts: Options, theme: Theme) -> Frame {
-    let f = ex_init_frame(opts, theme.clone())
+    let f = ex_init_frame(opts, theme)
     let pad = ex_pad(opts)
     let font = ex_font(theme)
     let left = pad + 44.0
@@ -802,8 +802,8 @@ pub fn hexbin(points: Vec<Point>, cols: u64, opts: Options, theme: Theme) -> Fra
             f.prims.push(.Line { x1: left, y1: ty, x2: right, y2: ty, stroke: theme.grid.clone(), width: theme.grid_width })
         }
     }
-    ex_draw_y_axis(mut f, yr, left, top, bottom, theme.clone(), font)
-    ex_draw_x_axis(mut f, xr, left, right, bottom, theme.clone(), font)
+    ex_draw_y_axis(mut f, yr, left, top, bottom, theme, font)
+    ex_draw_x_axis(mut f, xr, left, right, bottom, theme, font)
     if xs.is_empty() {
         reindex(mut f)
         return f

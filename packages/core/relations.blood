@@ -55,6 +55,7 @@ pub fn sunburst(nodes: Vec<SunburstNode>, opts: Options, theme: Theme) -> Frame 
     let span = Vec.filled<f64>(n + 1, ADV_TAU)
     let colors = Vec.filled<str>(n, "")
     let band = radius / (rings.to_f64() + 0.55)
+    let badge_bg = if !theme.background.is_empty() { theme.background.clone() } else { "#090909" }
     let root: u64 = 0
     for i in 0..n {
         if weights[i] <= 0.0 { continue }
@@ -79,12 +80,11 @@ pub fn sunburst(nodes: Vec<SunburstNode>, opts: Options, theme: Theme) -> Frame 
         if size >= 8.0 && w > 0.0 && w + 4.0 < outer - inner && w + size < inner * (span[i] - 2.0 * gap) {
             let lx = cx + r * mid.cos()
             let ly = cy + r * mid.sin()
-            let badge_bg = if !theme.background.is_empty() { theme.background.clone() } else { "#090909" }
             let pw = w + 6.0
             let ph = size + 4.0
             f.prims.push(.Rect {
                 x: lx - pw * 0.5, y: ly - ph * 0.5, w: pw, h: ph,
-                fill: with_alpha(badge_bg.clone(), 0xd8u64), radius: 2.0
+                fill: with_alpha(badge_bg, 0xd8u64), radius: 2.0
             })
             f.prims.push(.Text { x: lx, y: ly + size * 0.32,
                 text: nodes[i].label.clone(), size, fill: contrast_ink(badge_bg), anchor: .Middle })

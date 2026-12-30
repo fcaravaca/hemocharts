@@ -253,7 +253,7 @@ pub fn radar_labeled(series: Vec<Series>, labels: Vec<str>, maximum: f64, opts: 
         // each other without an opaque background-blended tint occluding the
         // series painted earlier. The outline closes through all N vertices,
         // ending with the segment from vertex N-1 back to vertex 0.
-        f.prims.push(.Polygon { points: vertices.clone(), fill: with_alpha(color.clone(), 0x38u64) })
+        f.prims.push(.Polygon { points: vertices.clone(), fill: with_alpha(color, 0x38u64) })
         for i in 0..n {
             let a = vertices[i]
             let b = vertices[(i + 1) % n]

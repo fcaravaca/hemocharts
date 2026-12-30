@@ -22,7 +22,7 @@ namespace hemocharts
 /// draws centered percentage labels with `contrast_ink` when `s.bar_labels`
 /// is enabled and a segment is large enough.
 pub fn stacked_bar_100(categories: Vec<str>, series: Vec<Series>, opts: Options, theme: Theme) -> Frame {
-    let f = ex_init_frame(opts, theme.clone())
+    let f = ex_init_frame(opts, theme)
     let n = categories.len()
     let n_series = series.len()
     if n == 0u64 || n_series == 0u64 {
@@ -44,7 +44,7 @@ pub fn stacked_bar_100(categories: Vec<str>, series: Vec<Series>, opts: Options,
         let s = series[j].clone()
         s.kind = .Bar
         if s.color == DEFAULT_SERIES_COLOR || s.color.is_empty() {
-            s.color = ex_palette_color(theme.clone(), pal_idx)
+            s.color = ex_palette_color(theme, pal_idx)
             pal_idx += 1u64
         }
         resolved_colors.push(s.color.clone())
@@ -118,11 +118,18 @@ pub fn stacked_bar_100(categories: Vec<str>, series: Vec<Series>, opts: Options,
     let slot_w = (right - left) / n.to_f64()
     let bar_w = std.num.min(slot_w, std.num.max(1.0, slot_w * 0.72))
     let pat_ink = if theme.pattern_ink.is_empty() {
-        ex_background(theme.clone())
+        ex_background(theme)
     } else {
         theme.pattern_ink.clone()
     }
     let label_stride = std.num.max(1u64, ((font * 2.5) / std.num.max(1.0, slot_w)).ceil().to_u64())
+    let badge_bg = if !(theme.pattern is .Solid) && !pat_ink.is_empty() {
+        pat_ink.clone()
+    } else if !theme.background.is_empty() {
+        theme.background.clone()
+    } else {
+        pat_ink.clone()
+    }
 
     for i in 0..n {
         let cx = left + (i.to_f64() + 0.5) * slot_w
@@ -193,29 +200,22 @@ pub fn stacked_bar_100(categories: Vec<str>, series: Vec<Series>, opts: Options,
             f.hits.push(Hit { series: j, point: i, prim: f.prims.len() })
             f.prims.push(.Rect {
                 x: bx, y: seg_top, w: bar_w, h: seg_h,
-                fill: fill.clone(), radius,
+                fill: fill, radius,
                 pattern: theme.pattern, pattern_ink: pat_ink.clone(), pattern_scale: theme.pattern_scale
             })
 
             if series[j].bar_labels {
                 let pct_int = pct.clamp(0.0, 100.0).round().to_u64()
                 let label = "${pct_int}%"
-                let lw = ex_estimated_width(label.clone(), font)
+                let lw = ex_estimated_width(label, font)
                 if seg_h >= font + 4.0 && bar_w >= lw + 2.0 {
                     let cy = (seg_top + seg_bot) * 0.5
-                    let badge_bg = if !(theme.pattern is .Solid) && !pat_ink.is_empty() {
-                        pat_ink.clone()
-                    } else if !theme.background.is_empty() {
-                        theme.background.clone()
-                    } else {
-                        pat_ink.clone()
-                    }
                     let pw = std.num.min(bar_w - 2.0, lw + 6.0)
                     let ph = font + 4.0
                     f.prims.push(.Rect {
                         x: cx - pw * 0.5, y: cy - ph * 0.5,
                         w: pw, h: ph,
-                        fill: with_alpha(badge_bg.clone(), 0xd8u64),
+                        fill: with_alpha(badge_bg, 0xd8u64),
                         radius: 2.0
                     })
                     f.prims.push(.Text {
