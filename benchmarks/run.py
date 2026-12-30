@@ -14,12 +14,13 @@ Warm-up is handled inside each adapter; only measured samples are printed.
 Usage:
   python3 -B benchmarks/run.py --only hemocharts,matplotlib,pygal
   python3 -B benchmarks/run.py --samples 5 \
-      --out-json benchmarks/results/v0.7.1.json \
+      --out-json benchmarks/results/v0.7.2.json \
       --out-md benchmarks/RESULTS.md
 """
 
 import argparse
 import datetime
+import re
 import json
 import os
 import platform
@@ -32,6 +33,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTERS = Path(__file__).resolve().parent / "adapters"
+TOOLCHAIN = re.search(r'toolchain:\s*"([^"]+)"', (ROOT / "workspace.blood").read_text(encoding="utf-8")).group(1)
 
 WORKLOADS = [
     ("scatter_1k", 0, 1000),
@@ -86,7 +88,7 @@ def run_hemocharts(samples):
                     shutil.copyfile(path, target / path.name)
         (tmp / "packages" / "bench").mkdir(parents=True)
         (tmp / "workspace.blood").write_text(
-            'Workspace { members: ["packages/*"], toolchain: "0.0.27" }\n', encoding="utf-8")
+            f'Workspace {{ members: ["packages/*"], toolchain: "{TOOLCHAIN}" }}\n', encoding="utf-8")
         (tmp / "packages" / "bench" / "package.blood").write_text(
             'Package {\n'
             '    name: "bench"\n'

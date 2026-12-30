@@ -7,6 +7,19 @@ toolchain (`vX.Y.Z-bloodA.B.C`).
 
 ## [Unreleased]
 
+## [v0.7.2-blood0.0.28] - 2026-12-30
+
+### Added
+
+- Static export benchmark harness in `benchmarks/` comparing native `hemocharts.export` SVG/PDF/PNG output against matplotlib, pygal, ggplot2, plotters and gonum/plot, plus `.github/workflows/benchmark.yml` to run it on release tags/manual dispatch and open a PR with `benchmarks/results/<version>.json` and `benchmarks/RESULTS.md`.
+- Live 60 fps ECG sliding-window panel in the European observability dashboard (`examples/playground/web/js/stream.js`, `examples/site/dashboard.blood`).
+
+### Changed
+
+- Removed browser Canvas 2D comparisons against Chart.js, ECharts and uPlot (`compare_suite.py`, `compare_chartjs.py`, the live `benchmark.html` demo and its CDN dependencies); cross-library performance tracking now focuses on static export.
+- Updated the Blood toolchain and official dependencies to `0.0.28` across workspace, lockfile, CI workflows, scripts and documentation.
+- Faster core layout/selection and Canvas host path handling: single-pass extents with explicit-bound short-circuit, hash-set deduplication in `select_rect`, typed-array packed-frame decoding, 64-segment round-cap line chunking and batched circle painting.
+
 ## [v0.7.1-blood0.0.27] - 2026-12-30
 
 ### Changed

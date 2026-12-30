@@ -2728,7 +2728,7 @@ impl ui.App<Msg> for Model {
         }, |mut v| {
             v.row("masthead", ui.Box { justify: ui.Justify.SpaceBetween, align: .Center }, |mut v| {
                 v.text("brand", "HEMOCHARTS / CORE", brand_style)
-                v.text("version", "Blood 0.0.27", brand_style)
+                v.text("version", "Blood 0.0.28", brand_style)
             })
             v.text("title", "playground", title_style)
             v.text("subtitle", "41 chart types + 2 stress benches. ink, vault, paper and blood red.", sub_style)
