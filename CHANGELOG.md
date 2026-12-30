@@ -7,6 +7,13 @@ toolchain (`vX.Y.Z-bloodA.B.C`).
 
 ## [Unreleased]
 
+## [v0.7.3-blood0.0.28] - 2026-12-30
+
+### Changed
+
+- Recorded the static export benchmark results for `v0.7.2-blood0.0.28` in `benchmarks/RESULTS.md` and `benchmarks/results/v0.7.2-blood0.0.28.json`.
+- Benchmark result PRs (`benchmarks/*` branches) now skip the redundant `CI`, `Blood scan` and `Export benchmarks` PR validation runs; pushes to `main` that only update benchmark results also skip `CI` and `Blood scan`.
+
 ## [v0.7.2-blood0.0.28] - 2026-12-30
 
 ### Added

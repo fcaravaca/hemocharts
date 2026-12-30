@@ -3,6 +3,9 @@ name: Blood scan
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "benchmarks/RESULTS.md"
+      - "benchmarks/results/**"
   pull_request:
 
 permissions:
@@ -10,6 +13,7 @@ permissions:
 
 jobs:
   scan:
+    if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'benchmarks/')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

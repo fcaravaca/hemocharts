@@ -3,6 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "benchmarks/RESULTS.md"
+      - "benchmarks/results/**"
   pull_request:
   schedule:
     - cron: "0 8 * * 1"
@@ -17,6 +20,7 @@ env:
 
 jobs:
   check-and-test:
+    if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'benchmarks/')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

@@ -56,9 +56,13 @@ a full run. The Blood compiler is required for the hemocharts adapter.
 
 ## CI
 
-`.github/workflows/benchmark.yml` runs on release tags (`v*`) and on manual
-dispatch. It runs the full harness on one Ubuntu runner, writes
-`benchmarks/results/<tag>.json` and updates `benchmarks/RESULTS.md`, uploads
-both as artifacts, and opens a pull request with the recorded numbers.
-Results are expected to be committed after review, so `benchmarks/RESULTS.md`
-always reflects the latest recorded release.
+`.github/workflows/benchmark.yml` runs on release tags (`v*`), on manual
+dispatch, and on pull requests touching `benchmarks/`, `packages/core/` or
+`packages/export/` as validation. On a release tag it runs the full harness on
+one Ubuntu runner, writes `benchmarks/results/<tag>.json` and updates
+`benchmarks/RESULTS.md`, uploads both as artifacts, and opens a pull request
+with the recorded numbers. Results PRs (`benchmarks/*` head branches) skip the
+redundant `CI`, `Blood scan` and `Export benchmarks` PR checks; pushes to main
+that only change `benchmarks/RESULTS.md` or `benchmarks/results/**` also skip
+`CI` and `Blood scan`. Results are expected to be committed after review, so
+`benchmarks/RESULTS.md` always reflects the latest recorded release.

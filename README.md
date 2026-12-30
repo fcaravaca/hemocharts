@@ -18,8 +18,8 @@ WebAssembly.
 
 ```sh
 blood new demo && cd demo
-blood pkg add github:fcaravaca/hemocharts@v0.7.2-blood0.0.28 --path=packages/core --name=hemocharts
-blood pkg add github:fcaravaca/hemocharts@v0.7.2-blood0.0.28 --path=packages/export --name=hemocharts.export
+blood pkg add github:fcaravaca/hemocharts@v0.7.3-blood0.0.28 --path=packages/core --name=hemocharts
+blood pkg add github:fcaravaca/hemocharts@v0.7.3-blood0.0.28 --path=packages/export --name=hemocharts.export
 blood pkg lock
 ```
 
@@ -109,7 +109,7 @@ browser host uploads geometry/masks and compiles the GLSL shaders. Switch
 materials without changing the layout or the selected mark.
 
 Add `packages/fx` with
-`blood pkg add github:fcaravaca/hemocharts@v0.7.2-blood0.0.28 --path=packages/fx --name=hemocharts.fx`
+`blood pkg add github:fcaravaca/hemocharts@v0.7.3-blood0.0.28 --path=packages/fx --name=hemocharts.fx`
 (or use a workspace checkout).
 
 ## Structure
