@@ -1,0 +1,16 @@
+[package]
+name = "bench_plotters"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+plotters = { version = "0.3.7", default-features = false, features = [
+    "svg_backend",
+    "bitmap_backend",
+    "bitmap_encoder",
+    "image",
+    "line_series",
+    "point_series",
+    "ttf",
+] }
+image = { version = "0.24.3", default-features = false, features = ["png"] }

@@ -1,0 +1,118 @@
+name: Export benchmarks
+
+on:
+  push:
+    tags:
+      - "v*"
+  pull_request:
+    paths:
+      - "benchmarks/**"
+      - ".github/workflows/benchmark.yml"
+      - "packages/core/**"
+      - "packages/export/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BLOOD_VERSION: "0.0.27"
+  BLOOD_CPU: generic
+
+jobs:
+  export-bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Blood ${{ env.BLOOD_VERSION }}
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/install.sh" "https://raw.githubusercontent.com/anomalyco/blood/v$BLOOD_VERSION/tools/install/install.sh"
+          sh "$RUNNER_TEMP/install.sh"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Fetch packages
+        run: blood pkg fetch
+
+      - name: Install Python adapters
+        run: python3 -m pip install --quiet matplotlib pygal
+
+      - name: Install R + ggplot2
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends r-base-core r-cran-ggplot2 libcairo2
+          Rscript -e 'stopifnot(requireNamespace("ggplot2", quietly=TRUE))'
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.25.x"
+          cache: false
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+
+      - name: Install plotters build dependencies
+        run: |
+          sudo apt-get install -y --no-install-recommends pkg-config libfontconfig1-dev libfreetype6-dev
+
+      - name: Run full static export benchmark
+        env:
+          TAG: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [[ "$EVENT_NAME" == "push" && "$TAG" == v* ]]; then
+            VERSION="$TAG"
+          elif [[ "$EVENT_NAME" == "pull_request" ]]; then
+            VERSION="pr-${PR_NUMBER}"
+          else
+            VERSION="$(git describe --tags --abbrev=0 2>/dev/null || echo dev)-$(git rev-parse --short HEAD)"
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          python3 -B benchmarks/run.py --samples 5 --version "$VERSION" \
+            --out-json "benchmarks/results/${VERSION}.json" \
+            --out-md benchmarks/RESULTS.md
+
+      - name: Upload benchmark artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: export-benchmarks-${{ env.VERSION }}
+          path: |
+            benchmarks/results/
+            benchmarks/RESULTS.md
+
+      - name: Open results PR
+        if: github.event_name != 'pull_request'
+        env:
+          VERSION: ${{ env.VERSION }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -z "$(git status --porcelain -- benchmarks/results benchmarks/RESULTS.md)" ]; then
+            echo "No benchmark changes to commit."
+            exit 0
+          fi
+          BRANCH="benchmarks/${VERSION}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add benchmarks/results benchmarks/RESULTS.md
+          git commit -m "Record static export benchmarks for ${VERSION}"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${BRANCH}"
+          if ! gh pr list --head "$BRANCH" --state open --json number -q '.[].number' | grep -q .; then
+            gh pr create --base main --head "$BRANCH" \
+              --title "Record static export benchmarks for ${VERSION}" \
+              --body "Automated static export benchmark results for ${VERSION} (SVG/PDF/PNG vs matplotlib, pygal, ggplot2, plotters and gonum/plot)."
+          else
+            echo "PR for ${BRANCH} already open; branch updated."
+          fi

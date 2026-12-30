@@ -1,0 +1,81 @@
+namespace bench
+
+const SAMPLES: u64 = __SAMPLES__
+
+priv fn data_pt(kind: u64, i: u64) -> hemocharts.Point {
+    if kind == 0u64 {
+        return hemocharts.Point {
+            x: 5000.0 + (i * 142857u64 % 100003u64).to_f64(),
+            y: 5000.0 + (i * i * 71u64 % 100043u64).to_f64()
+        }
+    }
+    if kind == 1u64 {
+        return hemocharts.Point {
+            x: i.to_f64(),
+            y: 10.0 + ((i * 7919u64) % 1000u64).to_f64() * 0.08
+        }
+    }
+    hemocharts.Point {
+        x: i.to_f64(),
+        y: 5.0 + ((i * 2654435761u64) % 1000u64).to_f64() * 0.09
+    }
+}
+
+priv fn make_chart(kind: u64, n: u64) -> hemocharts.Chart {
+    let pts: Vec<hemocharts.Point> = Vec.with_capacity<hemocharts.Point>(n)
+    for i in 0..n { pts.push(data_pt(kind, i)) }
+    let sk: hemocharts.SeriesKind = if kind == 0u64 {
+        .Scatter
+    } else if kind == 1u64 {
+        .Line
+    } else {
+        .Bar
+    }
+    hemocharts.Chart {
+        legend: false,
+        options: hemocharts.Options { width: 1200, height: 800, pad: 20.0 },
+        series: [hemocharts.Series { kind: sk, markers: false, points: move pts }]
+    }
+}
+
+priv fn emit_row(label: str, fmt: str, layout_ns: u64, encode_ns: u64, bytes: u64) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("ROW ${label} ${fmt} ${layout_ns + encode_ns} ${bytes} ${layout_ns} ${encode_ns}\n")?
+}
+
+priv fn bench_one(kind: u64, n: u64, label: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    for rep in 0..(SAMPLES + 1u64) {
+        let c1 = make_chart(kind, n)
+        let t0 = std.perf.now_ns()
+        let f1 = hemocharts.layout(c1)
+        let t1 = std.perf.now_ns()
+        let svg = hemocharts.export.svg(f1)
+        let t2 = std.perf.now_ns()
+        if rep > 0u64 { emit_row(label, "svg", t1 - t0, t2 - t1, svg.len())? }
+
+        let c2 = make_chart(kind, n)
+        let t3 = std.perf.now_ns()
+        let f2 = hemocharts.layout(c2)
+        let t4 = std.perf.now_ns()
+        let pdf = hemocharts.export.pdf(f2)
+        let t5 = std.perf.now_ns()
+        if rep > 0u64 { emit_row(label, "pdf", t4 - t3, t5 - t4, pdf.len())? }
+
+        let c3 = make_chart(kind, n)
+        let t6 = std.perf.now_ns()
+        let f3 = hemocharts.layout(c3)
+        let t7 = std.perf.now_ns()
+        let png = hemocharts.export.png(f3)
+        let t8 = std.perf.now_ns()
+        if rep > 0u64 { emit_row(label, "png", t7 - t6, t8 - t7, png.len())? }
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    bench_one(0u64, 1000u64, "scatter_1k")?
+    bench_one(0u64, 10000u64, "scatter_10k")?
+    bench_one(0u64, 20000u64, "scatter_20k")?
+    bench_one(1u64, 1000u64, "line_1k")?
+    bench_one(1u64, 10000u64, "line_10k")?
+    bench_one(2u64, 100u64, "bars_100")?
+    bench_one(2u64, 1000u64, "bars_1k")?
+}

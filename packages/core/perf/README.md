@@ -7,6 +7,9 @@ Reproducible native benchmark for the two hot paths of the core package:
 throwaway Blood package under `/tmp`, copies the core sources it needs into it,
 generates the benchmark entry there, builds it natively and runs it.
 
+Cross-library static export comparisons (SVG/PDF/PNG vs matplotlib, pygal,
+ggplot2, plotters and gonum/plot) live in [`benchmarks/`](../../benchmarks/README.md).
+
 ## Run
 
 From the repo root, from this directory, or from anywhere else:
@@ -82,31 +85,6 @@ Compare modes within a script, not timings between the scripts.
   most misses only visit nearby buckets. Dense overlaps may still scan many hits.
 - Build time includes compiler cache effects; a cold build is slower than a
   warm one.
-
-## Cross-check in Chromium
-
-Run `python3 -B packages/core/perf/compare_chartjs.py /path/to/chart.umd.js`
-with Playwright Chromium, Blood, Clang and wasm-ld available. The comparison
-uses a local UMD bundle, tested with Chart.js 4.4.9 from the npm distribution
-(`dist/chart.umd.js`, SHA-256
-`de315773454b6076b63990bfa05ce5155a37f71992c87d7bb5f9a2ea698697ef`).
-No charting package is added to Hemocharts dependencies.
-
-The dataset and queries match `compare_index.py`. The two browser workloads
-run in the same page at DPR 1. Chart.js uses a fixed plot rectangle and bounds
-matching the Hemocharts output, no animation, and point mode including margins.
-Each engine gets one discarded iteration followed by 21 samples. The output
-reports medians and nearest-rank p95 for batches in milliseconds. Each of the
-1,000 selected IDs per size is checked against native output outside the timed
-region. For overlaps the last intersecting index is used. Chart.js returns an
-array of all intersections whereas Hemocharts returns only the topmost one.
-
-Hemocharts Wasm layout returns a frame handle and builds the selection index.
-The hit measurement includes 1,000 JavaScript-to-Wasm calls. Chart.js update
-runs on a pre-existing chart and cancels drawing in beforeDraw. Its draw
-measurement times the canvas API call, without waiting for presentation.
-These are different preparation pipelines. Only Chart.js draws pixels here.
-No GPU completion, end-to-end rendering speed or FPS is inferred.
 
 ## Playground chart benchmark
 

@@ -1,5 +1,6 @@
 import { createTooltip } from './tooltip.js'
 import { loadWasm, alloc, decodePacked, paintPacked, resizeCanvas } from './canvas_host.js'
+import { startStream } from './stream.js'
 
 // Live European Edge Observability Dashboard: 6 cross-filtered hemocharts
 // views computed in Blood Wasm (`dash_*` exports on surface.wasm) and painted
@@ -38,6 +39,8 @@ async function start() {
   if (!shell || !statusEl) return
 
   const e = await loadWasm()
+
+  startStream(e)
 
   const handle = e.dash_open()
   if (!handle) throw Error('dash_open failed')
