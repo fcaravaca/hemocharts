@@ -65,4 +65,7 @@ with the recorded numbers. Results PRs (`benchmarks/*` head branches) skip the
 redundant `CI`, `Blood scan` and `Export benchmarks` PR checks; pushes to main
 that only change `benchmarks/RESULTS.md` or `benchmarks/results/**` also skip
 `CI` and `Blood scan`. Results are expected to be committed after review, so
-`benchmarks/RESULTS.md` always reflects the latest recorded release.
+`benchmarks/RESULTS.md` always reflects the latest recorded release. The JSON
+stores a compact summary row per engine/workload/format (`median_ms`, `p95_ms`,
+`bytes`, plus `layout_ms`/`encode_ms` for hemocharts); raw per-sample timings
+stay out of the repo to keep diffs small.

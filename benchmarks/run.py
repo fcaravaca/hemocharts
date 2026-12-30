@@ -196,10 +196,8 @@ def collect(selected, samples):
                 raise RuntimeError(f"{name} {workload}/{fmt}: empty output")
             entry = {
                 "median_ms": statistics.median(total),
-                "min_ms": min(total),
                 "p95_ms": sorted(total)[min(len(total) - 1, int(0.95 * (len(total) - 1) + 0.5))],
                 "bytes": int(statistics.median([r["bytes"] for r in samples_rows])),
-                "samples_ms": [round(v, 4) for v in total],
             }
             layouts = [r["layout_ns"] for r in samples_rows if r["layout_ns"] is not None]
             encodes = [r["encode_ns"] for r in samples_rows if r["encode_ns"] is not None]
@@ -326,6 +324,43 @@ def format_markdown(payload):
     return "\n".join(lines) + "\n"
 
 
+
+def summary_rows(results):
+    rows = []
+    for engine in ADAPTER_ORDER:
+        if engine not in results:
+            continue
+        for workload, _, _ in WORKLOADS:
+            for fmt in FORMATS:
+                entry = results[engine].get(workload, {}).get(fmt)
+                if entry is None:
+                    continue
+                row = {
+                    "engine": engine,
+                    "workload": workload,
+                    "format": fmt,
+                    "median_ms": round(entry["median_ms"], 3),
+                    "p95_ms": round(entry["p95_ms"], 3),
+                    "bytes": entry["bytes"],
+                }
+                if "layout_ms" in entry:
+                    row["layout_ms"] = round(entry["layout_ms"], 3)
+                    row["encode_ms"] = round(entry["encode_ms"], 3)
+                rows.append(row)
+    return rows
+
+
+def format_json(payload):
+    head = {k: payload[k] for k in ("version", "samples", "environment", "workloads")}
+    lines = json.dumps(head, indent=2).splitlines()
+    rows = summary_rows(payload["results"])
+    row_lines = []
+    for i, row in enumerate(rows):
+        comma = "," if i + 1 < len(rows) else ""
+        row_lines.append("    " + json.dumps(row, separators=(", ", ": ")) + comma)
+    return "\n".join(lines[:-1]) + ',\n  "results": [\n' + "\n".join(row_lines) + "\n  ]\n}\n"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--samples", type=int, default=5)
@@ -371,7 +406,7 @@ def main():
     if args.out_json:
         path = Path(args.out_json)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        path.write_text(format_json(payload), encoding="utf-8")
     if args.out_md:
         path = Path(args.out_md)
         path.parent.mkdir(parents=True, exist_ok=True)
