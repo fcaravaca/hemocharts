@@ -59,7 +59,7 @@ def doc_html(text):
     return re.sub(r'`([^`\n]+)`', r'<code>\1</code>', escape(text))
 
 
-# Blood 0.0.28 reports source paths but no line numbers.
+# Blood 0.0.30 reports source paths but no line numbers.
 declarations = {}
 for path in {item['file'] for item in api}:
     for number, line in enumerate(Path(path).read_text().splitlines(), 1):

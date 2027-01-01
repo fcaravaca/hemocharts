@@ -7,6 +7,12 @@ toolchain (`vX.Y.Z-bloodA.B.C`).
 
 ## [Unreleased]
 
+## [v0.7.6-blood0.0.30] - 2027-01-01
+
+### Changed
+
+- Updated the Blood toolchain and official dependencies to `0.0.30` across `workspace.blood`, `package.lock`, CI workflows, scripts, and documentation. Blood 0.0.30 has no `std`/`pkg` API changes; `blood check`, `blood lint`, and all 514 tests pass on the existing sources.
+
 ## [v0.7.5-blood0.0.28] - 2026-12-30
 
 ### Changed
