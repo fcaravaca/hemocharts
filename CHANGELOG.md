@@ -12,6 +12,7 @@ toolchain (`vX.Y.Z-bloodA.B.C`).
 ### Changed
 
 - Updated the Blood toolchain and official dependencies to `0.0.30` across `workspace.blood`, `package.lock`, CI workflows, scripts, and documentation. Blood 0.0.30 has no `std`/`pkg` API changes; `blood check`, `blood lint`, and all 514 tests pass on the existing sources.
+- Pinned the export benchmark workflow actions (`actions/setup-go`, `dtolnay/rust-toolchain`, `actions/upload-artifact`) to full commit SHAs and updated the Blood scan workflow to `blood-scanner` action `v0.20.1`, resolving the `GITHUB_ACTION_UNPINNED` findings.
 
 ## [v0.7.5-blood0.0.28] - 2026-12-30
 
