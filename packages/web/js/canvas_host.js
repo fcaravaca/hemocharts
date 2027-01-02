@@ -2,19 +2,26 @@
 // `hemocharts.web.pack_frame` in Wasm. Zero external dependencies.
 
 export const PACK_MAGIC = 0x4843424e
+export const PACK_VERSION = 2
 export const PACK_HEADER_BYTES = 72
 export const PACK_FP = 1024
 
+const DEFAULT_FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
+
+export async function loadWasmBytes(bytes) {
+  const module = await WebAssembly.compile(bytes)
+  if (WebAssembly.Module.imports(module).length) {
+    throw Error('Unexpected Wasm imports')
+  }
+  const { exports: e } = await WebAssembly.instantiate(module, {})
+  e.__wasm_call_ctors?.()
+  return e
+}
 
 export async function loadWasm(url = new URL('../surface.wasm', import.meta.url)) {
   const bytes = await (await fetch(url)).arrayBuffer()
-  const { instance: { exports: e } } = await WebAssembly.instantiate(bytes, {})
-  if (WebAssembly.Module.imports(new WebAssembly.Module(bytes)).length) {
-    throw Error('Unexpected Wasm imports')
-  }
-  e.__wasm_call_ctors?.()
-  return e
+  return loadWasmBytes(bytes)
 }
 
 export function alloc(e, len, align = 16) {
@@ -25,25 +32,27 @@ export function alloc(e, len, align = 16) {
   return ptr
 }
 
-export function decodePacked(e, ptr, len) {
-  const dv = new DataView(e.memory.buffer, ptr, len)
+function decodePackedBuffer(buffer, byteOffset, byteLength) {
+  if (byteLength < PACK_HEADER_BYTES) throw Error('Truncated packed frame header')
+  const dv = new DataView(buffer, byteOffset, byteLength)
   if (dv.getUint32(0, true) !== PACK_MAGIC) throw Error('Invalid packed frame magic')
-  if (dv.getUint32(4, true) !== 2) throw Error('Unsupported packed frame version')
-  if (dv.getUint32(8, true) > len) throw Error('Truncated packed frame')
+  if (dv.getUint32(4, true) !== PACK_VERSION) throw Error('Unsupported packed frame version')
+  if (dv.getUint32(8, true) > byteLength) throw Error('Truncated packed frame')
   const primCount = dv.getUint32(12, true)
   const hitCount = dv.getUint32(16, true)
   const indexSide = dv.getUint32(20, true)
   const polyBase = PACK_HEADER_BYTES + primCount * 48
-  if (polyBase > len) throw Error('Truncated packed primitives')
+  if (polyBase > byteLength) throw Error('Truncated packed primitives')
   const stringOffset = dv.getUint32(32, true)
   const stringBytes = dv.getUint32(36, true)
+  const end = stringOffset + stringBytes
+  if (end > byteLength) throw Error('Truncated packed strings')
   const strings = []
   let p = stringOffset
-  const end = stringOffset + stringBytes
   while (p < end) {
     const slen = dv.getUint32(p, true)
     p += 4
-    strings.push(decoder.decode(new Uint8Array(e.memory.buffer, ptr + p, slen)))
+    strings.push(decoder.decode(new Uint8Array(buffer, byteOffset + p, slen)))
     p += slen
   }
   const axis = {
@@ -56,9 +65,24 @@ export function decodePacked(e, ptr, len) {
     ys: dv.getInt32(64, true) / PACK_FP,
     ye: dv.getInt32(68, true) / PACK_FP,
   }
-  const i32 = (ptr & 3) === 0 ? new Int32Array(e.memory.buffer, ptr, len >>> 2) : null
-  const u32 = (ptr & 3) === 0 ? new Uint32Array(e.memory.buffer, ptr, len >>> 2) : null
+  const aligned = (byteOffset & 3) === 0
+  const i32 = aligned ? new Int32Array(buffer, byteOffset, byteLength >>> 2) : null
+  const u32 = aligned ? new Uint32Array(buffer, byteOffset, byteLength >>> 2) : null
   return { dv, i32, u32, primCount, hitCount, indexSide, strings, polyBase, axis, marksBase: end }
+}
+
+export function decodePackedBytes(bytes) {
+  if (bytes instanceof ArrayBuffer) {
+    return decodePackedBuffer(bytes, 0, bytes.byteLength)
+  }
+  if (ArrayBuffer.isView(bytes)) {
+    return decodePackedBuffer(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  }
+  throw Error('Expected ArrayBuffer or TypedArray')
+}
+
+export function decodePacked(e, ptr, len) {
+  return decodePackedBuffer(e.memory.buffer, ptr, len)
 }
 
 function paintOverlayPattern(ctx, x, y, w, h, pat, ink, scale) {
@@ -115,6 +139,7 @@ function rectPath(ctx, x, y, w, h, radius) {
 export function paintPacked(ctx, frame, sx, sy, opts = {}) {
   const { dv, i32, u32, primCount, strings, polyBase } = frame
   const batchLines = Boolean(opts.batchLines)
+  const fontFamily = opts.fontFamily || DEFAULT_FONT
   let markOffset = frame.marksBase
   ctx.save()
   ctx.setTransform(sx, 0, 0, sy, (opts.x ?? 0) * sx, (opts.y ?? 0) * sy)
@@ -198,9 +223,17 @@ export function paintPacked(ctx, frame, sx, sy, opts = {}) {
         }
         markOffset += count * 16
       } else if (fill) {
+        const stroke = strings[u(6)] || ''
         ctx.fillStyle = fill
-        if (rectPath(ctx, x, y, w, h, radius)) ctx.fill()
-        else ctx.fillRect(x, y, w, h)
+        if (rectPath(ctx, x, y, w, h, radius)) {
+          ctx.fill()
+        } else if (patKind === 0 && !stroke && radius <= 0.05 && w <= 2 && h > 2) {
+          ctx.fillRect(x - 0.45, y, w + 0.9, h)
+        } else if (patKind === 0 && !stroke && radius <= 0.05 && h <= 2 && w > 2) {
+          ctx.fillRect(x, y - 0.45, w, h + 0.9)
+        } else {
+          ctx.fillRect(x, y, w, h)
+        }
         if (patKind >= 2) {
           paintOverlayPattern(ctx, x, y, w, h, patKind, strings[u(10)] || '#090909', f(11))
         }
@@ -216,7 +249,7 @@ export function paintPacked(ctx, frame, sx, sy, opts = {}) {
       flushPath()
       const size = f(4)
       const weight = u(7) ? '700 ' : ''
-      ctx.font = `${weight}${size}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`
+      ctx.font = `${weight}${size}px ${fontFamily}`
       ctx.fillStyle = strings[u(5)] || '#e3e1dd'
       ctx.textAlign = ['left', 'center', 'right'][u(6)] || 'left'
       ctx.textBaseline = 'alphabetic'

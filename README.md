@@ -123,7 +123,7 @@ Start with [the package guide](https://fcaravaca.github.io/hemocharts/#packages)
 | `packages/core` | `hemocharts` | Pure model (`Chart`, `Series`, `Axis`, `Annotation`, `Theme`, `FillPattern`), titles/subtitles, scales, ticks, layout to `Frame`/`Prim`, multi-panel `grid`, builders for all chart types, `hit_test`, `select_rect`, highlights/tooltips, zoom/pan, patterns, and frame interpolation. Zero dependencies. |
 | `packages/export` | `hemocharts.export` | Static exporters: SVG (`svg`, `svg_named`), PNG (`png`, `png_dpi`, `png_scaled`, `png_with`, `render_png*`) and vector PDF (`pdf`, `pdf_named`, `render_pdf*`). Zero external dependencies. |
 | `packages/ui` | `hemocharts.ui` | `Frame` -> `ui.View` adapters (`adapter_canvas` for vector-triangle Canvas 2D / WebGPU rendering and `adapter` for custom styles). |
-| `packages/web` | `hemocharts.web` | Binary `Frame` encoder for Canvas 2D (`pack_frame`) and a bridge over `ui.web` (`open`/`close`/`step`/`edit`/`read_*` helpers for Wasm `@export` entry points). |
+| `packages/web` | `hemocharts.web` | Binary `Frame` encoder for Canvas 2D (`pack_frame`), the official zero-dependency JS Canvas 2D host ([`packages/web/js/canvas_host.js`](packages/web/js/canvas_host.js), see [packages/web/README.md](packages/web/README.md)), and a bridge over `ui.web` (`open`/`close`/`step`/`edit`/`read_*` helpers for Wasm `@export` entry points). |
 | `packages/fx` | `hemocharts.fx` | Optional animated materials and GLSL ES 3.00 shader sources for WebGL2. |
 
 ### Workspace examples

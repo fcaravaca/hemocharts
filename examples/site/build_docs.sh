@@ -8,10 +8,11 @@ cd "$ROOT"
 export PATH="$HOME/.blood/bin:$PATH"
 export BLOOD_TOOLCHAIN=0.0.30
 
-# Use the locked Blood UI runtime unchanged. Only the playground bridge is local.
+# Use the locked Blood UI runtime and the official hemocharts.web Canvas host unchanged.
 runtime=$(blood pkg info ui.web --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["cache_path"])')
 mkdir -p examples/playground/web/js/runtime
 install -m 644 "$runtime"/js/{abi,editor,render,trap}.js examples/playground/web/js/runtime/
+install -m 644 packages/web/js/canvas_host.js examples/playground/web/js/canvas_host.js
 
 # Rebuild the single shared Wasm surface used by the gallery and playground.
 blood build examples/playground --target wasm32 --emit cdylib --opt z --lto full -o examples/playground/web/surface.wasm

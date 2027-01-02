@@ -9,6 +9,7 @@
 
 /examples/playground/web/surface.wasm
 /examples/playground/web/js/runtime/
+/examples/playground/web/js/canvas_host.js
 /docs/
 /examples/site/api-shell.html
 /examples/preview/preview.html
