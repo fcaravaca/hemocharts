@@ -104,7 +104,7 @@ test "solid rect emits no defs or pattern" {
     assert !out.contains("url(#")
 }
 
-test "non-solid FillPatterns emit defs and overlay rects" {
+test "non-solid FillPatterns emit defs and overlay rects (and Bayer path for Halftone)" {
     let prims: Vec<hemocharts.Prim> = [
         hemocharts.Prim.Rect { x: 0.0, y: 0.0, w: 20.0, h: 20.0, fill: "#e3e1dd", pattern: .Halftone, pattern_ink: "#090909" },
         hemocharts.Prim.Rect { x: 25.0, y: 0.0, w: 20.0, h: 20.0, fill: "#ff4057", pattern: .Scanlines, pattern_ink: "#111111" },
@@ -114,14 +114,15 @@ test "non-solid FillPatterns emit defs and overlay rects" {
     let out = svg(hemocharts.Frame { width: 100, height: 30, prims })
     assert out.contains("<defs>")
     assert out.contains("</defs>")
-    assert out.contains("id=\"pat_halftone_0\"")
-    assert out.contains("id=\"pat_scanlines_1\"")
-    assert out.contains("id=\"pat_stipple_2\"")
-    assert out.contains("id=\"pat_hatch_3\"")
-    assert out.contains("fill=\"url(#pat_halftone_0)\"")
-    assert out.contains("fill=\"url(#pat_scanlines_1)\"")
-    assert out.contains("fill=\"url(#pat_stipple_2)\"")
-    assert out.contains("fill=\"url(#pat_hatch_3)\"")
+    assert out.contains("<path fill=\"#090909\" d=\"")
+    assert out.contains("<path fill=\"#e3e1dd\" d=\"")
+    assert !out.contains("pat_halftone_")
+    assert out.contains("id=\"pat_scanlines_0\"")
+    assert out.contains("id=\"pat_stipple_1\"")
+    assert out.contains("id=\"pat_hatch_2\"")
+    assert out.contains("fill=\"url(#pat_scanlines_0)\"")
+    assert out.contains("fill=\"url(#pat_stipple_1)\"")
+    assert out.contains("fill=\"url(#pat_hatch_2)\"")
     assert out.contains("patternTransform=\"rotate(45)\"")
 }
 
@@ -151,57 +152,37 @@ test "FillPattern.Crosshatch emits a double-diagonal engraving tile" {
 
 test "duplicate pattern definitions are deduplicated and scale is respected" {
     let prims: Vec<hemocharts.Prim> = [
-        hemocharts.Prim.Rect { x: 0.0, y: 0.0, w: 10.0, h: 10.0, fill: "#e3e1dd", pattern: .Halftone, pattern_ink: "#090909", pattern_scale: 2.0 },
-        hemocharts.Prim.Rect { x: 15.0, y: 0.0, w: 10.0, h: 10.0, fill: "#ff4057", pattern: .Halftone, pattern_ink: "#090909", pattern_scale: 2.0 },
+        hemocharts.Prim.Rect { x: 0.0, y: 0.0, w: 10.0, h: 10.0, fill: "#e3e1dd", pattern: .Scanlines, pattern_ink: "#090909", pattern_scale: 2.0 },
+        hemocharts.Prim.Rect { x: 15.0, y: 0.0, w: 10.0, h: 10.0, fill: "#ff4057", pattern: .Scanlines, pattern_ink: "#090909", pattern_scale: 2.0 },
     ]
     let out = svg(hemocharts.Frame { width: 40, height: 20, prims })
-    assert out.contains("id=\"pat_halftone_0\"")
-    assert !out.contains("id=\"pat_halftone_1\"")
-    assert out.contains("width=\"10\" height=\"10\"")
+    assert out.contains("id=\"pat_scanlines_0\"")
+    assert !out.contains("id=\"pat_scanlines_1\"")
+    assert out.contains("width=\"8\" height=\"8\"")
 }
 
-test "themed blood_vault bar chart renders svg with halftone defs" {
+test "themed blood_vault bar chart renders svg with merged Bayer halftone paths" {
     let f = hemocharts.themed(hemocharts.Chart {
         series: [hemocharts.Series.bar("Vault", [10.0, 25.0, 15.0])]
         options: hemocharts.Options { width: 320, height: 200 }
     }, hemocharts.Theme.blood_vault())
     let out = svg(f)
-    assert out.contains("<defs>")
-    assert out.contains("pat_halftone_0")
-    assert out.contains("url(#pat_halftone_0)")
+    assert out.contains("<path fill=\"")
+    assert out.contains("\" d=\"M")
     assert out.contains("#090909")
+    assert !out.contains("pat_halftone_")
 }
 
-test "hbar Halftone renders a horizontal left-to-right graduated halftone def" {
+test "hbar Halftone renders merged Bayer halftone paths" {
     let h = hemocharts.hbar(
         ["Alpha", "Beta", "Gamma"], [10.0, 25.0, 15.0],
         hemocharts.Options { width: 320, height: 200 }, hemocharts.Theme.blood_vault()
     )
     let out = svg(h)
-    assert out.contains("pat_halftone_h_")
-    assert out.contains("url(#pat_halftone_h_")
-    assert out.contains("y=\"0\" width=")
-
-    // Dot radius and opacity fade from the left base to the right tip.
-    let tile = out.split("patternUnits=\"userSpaceOnUse\">\n")[1].split("</pattern>")[0]
-    let circles = tile.split("<circle ")
-    assert circles.len() >= 5u64
-    let first_r = std.num.parse_f64(circles[1].split("r=\"")[1].split("\"")[0]) ?? 0.0
-    let last_r = std.num.parse_f64(circles[circles.len() - 1u64].split("r=\"")[1].split("\"")[0]) ?? 0.0
-    let first_op = std.num.parse_f64(circles[1].split("fill-opacity=\"")[1].split("\"")[0]) ?? 0.0
-    let last_op = std.num.parse_f64(circles[circles.len() - 1u64].split("fill-opacity=\"")[1].split("\"")[0]) ?? 0.0
-    assert first_r < last_r
-    assert first_op < last_op
-
-    // Vertical bars with the same theme still emit the uniform vertical tile.
-    let v = hemocharts.themed(hemocharts.Chart {
-        series: [hemocharts.Series.bar("Vault", [10.0, 25.0, 15.0])]
-        options: hemocharts.Options { width: 320, height: 200 }
-    }, hemocharts.Theme.blood_vault())
-    let vout = svg(v)
-    assert vout.contains("id=\"pat_halftone_0\"")
-    assert !vout.contains("pat_halftone_h_")
-    assert vout.contains("r=\"1\" fill=\"#090909\" fill-opacity=\"0.55\"")
+    assert out.contains("<path fill=\"")
+    assert out.contains("\" d=\"M")
+    assert out.contains("#090909")
+    assert !out.contains("pat_halftone_h_")
 }
 
 test "svg has role img and escaped data-tip attributes from hits" {

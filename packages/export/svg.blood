@@ -136,18 +136,29 @@ priv fn find_pattern_id(
     ""
 }
 
+priv fn num1(v: f64) -> str {
+    if v == 0.0 { return "0" }
+    let s = ""
+    std.text.push_f64_trimmed(mut s, v, 1)
+    s
+}
+
+priv fn push_rect_subpath(mut d: str, x: f64, y: f64, w: f64, h: f64) {
+    let ws = num1(w)
+    d.push("M${num1(x)} ${num1(y)}h${ws}v${num1(h)}h-${ws}z")
+}
+
 priv fn collect_patterns(prims: Vec<hemocharts.Prim>) -> Vec<PatternDef> {
     let defs: Vec<PatternDef> = []
     for p in prims {
         if p is .Rect { x, w, pattern, pattern_ink, pattern_scale, pattern_horizontal, .. } {
-            if pattern is .Solid { continue }
+            if pattern is .Solid || pattern is .Halftone { continue }
             let ink = resolve_pattern_ink(pattern_ink)
             let scale = resolve_pattern_scale(pattern_scale)
-            let horizontal = pattern_horizontal && pattern is .Halftone
-            if find_pattern_id(defs, pattern, ink, scale, horizontal, x, w).is_empty() {
+            if find_pattern_id(defs, pattern, ink, scale, false, x, w).is_empty() {
                 let idx = defs.len()
-                let id = "pat_${pattern_name(pattern, horizontal)}_${idx}"
-                defs.push(PatternDef { id, pattern, ink, scale, horizontal, origin_x: x, span: w })
+                let id = "pat_${pattern_name(pattern, false)}_${idx}"
+                defs.push(PatternDef { id, pattern, ink, scale, horizontal: false, origin_x: x, span: w })
             }
         }
     }
@@ -409,6 +420,69 @@ pub fn svg(f: hemocharts.Frame) -> str {
     svg_named(f, "Chart", "")
 }
 
+priv struct PathBucket {
+    fill: str
+    d: str
+}
+
+priv fn bucket_push(mut buckets: Vec<PathBucket>, fill: str, x: f64, y: f64, w: f64, h: f64) {
+    for i in 0u64..buckets.len() {
+        if buckets[i].fill == fill {
+            push_rect_subpath(mut buckets[i].d, x, y, w, h)
+            return
+        }
+    }
+    let d = ""
+    push_rect_subpath(mut d, x, y, w, h)
+    buckets.push(PathBucket { fill: fill.clone(), d })
+}
+
+priv fn flush_halftone_run(
+    mut s: str,
+    prims: Vec<hemocharts.Prim>,
+    start: u64,
+    end: u64,
+    budget: u64,
+    step: f64
+) {
+    let bg_buckets: Vec<PathBucket> = []
+    let fg_buckets: Vec<PathBucket> = []
+    let rounded_bgs: Vec<str> = []
+    let strokes: Vec<str> = []
+    for i in start..end {
+        if prims[i] is .Rect { x, y, w, h, fill, stroke, width, radius, pattern_ink, pattern_scale, pattern_horizontal, .. } {
+            let bg = resolve_pattern_ink(pattern_ink)
+            if radius > 0.0 {
+                rounded_bgs.push("<rect x=\"${num(x)}\" y=\"${num(y)}\" width=\"${num(w)}\" height=\"${num(h)}\" rx=\"${num(radius)}\"${fill_attrs(bg)}/>\n")
+            } else {
+                bucket_push(mut bg_buckets, bg, x, y, w, h)
+            }
+            let marks = hemocharts.halftone_rects(x, y, w, h, radius, pattern_scale, pattern_horizontal, budget, step)
+            for m in marks {
+                bucket_push(mut fg_buckets, fill, m.x, m.y, m.w, m.h)
+            }
+            if stroke.len() > 0u64 {
+                let st = "<rect x=\"${num(x)}\" y=\"${num(y)}\" width=\"${num(w)}\" height=\"${num(h)}\" fill=\"none\""
+                if radius > 0.0 { st.push(" rx=\"${num(radius)}\"") }
+                st.push("${stroke_attrs(stroke)} stroke-width=\"${num(width)}\"/>\n")
+                strokes.push(st)
+            }
+        }
+    }
+    for b in bg_buckets {
+        s.push("<path${fill_attrs(b.fill)} d=\"${b.d}\"/>\n")
+    }
+    for rb in rounded_bgs {
+        s.push(rb)
+    }
+    for fg in fg_buckets {
+        s.push("<path${fill_attrs(fg.fill)} d=\"${fg.d}\"/>\n")
+    }
+    for st in strokes {
+        s.push(st)
+    }
+}
+
 /// Render an accessible SVG. Supply a localized title and a plain-text
 /// description of important trends. Empty descriptions use the legend.
 pub fn svg_named(f: hemocharts.Frame, title: str, description: str) -> str {
@@ -437,8 +511,27 @@ pub fn svg_named(f: hemocharts.Frame, title: str, description: str) -> str {
         }
         s.push("</defs>\n")
     }
-    for i in 0..f.prims.len() {
-        push_prim(mut s, f.prims[i], defs)
+    let ht_count: u64 = 0u64
+    for p in f.prims {
+        if p is .Rect { pattern, .. } && pattern is .Halftone { ht_count += 1u64 }
+    }
+    let (ht_budget, ht_step) = if ht_count > 0u64 { hemocharts.halftone_settings(ht_count) } else { (0u64, 3.0f64) }
+    let i: u64 = 0u64
+    while i < f.prims.len() {
+        if f.prims[i] is .Rect { pattern, .. } && pattern is .Halftone {
+            let start = i
+            while i < f.prims.len() {
+                if f.prims[i] is .Rect { pattern, .. } && pattern is .Halftone {
+                    i += 1u64
+                } else {
+                    break
+                }
+            }
+            flush_halftone_run(mut s, f.prims, start, i, ht_budget, ht_step)
+        } else {
+            push_prim(mut s, f.prims[i], defs)
+            i += 1u64
+        }
     }
     let tips: Vec<str> = []
     for i in 0..f.hits.len() {
