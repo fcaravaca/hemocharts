@@ -7,6 +7,17 @@ toolchain (`vX.Y.Z-bloodA.B.C`).
 
 ## [Unreleased]
 
+## [v0.8.0-blood0.0.30] - 2027-01-02
+
+### Added
+
+- Official zero-dependency Canvas 2D host in `packages/web/js/canvas_host.js` (with `packages/web/README.md` and Node unit tests in `packages/web/js/canvas_host.test.mjs`) as the single source of truth for `hemocharts.web.pack_frame` v2, adding `PACK_VERSION`, `loadWasmBytes`, `decodePackedBytes`, `opts.fontFamily`, and thin-strip seam overlap for solid rasterized areas.
+
+### Changed
+
+- `hemocharts.export.svg` and `svg_named` now render `FillPattern.Halftone` directly as merged Bayer `<path>` geometry per color via `hemocharts.halftone_rects`, matching Canvas 2D output while shrinking halftone SVG size by ~65% and collapsing thousands of `<rect>` nodes into a handful of `<path>` elements.
+- `examples/site/build_docs.sh` installs `packages/web/js/canvas_host.js` into `examples/playground/web/js/canvas_host.js` (untracked in git via `.gitignore`).
+
 ## [v0.7.6-blood0.0.30] - 2027-01-01
 
 ### Changed
